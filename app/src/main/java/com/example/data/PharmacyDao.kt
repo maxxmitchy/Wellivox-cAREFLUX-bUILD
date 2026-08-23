@@ -375,6 +375,37 @@ interface PharmacyDao {
         ledgerEntry: InventoryLedgerEntry,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ) {
+        if (updatedItem.id <= 0) {
+            throw IllegalArgumentException("Target InventoryItem id must be a positive integer: ${updatedItem.id}")
+        }
+        if (updatedItem.branchId.isBlank()) {
+            throw IllegalArgumentException("Target InventoryItem branchId cannot be blank")
+        }
+        val existingItem = getInventoryItemById(updatedItem.id)
+            ?: throw IllegalArgumentException("Target InventoryItem ${updatedItem.id} does not exist in local database")
+        if (existingItem.branchId.isNotBlank() && existingItem.branchId != updatedItem.branchId) {
+            throw IllegalArgumentException("Branch mismatch: existing item branch is ${existingItem.branchId} but target item specifies ${updatedItem.branchId}")
+        }
+        if (sale.branchId.isNotBlank() && sale.branchId != updatedItem.branchId) {
+            throw IllegalArgumentException("Sale branchId (${sale.branchId}) does not match target item branchId (${updatedItem.branchId})")
+        }
+        if (ledgerEntry.inventoryItemId != updatedItem.id) {
+            throw IllegalArgumentException("Ledger entry inventoryItemId (${ledgerEntry.inventoryItemId}) does not match target item (${updatedItem.id})")
+        }
+        if (ledgerEntry.branchId.isNotBlank() && ledgerEntry.branchId != updatedItem.branchId) {
+            throw IllegalArgumentException("Ledger entry branchId (${ledgerEntry.branchId}) does not match target item branchId (${updatedItem.branchId})")
+        }
+        if (outboxRecord.branchId.isBlank() || outboxRecord.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage missing")
+        }
+        if (outboxRecord.branchId != updatedItem.branchId) {
+            throw IllegalArgumentException("Outbox branchId (${outboxRecord.branchId}) does not match target item branchId (${updatedItem.branchId})")
+        }
+        if (outboxRecord.payloadJson.isBlank()) {
+            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+        }
+        org.json.JSONObject(outboxRecord.payloadJson)
+
         if (updatedBatches.isEmpty()) {
             throw IllegalArgumentException("No batches provided for checkout deduction")
         }
@@ -400,14 +431,8 @@ interface PharmacyDao {
         val finalItem = updatedItem.copy(stockQuantity = calculatedTotalStock)
         updateInventoryItem(finalItem)
         insertMedicationSale(sale)
-        insertInventoryLedgerEntry(ledgerEntry)
-        if (outboxRecord.branchId.isBlank() || outboxRecord.originatingUserUid.isBlank()) {
-            throw IllegalArgumentException("Outbox lineage missing")
-        }
-        if (outboxRecord.payloadJson.isBlank()) {
-            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
-        }
-        org.json.JSONObject(outboxRecord.payloadJson)
+        val finalLedger = if (ledgerEntry.branchId.isBlank()) ledgerEntry.copy(branchId = updatedItem.branchId) else ledgerEntry
+        insertInventoryLedgerEntry(finalLedger)
         insertOutboxRecord(outboxRecord)
     }
 
@@ -419,6 +444,34 @@ interface PharmacyDao {
         outboxRecord: com.example.data.sync.SyncOutboxRecord,
         taskToUpdate: OperationTask? = null
     ) {
+        if (updatedItem.id <= 0) {
+            throw IllegalArgumentException("Target InventoryItem id must be a positive integer: ${updatedItem.id}")
+        }
+        if (updatedItem.branchId.isBlank()) {
+            throw IllegalArgumentException("Target InventoryItem branchId cannot be blank")
+        }
+        val existingItem = getInventoryItemById(updatedItem.id)
+            ?: throw IllegalArgumentException("Target InventoryItem ${updatedItem.id} does not exist in local database")
+        if (existingItem.branchId.isNotBlank() && existingItem.branchId != updatedItem.branchId) {
+            throw IllegalArgumentException("Branch mismatch: existing item branch is ${existingItem.branchId} but target item specifies ${updatedItem.branchId}")
+        }
+        if (ledgerEntry.inventoryItemId != updatedItem.id) {
+            throw IllegalArgumentException("Ledger entry inventoryItemId (${ledgerEntry.inventoryItemId}) does not match target item (${updatedItem.id})")
+        }
+        if (ledgerEntry.branchId.isNotBlank() && ledgerEntry.branchId != updatedItem.branchId) {
+            throw IllegalArgumentException("Ledger entry branchId (${ledgerEntry.branchId}) does not match target item branchId (${updatedItem.branchId})")
+        }
+        if (outboxRecord.branchId.isBlank() || outboxRecord.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage missing")
+        }
+        if (outboxRecord.branchId != updatedItem.branchId) {
+            throw IllegalArgumentException("Outbox branchId (${outboxRecord.branchId}) does not match target item branchId (${updatedItem.branchId})")
+        }
+        if (outboxRecord.payloadJson.isBlank()) {
+            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+        }
+        org.json.JSONObject(outboxRecord.payloadJson)
+
         if (updatedBatches.isEmpty()) {
             throw IllegalArgumentException("No batches provided for physical inventory mutation")
         }
@@ -443,14 +496,8 @@ interface PharmacyDao {
         }
         val finalItem = updatedItem.copy(stockQuantity = calculatedTotalStock)
         updateInventoryItem(finalItem)
-        insertInventoryLedgerEntry(ledgerEntry)
-        if (outboxRecord.branchId.isBlank() || outboxRecord.originatingUserUid.isBlank()) {
-            throw IllegalArgumentException("Outbox lineage missing")
-        }
-        if (outboxRecord.payloadJson.isBlank()) {
-            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
-        }
-        org.json.JSONObject(outboxRecord.payloadJson)
+        val finalLedger = if (ledgerEntry.branchId.isBlank()) ledgerEntry.copy(branchId = updatedItem.branchId) else ledgerEntry
+        insertInventoryLedgerEntry(finalLedger)
         insertOutboxRecord(outboxRecord)
         if (taskToUpdate != null) {
             updateOperationTask(taskToUpdate)
@@ -464,8 +511,20 @@ interface PharmacyDao {
         ledgerEntry: InventoryLedgerEntry,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long {
+        if (item.branchId.isBlank()) {
+            throw IllegalArgumentException("Item branchId cannot be blank")
+        }
         if (outboxRecord.branchId.isBlank() || outboxRecord.originatingUserUid.isBlank()) {
             throw IllegalArgumentException("Outbox lineage missing")
+        }
+        if (outboxRecord.branchId != item.branchId) {
+            throw IllegalArgumentException("Outbox branchId (${outboxRecord.branchId}) does not match item branchId (${item.branchId})")
+        }
+        if (outboxRecord.payloadJson.isBlank()) {
+            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+        }
+        if (ledgerEntry.branchId.isNotBlank() && ledgerEntry.branchId != item.branchId) {
+            throw IllegalArgumentException("Ledger entry branchId (${ledgerEntry.branchId}) does not match item branchId (${item.branchId})")
         }
         if (initialBatch.stockQuantity < 0) {
             throw IllegalArgumentException("Initial batch stockQuantity cannot be negative: ${initialBatch.stockQuantity}")
@@ -474,7 +533,10 @@ interface PharmacyDao {
         val itemId = insertInventoryItem(itemToInsert)
         val batchToInsert = initialBatch.copy(inventoryItemId = itemId.toInt())
         insertInventoryBatch(batchToInsert)
-        val ledgerToInsert = ledgerEntry.copy(inventoryItemId = itemId.toInt())
+        val ledgerToInsert = ledgerEntry.copy(
+            inventoryItemId = itemId.toInt(),
+            branchId = if (ledgerEntry.branchId.isBlank()) item.branchId else ledgerEntry.branchId
+        )
         insertInventoryLedgerEntry(ledgerToInsert)
         
         val jsonObj = org.json.JSONObject(outboxRecord.payloadJson)

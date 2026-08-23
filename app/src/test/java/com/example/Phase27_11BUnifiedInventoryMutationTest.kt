@@ -1256,4 +1256,168 @@ class Phase27_11BUnifiedInventoryMutationTest {
         val retrievedSales = repository.allMedicationSales.first()
         assertTrue(retrievedSales.any { it.clientTransactionId == "SALE-409" })
     }
+
+    @Test
+    fun testCrossBranchAndLineageValidationFailures() = runBlocking {
+        val now = System.currentTimeMillis()
+        val item = InventoryItem(
+            id = 410,
+            name = "Amoxicillin 500mg",
+            dosage = "500mg",
+            category = "Antibiotic",
+            stockQuantity = 20,
+            minRequiredStock = 5,
+            branchId = "branch-lagos",
+            originatingUserUid = "user-1"
+        )
+        repository.insertInventoryItem(item)
+
+        val batch = InventoryBatch(
+            id = 512,
+            inventoryItemId = 410,
+            batchNumber = "AMOX-01",
+            stockQuantity = 20,
+            expiryDate = now + 1000000L,
+            status = BatchStatus.ACTIVE
+        )
+        repository.insertInventoryBatch(batch)
+
+        // 1. Cross-branch item mutation fails
+        val crossBranchItem = item.copy(branchId = "branch-abuja")
+        val validLedger = InventoryLedgerEntry(
+            inventoryItemId = 410,
+            itemName = item.name,
+            batchNumber = "AMOX-01",
+            transactionType = "STOCK_ADJUSTMENT",
+            debitAccount = "ADJUSTMENT",
+            creditAccount = "INVENTORY",
+            quantity = 5,
+            timestamp = now,
+            branchId = "branch-lagos"
+        )
+        val validOutbox = SyncOutboxRecord(
+            branchId = "branch-lagos",
+            entityType = "INVENTORY",
+            entityId = "410",
+            operationType = "UPSERT",
+            payloadJson = "{\"id\": 410}",
+            originatingUserUid = "user-1"
+        )
+
+        var thrown = false
+        try {
+            repository.executeInventoryBatchMutationTransaction(
+                updatedItem = crossBranchItem,
+                updatedBatches = listOf(batch.copy(stockQuantity = 15)),
+                ledgerEntry = validLedger,
+                outboxRecord = validOutbox
+            )
+        } catch (e: IllegalArgumentException) {
+            thrown = true
+        }
+        assertTrue("Cross branch item mutation should throw", thrown)
+
+        // 2. Blank branchId fails
+        thrown = false
+        try {
+            repository.executeInventoryBatchMutationTransaction(
+                updatedItem = item.copy(branchId = ""),
+                updatedBatches = listOf(batch.copy(stockQuantity = 15)),
+                ledgerEntry = validLedger,
+                outboxRecord = validOutbox
+            )
+        } catch (e: IllegalArgumentException) {
+            thrown = true
+        }
+        assertTrue("Blank item branchId should throw", thrown)
+
+        // 3. Ledger belonging to another InventoryItem fails
+        val mismatchItemLedger = validLedger.copy(inventoryItemId = 999)
+        thrown = false
+        try {
+            repository.executeInventoryBatchMutationTransaction(
+                updatedItem = item,
+                updatedBatches = listOf(batch.copy(stockQuantity = 15)),
+                ledgerEntry = mismatchItemLedger,
+                outboxRecord = validOutbox
+            )
+        } catch (e: IllegalArgumentException) {
+            thrown = true
+        }
+        assertTrue("Ledger with mismatched itemId should throw", thrown)
+
+        // 4. Ledger belonging to another branch fails
+        val mismatchBranchLedger = validLedger.copy(branchId = "branch-abuja")
+        thrown = false
+        try {
+            repository.executeInventoryBatchMutationTransaction(
+                updatedItem = item,
+                updatedBatches = listOf(batch.copy(stockQuantity = 15)),
+                ledgerEntry = mismatchBranchLedger,
+                outboxRecord = validOutbox
+            )
+        } catch (e: IllegalArgumentException) {
+            thrown = true
+        }
+        assertTrue("Ledger with mismatched branchId should throw", thrown)
+
+        // 5. Outbox belonging to another branch fails
+        val mismatchBranchOutbox = validOutbox.copy(branchId = "branch-abuja")
+        thrown = false
+        try {
+            repository.executeInventoryBatchMutationTransaction(
+                updatedItem = item,
+                updatedBatches = listOf(batch.copy(stockQuantity = 15)),
+                ledgerEntry = validLedger,
+                outboxRecord = mismatchBranchOutbox
+            )
+        } catch (e: IllegalArgumentException) {
+            thrown = true
+        }
+        assertTrue("Outbox with mismatched branchId should throw", thrown)
+
+        // 6. Non-existent target item in DB fails
+        val nonExistentItem = item.copy(id = 9999)
+        thrown = false
+        try {
+            repository.executeInventoryBatchMutationTransaction(
+                updatedItem = nonExistentItem,
+                updatedBatches = listOf(batch.copy(inventoryItemId = 9999)),
+                ledgerEntry = validLedger.copy(inventoryItemId = 9999),
+                outboxRecord = validOutbox
+            )
+        } catch (e: IllegalArgumentException) {
+            thrown = true
+        }
+        assertTrue("Non-existent target item in DB should throw", thrown)
+
+        // 7. Initial stock intake branch mismatch fails
+        thrown = false
+        try {
+            repository.executeInitialStockIntakeTransaction(
+                item = InventoryItem(
+                    name = "New Drug",
+                    dosage = "10mg",
+                    category = "Gen",
+                    stockQuantity = 10,
+                    minRequiredStock = 2,
+                    branchId = "branch-lagos"
+                ),
+                initialBatch = InventoryBatch(
+                    inventoryItemId = 0,
+                    batchNumber = "B1",
+                    stockQuantity = 10,
+                    expiryDate = now,
+                    price = 100.0,
+                    costPrice = 80.0,
+                    receivedAt = now
+                ),
+                ledgerEntry = validLedger,
+                outboxRecord = validOutbox.copy(branchId = "branch-kano")
+            )
+        } catch (e: IllegalArgumentException) {
+            thrown = true
+        }
+        assertTrue("Initial stock intake with mismatched outbox branch should throw", thrown)
+    }
 }
