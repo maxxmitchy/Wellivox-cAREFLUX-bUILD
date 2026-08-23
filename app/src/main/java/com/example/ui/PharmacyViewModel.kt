@@ -2950,10 +2950,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
-        // Branch Isolation verification
-        val targetBranch = task.branchId.ifBlank { getActiveBranchId() }
-        if (item.branchId.isNotBlank() && targetBranch.isNotBlank() && item.branchId != targetBranch) {
-            android.util.Log.e("PharmacyViewModel", "Cross-branch reconciliation breach: Task branch '$targetBranch' does not match item branch '${item.branchId}'. Failing closed.")
+        // Branch Isolation verification - Authoritative reconciliation invariant
+        if (task.branchId.isBlank() || item.branchId.isBlank() || task.branchId != item.branchId) {
+            android.util.Log.e("PharmacyViewModel", "Branch lineage breach: Task branch '${task.branchId}' does not match item branch '${item.branchId}' or branch is blank. Failing closed.")
             return
         }
 
@@ -2998,7 +2997,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
                     if (candidateId != null && itemsById.containsKey(candidateId)) {
                         val item = itemsById[candidateId]!!
-                        if (task.branchId.isBlank() || item.branchId.isBlank() || task.branchId == item.branchId) {
+                        if (task.branchId.isNotBlank() && item.branchId.isNotBlank() && task.branchId == item.branchId) {
                             val inferredType = when {
                                 task.title.contains("Expiry", ignoreCase = true) || task.category.contains("Expiry", ignoreCase = true) -> "EXPIRY_AUDIT"
                                 task.title.contains("Cycle Count", ignoreCase = true) -> "CYCLE_COUNT"
@@ -3019,16 +3018,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             repository.updateOperationTask(updated)
                             resolvedCount++
                         } else {
-                            val updated = task.copy(taskType = "LEGACY_UNRESOLVED")
+                            val updated = task.copy(taskType = "LEGACY_UNRESOLVED", inventoryItemId = null)
                             repository.updateOperationTask(updated)
                             unresolvedCount++
                         }
-                    } else if (task.title.contains("Expiry", ignoreCase = true) || task.title.contains("Cycle Count", ignoreCase = true) || task.title.contains("Inventory Verification", ignoreCase = true)) {
-                        val updated = task.copy(taskType = "LEGACY_UNRESOLVED")
+                    } else if (task.title.contains("Expiry", ignoreCase = true) || task.title.contains("Cycle Count", ignoreCase = true) || task.title.contains("Inventory Verification", ignoreCase = true) || task.title.contains("Low stock", ignoreCase = true)) {
+                        val updated = task.copy(taskType = "LEGACY_UNRESOLVED", inventoryItemId = null)
                         repository.updateOperationTask(updated)
                         unresolvedCount++
                     } else {
-                        val updated = task.copy(taskType = "GENERAL")
+                        val updated = task.copy(taskType = "GENERAL", inventoryItemId = null)
                         repository.updateOperationTask(updated)
                         resolvedCount++
                     }

@@ -462,4 +462,270 @@ class Phase27_10BOperationsTaskIdentityTest {
         assertEquals("taskType should be set to LEGACY_UNRESOLVED", "LEGACY_UNRESOLVED", migratedTask!!.taskType)
         assertNull("inventoryItemId must remain null", migratedTask.inventoryItemId)
     }
+
+    @Test
+    fun testReconciliation_failsClosed_whenTaskBranchIsBlank() = runBlocking {
+        val item = createTestItem(
+            id = 701,
+            name = "Augmentin",
+            dosage = "625mg",
+            stockQuantity = 50,
+            branchId = "MAIN_BRANCH"
+        )
+        database.pharmacyDao().insertInventoryItem(item)
+
+        val taskWithBlankBranch = OperationTask(
+            id = 1101,
+            title = "Verification: Augmentin",
+            description = "Audit",
+            urgency = "High",
+            category = "Clinical Intelligence",
+            isCompleted = false,
+            inventoryItemId = 701,
+            taskType = "LOW_STOCK_VERIFICATION",
+            branchId = "", // BLANK TASK BRANCH
+            originatingUserUid = "TEST_USER_UID"
+        )
+        database.pharmacyDao().insertOperationTask(taskWithBlankBranch)
+
+        viewModel.verifiablyCompleteOperationTask(
+            task = taskWithBlankBranch,
+            notes = "Counted",
+            channel = "IN_PERSON",
+            patientName = "Staff",
+            countedQuantity = 10
+        ) { _, _ -> }
+
+        kotlinx.coroutines.delay(200)
+
+        val itemAfter = database.pharmacyDao().getInventoryItemById(701)
+        assertNotNull(itemAfter)
+        assertEquals("Inventory must NOT be mutated when task branch is blank", 50, itemAfter!!.stockQuantity)
+        assertEquals("lastReconciledAt must remain 0", 0L, itemAfter.lastReconciledAt)
+    }
+
+    @Test
+    fun testReconciliation_failsClosed_whenInventoryItemBranchIsBlank() = runBlocking {
+        val itemWithBlankBranch = createTestItem(
+            id = 702,
+            name = "Amoxicillin",
+            dosage = "500mg",
+            stockQuantity = 40,
+            branchId = "" // BLANK ITEM BRANCH
+        )
+        database.pharmacyDao().insertInventoryItem(itemWithBlankBranch)
+
+        val task = OperationTask(
+            id = 1102,
+            title = "Verification: Amoxicillin",
+            description = "Audit",
+            urgency = "High",
+            category = "Clinical Intelligence",
+            isCompleted = false,
+            inventoryItemId = 702,
+            taskType = "LOW_STOCK_VERIFICATION",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID"
+        )
+        database.pharmacyDao().insertOperationTask(task)
+
+        viewModel.verifiablyCompleteOperationTask(
+            task = task,
+            notes = "Counted",
+            channel = "IN_PERSON",
+            patientName = "Staff",
+            countedQuantity = 15
+        ) { _, _ -> }
+
+        kotlinx.coroutines.delay(200)
+
+        val itemAfter = database.pharmacyDao().getInventoryItemById(702)
+        assertNotNull(itemAfter)
+        assertEquals("Inventory must NOT be mutated when item branch is blank", 40, itemAfter!!.stockQuantity)
+        assertEquals("lastReconciledAt must remain 0", 0L, itemAfter.lastReconciledAt)
+    }
+
+    @Test
+    fun testReconciliation_failsClosed_whenTaskAndItemBranchesDiffer() = runBlocking {
+        val branchAItem = createTestItem(
+            id = 703,
+            name = "Ciprofloxacin",
+            dosage = "500mg",
+            stockQuantity = 60,
+            branchId = "BRANCH_A"
+        )
+        database.pharmacyDao().insertInventoryItem(branchAItem)
+
+        val branchBTask = OperationTask(
+            id = 1103,
+            title = "Verification: Ciprofloxacin",
+            description = "Audit",
+            urgency = "High",
+            category = "Clinical Intelligence",
+            isCompleted = false,
+            inventoryItemId = 703,
+            taskType = "LOW_STOCK_VERIFICATION",
+            branchId = "BRANCH_B", // DIFFERING BRANCH
+            originatingUserUid = "TEST_USER_UID"
+        )
+        database.pharmacyDao().insertOperationTask(branchBTask)
+
+        viewModel.verifiablyCompleteOperationTask(
+            task = branchBTask,
+            notes = "Counted",
+            channel = "IN_PERSON",
+            patientName = "Staff",
+            countedQuantity = 25
+        ) { _, _ -> }
+
+        kotlinx.coroutines.delay(200)
+
+        val itemAfter = database.pharmacyDao().getInventoryItemById(703)
+        assertNotNull(itemAfter)
+        assertEquals("Inventory must NOT be mutated when branches differ", 60, itemAfter!!.stockQuantity)
+        assertEquals("lastReconciledAt must remain 0", 0L, itemAfter.lastReconciledAt)
+    }
+
+    @Test
+    fun testMigration_marksLegacyTaskUnresolved_whenTaskBranchIsBlank() = runBlocking {
+        val item = createTestItem(
+            id = 704,
+            name = "Azithromycin",
+            dosage = "500mg",
+            stockQuantity = 30,
+            branchId = "MAIN_BRANCH"
+        )
+        database.pharmacyDao().insertInventoryItem(item)
+
+        val legacyTask = OperationTask(
+            id = 1104,
+            title = "Expiry Shelf Audit: Azithromycin [Item #704]",
+            description = "Check shelf count [Item ID: 704].",
+            urgency = "High",
+            category = "Revenue & Retention",
+            isCompleted = false,
+            branchId = "", // BLANK TASK BRANCH
+            originatingUserUid = "TEST_USER_UID",
+            inventoryItemId = null,
+            taskType = null
+        )
+        database.pharmacyDao().insertOperationTask(legacyTask)
+
+        val (resolved, unresolved) = viewModel.migrateLegacyOperationTasks()
+
+        assertEquals("Should have 1 unresolved task", 1, unresolved)
+
+        val migratedTask = database.pharmacyDao().getOperationTaskById(1104)
+        assertNotNull(migratedTask)
+        assertEquals("taskType must be LEGACY_UNRESOLVED", "LEGACY_UNRESOLVED", migratedTask!!.taskType)
+        assertNull("inventoryItemId must remain null", migratedTask.inventoryItemId)
+    }
+
+    @Test
+    fun testMigration_marksLegacyTaskUnresolved_whenInventoryBranchIsBlank() = runBlocking {
+        val itemWithBlankBranch = createTestItem(
+            id = 705,
+            name = "Doxycycline",
+            dosage = "100mg",
+            stockQuantity = 45,
+            branchId = "" // BLANK ITEM BRANCH
+        )
+        database.pharmacyDao().insertInventoryItem(itemWithBlankBranch)
+
+        val legacyTask = OperationTask(
+            id = 1105,
+            title = "Expiry Shelf Audit: Doxycycline [Item #705]",
+            description = "Check shelf count [Item ID: 705].",
+            urgency = "High",
+            category = "Revenue & Retention",
+            isCompleted = false,
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID",
+            inventoryItemId = null,
+            taskType = null
+        )
+        database.pharmacyDao().insertOperationTask(legacyTask)
+
+        val (resolved, unresolved) = viewModel.migrateLegacyOperationTasks()
+
+        assertEquals("Should have 1 unresolved task", 1, unresolved)
+
+        val migratedTask = database.pharmacyDao().getOperationTaskById(1105)
+        assertNotNull(migratedTask)
+        assertEquals("taskType must be LEGACY_UNRESOLVED", "LEGACY_UNRESOLVED", migratedTask!!.taskType)
+        assertNull("inventoryItemId must remain null", migratedTask.inventoryItemId)
+    }
+
+    @Test
+    fun testMigration_marksLegacyTaskUnresolved_whenBranchesDiffer() = runBlocking {
+        val item = createTestItem(
+            id = 706,
+            name = "Metronidazole",
+            dosage = "400mg",
+            stockQuantity = 50,
+            branchId = "BRANCH_LAGOS"
+        )
+        database.pharmacyDao().insertInventoryItem(item)
+
+        val legacyTask = OperationTask(
+            id = 1106,
+            title = "Expiry Shelf Audit: Metronidazole [Item #706]",
+            description = "Check shelf count [Item ID: 706].",
+            urgency = "High",
+            category = "Revenue & Retention",
+            isCompleted = false,
+            branchId = "BRANCH_ABUJA", // DIFFERENT BRANCH
+            originatingUserUid = "TEST_USER_UID",
+            inventoryItemId = null,
+            taskType = null
+        )
+        database.pharmacyDao().insertOperationTask(legacyTask)
+
+        val (resolved, unresolved) = viewModel.migrateLegacyOperationTasks()
+
+        assertEquals("Should have 1 unresolved task", 1, unresolved)
+
+        val migratedTask = database.pharmacyDao().getOperationTaskById(1106)
+        assertNotNull(migratedTask)
+        assertEquals("taskType must be LEGACY_UNRESOLVED", "LEGACY_UNRESOLVED", migratedTask!!.taskType)
+        assertNull("inventoryItemId must remain null", migratedTask.inventoryItemId)
+    }
+
+    @Test
+    fun testMigration_resolvesOnlyWhenIdentityAndLineageAreComplete() = runBlocking {
+        val item = createTestItem(
+            id = 707,
+            name = "Coartem",
+            dosage = "20/120mg",
+            stockQuantity = 80,
+            expiryDate = System.currentTimeMillis() + 90L * 24 * 60 * 60 * 1000L,
+            branchId = "MAIN_BRANCH"
+        )
+        database.pharmacyDao().insertInventoryItem(item)
+
+        val legacyTask = OperationTask(
+            id = 1107,
+            title = "Expiry Shelf Audit: Coartem (20/120mg) [Item #707]",
+            description = "Batch expiring soon. Reconcile shelf count [Item ID: 707].",
+            urgency = "High",
+            category = "Revenue & Retention",
+            isCompleted = false,
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID",
+            inventoryItemId = null,
+            taskType = null
+        )
+        database.pharmacyDao().insertOperationTask(legacyTask)
+
+        val (resolved, unresolved) = viewModel.migrateLegacyOperationTasks()
+
+        assertEquals("Should have 1 resolved task", 1, resolved)
+        assertEquals("Should have 0 unresolved tasks", 0, unresolved)
+
+        val migratedTask = database.pharmacyDao().getOperationTaskById(1107)
+        assertNotNull(migratedTask)
+        assertEquals("inventoryItemId must be 707", 707, migratedTask!!.inventoryItemId)
+        assertEquals("taskType must be EXPIRY_AUDIT", "EXPIRY_AUDIT", migratedTask.taskType)
+        assertEquals("dueTimestamp must match item expiryDate", item.expiryDate, migratedTask.dueTimestamp)
+    }
 }
