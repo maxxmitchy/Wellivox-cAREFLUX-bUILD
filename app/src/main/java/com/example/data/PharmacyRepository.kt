@@ -63,6 +63,36 @@ class PharmacyRepository(
         pharmacyDao.executeCheckoutTransaction(updatedItem, updatedBatches, sale, ledgerEntry, outboxRecord)
     }
 
+    suspend fun executeInventoryBatchMutationTransaction(
+        updatedItem: InventoryItem,
+        updatedBatches: List<InventoryBatch>,
+        ledgerEntry: InventoryLedgerEntry,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord? = null,
+        taskToUpdate: OperationTask? = null
+    ) {
+        pharmacyDao.executeInventoryBatchMutationTransaction(updatedItem, updatedBatches, ledgerEntry, outboxRecord, taskToUpdate)
+    }
+
+    suspend fun executeInitialStockIntakeTransaction(
+        item: InventoryItem,
+        initialBatch: InventoryBatch,
+        ledgerEntry: InventoryLedgerEntry,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        return pharmacyDao.executeInitialStockIntakeTransaction(item, initialBatch, ledgerEntry, outboxRecord)
+    }
+
+    suspend fun migrateLegacyBatchIfEmpty(
+        item: InventoryItem,
+        legacyBatch: InventoryBatch
+    ): Boolean {
+        return pharmacyDao.migrateLegacyBatchIfEmpty(item, legacyBatch)
+    }
+
+    suspend fun getBatchCountForItem(itemId: Int): Int {
+        return pharmacyDao.getBatchCountForItem(itemId)
+    }
+
     suspend fun insertMedicationSaleAndOutbox(sale: MedicationSale, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.insertMedicationSaleAndOutbox(sale, outbox)
 
@@ -457,14 +487,25 @@ class PharmacyRepository(
     }
 
     suspend fun insertInventoryBatch(batch: InventoryBatch): Long {
+        if (batch.stockQuantity < 0) {
+            throw IllegalArgumentException("Batch stockQuantity cannot be negative: ${batch.stockQuantity}")
+        }
         return pharmacyDao.insertInventoryBatch(batch)
     }
 
     suspend fun insertInventoryBatches(batches: List<InventoryBatch>): List<Long> {
+        for (b in batches) {
+            if (b.stockQuantity < 0) {
+                throw IllegalArgumentException("Batch stockQuantity cannot be negative: ${b.stockQuantity}")
+            }
+        }
         return pharmacyDao.insertInventoryBatches(batches)
     }
 
     suspend fun updateInventoryBatch(batch: InventoryBatch) {
+        if (batch.stockQuantity < 0) {
+            throw IllegalArgumentException("Batch stockQuantity cannot be negative: ${batch.stockQuantity}")
+        }
         pharmacyDao.updateInventoryBatch(batch)
     }
 

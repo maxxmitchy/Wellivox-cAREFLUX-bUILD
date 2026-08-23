@@ -265,6 +265,9 @@ interface PharmacyDao {
     @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId AND batchNumber = :batchNumber LIMIT 1")
     suspend fun getBatchByItemAndBatchNumber(itemId: Int, batchNumber: String): InventoryBatch?
 
+    @Query("SELECT COUNT(*) FROM inventory_batches WHERE inventoryItemId = :itemId")
+    suspend fun getBatchCountForItem(itemId: Int): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertInventoryBatch(batch: InventoryBatch): Long
 
@@ -367,6 +370,9 @@ interface PharmacyDao {
         outboxRecord: com.example.data.sync.SyncOutboxRecord? = null
     ) {
         for (batch in updatedBatches) {
+            if (batch.stockQuantity < 0) {
+                throw IllegalArgumentException("Batch stockQuantity cannot be negative: ${batch.stockQuantity}")
+            }
             if (batch.id == 0) {
                 insertInventoryBatch(batch)
             } else {
@@ -379,6 +385,80 @@ interface PharmacyDao {
         if (outboxRecord != null) {
             insertOutboxRecord(outboxRecord)
         }
+    }
+
+    @Transaction
+    suspend fun executeInventoryBatchMutationTransaction(
+        updatedItem: InventoryItem,
+        updatedBatches: List<InventoryBatch>,
+        ledgerEntry: InventoryLedgerEntry,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord? = null,
+        taskToUpdate: OperationTask? = null
+    ) {
+        for (batch in updatedBatches) {
+            if (batch.stockQuantity < 0) {
+                throw IllegalArgumentException("Batch stockQuantity cannot be negative: ${batch.stockQuantity}")
+            }
+            if (batch.id == 0) {
+                insertInventoryBatch(batch)
+            } else {
+                updateInventoryBatch(batch)
+            }
+        }
+        updateInventoryItem(updatedItem)
+        insertInventoryLedgerEntry(ledgerEntry)
+        if (outboxRecord != null) {
+            if (outboxRecord.branchId.isBlank() || outboxRecord.originatingUserUid.isBlank()) {
+                throw IllegalArgumentException("Outbox lineage missing")
+            }
+            if (outboxRecord.payloadJson.isNotBlank()) org.json.JSONObject(outboxRecord.payloadJson)
+            insertOutboxRecord(outboxRecord)
+        }
+        if (taskToUpdate != null) {
+            updateOperationTask(taskToUpdate)
+        }
+    }
+
+    @Transaction
+    suspend fun executeInitialStockIntakeTransaction(
+        item: InventoryItem,
+        initialBatch: InventoryBatch,
+        ledgerEntry: InventoryLedgerEntry,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        if (outboxRecord.branchId.isBlank() || outboxRecord.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage missing")
+        }
+        if (initialBatch.stockQuantity < 0) {
+            throw IllegalArgumentException("Initial batch stockQuantity cannot be negative: ${initialBatch.stockQuantity}")
+        }
+        val itemId = insertInventoryItem(item)
+        val batchToInsert = initialBatch.copy(inventoryItemId = itemId.toInt())
+        insertInventoryBatch(batchToInsert)
+        val ledgerToInsert = ledgerEntry.copy(inventoryItemId = itemId.toInt())
+        insertInventoryLedgerEntry(ledgerToInsert)
+        
+        val jsonObj = org.json.JSONObject(outboxRecord.payloadJson)
+        jsonObj.put("id", itemId)
+        val updatedOutbox = outboxRecord.copy(
+            entityId = if (outboxRecord.entityId.isBlank() || outboxRecord.entityId == "0") itemId.toString() else outboxRecord.entityId,
+            payloadJson = jsonObj.toString()
+        )
+        insertOutboxRecord(updatedOutbox)
+        return itemId
+    }
+
+    @Transaction
+    suspend fun migrateLegacyBatchIfEmpty(
+        item: InventoryItem,
+        legacyBatch: InventoryBatch
+    ): Boolean {
+        val count = getBatchCountForItem(item.id)
+        if (count == 0 && item.stockQuantity > 0) {
+            insertInventoryBatch(legacyBatch)
+            return true
+        }
+        return false
     }
 
     @Transaction
