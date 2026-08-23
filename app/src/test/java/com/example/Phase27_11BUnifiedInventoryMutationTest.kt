@@ -477,4 +477,126 @@ class Phase27_11BUnifiedInventoryMutationTest {
         val retrievedBatches = repository.getBatchesForItem(205).first()
         assertEquals(38, retrievedBatches[0].stockQuantity)
     }
+
+    @Test
+    fun testCrossItemBatchOwnershipRejection() = runBlocking {
+        val now = System.currentTimeMillis()
+        val itemA = InventoryItem(
+            id = 301,
+            name = "Item A",
+            dosage = "10mg",
+            stockQuantity = 20,
+            minRequiredStock = 5,
+            branchId = "branch-main",
+            originatingUserUid = "test-user-uid"
+        )
+        val itemB = InventoryItem(
+            id = 302,
+            name = "Item B",
+            dosage = "20mg",
+            stockQuantity = 20,
+            minRequiredStock = 5,
+            branchId = "branch-main",
+            originatingUserUid = "test-user-uid"
+        )
+        repository.insertInventoryItem(itemA)
+        repository.insertInventoryItem(itemB)
+
+        val batchB = InventoryBatch(
+            id = 99,
+            inventoryItemId = 302, // belongs to Item B
+            batchNumber = "LOT-B-01",
+            stockQuantity = 20,
+            status = BatchStatus.ACTIVE
+        )
+        repository.insertInventoryBatch(batchB)
+
+        val ledger = InventoryLedgerEntry(
+            inventoryItemId = 301,
+            itemName = "Item A",
+            batchNumber = "LOT-B-01",
+            transactionType = "ADJUSTMENT",
+            debitAccount = "LOSS",
+            creditAccount = "INVENTORY",
+            quantity = 5,
+            unitPrice = 100.0,
+            totalValue = 500.0,
+            referenceId = "TEST-CROSS",
+            actorName = "Tester",
+            timestamp = now
+        )
+        val outbox = SyncOutboxRecord(
+            branchId = "branch-main",
+            entityType = "INVENTORY",
+            entityId = "301",
+            operationType = "UPSERT",
+            payloadJson = "{}",
+            originatingUserUid = "test-user-uid"
+        )
+
+        // Attempt mutating Item A with Batch B (belonging to item 302)
+        var thrown = false
+        try {
+            repository.executeInventoryBatchMutationTransaction(
+                updatedItem = itemA.copy(stockQuantity = 15),
+                updatedBatches = listOf(batchB.copy(stockQuantity = 15)),
+                ledgerEntry = ledger,
+                outboxRecord = outbox
+            )
+        } catch (e: IllegalArgumentException) {
+            thrown = true
+        }
+        assertTrue("Expected IllegalArgumentException for cross-item batch ownership mismatch", thrown)
+    }
+
+    @Test
+    fun testEmptyBatchesListRejection() = runBlocking {
+        val now = System.currentTimeMillis()
+        val item = InventoryItem(
+            id = 303,
+            name = "Item C",
+            dosage = "50mg",
+            stockQuantity = 10,
+            minRequiredStock = 2,
+            branchId = "branch-main",
+            originatingUserUid = "test-user-uid"
+        )
+        repository.insertInventoryItem(item)
+
+        val ledger = InventoryLedgerEntry(
+            inventoryItemId = 303,
+            itemName = "Item C",
+            batchNumber = "NONE",
+            transactionType = "ADJUSTMENT",
+            debitAccount = "LOSS",
+            creditAccount = "INVENTORY",
+            quantity = 5,
+            unitPrice = 100.0,
+            totalValue = 500.0,
+            referenceId = "TEST-EMPTY",
+            actorName = "Tester",
+            timestamp = now
+        )
+        val outbox = SyncOutboxRecord(
+            branchId = "branch-main",
+            entityType = "INVENTORY",
+            entityId = "303",
+            operationType = "UPSERT",
+            payloadJson = "{}",
+            originatingUserUid = "test-user-uid"
+        )
+
+        var thrown = false
+        try {
+            repository.executeInventoryBatchMutationTransaction(
+                updatedItem = item.copy(stockQuantity = 5),
+                updatedBatches = emptyList(),
+                ledgerEntry = ledger,
+                outboxRecord = outbox
+            )
+        } catch (e: IllegalArgumentException) {
+            thrown = true
+        }
+        assertTrue("Expected IllegalArgumentException when updatedBatches is empty", thrown)
+    }
 }

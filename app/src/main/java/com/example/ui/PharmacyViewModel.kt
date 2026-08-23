@@ -1656,10 +1656,24 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     val targetBatch: com.example.data.InventoryBatch
                     if (itemBatch.isNotBlank() && existingBatches.any { it.batchNumber == itemBatch }) {
                         val matched = existingBatches.first { it.batchNumber == itemBatch }
-                        targetBatch = matched.copy(stockQuantity = (matched.stockQuantity + delta).coerceAtLeast(0))
+                        val newQty = matched.stockQuantity + delta
+                        if (newQty < 0) {
+                            android.widget.Toast.makeText(getApplication(), "Adjustment failed: Batch stock cannot be negative ($newQty)", android.widget.Toast.LENGTH_LONG).show()
+                            return@launch
+                        }
+                        targetBatch = matched.copy(stockQuantity = newQty)
                     } else if (activeBatches.size == 1) {
-                        targetBatch = activeBatches[0].copy(stockQuantity = (activeBatches[0].stockQuantity + delta).coerceAtLeast(0))
+                        val newQty = activeBatches[0].stockQuantity + delta
+                        if (newQty < 0) {
+                            android.widget.Toast.makeText(getApplication(), "Adjustment failed: Batch stock cannot be negative ($newQty)", android.widget.Toast.LENGTH_LONG).show()
+                            return@launch
+                        }
+                        targetBatch = activeBatches[0].copy(stockQuantity = newQty)
                     } else if (activeBatches.isEmpty()) {
+                        if (currentStock < 0) {
+                            android.widget.Toast.makeText(getApplication(), "Stock quantity cannot be negative ($currentStock)", android.widget.Toast.LENGTH_LONG).show()
+                            return@launch
+                        }
                         targetBatch = com.example.data.InventoryBatch(
                             id = 0,
                             inventoryItemId = actualId,
@@ -2028,13 +2042,22 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
                 val targetBatch: com.example.data.InventoryBatch
                 if (activeBatches.size == 1) {
-                    targetBatch = activeBatches[0].copy(stockQuantity = (activeBatches[0].stockQuantity + delta).coerceAtLeast(0))
+                    val newQty = activeBatches[0].stockQuantity + delta
+                    if (newQty < 0) {
+                        android.widget.Toast.makeText(getApplication(), "Adjustment failed: Batch stock cannot be negative ($newQty)", android.widget.Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    targetBatch = activeBatches[0].copy(stockQuantity = newQty)
                 } else if (activeBatches.isEmpty()) {
+                    if (newQuantity < 0) {
+                        android.widget.Toast.makeText(getApplication(), "Stock quantity cannot be negative ($newQuantity)", android.widget.Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
                     targetBatch = com.example.data.InventoryBatch(
                         id = 0,
                         inventoryItemId = item.id,
                         batchNumber = item.batchNumber.ifBlank { "MIGRATED-LEGACY-${item.id}" },
-                        stockQuantity = newQuantity.coerceAtLeast(0),
+                        stockQuantity = newQuantity,
                         expiryDate = item.expiryDate,
                         price = item.price,
                         costPrice = 0.0,

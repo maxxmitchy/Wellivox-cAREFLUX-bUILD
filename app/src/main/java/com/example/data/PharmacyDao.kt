@@ -259,8 +259,14 @@ interface PharmacyDao {
     @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId ORDER BY expiryDate ASC")
     fun getBatchesForItem(itemId: Int): Flow<List<InventoryBatch>>
 
+    @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId ORDER BY expiryDate ASC")
+    suspend fun getBatchesForItemDirect(itemId: Int): List<InventoryBatch>
+
     @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId AND (status = 'ACTIVE' OR status = '' OR status IS NULL) ORDER BY expiryDate ASC")
     fun getActiveBatchesForItem(itemId: Int): Flow<List<InventoryBatch>>
+
+    @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId AND (status = 'ACTIVE' OR status = '' OR status IS NULL) ORDER BY expiryDate ASC")
+    suspend fun getActiveBatchesForItemDirect(itemId: Int): List<InventoryBatch>
 
     @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId AND batchNumber = :batchNumber LIMIT 1")
     suspend fun getBatchByItemAndBatchNumber(itemId: Int, batchNumber: String): InventoryBatch?
@@ -369,20 +375,43 @@ interface PharmacyDao {
         ledgerEntry: InventoryLedgerEntry,
         outboxRecord: com.example.data.sync.SyncOutboxRecord? = null
     ) {
+        if (updatedBatches.isEmpty()) {
+            throw IllegalArgumentException("No batches provided for checkout deduction")
+        }
+        val batchMap = updatedBatches.associateBy { it.id }
         for (batch in updatedBatches) {
             if (batch.stockQuantity < 0) {
                 throw IllegalArgumentException("Batch stockQuantity cannot be negative: ${batch.stockQuantity}")
             }
+            if (batch.inventoryItemId != updatedItem.id && batch.inventoryItemId != 0) {
+                throw IllegalArgumentException("Batch ${batch.id} belongs to item ${batch.inventoryItemId}, not ${updatedItem.id}")
+            }
             if (batch.id == 0) {
-                insertInventoryBatch(batch)
+                insertInventoryBatch(batch.copy(inventoryItemId = updatedItem.id))
             } else {
                 updateInventoryBatch(batch)
             }
         }
-        updateInventoryItem(updatedItem)
+        val existingBatches = getBatchesForItemDirect(updatedItem.id)
+        val finalBatches = if (existingBatches.isNotEmpty()) {
+            existingBatches.map { existing -> batchMap[existing.id] ?: existing }
+        } else {
+            updatedBatches
+        }
+        val activeBatches = finalBatches.filter { it.status == BatchStatus.ACTIVE || it.status.isBlank() }
+        val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
+        if (calculatedTotalStock < 0) {
+            throw IllegalArgumentException("Item stockQuantity cannot be negative: $calculatedTotalStock")
+        }
+        val finalItem = updatedItem.copy(stockQuantity = calculatedTotalStock)
+        updateInventoryItem(finalItem)
         insertMedicationSale(sale)
         insertInventoryLedgerEntry(ledgerEntry)
         if (outboxRecord != null) {
+            if (outboxRecord.branchId.isBlank() || outboxRecord.originatingUserUid.isBlank()) {
+                throw IllegalArgumentException("Outbox lineage missing")
+            }
+            if (outboxRecord.payloadJson.isNotBlank()) org.json.JSONObject(outboxRecord.payloadJson)
             insertOutboxRecord(outboxRecord)
         }
     }
@@ -395,17 +424,36 @@ interface PharmacyDao {
         outboxRecord: com.example.data.sync.SyncOutboxRecord? = null,
         taskToUpdate: OperationTask? = null
     ) {
+        if (updatedBatches.isEmpty()) {
+            throw IllegalArgumentException("No batches provided for physical inventory mutation")
+        }
+        val batchMap = updatedBatches.associateBy { it.id }
         for (batch in updatedBatches) {
             if (batch.stockQuantity < 0) {
                 throw IllegalArgumentException("Batch stockQuantity cannot be negative: ${batch.stockQuantity}")
             }
+            if (batch.inventoryItemId != updatedItem.id && batch.inventoryItemId != 0) {
+                throw IllegalArgumentException("Batch ${batch.id} belongs to item ${batch.inventoryItemId}, not ${updatedItem.id}")
+            }
             if (batch.id == 0) {
-                insertInventoryBatch(batch)
+                insertInventoryBatch(batch.copy(inventoryItemId = updatedItem.id))
             } else {
                 updateInventoryBatch(batch)
             }
         }
-        updateInventoryItem(updatedItem)
+        val existingBatches = getBatchesForItemDirect(updatedItem.id)
+        val finalBatches = if (existingBatches.isNotEmpty()) {
+            existingBatches.map { existing -> batchMap[existing.id] ?: existing }
+        } else {
+            updatedBatches
+        }
+        val activeBatches = finalBatches.filter { it.status == BatchStatus.ACTIVE || it.status.isBlank() }
+        val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
+        if (calculatedTotalStock < 0) {
+            throw IllegalArgumentException("Item stockQuantity cannot be negative: $calculatedTotalStock")
+        }
+        val finalItem = updatedItem.copy(stockQuantity = calculatedTotalStock)
+        updateInventoryItem(finalItem)
         insertInventoryLedgerEntry(ledgerEntry)
         if (outboxRecord != null) {
             if (outboxRecord.branchId.isBlank() || outboxRecord.originatingUserUid.isBlank()) {
@@ -432,7 +480,8 @@ interface PharmacyDao {
         if (initialBatch.stockQuantity < 0) {
             throw IllegalArgumentException("Initial batch stockQuantity cannot be negative: ${initialBatch.stockQuantity}")
         }
-        val itemId = insertInventoryItem(item)
+        val itemToInsert = item.copy(stockQuantity = initialBatch.stockQuantity)
+        val itemId = insertInventoryItem(itemToInsert)
         val batchToInsert = initialBatch.copy(inventoryItemId = itemId.toInt())
         insertInventoryBatch(batchToInsert)
         val ledgerToInsert = ledgerEntry.copy(inventoryItemId = itemId.toInt())
@@ -440,6 +489,7 @@ interface PharmacyDao {
         
         val jsonObj = org.json.JSONObject(outboxRecord.payloadJson)
         jsonObj.put("id", itemId)
+        jsonObj.put("stockQuantity", initialBatch.stockQuantity)
         val updatedOutbox = outboxRecord.copy(
             entityId = if (outboxRecord.entityId.isBlank() || outboxRecord.entityId == "0") itemId.toString() else outboxRecord.entityId,
             payloadJson = jsonObj.toString()
