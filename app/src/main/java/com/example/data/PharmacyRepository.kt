@@ -440,12 +440,28 @@ class PharmacyRepository(
     // --- Inventory Batches ---
     val allInventoryBatches: Flow<List<InventoryBatch>> = pharmacyDao.getAllInventoryBatches()
 
+    suspend fun getBatchById(id: Int): InventoryBatch? {
+        return pharmacyDao.getBatchById(id)
+    }
+
     fun getBatchesForItem(itemId: Int): Flow<List<InventoryBatch>> {
         return pharmacyDao.getBatchesForItem(itemId)
     }
 
+    fun getActiveBatchesForItem(itemId: Int): Flow<List<InventoryBatch>> {
+        return pharmacyDao.getActiveBatchesForItem(itemId)
+    }
+
+    suspend fun getBatchByItemAndBatchNumber(itemId: Int, batchNumber: String): InventoryBatch? {
+        return pharmacyDao.getBatchByItemAndBatchNumber(itemId, batchNumber)
+    }
+
     suspend fun insertInventoryBatch(batch: InventoryBatch): Long {
         return pharmacyDao.insertInventoryBatch(batch)
+    }
+
+    suspend fun insertInventoryBatches(batches: List<InventoryBatch>): List<Long> {
+        return pharmacyDao.insertInventoryBatches(batches)
     }
 
     suspend fun updateInventoryBatch(batch: InventoryBatch) {

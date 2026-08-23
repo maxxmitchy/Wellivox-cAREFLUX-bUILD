@@ -253,11 +253,23 @@ interface PharmacyDao {
     @Query("SELECT * FROM inventory_batches ORDER BY expiryDate ASC")
     fun getAllInventoryBatches(): Flow<List<InventoryBatch>>
 
+    @Query("SELECT * FROM inventory_batches WHERE id = :id LIMIT 1")
+    suspend fun getBatchById(id: Int): InventoryBatch?
+
     @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId ORDER BY expiryDate ASC")
     fun getBatchesForItem(itemId: Int): Flow<List<InventoryBatch>>
 
+    @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId AND (status = 'ACTIVE' OR status = '' OR status IS NULL) ORDER BY expiryDate ASC")
+    fun getActiveBatchesForItem(itemId: Int): Flow<List<InventoryBatch>>
+
+    @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId AND batchNumber = :batchNumber LIMIT 1")
+    suspend fun getBatchByItemAndBatchNumber(itemId: Int, batchNumber: String): InventoryBatch?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertInventoryBatch(batch: InventoryBatch): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertInventoryBatches(batches: List<InventoryBatch>): List<Long>
 
     @Update
     suspend fun updateInventoryBatch(batch: InventoryBatch)

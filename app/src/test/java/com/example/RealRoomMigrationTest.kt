@@ -327,4 +327,88 @@ class RealRoomMigrationTest {
         db33.close()
         helperMigrate.close()
     }
+
+    @Test
+    fun testRealMigration35To36ExecutesOnSQLiteDatabase() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "test_migration_35_36.db"
+        context.deleteDatabase(dbName)
+
+        val callback35 = object : SupportSQLiteOpenHelper.Callback(35) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `inventory_batches` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `inventoryItemId` INTEGER NOT NULL,
+                        `batchNumber` TEXT NOT NULL,
+                        `stockQuantity` INTEGER NOT NULL,
+                        `expiryDate` INTEGER NOT NULL,
+                        `dateReceived` INTEGER NOT NULL DEFAULT 0,
+                        `supplier` TEXT NOT NULL DEFAULT '',
+                        `price` REAL NOT NULL DEFAULT 0.0
+                    )
+                """.trimIndent())
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+        }
+
+        val config35 = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callback35)
+            .build()
+
+        val helper35 = FrameworkSQLiteOpenHelperFactory().create(config35)
+        val db35 = helper35.writableDatabase
+
+        val cvBatch = ContentValues().apply {
+            put("inventoryItemId", 42)
+            put("batchNumber", "LOT-TEST-35")
+            put("stockQuantity", 50)
+            put("expiryDate", 1800000000000L)
+            put("dateReceived", 1700000000000L)
+            put("supplier", "Emzor Pharma")
+            put("price", 1250.0)
+        }
+        val batchId = db35.insert("inventory_batches", SQLiteDatabase.CONFLICT_NONE, cvBatch)
+        assertTrue(batchId > 0)
+
+        db35.close()
+        helper35.close()
+
+        // Execute MIGRATION_35_36
+        val callbackMigrate = object : SupportSQLiteOpenHelper.Callback(36) {
+            override fun onCreate(db: SupportSQLiteDatabase) {}
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                if (oldVersion == 35 && newVersion == 36) {
+                    PharmacyDatabase.MIGRATION_35_36.migrate(db)
+                }
+            }
+        }
+
+        val configMigrate = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callbackMigrate)
+            .build()
+
+        val helperMigrate = FrameworkSQLiteOpenHelperFactory().create(configMigrate)
+        val db36 = helperMigrate.writableDatabase
+
+        val cursor = db36.query("SELECT * FROM inventory_batches WHERE id = ?", arrayOf(batchId))
+        assertTrue(cursor.moveToFirst())
+        val costPriceIdx = cursor.getColumnIndex("costPrice")
+        val receivedAtIdx = cursor.getColumnIndex("receivedAt")
+        val statusIdx = cursor.getColumnIndex("status")
+        assertTrue("costPrice column must exist", costPriceIdx >= 0)
+        assertTrue("receivedAt column must exist", receivedAtIdx >= 0)
+        assertTrue("status column must exist", statusIdx >= 0)
+
+        assertEquals(1250.0, cursor.getDouble(costPriceIdx), 0.001)
+        assertEquals(1700000000000L, cursor.getLong(receivedAtIdx))
+        assertEquals("ACTIVE", cursor.getString(statusIdx))
+
+        cursor.close()
+        db36.close()
+        helperMigrate.close()
+    }
 }

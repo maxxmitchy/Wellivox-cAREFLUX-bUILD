@@ -30,6 +30,22 @@ class Phase27_4OutboxLineageAndAuthHardeningTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         db = PharmacyDatabase.getDatabase(context)
+        runBlocking {
+            val dao = db.pharmacyDao()
+            dao.clearSyncOutbox()
+            dao.getAllCustomers().first().forEach { dao.deleteCustomer(it) }
+            dao.getAllInventoryItems().first().forEach { dao.deleteInventoryItem(it) }
+        }
+    }
+
+    @org.junit.After
+    fun tearDown() {
+        runBlocking {
+            val dao = db.pharmacyDao()
+            dao.clearSyncOutbox()
+            dao.getAllCustomers().first().forEach { dao.deleteCustomer(it) }
+            dao.getAllInventoryItems().first().forEach { dao.deleteInventoryItem(it) }
+        }
     }
 
     @Test

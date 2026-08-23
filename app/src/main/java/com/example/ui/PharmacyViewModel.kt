@@ -1719,43 +1719,136 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         _lastFailedSmsLog.value = null
     }
 
-    fun recalculateItemStockFromBatches(itemId: Int) {
-        viewModelScope.launch {
-            try {
-                val batches = repository.getBatchesForItem(itemId).first()
-                val totalStock = batches.sumOf { it.stockQuantity }
-                val item = repository.getInventoryItemById(itemId)
-                if (item != null) {
-                    val now = System.currentTimeMillis()
-                    val validBatches = batches.filter { it.expiryDate > now }
-                    val closestExpiry = validBatches.minOfOrNull { it.expiryDate } 
-                        ?: batches.minOfOrNull { it.expiryDate } 
-                        ?: item.expiryDate
+    fun recalculateItemStockFromBatches(itemId: Int) = viewModelScope.launch {
+        recalculateItemStockFromBatchesSuspend(itemId)
+    }
 
-                    val updatedItem = item.copy(
-                        stockQuantity = totalStock,
-                        expiryDate = closestExpiry,
-                        lastUpdated = System.currentTimeMillis()
+    suspend fun recalculateItemStockFromBatchesSuspend(itemId: Int) {
+        try {
+            val item = repository.getInventoryItemById(itemId) ?: return
+            val batches = repository.getBatchesForItem(itemId).first()
+
+            if (batches.isEmpty()) {
+                if (item.stockQuantity > 0) {
+                    // Protect against wiping valid stock: create deterministic legacy batch to back existing stock
+                    val legacyBatchNumber = if (item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None") {
+                        item.batchNumber
+                    } else {
+                        "MIGRATED-LEGACY-${item.id}"
+                    }
+                    val legacyBatch = com.example.data.InventoryBatch(
+                        inventoryItemId = item.id,
+                        batchNumber = legacyBatchNumber,
+                        stockQuantity = item.stockQuantity,
+                        expiryDate = if (item.expiryDate > 0) item.expiryDate else 0L,
+                        price = 0.0,
+                        costPrice = 0.0,
+                        receivedAt = if (item.lastUpdated > 0) item.lastUpdated else System.currentTimeMillis(),
+                        status = com.example.data.BatchStatus.ACTIVE
                     )
-                    saveAndSyncInventoryItemDirectly(updatedItem)
-                    
-                    val map = mapOf(
-                        "id" to updatedItem.id,
-                        "name" to updatedItem.name,
-                        "dosage" to updatedItem.dosage,
-                        "stockQuantity" to updatedItem.stockQuantity,
-                        "minRequiredStock" to updatedItem.minRequiredStock,
-                        "category" to updatedItem.category,
-                        "price" to updatedItem.price,
-                        "expiryDate" to updatedItem.expiryDate,
-                        "lastUpdated" to updatedItem.lastUpdated
-                    )
-                    syncEntityToFirestore("branch_inventory", updatedItem.id.toString(), map)
+                    repository.insertInventoryBatch(legacyBatch)
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
+                return
+            }
+
+            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
+            val totalStock = activeBatches.sumOf { it.stockQuantity }
+            val now = System.currentTimeMillis()
+            val validBatches = activeBatches.filter { it.expiryDate > now }
+            val closestExpiry = validBatches.minOfOrNull { it.expiryDate }
+                ?: activeBatches.minOfOrNull { it.expiryDate }
+                ?: batches.minOfOrNull { it.expiryDate }
+                ?: item.expiryDate
+
+            val updatedItem = item.copy(
+                stockQuantity = totalStock,
+                expiryDate = closestExpiry,
+                lastUpdated = System.currentTimeMillis()
+            )
+            saveAndSyncInventoryItemDirectly(updatedItem)
+
+            val map = mapOf(
+                "id" to updatedItem.id,
+                "name" to updatedItem.name,
+                "dosage" to updatedItem.dosage,
+                "stockQuantity" to updatedItem.stockQuantity,
+                "minRequiredStock" to updatedItem.minRequiredStock,
+                "category" to updatedItem.category,
+                "price" to updatedItem.price,
+                "expiryDate" to updatedItem.expiryDate,
+                "lastUpdated" to updatedItem.lastUpdated
+            )
+            syncEntityToFirestore("branch_inventory", updatedItem.id.toString(), map)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    suspend fun analyzeBatchStockDiscrepancies(): List<BatchReconciliationReport> {
+        val items = repository.allInventoryItems.first()
+        val allBatches = repository.allInventoryBatches.first()
+        val batchesByItem = allBatches.groupBy { it.inventoryItemId }
+
+        return items.map { item ->
+            val batches = batchesByItem[item.id] ?: emptyList()
+            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
+            val totalBatchStock = activeBatches.sumOf { it.stockQuantity }
+            val hasInvalidBatch = batches.any { it.stockQuantity < 0 || it.inventoryItemId != item.id }
+
+            val status = when {
+                hasInvalidBatch -> BatchStockDiscrepancyStatus.INVALID_BATCH
+                batches.isEmpty() -> if (item.stockQuantity == 0) BatchStockDiscrepancyStatus.MATCH else BatchStockDiscrepancyStatus.NO_BATCHES
+                item.stockQuantity == totalBatchStock -> BatchStockDiscrepancyStatus.MATCH
+                item.stockQuantity > totalBatchStock -> BatchStockDiscrepancyStatus.ITEM_GT_BATCHES
+                else -> BatchStockDiscrepancyStatus.BATCHES_GT_ITEM
+            }
+
+            BatchReconciliationReport(
+                itemId = item.id,
+                itemName = "${item.name} ${item.dosage}".trim(),
+                branchId = item.branchId,
+                itemStock = item.stockQuantity,
+                totalBatchStock = totalBatchStock,
+                activeBatchesCount = activeBatches.size,
+                status = status,
+                discrepancy = item.stockQuantity - totalBatchStock
+            )
+        }
+    }
+
+    suspend fun migrateLegacyInventoryBatches(): Pair<Int, Int> {
+        val items = repository.allInventoryItems.first()
+        val allBatches = repository.allInventoryBatches.first()
+        val batchesByItem = allBatches.groupBy { it.inventoryItemId }
+
+        var createdCount = 0
+        var verifiedCount = 0
+
+        for (item in items) {
+            val existingBatches = batchesByItem[item.id] ?: emptyList()
+            if (existingBatches.isEmpty() && item.stockQuantity > 0) {
+                val legacyBatchNumber = if (item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None") {
+                    item.batchNumber
+                } else {
+                    "MIGRATED-LEGACY-${item.id}"
+                }
+                val migrationBatch = com.example.data.InventoryBatch(
+                    inventoryItemId = item.id,
+                    batchNumber = legacyBatchNumber,
+                    stockQuantity = item.stockQuantity,
+                    expiryDate = if (item.expiryDate > 0) item.expiryDate else 0L,
+                    price = 0.0,
+                    costPrice = 0.0,
+                    receivedAt = if (item.lastUpdated > 0) item.lastUpdated else System.currentTimeMillis(),
+                    status = com.example.data.BatchStatus.ACTIVE
+                )
+                repository.insertInventoryBatch(migrationBatch)
+                createdCount++
+            } else {
+                verifiedCount++
             }
         }
+        return Pair(createdCount, verifiedCount)
     }
 
     fun deduplicateLocalInventory() {
