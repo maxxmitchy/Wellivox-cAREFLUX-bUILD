@@ -373,32 +373,26 @@ interface PharmacyDao {
         updatedBatches: List<InventoryBatch>,
         sale: MedicationSale,
         ledgerEntry: InventoryLedgerEntry,
-        outboxRecord: com.example.data.sync.SyncOutboxRecord? = null
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
     ) {
         if (updatedBatches.isEmpty()) {
             throw IllegalArgumentException("No batches provided for checkout deduction")
         }
-        val batchMap = updatedBatches.associateBy { it.id }
         for (batch in updatedBatches) {
             if (batch.stockQuantity < 0) {
                 throw IllegalArgumentException("Batch stockQuantity cannot be negative: ${batch.stockQuantity}")
             }
-            if (batch.inventoryItemId != updatedItem.id && batch.inventoryItemId != 0) {
-                throw IllegalArgumentException("Batch ${batch.id} belongs to item ${batch.inventoryItemId}, not ${updatedItem.id}")
-            }
-            if (batch.id == 0) {
-                insertInventoryBatch(batch.copy(inventoryItemId = updatedItem.id))
-            } else {
+            if (batch.id != 0) {
+                if (batch.inventoryItemId != updatedItem.id) {
+                    throw IllegalArgumentException("Existing batch ${batch.id} has inventoryItemId ${batch.inventoryItemId} which does not match target item ${updatedItem.id}")
+                }
                 updateInventoryBatch(batch)
+            } else {
+                insertInventoryBatch(batch.copy(inventoryItemId = updatedItem.id))
             }
         }
-        val existingBatches = getBatchesForItemDirect(updatedItem.id)
-        val finalBatches = if (existingBatches.isNotEmpty()) {
-            existingBatches.map { existing -> batchMap[existing.id] ?: existing }
-        } else {
-            updatedBatches
-        }
-        val activeBatches = finalBatches.filter { it.status == BatchStatus.ACTIVE || it.status.isBlank() }
+        val allAuthoritativeBatches = getBatchesForItemDirect(updatedItem.id)
+        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE || it.status.isBlank() }
         val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
         if (calculatedTotalStock < 0) {
             throw IllegalArgumentException("Item stockQuantity cannot be negative: $calculatedTotalStock")
@@ -407,13 +401,14 @@ interface PharmacyDao {
         updateInventoryItem(finalItem)
         insertMedicationSale(sale)
         insertInventoryLedgerEntry(ledgerEntry)
-        if (outboxRecord != null) {
-            if (outboxRecord.branchId.isBlank() || outboxRecord.originatingUserUid.isBlank()) {
-                throw IllegalArgumentException("Outbox lineage missing")
-            }
-            if (outboxRecord.payloadJson.isNotBlank()) org.json.JSONObject(outboxRecord.payloadJson)
-            insertOutboxRecord(outboxRecord)
+        if (outboxRecord.branchId.isBlank() || outboxRecord.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage missing")
         }
+        if (outboxRecord.payloadJson.isBlank()) {
+            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+        }
+        org.json.JSONObject(outboxRecord.payloadJson)
+        insertOutboxRecord(outboxRecord)
     }
 
     @Transaction
@@ -421,33 +416,27 @@ interface PharmacyDao {
         updatedItem: InventoryItem,
         updatedBatches: List<InventoryBatch>,
         ledgerEntry: InventoryLedgerEntry,
-        outboxRecord: com.example.data.sync.SyncOutboxRecord? = null,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord,
         taskToUpdate: OperationTask? = null
     ) {
         if (updatedBatches.isEmpty()) {
             throw IllegalArgumentException("No batches provided for physical inventory mutation")
         }
-        val batchMap = updatedBatches.associateBy { it.id }
         for (batch in updatedBatches) {
             if (batch.stockQuantity < 0) {
                 throw IllegalArgumentException("Batch stockQuantity cannot be negative: ${batch.stockQuantity}")
             }
-            if (batch.inventoryItemId != updatedItem.id && batch.inventoryItemId != 0) {
-                throw IllegalArgumentException("Batch ${batch.id} belongs to item ${batch.inventoryItemId}, not ${updatedItem.id}")
-            }
-            if (batch.id == 0) {
-                insertInventoryBatch(batch.copy(inventoryItemId = updatedItem.id))
-            } else {
+            if (batch.id != 0) {
+                if (batch.inventoryItemId != updatedItem.id) {
+                    throw IllegalArgumentException("Existing batch ${batch.id} has inventoryItemId ${batch.inventoryItemId} which does not match target item ${updatedItem.id}")
+                }
                 updateInventoryBatch(batch)
+            } else {
+                insertInventoryBatch(batch.copy(inventoryItemId = updatedItem.id))
             }
         }
-        val existingBatches = getBatchesForItemDirect(updatedItem.id)
-        val finalBatches = if (existingBatches.isNotEmpty()) {
-            existingBatches.map { existing -> batchMap[existing.id] ?: existing }
-        } else {
-            updatedBatches
-        }
-        val activeBatches = finalBatches.filter { it.status == BatchStatus.ACTIVE || it.status.isBlank() }
+        val allAuthoritativeBatches = getBatchesForItemDirect(updatedItem.id)
+        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE || it.status.isBlank() }
         val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
         if (calculatedTotalStock < 0) {
             throw IllegalArgumentException("Item stockQuantity cannot be negative: $calculatedTotalStock")
@@ -455,13 +444,14 @@ interface PharmacyDao {
         val finalItem = updatedItem.copy(stockQuantity = calculatedTotalStock)
         updateInventoryItem(finalItem)
         insertInventoryLedgerEntry(ledgerEntry)
-        if (outboxRecord != null) {
-            if (outboxRecord.branchId.isBlank() || outboxRecord.originatingUserUid.isBlank()) {
-                throw IllegalArgumentException("Outbox lineage missing")
-            }
-            if (outboxRecord.payloadJson.isNotBlank()) org.json.JSONObject(outboxRecord.payloadJson)
-            insertOutboxRecord(outboxRecord)
+        if (outboxRecord.branchId.isBlank() || outboxRecord.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage missing")
         }
+        if (outboxRecord.payloadJson.isBlank()) {
+            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+        }
+        org.json.JSONObject(outboxRecord.payloadJson)
+        insertOutboxRecord(outboxRecord)
         if (taskToUpdate != null) {
             updateOperationTask(taskToUpdate)
         }

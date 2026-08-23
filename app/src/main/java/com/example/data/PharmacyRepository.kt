@@ -58,7 +58,7 @@ class PharmacyRepository(
         updatedBatches: List<InventoryBatch>,
         sale: MedicationSale,
         ledgerEntry: InventoryLedgerEntry,
-        outboxRecord: com.example.data.sync.SyncOutboxRecord? = null
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
     ) {
         pharmacyDao.executeCheckoutTransaction(updatedItem, updatedBatches, sale, ledgerEntry, outboxRecord)
     }
@@ -67,7 +67,7 @@ class PharmacyRepository(
         updatedItem: InventoryItem,
         updatedBatches: List<InventoryBatch>,
         ledgerEntry: InventoryLedgerEntry,
-        outboxRecord: com.example.data.sync.SyncOutboxRecord? = null,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord,
         taskToUpdate: OperationTask? = null
     ) {
         pharmacyDao.executeInventoryBatchMutationTransaction(updatedItem, updatedBatches, ledgerEntry, outboxRecord, taskToUpdate)
