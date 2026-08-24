@@ -617,11 +617,9 @@ class Phase27_11CDurableBatchSynchronizationTest {
         )
 
         val sale = MedicationSale(
-            inventoryItemId = 50,
-            medicationName = "Amoxicillin 500mg",
-            quantity = 5,
-            unitPrice = 1200.0,
-            totalPrice = 6000.0,
+            productName = "Amoxicillin 500mg",
+            quantitySold = 5,
+            salePrice = 1200.0,
             clientTransactionId = "SALE_FAIL_MISMATCH",
             branchId = branchA,
             originatingUserUid = userUid
@@ -632,6 +630,8 @@ class Phase27_11CDurableBatchSynchronizationTest {
             itemName = "Amoxicillin 500mg",
             batchNumber = "BATCH-FOREIGN",
             transactionType = "SALE",
+            debitAccount = "CUSTOMER:POS",
+            creditAccount = "BRANCH:Lagos",
             quantity = 5,
             unitPrice = 1200.0,
             totalValue = 6000.0,
@@ -702,6 +702,8 @@ class Phase27_11CDurableBatchSynchronizationTest {
             itemName = "Paracetamol 500mg",
             batchNumber = "BATCH-FOREIGN-60",
             transactionType = "ADJUSTMENT",
+            debitAccount = "EXPENSE:WriteOff",
+            creditAccount = "BRANCH:Lagos",
             quantity = 20,
             unitPrice = 200.0,
             totalValue = 4000.0,
@@ -756,7 +758,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
         dao.insertInventoryItem(item)
 
         val activeBatch = InventoryBatch(
-            id = 701,
+            id = 0,
             inventoryItemId = 70,
             batchNumber = "BATCH-ACTIVE",
             stockQuantity = 30,
@@ -766,7 +768,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
         )
 
         val expiredBatch = InventoryBatch(
-            id = 702,
+            id = 0,
             inventoryItemId = 70,
             batchNumber = "BATCH-EXPIRED",
             stockQuantity = 20,
@@ -776,7 +778,7 @@ class Phase27_11CDurableBatchSynchronizationTest {
         )
 
         val quarantinedBatch = InventoryBatch(
-            id = 703,
+            id = 0,
             inventoryItemId = 70,
             batchNumber = "BATCH-QUARANTINED",
             stockQuantity = 15,
@@ -790,6 +792,8 @@ class Phase27_11CDurableBatchSynchronizationTest {
             itemName = "Cough Syrup",
             batchNumber = "BATCH-ACTIVE",
             transactionType = "ADJUSTMENT",
+            debitAccount = "EXPENSE:Adjustment",
+            creditAccount = "BRANCH:Lagos",
             quantity = 30,
             unitPrice = 1500.0,
             totalValue = 45000.0,
@@ -817,5 +821,353 @@ class Phase27_11CDurableBatchSynchronizationTest {
         val persistedItem = dao.getInventoryItemById(70)!!
         // Only active batch (stock = 30) should be included in item stockQuantity
         assertEquals("Stock quantity must equal sum of active batches only (30)", 30, persistedItem.stockQuantity)
+    }
+
+    @Test
+    fun testGlobalIdItemConflictFailsClosed() = runBlocking {
+        val branchA = "BRANCH_LAGOS_MAIN"
+        val userUid = "USER_01"
+
+        val itemA = InventoryItem(
+            id = 80,
+            name = "Item A",
+            dosage = "500mg",
+            stockQuantity = 50,
+            minRequiredStock = 10,
+            category = "General",
+            price = 100.0,
+            expiryDate = 1800000000000L,
+            batchNumber = "BATCH-A",
+            supplier = "GSK",
+            unitForm = "Tablet",
+            branchId = branchA,
+            originatingUserUid = userUid
+        )
+        val itemB = InventoryItem(
+            id = 81,
+            name = "Item B",
+            dosage = "250mg",
+            stockQuantity = 0,
+            minRequiredStock = 10,
+            category = "General",
+            price = 200.0,
+            expiryDate = 1800000000000L,
+            batchNumber = "BATCH-B",
+            supplier = "GSK",
+            unitForm = "Tablet",
+            branchId = branchA,
+            originatingUserUid = userUid
+        )
+        dao.insertInventoryItem(itemA)
+        dao.insertInventoryItem(itemB)
+
+        val batchA = InventoryBatch(
+            id = 801,
+            inventoryItemId = 80,
+            batchNumber = "BATCH-A",
+            stockQuantity = 50,
+            expiryDate = 1800000000000L,
+            branchId = branchA,
+            globalId = "GLOBAL-CONFLICT-001",
+            status = BatchStatus.ACTIVE,
+            version = 1L
+        )
+        dao.insertInventoryBatch(batchA)
+
+        // Incoming remote batch claims globalId GLOBAL-CONFLICT-001 but points to itemB (81)
+        val conflictingDoc = mapOf(
+            "inventoryItemId" to 81,
+            "batchNumber" to "BATCH-CONFLICT",
+            "stockQuantity" to 999,
+            "expiryDate" to 1800000000000L,
+            "branchId" to branchA,
+            "version" to 2L,
+            "status" to "ACTIVE",
+            "entityType" to "INVENTORY_BATCH",
+            "globalId" to "GLOBAL-CONFLICT-001"
+        )
+        fakeRemoteDataSource.documents["branch_inventory_${branchA}_batch_conflicting"] = conflictingDoc.toMutableMap()
+
+        val worker = androidx.work.testing.TestListenableWorkerBuilder<CloudSyncWorker>(context).build()
+        val result = worker.doWork()
+        assertEquals(androidx.work.ListenableWorker.Result.success(), result)
+
+        // Invariant: batch 801 must NOT be mutated, inventoryItemId must remain 80, stock must remain 50
+        val localBatch = dao.getBatchByBranchAndGlobalId(branchA, "GLOBAL-CONFLICT-001")!!
+        assertEquals("Inventory item ID must remain 80", 80, localBatch.inventoryItemId)
+        assertEquals("Stock quantity must remain 50", 50, localBatch.stockQuantity)
+        assertEquals("Version must remain 1", 1L, localBatch.version)
+
+        val persistedItemA = dao.getInventoryItemById(80)!!
+        assertEquals("Item A stock must remain 50", 50, persistedItemA.stockQuantity)
+        val persistedItemB = dao.getInventoryItemById(81)!!
+        assertEquals("Item B stock must remain 0", 0, persistedItemB.stockQuantity)
+    }
+
+    @Test
+    fun testGlobalIdIsAuthoritativeOverBatchNumber() = runBlocking {
+        val branchA = "BRANCH_LAGOS_MAIN"
+        val userUid = "USER_01"
+
+        val itemA = InventoryItem(
+            id = 82,
+            name = "Item 82",
+            dosage = "500mg",
+            stockQuantity = 40,
+            minRequiredStock = 10,
+            category = "General",
+            price = 100.0,
+            expiryDate = 1800000000000L,
+            batchNumber = "BATCH-OLD",
+            supplier = "GSK",
+            unitForm = "Tablet",
+            branchId = branchA,
+            originatingUserUid = userUid
+        )
+        dao.insertInventoryItem(itemA)
+
+        val batchA = InventoryBatch(
+            id = 821,
+            inventoryItemId = 82,
+            batchNumber = "BATCH-OLD",
+            stockQuantity = 40,
+            expiryDate = 1800000000000L,
+            branchId = branchA,
+            globalId = "GLOBAL-AUTH-01",
+            status = BatchStatus.ACTIVE,
+            version = 1L
+        )
+        dao.insertInventoryBatch(batchA)
+
+        // Remote batch has same globalId and item, but updated batchNumber and stock
+        val remoteDoc = mapOf(
+            "inventoryItemId" to 82,
+            "batchNumber" to "BATCH-NEW",
+            "stockQuantity" to 60,
+            "expiryDate" to 1800000000000L,
+            "branchId" to branchA,
+            "version" to 2L,
+            "updatedAt" to System.currentTimeMillis(),
+            "status" to "ACTIVE",
+            "entityType" to "INVENTORY_BATCH",
+            "globalId" to "GLOBAL-AUTH-01"
+        )
+        fakeRemoteDataSource.documents["branch_inventory_${branchA}_batch_auth"] = remoteDoc.toMutableMap()
+
+        val worker = androidx.work.testing.TestListenableWorkerBuilder<CloudSyncWorker>(context).build()
+        val result = worker.doWork()
+        assertEquals(androidx.work.ListenableWorker.Result.success(), result)
+
+        val localBatch = dao.getBatchByBranchAndGlobalId(branchA, "GLOBAL-AUTH-01")!!
+        assertEquals("Batch number must be updated to BATCH-NEW", "BATCH-NEW", localBatch.batchNumber)
+        assertEquals("Stock quantity must be updated to 60", 60, localBatch.stockQuantity)
+        assertEquals("Version must be 2", 2L, localBatch.version)
+
+        val persistedItem = dao.getInventoryItemById(82)!!
+        assertEquals("Item stock must be updated to 60", 60, persistedItem.stockQuantity)
+    }
+
+    @Test
+    fun testMissingGlobalIdRejectedSafely() = runBlocking {
+        val branchA = "BRANCH_LAGOS_MAIN"
+        val userUid = "USER_01"
+
+        val itemA = InventoryItem(
+            id = 83,
+            name = "Item 83",
+            dosage = "500mg",
+            stockQuantity = 0,
+            minRequiredStock = 10,
+            category = "General",
+            price = 100.0,
+            expiryDate = 1800000000000L,
+            batchNumber = "BATCH-83",
+            supplier = "GSK",
+            unitForm = "Tablet",
+            branchId = branchA,
+            originatingUserUid = userUid
+        )
+        dao.insertInventoryItem(itemA)
+
+        val invalidDoc = mapOf(
+            "inventoryItemId" to 83,
+            "batchNumber" to "BATCH-NO-GLOBAL",
+            "stockQuantity" to 25,
+            "expiryDate" to 1800000000000L,
+            "branchId" to branchA,
+            "version" to 1L,
+            "status" to "ACTIVE",
+            "entityType" to "INVENTORY_BATCH",
+            "globalId" to "" // Missing global ID
+        )
+        fakeRemoteDataSource.documents["branch_inventory_${branchA}_batch_invalid"] = invalidDoc.toMutableMap()
+
+        val worker = androidx.work.testing.TestListenableWorkerBuilder<CloudSyncWorker>(context).build()
+        val result = worker.doWork()
+        assertEquals(androidx.work.ListenableWorker.Result.success(), result)
+
+        val batches = dao.getBatchesForItemDirect(83)
+        assertTrue("No batch should be created for missing globalId", batches.isEmpty())
+
+        val persistedItem = dao.getInventoryItemById(83)!!
+        assertEquals("Item stock must remain 0", 0, persistedItem.stockQuantity)
+
+        val outbox = dao.getOutboxRecordsForBranch(branchA).first()
+        assertTrue("No outbox records should be generated", outbox.isEmpty())
+    }
+
+    @Test
+    fun testNumericIdFallbackIsRemoved() = runBlocking {
+        val branchA = "BRANCH_LAGOS_MAIN"
+        val userUid = "USER_01"
+
+        val itemA = InventoryItem(
+            id = 84,
+            name = "Item 84",
+            dosage = "500mg",
+            stockQuantity = 30,
+            minRequiredStock = 10,
+            category = "General",
+            price = 100.0,
+            expiryDate = 1800000000000L,
+            batchNumber = "BATCH-84",
+            supplier = "GSK",
+            unitForm = "Tablet",
+            branchId = branchA,
+            originatingUserUid = userUid
+        )
+        dao.insertInventoryItem(itemA)
+
+        val batchA = InventoryBatch(
+            id = 841,
+            inventoryItemId = 84,
+            batchNumber = "BATCH-84",
+            stockQuantity = 30,
+            expiryDate = 1800000000000L,
+            branchId = branchA,
+            globalId = "GLOBAL-LOCAL-841",
+            status = BatchStatus.ACTIVE,
+            version = 1L
+        )
+        dao.insertInventoryBatch(batchA)
+
+        // Remote batch has id=841 but DIFFERENT globalId
+        val remoteDoc = mapOf(
+            "id" to 841,
+            "inventoryItemId" to 84,
+            "batchNumber" to "BATCH-DIFFERENT",
+            "stockQuantity" to 15,
+            "expiryDate" to 1800000000000L,
+            "branchId" to branchA,
+            "version" to 5L,
+            "status" to "ACTIVE",
+            "entityType" to "INVENTORY_BATCH",
+            "globalId" to "DIFFERENT-GLOBAL-ID"
+        )
+        fakeRemoteDataSource.documents["branch_inventory_${branchA}_batch_diff"] = remoteDoc.toMutableMap()
+
+        val worker = androidx.work.testing.TestListenableWorkerBuilder<CloudSyncWorker>(context).build()
+        val result = worker.doWork()
+        assertEquals(androidx.work.ListenableWorker.Result.success(), result)
+
+        val originalBatch = dao.getBatchByBranchAndGlobalId(branchA, "GLOBAL-LOCAL-841")!!
+        assertEquals("Original batch stock must remain untouched", 30, originalBatch.stockQuantity)
+        assertEquals("Original batch version must remain 1", 1L, originalBatch.version)
+    }
+
+    @Test
+    fun testCrossBranchGlobalIdCollisionIsolation() = runBlocking {
+        val branchA = "BRANCH_LAGOS_MAIN"
+        val branchB = "BRANCH_ABUJA_MAIN"
+        val userUid = "USER_01"
+
+        val itemA = InventoryItem(
+            id = 85,
+            name = "Item A in Lagos",
+            dosage = "500mg",
+            stockQuantity = 10,
+            minRequiredStock = 5,
+            category = "General",
+            price = 100.0,
+            expiryDate = 1800000000000L,
+            batchNumber = "BATCH-85",
+            supplier = "GSK",
+            unitForm = "Tablet",
+            branchId = branchA,
+            originatingUserUid = userUid
+        )
+        val itemB = InventoryItem(
+            id = 86,
+            name = "Item B in Abuja",
+            dosage = "500mg",
+            stockQuantity = 20,
+            minRequiredStock = 5,
+            category = "General",
+            price = 100.0,
+            expiryDate = 1800000000000L,
+            batchNumber = "BATCH-86",
+            supplier = "GSK",
+            unitForm = "Tablet",
+            branchId = branchB,
+            originatingUserUid = userUid
+        )
+        dao.insertInventoryItem(itemA)
+        dao.insertInventoryItem(itemB)
+
+        val batchA = InventoryBatch(
+            id = 851,
+            inventoryItemId = 85,
+            batchNumber = "BATCH-85",
+            stockQuantity = 10,
+            expiryDate = 1800000000000L,
+            branchId = branchA,
+            globalId = "GLOBAL-COLLISION-01",
+            status = BatchStatus.ACTIVE,
+            version = 1L
+        )
+        val batchB = InventoryBatch(
+            id = 861,
+            inventoryItemId = 86,
+            batchNumber = "BATCH-86",
+            stockQuantity = 20,
+            expiryDate = 1800000000000L,
+            branchId = branchB,
+            globalId = "GLOBAL-COLLISION-01",
+            status = BatchStatus.ACTIVE,
+            version = 1L
+        )
+        dao.insertInventoryBatch(batchA)
+        dao.insertInventoryBatch(batchB)
+
+        // Remote batch for Branch B with same globalId
+        val remoteDocB = mapOf(
+            "inventoryItemId" to 86,
+            "batchNumber" to "BATCH-86",
+            "stockQuantity" to 50,
+            "expiryDate" to 1800000000000L,
+            "branchId" to branchB,
+            "version" to 2L,
+            "updatedAt" to System.currentTimeMillis(),
+            "status" to "ACTIVE",
+            "entityType" to "INVENTORY_BATCH",
+            "globalId" to "GLOBAL-COLLISION-01"
+        )
+        fakeRemoteDataSource.documents["branch_inventory_${branchB}_batch_col"] = remoteDocB.toMutableMap()
+
+        // Switch worker active branch to Branch B
+        fakeRemoteDataSource.currentBranchId = branchB
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putString("cached_branch_id", branchB)
+            .apply()
+        val worker = androidx.work.testing.TestListenableWorkerBuilder<CloudSyncWorker>(context).build()
+        val result = worker.doWork()
+        assertEquals(androidx.work.ListenableWorker.Result.success(), result)
+
+        val updatedBatchB = dao.getBatchByBranchAndGlobalId(branchB, "GLOBAL-COLLISION-01")!!
+        assertEquals("Branch B batch must be updated to 50", 50, updatedBatchB.stockQuantity)
+
+        val untouchedBatchA = dao.getBatchByBranchAndGlobalId(branchA, "GLOBAL-COLLISION-01")!!
+        assertEquals("Branch A batch must remain untouched at 10", 10, untouchedBatchA.stockQuantity)
     }
 }

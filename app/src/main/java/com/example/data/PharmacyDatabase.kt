@@ -222,14 +222,25 @@ abstract class PharmacyDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE inventory_batches ADD COLUMN originatingUserUid TEXT NOT NULL DEFAULT ''")
                 database.execSQL("ALTER TABLE inventory_batches ADD COLUMN globalId TEXT NOT NULL DEFAULT ''")
 
+                // Tenancy validation: Ensure no legacy batch has missing parent item or blank branchId
+                val cursor = database.query("SELECT COUNT(*) FROM inventory_batches WHERE inventoryItemId NOT IN (SELECT id FROM inventory_items WHERE branchId IS NOT NULL AND branchId != '')")
+                var unownedCount = 0
+                if (cursor.moveToFirst()) {
+                    unownedCount = cursor.getInt(0)
+                }
+                cursor.close()
+                if (unownedCount > 0) {
+                    throw IllegalStateException("Migration 36->37 failed: Found $unownedCount legacy inventory_batches whose parent inventory item is missing or has blank branchId. Tenancy cannot be established without fabrication.")
+                }
+
                 // Deterministic lineage & identity population during migration
                 database.execSQL(
                     "UPDATE inventory_batches SET " +
-                    "branchId = COALESCE((SELECT branchId FROM inventory_items WHERE inventory_items.id = inventory_batches.inventoryItemId AND inventory_items.branchId != ''), 'HEADQUARTERS'), " +
+                    "branchId = (SELECT branchId FROM inventory_items WHERE inventory_items.id = inventory_batches.inventoryItemId), " +
                     "version = CASE WHEN version <= 0 THEN 1 ELSE version END, " +
                     "originatingUserUid = CASE WHEN originatingUserUid = '' OR originatingUserUid IS NULL THEN 'SYSTEM_MIGRATION' ELSE originatingUserUid END, " +
                     "updatedAt = CASE WHEN updatedAt <= 0 THEN COALESCE(NULLIF(receivedAt, 0), NULLIF(dateReceived, 0), 1700000000000) ELSE updatedAt END, " +
-                    "globalId = CASE WHEN globalId = '' OR globalId IS NULL THEN 'BATCH_' || id || '_' || LOWER(HEX(RANDOMBLOB(4))) ELSE globalId END"
+                    "globalId = CASE WHEN globalId = '' OR globalId IS NULL THEN 'BATCH_MIGRATED_' || id ELSE globalId END"
                 )
 
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_inventory_batches_branchId` ON `inventory_batches` (`branchId`)")

@@ -436,7 +436,6 @@ class CloudSyncWorker(
                         val isBatchDoc = entityType == "INVENTORY_BATCH" || (doc["inventoryItemId"] != null && (doc["inventoryItemId"] as? Number)?.toInt() != null && (doc["inventoryItemId"] as? Number)?.toInt() != 0 && doc["batchNumber"] != null)
 
                         if (isBatchDoc) {
-                            val id = (doc["id"] as? Number)?.toInt() ?: 0
                             val inventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt() ?: 0
                             if (inventoryItemId == 0) continue
                             val batchNumber = doc["batchNumber"] as? String ?: ""
@@ -454,22 +453,23 @@ class CloudSyncWorker(
                             val originatingUserUid = doc["originatingUserUid"] as? String ?: ""
                             val globalId = doc["globalId"] as? String ?: ""
 
-                            val parentItem = dao.getInventoryItemById(inventoryItemId)
-                            if (parentItem == null || parentItem.branchId != docBranchId) {
-                                android.util.Log.w("CloudSyncWorker", "Skipping batch doc ingestion: parent item $inventoryItemId missing or branch mismatch")
+                            // MISSING GLOBAL ID MUST NOT CREATE AMBIGUITY
+                            // If incoming remote INVENTORY_BATCH has blank globalId, reject/skip safely without fabricating identity
+                            if (globalId.isBlank()) {
+                                android.util.Log.w("CloudSyncWorker", "Skipping remote batch doc: missing authoritative globalId")
                                 continue
                             }
 
-                            var localBatch = if (globalId.isNotBlank()) dao.getBatchByBranchAndGlobalId(docBranchId, globalId) else null
-                            if (localBatch == null) {
-                                localBatch = dao.getBatchByBranchItemAndBatchNumber(docBranchId, inventoryItemId, batchNumber)
+                            // BRANCH ISOLATION MUST REMAIN FAIL-CLOSED
+                            val parentItem = dao.getInventoryItemById(inventoryItemId)
+                            if (parentItem == null || parentItem.branchId != docBranchId) {
+                                android.util.Log.w("CloudSyncWorker", "Skipping batch doc ingestion: parent item $inventoryItemId missing or branch mismatch (${parentItem?.branchId} vs $docBranchId)")
+                                continue
                             }
-                            if (localBatch == null && id > 0) {
-                                val candidate = dao.getBatchById(id)
-                                if (candidate != null && candidate.inventoryItemId == inventoryItemId && candidate.branchId == docBranchId) {
-                                    localBatch = candidate
-                                }
-                            }
+
+                            // GLOBAL ID MUST BE AUTHORITATIVE FOR MODERN BATCHES
+                            // Resolve ONLY by branchId + globalId. Do NOT fall back to numeric ID or batchNumber.
+                            val localBatch = dao.getBatchByBranchAndGlobalId(docBranchId, globalId)
 
                             if (localBatch == null) {
                                 val newBatch = com.example.data.InventoryBatch(
@@ -488,7 +488,7 @@ class CloudSyncWorker(
                                     version = version,
                                     updatedAt = updatedAt,
                                     originatingUserUid = originatingUserUid,
-                                    globalId = globalId.ifBlank { java.util.UUID.randomUUID().toString() }
+                                    globalId = globalId
                                 )
                                 dao.insertInventoryBatch(newBatch)
 
@@ -496,6 +496,13 @@ class CloudSyncWorker(
                                 val recalculatedStock = activeBatches.sumOf { it.stockQuantity }
                                 dao.updateInventoryItem(parentItem.copy(stockQuantity = recalculatedStock, lastUpdated = syncTime))
                             } else {
+                                // REMOTE GLOBAL ID / ITEM IDENTITY INVARIANT:
+                                // existingBatch.branchId == docBranchId && existingBatch.globalId == globalId && existingBatch.inventoryItemId == inventoryItemId
+                                if (localBatch.branchId != docBranchId || localBatch.globalId != globalId || localBatch.inventoryItemId != inventoryItemId) {
+                                    android.util.Log.w("CloudSyncWorker", "Skipping conflicting remote batch doc: local batch item ${localBatch.inventoryItemId} != incoming $inventoryItemId or branch mismatch (${localBatch.branchId} vs $docBranchId)")
+                                    continue
+                                }
+
                                 if (version > localBatch.version || (version == localBatch.version && updatedAt > localBatch.updatedAt)) {
                                     val updatedBatch = localBatch.copy(
                                         batchNumber = batchNumber,
@@ -511,7 +518,7 @@ class CloudSyncWorker(
                                         version = version,
                                         updatedAt = updatedAt,
                                         originatingUserUid = originatingUserUid,
-                                        globalId = if (globalId.isNotBlank()) globalId else localBatch.globalId
+                                        globalId = globalId
                                     )
                                     dao.updateInventoryBatch(updatedBatch)
 

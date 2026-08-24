@@ -421,6 +421,24 @@ class RealRoomMigrationTest {
         val callback36 = object : SupportSQLiteOpenHelper.Callback(36) {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `inventory_items` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `dosage` TEXT NOT NULL DEFAULT '',
+                        `stockQuantity` INTEGER NOT NULL DEFAULT 0,
+                        `minRequiredStock` INTEGER NOT NULL DEFAULT 0,
+                        `category` TEXT NOT NULL DEFAULT '',
+                        `price` REAL NOT NULL DEFAULT 0.0,
+                        `expiryDate` INTEGER NOT NULL DEFAULT 0,
+                        `batchNumber` TEXT NOT NULL DEFAULT '',
+                        `supplier` TEXT NOT NULL DEFAULT '',
+                        `unitForm` TEXT NOT NULL DEFAULT '',
+                        `lastUpdated` INTEGER NOT NULL DEFAULT 0,
+                        `branchId` TEXT NOT NULL DEFAULT '',
+                        `originatingUserUid` TEXT NOT NULL DEFAULT ''
+                    )
+                """.trimIndent())
+                db.execSQL("""
                     CREATE TABLE IF NOT EXISTS `inventory_batches` (
                         `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                         `inventoryItemId` INTEGER NOT NULL,
@@ -447,6 +465,14 @@ class RealRoomMigrationTest {
 
         val helper36 = FrameworkSQLiteOpenHelperFactory().create(config36)
         val db36 = helper36.writableDatabase
+
+        val cvItem = ContentValues().apply {
+            put("id", 55)
+            put("name", "Amoxicillin 500mg")
+            put("branchId", "BRANCH_LAGOS_MAIN")
+            put("originatingUserUid", "PHARM_01")
+        }
+        db36.insert("inventory_items", SQLiteDatabase.CONFLICT_NONE, cvItem)
 
         val cvBatch = ContentValues().apply {
             put("inventoryItemId", 55)
@@ -504,14 +530,95 @@ class RealRoomMigrationTest {
         val migratedUserUid = cursor.getString(originatingUserUidIdx)
         val migratedGlobalId = cursor.getString(globalIdIdx)
 
-        assertTrue("branchId must not be blank after migration", migratedBranchId.isNotBlank())
+        assertEquals("BRANCH_LAGOS_MAIN", migratedBranchId)
         assertEquals(1L, migratedVersion)
         assertTrue("updatedAt must be populated", migratedUpdatedAt > 0L)
         assertEquals("SYSTEM_MIGRATION", migratedUserUid)
-        assertTrue("globalId must not be blank after migration", migratedGlobalId.isNotBlank())
+        assertEquals("BATCH_MIGRATED_$batchId", migratedGlobalId)
 
         cursor.close()
         db37.close()
         helperMigrate.close()
+    }
+
+    @Test
+    fun testRealMigration36To37FailsOnUnownedLegacyBatches() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "test_migration_36_37_fail.db"
+        context.deleteDatabase(dbName)
+
+        val callback36 = object : SupportSQLiteOpenHelper.Callback(36) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `inventory_items` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `branchId` TEXT NOT NULL DEFAULT ''
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `inventory_batches` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `inventoryItemId` INTEGER NOT NULL,
+                        `batchNumber` TEXT NOT NULL,
+                        `stockQuantity` INTEGER NOT NULL,
+                        `expiryDate` INTEGER NOT NULL
+                    )
+                """.trimIndent())
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+        }
+
+        val config36 = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callback36)
+            .build()
+
+        val helper36 = FrameworkSQLiteOpenHelperFactory().create(config36)
+        val db36 = helper36.writableDatabase
+
+        // Insert an unowned batch (item 999 does not exist in inventory_items)
+        val cvOrphanBatch = ContentValues().apply {
+            put("inventoryItemId", 999)
+            put("batchNumber", "LOT-ORPHAN")
+            put("stockQuantity", 50)
+            put("expiryDate", 1850000000000L)
+        }
+        db36.insert("inventory_batches", SQLiteDatabase.CONFLICT_NONE, cvOrphanBatch)
+
+        db36.close()
+        helper36.close()
+
+        var migrationFailed = false
+        try {
+            val callbackMigrate = object : SupportSQLiteOpenHelper.Callback(37) {
+                override fun onCreate(db: SupportSQLiteDatabase) {}
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                    if (oldVersion == 36 && newVersion == 37) {
+                        PharmacyDatabase.MIGRATION_36_37.migrate(db)
+                    }
+                }
+            }
+
+            val configMigrate = SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(callbackMigrate)
+                .build()
+
+            val helperMigrate = FrameworkSQLiteOpenHelperFactory().create(configMigrate)
+            val db37 = helperMigrate.writableDatabase
+            db37.close()
+            helperMigrate.close()
+        } catch (e: Exception) {
+            migrationFailed = true
+            assertTrue(
+                "Exception should indicate tenancy invariant failure without fabricated tenancy",
+                e.cause?.message?.contains("tenancy cannot be established", ignoreCase = true) == true ||
+                e.message?.contains("tenancy cannot be established", ignoreCase = true) == true
+            )
+        }
+
+        assertTrue("Migration must fail loudly on unowned legacy batches", migrationFailed)
     }
 }
