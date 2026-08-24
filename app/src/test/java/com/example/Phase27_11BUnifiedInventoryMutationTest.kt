@@ -78,7 +78,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             expiryDate = now + 100000000L,
             price = 250.0,
             costPrice = 180.0,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-amx-001"
         )
         val batch2 = InventoryBatch(
             id = 2,
@@ -88,7 +90,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             expiryDate = now + 200000000L,
             price = 250.0,
             costPrice = 180.0,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-amx-002"
         )
         repository.insertInventoryBatch(batch1)
         repository.insertInventoryBatch(batch2)
@@ -178,7 +182,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             expiryDate = now + 50000000L,
             price = 50.0,
             costPrice = 30.0,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-pcm-999"
         )
         repository.insertInventoryBatch(batch)
 
@@ -407,7 +413,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             expiryDate = now + 100000000L,
             price = 150.0,
             costPrice = 90.0,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-ibu-100"
         )
         repository.insertInventoryBatch(batch)
 
@@ -510,7 +518,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             batchNumber = "LOT-B-01",
             stockQuantity = 20,
             expiryDate = now + 1000000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-lot-b-01"
         )
         repository.insertInventoryBatch(batchB)
 
@@ -629,7 +639,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             batchNumber = "BATCH-A",
             stockQuantity = 50,
             expiryDate = now + 1000000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-batch-a"
         )
         repository.insertInventoryBatch(batchA)
 
@@ -644,7 +656,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             batchNumber = "BATCH-B",
             stockQuantity = 20,
             expiryDate = now + 2000000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-batch-b"
         )
 
         val ledger = InventoryLedgerEntry(
@@ -715,7 +729,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             batchNumber = "IBU-01",
             stockQuantity = 50,
             expiryDate = now + 1000000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-ibu-01"
         )
         val batch2 = InventoryBatch(
             id = 503,
@@ -723,7 +739,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             batchNumber = "IBU-02",
             stockQuantity = 30,
             expiryDate = now + 2000000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-ibu-02"
         )
         repository.insertInventoryBatch(batch1)
         repository.insertInventoryBatch(batch2)
@@ -786,7 +804,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             batchNumber = "MET-01",
             stockQuantity = 100,
             expiryDate = now + 1000000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-met-01"
         )
         repository.insertInventoryBatch(batch)
 
@@ -848,7 +868,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             batchNumber = "CIP-01",
             stockQuantity = 50,
             expiryDate = now + 1000000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-cip-01"
         )
         val batch2 = InventoryBatch(
             id = 506,
@@ -856,7 +878,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             batchNumber = "CIP-02",
             stockQuantity = 50,
             expiryDate = now + 2000000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-cip-02"
         )
         repository.insertInventoryBatch(batch1)
         repository.insertInventoryBatch(batch2)
@@ -983,7 +1007,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             batchNumber = "OMP-01",
             stockQuantity = 40,
             expiryDate = now + 1000000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-omp-01"
         )
         repository.insertInventoryBatch(batch)
 
@@ -1053,7 +1079,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             batchNumber = "AML-01",
             stockQuantity = 30,
             expiryDate = now + 1000000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-aml-01"
         )
         repository.insertInventoryBatch(batch)
 
@@ -1121,7 +1149,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             batchNumber = "LOS-01",
             stockQuantity = 50,
             expiryDate = now + 1000000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-los-01"
         )
         repository.insertInventoryBatch(batch)
 
@@ -1189,7 +1219,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             batchNumber = "PARA-SYR-01",
             stockQuantity = 30,
             expiryDate = now + 1000000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-para-syr-01"
         )
         val batch2 = InventoryBatch(
             id = 511,
@@ -1197,7 +1229,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             batchNumber = "PARA-SYR-02",
             stockQuantity = 30,
             expiryDate = now + 2000000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-main",
+            globalId = "g-para-syr-02"
         )
         repository.insertInventoryBatch(batch1)
         repository.insertInventoryBatch(batch2)
@@ -1278,7 +1312,9 @@ class Phase27_11BUnifiedInventoryMutationTest {
             batchNumber = "AMOX-01",
             stockQuantity = 20,
             expiryDate = now + 1000000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-lagos",
+            globalId = "g-amox-01"
         )
         repository.insertInventoryBatch(batch)
 

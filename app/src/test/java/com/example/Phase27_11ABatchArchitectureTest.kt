@@ -210,9 +210,9 @@ class Phase27_11ABatchArchitectureTest {
         val item = InventoryItem(id = 7, name = "Amlodipine", dosage = "5mg", stockQuantity = 100, minRequiredStock = 10, category = "Antihypertensive", branchId = "branch-a", originatingUserUid = "test-user-uid")
         repository.insertInventoryItem(item)
 
-        val b1 = InventoryBatch(id = 1, inventoryItemId = 7, batchNumber = "AML-1", stockQuantity = 25, expiryDate = 1800000000000L, status = BatchStatus.ACTIVE)
-        val b2 = InventoryBatch(id = 2, inventoryItemId = 7, batchNumber = "AML-2", stockQuantity = 35, expiryDate = 1850000000000L, status = BatchStatus.ACTIVE)
-        val b3 = InventoryBatch(id = 3, inventoryItemId = 7, batchNumber = "AML-3", stockQuantity = 40, expiryDate = 1900000000000L, status = BatchStatus.ACTIVE)
+        val b1 = InventoryBatch(id = 1, inventoryItemId = 7, batchNumber = "AML-1", stockQuantity = 25, expiryDate = 1800000000000L, status = BatchStatus.ACTIVE, branchId = "branch-a", globalId = "g-aml-1")
+        val b2 = InventoryBatch(id = 2, inventoryItemId = 7, batchNumber = "AML-2", stockQuantity = 35, expiryDate = 1850000000000L, status = BatchStatus.ACTIVE, branchId = "branch-a", globalId = "g-aml-2")
+        val b3 = InventoryBatch(id = 3, inventoryItemId = 7, batchNumber = "AML-3", stockQuantity = 40, expiryDate = 1900000000000L, status = BatchStatus.ACTIVE, branchId = "branch-a", globalId = "g-aml-3")
         repository.insertInventoryBatch(b1)
         repository.insertInventoryBatch(b2)
         repository.insertInventoryBatch(b3)
@@ -265,8 +265,8 @@ class Phase27_11ABatchArchitectureTest {
         val item = InventoryItem(id = 80, name = "Omeprazole", dosage = "20mg", stockQuantity = 80, minRequiredStock = 10, category = "Gastrointestinal", branchId = "branch-a", originatingUserUid = "test-user-uid")
         repository.insertInventoryItem(item)
 
-        val b1 = InventoryBatch(id = 1, inventoryItemId = 80, batchNumber = "OMP-01", stockQuantity = 30, expiryDate = 1800000000000L)
-        val b2 = InventoryBatch(id = 2, inventoryItemId = 80, batchNumber = "OMP-02", stockQuantity = 50, expiryDate = 1850000000000L)
+        val b1 = InventoryBatch(id = 1, inventoryItemId = 80, batchNumber = "OMP-01", stockQuantity = 30, expiryDate = 1800000000000L, branchId = "branch-a", globalId = "g-omp-1")
+        val b2 = InventoryBatch(id = 2, inventoryItemId = 80, batchNumber = "OMP-02", stockQuantity = 50, expiryDate = 1850000000000L, branchId = "branch-a", globalId = "g-omp-2")
         repository.insertInventoryBatch(b1)
         repository.insertInventoryBatch(b2)
 
@@ -343,7 +343,9 @@ class Phase27_11ABatchArchitectureTest {
             batchNumber = "EXF-EXP",
             stockQuantity = 10,
             expiryDate = now - 100000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-a",
+            globalId = "g-exf-exp"
         )
         val activeBatch = InventoryBatch(
             id = 2,
@@ -351,7 +353,9 @@ class Phase27_11ABatchArchitectureTest {
             batchNumber = "EXF-ACTIVE",
             stockQuantity = 30,
             expiryDate = now + 30000000000L,
-            status = BatchStatus.ACTIVE
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-a",
+            globalId = "g-exf-active"
         )
         repository.insertInventoryBatch(expiredBatch)
         repository.insertInventoryBatch(activeBatch)
