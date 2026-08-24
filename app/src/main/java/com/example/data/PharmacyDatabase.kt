@@ -33,7 +33,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         InventoryLedgerEntry::class,
         com.example.data.sync.SyncOutboxRecord::class
     ],
-    version = 36,
+    version = 37,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -214,6 +214,18 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_36_37 = object : Migration(36, 37) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE inventory_batches ADD COLUMN branchId TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE inventory_batches ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
+                database.execSQL("ALTER TABLE inventory_batches ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE inventory_batches ADD COLUMN originatingUserUid TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE inventory_batches ADD COLUMN globalId TEXT NOT NULL DEFAULT ''")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_inventory_batches_branchId` ON `inventory_batches` (`branchId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_inventory_batches_globalId` ON `inventory_batches` (`globalId`)")
+            }
+        }
+
         @androidx.annotation.VisibleForTesting
         fun setTestInstance(instance: PharmacyDatabase?) {
             INSTANCE = instance
@@ -226,7 +238,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     PharmacyDatabase::class.java,
                     "pharmacy_database"
                 )
-                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36)
+                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37)
                 .build()
                 INSTANCE = instance
                 instance

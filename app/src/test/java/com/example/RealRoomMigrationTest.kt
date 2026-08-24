@@ -411,4 +411,101 @@ class RealRoomMigrationTest {
         db36.close()
         helperMigrate.close()
     }
+
+    @Test
+    fun testRealMigration36To37ExecutesOnSQLiteDatabase() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "test_migration_36_37.db"
+        context.deleteDatabase(dbName)
+
+        val callback36 = object : SupportSQLiteOpenHelper.Callback(36) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `inventory_batches` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `inventoryItemId` INTEGER NOT NULL,
+                        `batchNumber` TEXT NOT NULL,
+                        `stockQuantity` INTEGER NOT NULL,
+                        `expiryDate` INTEGER NOT NULL,
+                        `dateReceived` INTEGER NOT NULL DEFAULT 0,
+                        `supplier` TEXT NOT NULL DEFAULT '',
+                        `price` REAL NOT NULL DEFAULT 0.0,
+                        `costPrice` REAL NOT NULL DEFAULT 0.0,
+                        `receivedAt` INTEGER NOT NULL DEFAULT 0,
+                        `status` TEXT NOT NULL DEFAULT 'ACTIVE'
+                    )
+                """.trimIndent())
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+        }
+
+        val config36 = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callback36)
+            .build()
+
+        val helper36 = FrameworkSQLiteOpenHelperFactory().create(config36)
+        val db36 = helper36.writableDatabase
+
+        val cvBatch = ContentValues().apply {
+            put("inventoryItemId", 55)
+            put("batchNumber", "LOT-TEST-36")
+            put("stockQuantity", 100)
+            put("expiryDate", 1850000000000L)
+            put("dateReceived", 1750000000000L)
+            put("supplier", "Fidson Healthcare")
+            put("price", 2500.0)
+            put("costPrice", 2000.0)
+            put("receivedAt", 1750000000000L)
+            put("status", "ACTIVE")
+        }
+        val batchId = db36.insert("inventory_batches", SQLiteDatabase.CONFLICT_NONE, cvBatch)
+        assertTrue(batchId > 0)
+
+        db36.close()
+        helper36.close()
+
+        // Execute MIGRATION_36_37
+        val callbackMigrate = object : SupportSQLiteOpenHelper.Callback(37) {
+            override fun onCreate(db: SupportSQLiteDatabase) {}
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                if (oldVersion == 36 && newVersion == 37) {
+                    PharmacyDatabase.MIGRATION_36_37.migrate(db)
+                }
+            }
+        }
+
+        val configMigrate = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callbackMigrate)
+            .build()
+
+        val helperMigrate = FrameworkSQLiteOpenHelperFactory().create(configMigrate)
+        val db37 = helperMigrate.writableDatabase
+
+        val cursor = db37.query("SELECT * FROM inventory_batches WHERE id = ?", arrayOf(batchId))
+        assertTrue(cursor.moveToFirst())
+        val branchIdIdx = cursor.getColumnIndex("branchId")
+        val versionIdx = cursor.getColumnIndex("version")
+        val updatedAtIdx = cursor.getColumnIndex("updatedAt")
+        val originatingUserUidIdx = cursor.getColumnIndex("originatingUserUid")
+        val globalIdIdx = cursor.getColumnIndex("globalId")
+
+        assertTrue("branchId column must exist", branchIdIdx >= 0)
+        assertTrue("version column must exist", versionIdx >= 0)
+        assertTrue("updatedAt column must exist", updatedAtIdx >= 0)
+        assertTrue("originatingUserUid column must exist", originatingUserUidIdx >= 0)
+        assertTrue("globalId column must exist", globalIdIdx >= 0)
+
+        assertEquals("", cursor.getString(branchIdIdx))
+        assertEquals(1L, cursor.getLong(versionIdx))
+        assertEquals(0L, cursor.getLong(updatedAtIdx))
+        assertEquals("", cursor.getString(originatingUserUidIdx))
+        assertEquals("", cursor.getString(globalIdIdx))
+
+        cursor.close()
+        db37.close()
+        helperMigrate.close()
+    }
 }

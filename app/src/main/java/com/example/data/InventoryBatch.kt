@@ -19,7 +19,9 @@ object BatchStatus {
     indices = [
         Index(value = ["inventoryItemId"]),
         Index(value = ["batchNumber"]),
-        Index(value = ["status"])
+        Index(value = ["status"]),
+        Index(value = ["branchId"]),
+        Index(value = ["globalId"])
     ]
 )
 data class InventoryBatch(
@@ -33,5 +35,10 @@ data class InventoryBatch(
     val price: Double = 0.0,
     val costPrice: Double = 0.0,
     val receivedAt: Long = 0L,
-    val status: String = BatchStatus.ACTIVE
+    val status: String = BatchStatus.ACTIVE,
+    val branchId: String = "",
+    val version: Long = 1L,
+    val updatedAt: Long = 0L,
+    val originatingUserUid: String = "",
+    val globalId: String = ""
 )

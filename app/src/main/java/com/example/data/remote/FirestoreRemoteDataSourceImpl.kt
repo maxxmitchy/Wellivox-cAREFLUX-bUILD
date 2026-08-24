@@ -957,6 +957,39 @@ class FirestoreRemoteDataSourceImpl(
         }
     }
 
+    override suspend fun upsertBatchWithVersionCheck(
+        collection: String,
+        documentId: String,
+        data: Map<String, Any?>,
+        localVersion: Long
+    ): Result<Unit> {
+        return try {
+            val docRef = firestore.collection(collection).document(documentId)
+            firestore.runTransaction { transaction ->
+                val snapshot = transaction.get(docRef)
+                if (!snapshot.exists()) {
+                    transaction.set(docRef, data)
+                } else {
+                    val remoteVersion = snapshot.getLong("version") ?: 0L
+                    if (localVersion > remoteVersion) {
+                        transaction.set(docRef, data)
+                    } else if (localVersion == remoteVersion) {
+                        transaction.set(docRef, data, com.google.firebase.firestore.SetOptions.merge())
+                    } else {
+                        // localVersion < remoteVersion: remote is newer!
+                        throw com.google.firebase.firestore.FirebaseFirestoreException(
+                            "Version conflict: local version ($localVersion) is older than remote version ($remoteVersion)",
+                            com.google.firebase.firestore.FirebaseFirestoreException.Code.ABORTED
+                        )
+                    }
+                }
+            }.await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun addDocument(collection: String, data: Map<String, Any?>): Result<String> {
         return try {
             val ref = firestore.collection(collection).add(data).await()

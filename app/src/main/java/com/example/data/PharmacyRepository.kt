@@ -8,8 +8,17 @@ import kotlinx.coroutines.flow.Flow
 
 class PharmacyRepository(
     private val pharmacyDao: PharmacyDao,
-    val remoteDataSource: RemoteDataSource = FirestoreRemoteDataSourceImpl()
+    val remoteDataSource: RemoteDataSource = testRemoteDataSource ?: FirestoreRemoteDataSourceImpl()
 ) {
+
+    companion object {
+        @Volatile
+        private var testRemoteDataSource: RemoteDataSource? = null
+
+        fun setTestRemoteDataSource(source: RemoteDataSource?) {
+            testRemoteDataSource = source
+        }
+    }
 
     // --- Remote Observations & Sync Operations ---
     fun getCurrentUserUid(): String? = remoteDataSource.getCurrentUserUid()
@@ -49,6 +58,13 @@ class PharmacyRepository(
 
     suspend fun upsertRemoteDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit> =
         remoteDataSource.upsertDocument(collection, documentId, data)
+
+    suspend fun upsertBatchWithVersionCheck(
+        collection: String,
+        documentId: String,
+        data: Map<String, Any?>,
+        localVersion: Long
+    ): Result<Unit> = remoteDataSource.upsertBatchWithVersionCheck(collection, documentId, data, localVersion)
 
     suspend fun deductInventoryStockOnlineTransaction(branchId: String, itemId: Int, quantity: Int): Result<Unit> =
         remoteDataSource.deductInventoryStockOnlineTransaction(branchId, itemId, quantity)
@@ -92,6 +108,33 @@ class PharmacyRepository(
     suspend fun getBatchCountForItem(itemId: Int): Int {
         return pharmacyDao.getBatchCountForItem(itemId)
     }
+
+    suspend fun insertInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord): Long =
+        pharmacyDao.insertInventoryBatchAndOutbox(batch, outbox)
+
+    suspend fun updateInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord) =
+        pharmacyDao.updateInventoryBatchAndOutbox(batch, outbox)
+
+    suspend fun deleteInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord) =
+        pharmacyDao.deleteInventoryBatchAndOutbox(batch, outbox)
+
+    fun getBatchesForBranch(branchId: String): Flow<List<InventoryBatch>> =
+        pharmacyDao.getBatchesForBranch(branchId)
+
+    suspend fun getBatchesForBranchDirect(branchId: String): List<InventoryBatch> =
+        pharmacyDao.getBatchesForBranchDirect(branchId)
+
+    fun getBatchesForItemAndBranch(itemId: Int, branchId: String): Flow<List<InventoryBatch>> =
+        pharmacyDao.getBatchesForItemAndBranch(itemId, branchId)
+
+    suspend fun getBatchesForItemAndBranchDirect(itemId: Int, branchId: String): List<InventoryBatch> =
+        pharmacyDao.getBatchesForItemAndBranchDirect(itemId, branchId)
+
+    fun getActiveBatchesForItemAndBranch(itemId: Int, branchId: String): Flow<List<InventoryBatch>> =
+        pharmacyDao.getActiveBatchesForItemAndBranch(itemId, branchId)
+
+    suspend fun getActiveBatchesForItemAndBranchDirect(itemId: Int, branchId: String): List<InventoryBatch> =
+        pharmacyDao.getActiveBatchesForItemAndBranchDirect(itemId, branchId)
 
     suspend fun insertMedicationSaleAndOutbox(sale: MedicationSale, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.insertMedicationSaleAndOutbox(sale, outbox)

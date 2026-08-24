@@ -271,6 +271,30 @@ interface PharmacyDao {
     @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId AND batchNumber = :batchNumber LIMIT 1")
     suspend fun getBatchByItemAndBatchNumber(itemId: Int, batchNumber: String): InventoryBatch?
 
+    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId ORDER BY expiryDate ASC")
+    fun getBatchesForBranch(branchId: String): Flow<List<InventoryBatch>>
+
+    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId ORDER BY expiryDate ASC")
+    suspend fun getBatchesForBranchDirect(branchId: String): List<InventoryBatch>
+
+    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND inventoryItemId = :itemId ORDER BY expiryDate ASC")
+    fun getBatchesForItemAndBranch(itemId: Int, branchId: String): Flow<List<InventoryBatch>>
+
+    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND inventoryItemId = :itemId ORDER BY expiryDate ASC")
+    suspend fun getBatchesForItemAndBranchDirect(itemId: Int, branchId: String): List<InventoryBatch>
+
+    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND inventoryItemId = :itemId AND (status = 'ACTIVE' OR status = '' OR status IS NULL) ORDER BY expiryDate ASC")
+    fun getActiveBatchesForItemAndBranch(itemId: Int, branchId: String): Flow<List<InventoryBatch>>
+
+    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND inventoryItemId = :itemId AND (status = 'ACTIVE' OR status = '' OR status IS NULL) ORDER BY expiryDate ASC")
+    suspend fun getActiveBatchesForItemAndBranchDirect(itemId: Int, branchId: String): List<InventoryBatch>
+
+    @Query("SELECT * FROM inventory_batches WHERE globalId = :globalId LIMIT 1")
+    suspend fun getBatchByGlobalId(globalId: String): InventoryBatch?
+
+    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND inventoryItemId = :itemId AND batchNumber = :batchNumber LIMIT 1")
+    suspend fun getBatchByBranchItemAndBatchNumber(branchId: String, itemId: Int, batchNumber: String): InventoryBatch?
+
     @Query("SELECT COUNT(*) FROM inventory_batches WHERE inventoryItemId = :itemId")
     suspend fun getBatchCountForItem(itemId: Int): Int
 
@@ -409,17 +433,29 @@ interface PharmacyDao {
         if (updatedBatches.isEmpty()) {
             throw IllegalArgumentException("No batches provided for checkout deduction")
         }
+        val now = System.currentTimeMillis()
         for (batch in updatedBatches) {
             if (batch.stockQuantity < 0) {
                 throw IllegalArgumentException("Batch stockQuantity cannot be negative: ${batch.stockQuantity}")
             }
+            val nextVersion = if (batch.version <= 0L) 1L else batch.version + 1L
+            val batchBranchId = if (batch.branchId.isBlank()) updatedItem.branchId else batch.branchId
+            val batchUserUid = if (batch.originatingUserUid.isBlank()) outboxRecord.originatingUserUid else batch.originatingUserUid
+            val batchGlobalId = if (batch.globalId.isBlank()) java.util.UUID.randomUUID().toString() else batch.globalId
+            val batchToPersist = batch.copy(
+                branchId = batchBranchId,
+                version = nextVersion,
+                updatedAt = now,
+                originatingUserUid = batchUserUid,
+                globalId = batchGlobalId
+            )
             if (batch.id != 0) {
                 if (batch.inventoryItemId != updatedItem.id) {
                     throw IllegalArgumentException("Existing batch ${batch.id} has inventoryItemId ${batch.inventoryItemId} which does not match target item ${updatedItem.id}")
                 }
-                updateInventoryBatch(batch)
+                updateInventoryBatch(batchToPersist)
             } else {
-                insertInventoryBatch(batch.copy(inventoryItemId = updatedItem.id))
+                insertInventoryBatch(batchToPersist.copy(inventoryItemId = updatedItem.id))
             }
         }
         val allAuthoritativeBatches = getBatchesForItemDirect(updatedItem.id)
@@ -475,17 +511,29 @@ interface PharmacyDao {
         if (updatedBatches.isEmpty()) {
             throw IllegalArgumentException("No batches provided for physical inventory mutation")
         }
+        val now = System.currentTimeMillis()
         for (batch in updatedBatches) {
             if (batch.stockQuantity < 0) {
                 throw IllegalArgumentException("Batch stockQuantity cannot be negative: ${batch.stockQuantity}")
             }
+            val nextVersion = if (batch.version <= 0L) 1L else batch.version + 1L
+            val batchBranchId = if (batch.branchId.isBlank()) updatedItem.branchId else batch.branchId
+            val batchUserUid = if (batch.originatingUserUid.isBlank()) outboxRecord.originatingUserUid else batch.originatingUserUid
+            val batchGlobalId = if (batch.globalId.isBlank()) java.util.UUID.randomUUID().toString() else batch.globalId
+            val batchToPersist = batch.copy(
+                branchId = batchBranchId,
+                version = nextVersion,
+                updatedAt = now,
+                originatingUserUid = batchUserUid,
+                globalId = batchGlobalId
+            )
             if (batch.id != 0) {
                 if (batch.inventoryItemId != updatedItem.id) {
                     throw IllegalArgumentException("Existing batch ${batch.id} has inventoryItemId ${batch.inventoryItemId} which does not match target item ${updatedItem.id}")
                 }
-                updateInventoryBatch(batch)
+                updateInventoryBatch(batchToPersist)
             } else {
-                insertInventoryBatch(batch.copy(inventoryItemId = updatedItem.id))
+                insertInventoryBatch(batchToPersist.copy(inventoryItemId = updatedItem.id))
             }
         }
         val allAuthoritativeBatches = getBatchesForItemDirect(updatedItem.id)
@@ -531,7 +579,15 @@ interface PharmacyDao {
         }
         val itemToInsert = item.copy(stockQuantity = initialBatch.stockQuantity)
         val itemId = insertInventoryItem(itemToInsert)
-        val batchToInsert = initialBatch.copy(inventoryItemId = itemId.toInt())
+        val now = System.currentTimeMillis()
+        val batchToInsert = initialBatch.copy(
+            inventoryItemId = itemId.toInt(),
+            branchId = if (initialBatch.branchId.isBlank()) item.branchId else initialBatch.branchId,
+            originatingUserUid = if (initialBatch.originatingUserUid.isBlank()) outboxRecord.originatingUserUid else initialBatch.originatingUserUid,
+            version = if (initialBatch.version <= 0L) 1L else initialBatch.version,
+            updatedAt = now,
+            globalId = if (initialBatch.globalId.isBlank()) java.util.UUID.randomUUID().toString() else initialBatch.globalId
+        )
         insertInventoryBatch(batchToInsert)
         val ledgerToInsert = ledgerEntry.copy(
             inventoryItemId = itemId.toInt(),
@@ -548,6 +604,59 @@ interface PharmacyDao {
         )
         insertOutboxRecord(updatedOutbox)
         return itemId
+    }
+
+    @Transaction
+    suspend fun insertInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord): Long {
+        if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
+        val jsonObj = org.json.JSONObject(outbox.payloadJson)
+        val now = System.currentTimeMillis()
+        val batchToInsert = batch.copy(
+            branchId = if (batch.branchId.isBlank()) outbox.branchId else batch.branchId,
+            originatingUserUid = if (batch.originatingUserUid.isBlank()) outbox.originatingUserUid else batch.originatingUserUid,
+            version = if (batch.version <= 0L) 1L else batch.version,
+            updatedAt = if (batch.updatedAt <= 0L) now else batch.updatedAt,
+            globalId = if (batch.globalId.isBlank()) java.util.UUID.randomUUID().toString() else batch.globalId
+        )
+        val id = insertInventoryBatch(batchToInsert)
+        jsonObj.put("id", id)
+        jsonObj.put("version", batchToInsert.version)
+        jsonObj.put("globalId", batchToInsert.globalId)
+        val updatedOutbox = outbox.copy(
+            entityId = if (outbox.entityId.isBlank() || outbox.entityId == "0") id.toString() else outbox.entityId,
+            payloadJson = jsonObj.toString()
+        )
+        insertOutboxRecord(updatedOutbox)
+        return id
+    }
+
+    @Transaction
+    suspend fun updateInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord) {
+        if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
+        val now = System.currentTimeMillis()
+        val batchToUpdate = batch.copy(
+            branchId = if (batch.branchId.isBlank()) outbox.branchId else batch.branchId,
+            originatingUserUid = if (batch.originatingUserUid.isBlank()) outbox.originatingUserUid else batch.originatingUserUid,
+            version = if (batch.version <= 0L) 1L else batch.version + 1L,
+            updatedAt = now,
+            globalId = if (batch.globalId.isBlank()) java.util.UUID.randomUUID().toString() else batch.globalId
+        )
+        val jsonObj = if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson) else org.json.JSONObject()
+        jsonObj.put("version", batchToUpdate.version)
+        jsonObj.put("globalId", batchToUpdate.globalId)
+        val updatedOutbox = outbox.copy(
+            payloadJson = jsonObj.toString()
+        )
+        updateInventoryBatch(batchToUpdate)
+        insertOutboxRecord(updatedOutbox)
+    }
+
+    @Transaction
+    suspend fun deleteInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord) {
+        if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
+        if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson)
+        deleteInventoryBatch(batch)
+        insertOutboxRecord(outbox)
     }
 
     @Transaction

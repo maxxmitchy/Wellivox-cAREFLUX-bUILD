@@ -157,6 +157,7 @@ class CloudSyncWorker(
                             val targetCollection = when (inProgressRecord.entityType) {
                                 "CUSTOMER" -> "branch_customers"
                                 "INVENTORY" -> "branch_inventory"
+                                "INVENTORY_BATCH" -> "branch_inventory"
                                 "CUSTOMER_MEDICATION" -> "branch_customer_medications"
                                 "INTERVENTION" -> "branch_interventions"
                                 "TASK" -> "branch_operation_tasks"
@@ -167,6 +168,8 @@ class CloudSyncWorker(
                             if (targetCollection != null) {
                                 val docId = if (inProgressRecord.entityType == "SALE" && inProgressRecord.clientTransactionId.isNotBlank()) {
                                     inProgressRecord.clientTransactionId
+                                } else if (inProgressRecord.entityType == "INVENTORY_BATCH") {
+                                    "${inProgressRecord.branchId}_batch_${inProgressRecord.entityId}"
                                 } else {
                                     "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
                                 }
@@ -190,6 +193,15 @@ class CloudSyncWorker(
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
                                     if (payloadMap.isNotEmpty()) {
                                         uploadResult = repository.upsertRemoteDocument("branch_inventory", docId, payloadMap)
+                                    }
+                                }
+                                "INVENTORY_BATCH" -> {
+                                    val docId = "${inProgressRecord.branchId}_batch_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        val version = (payloadMap["version"] as? Number)?.toLong() ?: 1L
+                                        val batchPayload = payloadMap.toMutableMap()
+                                        batchPayload["entityType"] = "INVENTORY_BATCH"
+                                        uploadResult = repository.upsertBatchWithVersionCheck("branch_inventory", docId, batchPayload, version)
                                     }
                                 }
                                 "CUSTOMER_MEDICATION" -> {
@@ -409,7 +421,7 @@ class CloudSyncWorker(
                 }
 
                 // ==========================================
-                // 4. Bi-directional Inventory (Products) Sync (Remote Ingestion)
+                // 4. Bi-directional Inventory (Products & Batches) Sync (Remote Ingestion)
                 // ==========================================
                 try {
                     val remoteInvDocs = repository.getRemoteDocumentsWhereEquals("branch_inventory", "branchId", branchId).getOrDefault(emptyList())
@@ -419,49 +431,164 @@ class CloudSyncWorker(
                             android.util.Log.w("CloudSyncWorker", "Skipping inventory doc ingestion: branchId mismatch ($docBranchId vs $branchId)")
                             continue
                         }
-                        val id = (doc["id"] as? Number)?.toInt() ?: continue
-                        if (id == 0) continue // Skip placeholder corrupt ID
-                        val name = doc["name"] as? String ?: ""
-                        val dosage = doc["dosage"] as? String ?: ""
-                        val stockQuantity = (doc["stockQuantity"] as? Number)?.toInt() ?: 0
-                        val minRequiredStock = (doc["minRequiredStock"] as? Number)?.toInt() ?: 0
-                        val category = doc["category"] as? String ?: ""
-                        val price = (doc["price"] as? Number)?.toDouble() ?: 0.0
-                        val expiryDate = (doc["expiryDate"] as? Number)?.toLong() ?: 0L
-                        val batchNumber = doc["batchNumber"] as? String ?: ""
-                        val supplier = doc["supplier"] as? String ?: ""
-                        val unitForm = doc["unitForm"] as? String ?: ""
-                        val lastSoldDate = (doc["lastSoldDate"] as? Number)?.toLong() ?: 0L
-                        val totalSoldQuantity = (doc["totalSoldQuantity"] as? Number)?.toInt() ?: 0
-                        val imageUri = doc["imageUri"] as? String
-                        val brand = doc["brand"] as? String ?: ""
-                        val salesStrategy = doc["salesStrategy"] as? String ?: ""
-                        val lastUpdated = (doc["lastUpdated"] as? Number)?.toLong() ?: 0L
 
-                        val localItem = dao.getInventoryItemById(id)
-                        if (localItem == null || lastUpdated > localItem.lastUpdated) {
-                            val newLocalItem = com.example.data.InventoryItem(
-                                id = id,
-                                name = name,
-                                dosage = dosage,
-                                stockQuantity = stockQuantity,
-                                minRequiredStock = minRequiredStock,
-                                category = category,
-                                price = price,
-                                expiryDate = expiryDate,
-                                batchNumber = batchNumber,
-                                supplier = supplier,
-                                unitForm = unitForm,
-                                lastSoldDate = lastSoldDate,
-                                totalSoldQuantity = totalSoldQuantity,
-                                imageUri = imageUri,
-                                brand = brand,
-                                salesStrategy = salesStrategy,
-                                lastUpdated = lastUpdated,
-                                branchId = docBranchId,
-                                originatingUserUid = doc["originatingUserUid"] as? String ?: ""
-                            )
-                            dao.insertInventoryItem(newLocalItem)
+                        val entityType = doc["entityType"] as? String
+                        val isBatchDoc = entityType == "INVENTORY_BATCH" || (doc["inventoryItemId"] != null && (doc["inventoryItemId"] as? Number)?.toInt() != null && (doc["inventoryItemId"] as? Number)?.toInt() != 0 && doc["batchNumber"] != null)
+
+                        if (isBatchDoc) {
+                            val id = (doc["id"] as? Number)?.toInt() ?: 0
+                            val inventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt() ?: 0
+                            if (inventoryItemId == 0) continue
+                            val batchNumber = doc["batchNumber"] as? String ?: ""
+                            if (batchNumber.isBlank()) continue
+                            val stockQuantity = (doc["stockQuantity"] as? Number)?.toInt() ?: 0
+                            val expiryDate = (doc["expiryDate"] as? Number)?.toLong() ?: 0L
+                            val dateReceived = (doc["dateReceived"] as? Number)?.toLong() ?: syncTime
+                            val supplier = doc["supplier"] as? String ?: ""
+                            val price = (doc["price"] as? Number)?.toDouble() ?: 0.0
+                            val costPrice = (doc["costPrice"] as? Number)?.toDouble() ?: price
+                            val receivedAt = (doc["receivedAt"] as? Number)?.toLong() ?: dateReceived
+                            val status = doc["status"] as? String ?: com.example.data.BatchStatus.ACTIVE
+                            val version = (doc["version"] as? Number)?.toLong() ?: 1L
+                            val updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: 0L
+                            val originatingUserUid = doc["originatingUserUid"] as? String ?: ""
+                            val globalId = doc["globalId"] as? String ?: ""
+
+                            val parentItem = dao.getInventoryItemById(inventoryItemId)
+                            if (parentItem == null || parentItem.branchId != docBranchId) {
+                                android.util.Log.w("CloudSyncWorker", "Skipping batch doc ingestion: parent item $inventoryItemId missing or branch mismatch")
+                                continue
+                            }
+
+                            var localBatch = if (globalId.isNotBlank()) dao.getBatchByGlobalId(globalId) else null
+                            if (localBatch == null) {
+                                localBatch = dao.getBatchByBranchItemAndBatchNumber(docBranchId, inventoryItemId, batchNumber)
+                            }
+                            if (localBatch == null && id > 0) {
+                                val candidate = dao.getBatchById(id)
+                                if (candidate != null && candidate.inventoryItemId == inventoryItemId) {
+                                    localBatch = candidate
+                                }
+                            }
+
+                            if (localBatch == null) {
+                                val newBatch = com.example.data.InventoryBatch(
+                                    id = 0,
+                                    inventoryItemId = inventoryItemId,
+                                    batchNumber = batchNumber,
+                                    stockQuantity = stockQuantity,
+                                    expiryDate = expiryDate,
+                                    dateReceived = dateReceived,
+                                    supplier = supplier,
+                                    price = price,
+                                    costPrice = costPrice,
+                                    receivedAt = receivedAt,
+                                    status = status,
+                                    branchId = docBranchId,
+                                    version = version,
+                                    updatedAt = updatedAt,
+                                    originatingUserUid = originatingUserUid,
+                                    globalId = globalId.ifBlank { java.util.UUID.randomUUID().toString() }
+                                )
+                                dao.insertInventoryBatch(newBatch)
+
+                                val activeBatches = dao.getActiveBatchesForItemDirect(inventoryItemId)
+                                val recalculatedStock = activeBatches.sumOf { it.stockQuantity }
+                                dao.updateInventoryItem(parentItem.copy(stockQuantity = recalculatedStock, lastUpdated = syncTime))
+                            } else {
+                                if (version > localBatch.version || (version == localBatch.version && updatedAt > localBatch.updatedAt)) {
+                                    val updatedBatch = localBatch.copy(
+                                        batchNumber = batchNumber,
+                                        stockQuantity = stockQuantity,
+                                        expiryDate = expiryDate,
+                                        dateReceived = dateReceived,
+                                        supplier = supplier,
+                                        price = price,
+                                        costPrice = costPrice,
+                                        receivedAt = receivedAt,
+                                        status = status,
+                                        branchId = docBranchId,
+                                        version = version,
+                                        updatedAt = updatedAt,
+                                        originatingUserUid = originatingUserUid,
+                                        globalId = if (globalId.isNotBlank()) globalId else localBatch.globalId
+                                    )
+                                    dao.updateInventoryBatch(updatedBatch)
+
+                                    val activeBatches = dao.getActiveBatchesForItemDirect(inventoryItemId)
+                                    val recalculatedStock = activeBatches.sumOf { it.stockQuantity }
+                                    dao.updateInventoryItem(parentItem.copy(stockQuantity = recalculatedStock, lastUpdated = syncTime))
+                                }
+                            }
+                        } else {
+                            val id = (doc["id"] as? Number)?.toInt() ?: continue
+                            if (id == 0) continue // Skip placeholder corrupt ID
+                            val name = doc["name"] as? String ?: ""
+                            val dosage = doc["dosage"] as? String ?: ""
+                            val stockQuantity = (doc["stockQuantity"] as? Number)?.toInt() ?: 0
+                            val minRequiredStock = (doc["minRequiredStock"] as? Number)?.toInt() ?: 0
+                            val category = doc["category"] as? String ?: ""
+                            val price = (doc["price"] as? Number)?.toDouble() ?: 0.0
+                            val expiryDate = (doc["expiryDate"] as? Number)?.toLong() ?: 0L
+                            val batchNumber = doc["batchNumber"] as? String ?: ""
+                            val supplier = doc["supplier"] as? String ?: ""
+                            val unitForm = doc["unitForm"] as? String ?: ""
+                            val lastSoldDate = (doc["lastSoldDate"] as? Number)?.toLong() ?: 0L
+                            val totalSoldQuantity = (doc["totalSoldQuantity"] as? Number)?.toInt() ?: 0
+                            val imageUri = doc["imageUri"] as? String
+                            val brand = doc["brand"] as? String ?: ""
+                            val salesStrategy = doc["salesStrategy"] as? String ?: ""
+                            val lastUpdated = (doc["lastUpdated"] as? Number)?.toLong() ?: 0L
+
+                            val localItem = dao.getInventoryItemById(id)
+                            if (localItem == null) {
+                                val newLocalItem = com.example.data.InventoryItem(
+                                    id = id,
+                                    name = name,
+                                    dosage = dosage,
+                                    stockQuantity = stockQuantity,
+                                    minRequiredStock = minRequiredStock,
+                                    category = category,
+                                    price = price,
+                                    expiryDate = expiryDate,
+                                    batchNumber = batchNumber,
+                                    supplier = supplier,
+                                    unitForm = unitForm,
+                                    lastSoldDate = lastSoldDate,
+                                    totalSoldQuantity = totalSoldQuantity,
+                                    imageUri = imageUri,
+                                    brand = brand,
+                                    salesStrategy = salesStrategy,
+                                    lastUpdated = lastUpdated,
+                                    branchId = docBranchId,
+                                    originatingUserUid = doc["originatingUserUid"] as? String ?: ""
+                                )
+                                dao.insertInventoryItem(newLocalItem)
+                            } else if (lastUpdated > localItem.lastUpdated) {
+                                val activeBatches = dao.getActiveBatchesForItemDirect(id)
+                                val finalStock = if (activeBatches.isNotEmpty()) activeBatches.sumOf { it.stockQuantity } else stockQuantity
+                                val updatedLocalItem = localItem.copy(
+                                    name = name,
+                                    dosage = dosage,
+                                    stockQuantity = finalStock,
+                                    minRequiredStock = minRequiredStock,
+                                    category = category,
+                                    price = price,
+                                    expiryDate = expiryDate,
+                                    batchNumber = batchNumber,
+                                    supplier = supplier,
+                                    unitForm = unitForm,
+                                    lastSoldDate = lastSoldDate,
+                                    totalSoldQuantity = totalSoldQuantity,
+                                    imageUri = imageUri,
+                                    brand = brand,
+                                    salesStrategy = salesStrategy,
+                                    lastUpdated = lastUpdated,
+                                    branchId = docBranchId,
+                                    originatingUserUid = doc["originatingUserUid"] as? String ?: ""
+                                )
+                                dao.updateInventoryItem(updatedLocalItem)
+                            }
                         }
                     }
                 } catch (e: Exception) {

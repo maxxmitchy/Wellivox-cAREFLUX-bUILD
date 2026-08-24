@@ -368,6 +368,7 @@ class FakeDeviceRemoteDataSource : RemoteDataSource {
     override suspend fun getDocumentsWhereEquals(collection: String, field: String, value: Any): Result<List<Map<String, Any>>> = Result.success(emptyList())
     override suspend fun getAllDocuments(collection: String): Result<List<Map<String, Any>>> = Result.success(emptyList())
     override suspend fun upsertDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit> = Result.success(Unit)
+    override suspend fun upsertBatchWithVersionCheck(collection: String, documentId: String, data: Map<String, Any?>, localVersion: Long): Result<Unit> = Result.success(Unit)
     override suspend fun addDocument(collection: String, data: Map<String, Any?>): Result<String> = Result.success("id_123")
     override suspend fun deleteDocument(collection: String, documentId: String): Result<Unit> = Result.success(Unit)
 
