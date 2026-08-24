@@ -98,13 +98,6 @@ class PharmacyRepository(
         return pharmacyDao.executeInitialStockIntakeTransaction(item, initialBatch, ledgerEntry, outboxRecord)
     }
 
-    suspend fun migrateLegacyBatchIfEmpty(
-        item: InventoryItem,
-        legacyBatch: InventoryBatch
-    ): Boolean {
-        return pharmacyDao.migrateLegacyBatchIfEmpty(item, legacyBatch)
-    }
-
     suspend fun getBatchCountForItem(itemId: Int): Int {
         return pharmacyDao.getBatchCountForItem(itemId)
     }
@@ -117,24 +110,6 @@ class PharmacyRepository(
 
     suspend fun deleteInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.deleteInventoryBatchAndOutbox(batch, outbox)
-
-    fun getBatchesForBranch(branchId: String): Flow<List<InventoryBatch>> =
-        pharmacyDao.getBatchesForBranch(branchId)
-
-    suspend fun getBatchesForBranchDirect(branchId: String): List<InventoryBatch> =
-        pharmacyDao.getBatchesForBranchDirect(branchId)
-
-    fun getBatchesForItemAndBranch(itemId: Int, branchId: String): Flow<List<InventoryBatch>> =
-        pharmacyDao.getBatchesForItemAndBranch(itemId, branchId)
-
-    suspend fun getBatchesForItemAndBranchDirect(itemId: Int, branchId: String): List<InventoryBatch> =
-        pharmacyDao.getBatchesForItemAndBranchDirect(itemId, branchId)
-
-    fun getActiveBatchesForItemAndBranch(itemId: Int, branchId: String): Flow<List<InventoryBatch>> =
-        pharmacyDao.getActiveBatchesForItemAndBranch(itemId, branchId)
-
-    suspend fun getActiveBatchesForItemAndBranchDirect(itemId: Int, branchId: String): List<InventoryBatch> =
-        pharmacyDao.getActiveBatchesForItemAndBranchDirect(itemId, branchId)
 
     suspend fun insertMedicationSaleAndOutbox(sale: MedicationSale, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.insertMedicationSaleAndOutbox(sale, outbox)
@@ -515,6 +490,42 @@ class PharmacyRepository(
 
     suspend fun getBatchById(id: Int): InventoryBatch? {
         return pharmacyDao.getBatchById(id)
+    }
+
+    fun getBatchesForBranch(branchId: String): Flow<List<InventoryBatch>> {
+        return pharmacyDao.getBatchesForBranch(branchId)
+    }
+
+    suspend fun getBatchesForBranchDirect(branchId: String): List<InventoryBatch> {
+        return pharmacyDao.getBatchesForBranchDirect(branchId)
+    }
+
+    fun getBatchesForItemAndBranch(itemId: Int, branchId: String): Flow<List<InventoryBatch>> {
+        return pharmacyDao.getBatchesForItemAndBranch(itemId, branchId)
+    }
+
+    suspend fun getBatchesForItemAndBranchDirect(itemId: Int, branchId: String): List<InventoryBatch> {
+        return pharmacyDao.getBatchesForItemAndBranchDirect(itemId, branchId)
+    }
+
+    fun getActiveBatchesForItemAndBranch(itemId: Int, branchId: String): Flow<List<InventoryBatch>> {
+        return pharmacyDao.getActiveBatchesForItemAndBranch(itemId, branchId)
+    }
+
+    suspend fun getActiveBatchesForItemAndBranchDirect(itemId: Int, branchId: String): List<InventoryBatch> {
+        return pharmacyDao.getActiveBatchesForItemAndBranchDirect(itemId, branchId)
+    }
+
+    suspend fun getBatchByGlobalId(globalId: String): InventoryBatch? {
+        return pharmacyDao.getBatchByGlobalId(globalId)
+    }
+
+    suspend fun getBatchByBranchAndGlobalId(branchId: String, globalId: String): InventoryBatch? {
+        return pharmacyDao.getBatchByBranchAndGlobalId(branchId, globalId)
+    }
+
+    suspend fun getBatchByBranchItemAndBatchNumber(branchId: String, itemId: Int, batchNumber: String): InventoryBatch? {
+        return pharmacyDao.getBatchByBranchItemAndBatchNumber(branchId, itemId, batchNumber)
     }
 
     fun getBatchesForItem(itemId: Int): Flow<List<InventoryBatch>> {

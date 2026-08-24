@@ -460,13 +460,13 @@ class CloudSyncWorker(
                                 continue
                             }
 
-                            var localBatch = if (globalId.isNotBlank()) dao.getBatchByGlobalId(globalId) else null
+                            var localBatch = if (globalId.isNotBlank()) dao.getBatchByBranchAndGlobalId(docBranchId, globalId) else null
                             if (localBatch == null) {
                                 localBatch = dao.getBatchByBranchItemAndBatchNumber(docBranchId, inventoryItemId, batchNumber)
                             }
                             if (localBatch == null && id > 0) {
                                 val candidate = dao.getBatchById(id)
-                                if (candidate != null && candidate.inventoryItemId == inventoryItemId) {
+                                if (candidate != null && candidate.inventoryItemId == inventoryItemId && candidate.branchId == docBranchId) {
                                     localBatch = candidate
                                 }
                             }
@@ -492,7 +492,7 @@ class CloudSyncWorker(
                                 )
                                 dao.insertInventoryBatch(newBatch)
 
-                                val activeBatches = dao.getActiveBatchesForItemDirect(inventoryItemId)
+                                val activeBatches = dao.getActiveBatchesForItemAndBranchDirect(inventoryItemId, docBranchId)
                                 val recalculatedStock = activeBatches.sumOf { it.stockQuantity }
                                 dao.updateInventoryItem(parentItem.copy(stockQuantity = recalculatedStock, lastUpdated = syncTime))
                             } else {
@@ -515,7 +515,7 @@ class CloudSyncWorker(
                                     )
                                     dao.updateInventoryBatch(updatedBatch)
 
-                                    val activeBatches = dao.getActiveBatchesForItemDirect(inventoryItemId)
+                                    val activeBatches = dao.getActiveBatchesForItemAndBranchDirect(inventoryItemId, docBranchId)
                                     val recalculatedStock = activeBatches.sumOf { it.stockQuantity }
                                     dao.updateInventoryItem(parentItem.copy(stockQuantity = recalculatedStock, lastUpdated = syncTime))
                                 }

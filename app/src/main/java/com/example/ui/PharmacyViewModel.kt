@@ -1880,37 +1880,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     suspend fun recalculateItemStockFromBatchesSuspend(itemId: Int) {
         try {
             val item = repository.getInventoryItemById(itemId) ?: return
-            val batches = repository.getBatchesForItem(itemId).first()
-
-            if (batches.isEmpty()) {
-                if (item.stockQuantity > 0) {
-                    val legacyBatchNumber = if (item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None") {
-                        item.batchNumber
-                    } else {
-                        "MIGRATED-LEGACY-${item.id}"
-                    }
-                    val legacyBatch = com.example.data.InventoryBatch(
-                        inventoryItemId = item.id,
-                        batchNumber = legacyBatchNumber,
-                        stockQuantity = item.stockQuantity,
-                        expiryDate = if (item.expiryDate > 0) item.expiryDate else 0L,
-                        price = 0.0,
-                        costPrice = 0.0,
-                        receivedAt = if (item.lastUpdated > 0) item.lastUpdated else System.currentTimeMillis(),
-                        status = com.example.data.BatchStatus.ACTIVE
-                    )
-                    repository.migrateLegacyBatchIfEmpty(item, legacyBatch)
-                }
-                return
-            }
-
-            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
+            val activeBatches = repository.getActiveBatchesForItemAndBranchDirect(itemId, item.branchId)
             val totalStock = activeBatches.sumOf { it.stockQuantity }
             val now = System.currentTimeMillis()
             val validBatches = activeBatches.filter { it.expiryDate > now }
             val closestExpiry = validBatches.minOfOrNull { it.expiryDate }
                 ?: activeBatches.minOfOrNull { it.expiryDate }
-                ?: batches.minOfOrNull { it.expiryDate }
                 ?: item.expiryDate
 
             val updatedItem = item.copy(
@@ -1929,7 +1904,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 "category" to updatedItem.category,
                 "price" to updatedItem.price,
                 "expiryDate" to updatedItem.expiryDate,
-                "lastUpdated" to updatedItem.lastUpdated
+                "lastUpdated" to updatedItem.lastUpdated,
+                "branchId" to updatedItem.branchId,
+                "originatingUserUid" to updatedItem.originatingUserUid
             )
             syncEntityToFirestore("branch_inventory", updatedItem.id.toString(), map)
         } catch (e: Exception) {
@@ -1943,10 +1920,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         val batchesByItem = allBatches.groupBy { it.inventoryItemId }
 
         return items.map { item ->
-            val batches = batchesByItem[item.id] ?: emptyList()
+            val batches = (batchesByItem[item.id] ?: emptyList()).filter { it.branchId == item.branchId }
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
             val totalBatchStock = activeBatches.sumOf { it.stockQuantity }
-            val hasInvalidBatch = batches.any { it.stockQuantity < 0 || it.inventoryItemId != item.id }
+            val hasInvalidBatch = batches.any { it.stockQuantity < 0 || it.inventoryItemId != item.id || it.branchId != item.branchId }
 
             val status = when {
                 hasInvalidBatch -> BatchStockDiscrepancyStatus.INVALID_BATCH
@@ -1975,28 +1952,53 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         var verifiedCount = 0
 
         for (item in items) {
-            if (item.stockQuantity > 0) {
+            val existingBatches = repository.getBatchesForItemAndBranchDirect(item.id, item.branchId)
+            if (existingBatches.isEmpty() && item.stockQuantity > 0) {
                 val legacyBatchNumber = if (item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None") {
                     item.batchNumber
                 } else {
                     "MIGRATED-LEGACY-${item.id}"
                 }
+                val now = System.currentTimeMillis()
                 val migrationBatch = com.example.data.InventoryBatch(
                     inventoryItemId = item.id,
                     batchNumber = legacyBatchNumber,
                     stockQuantity = item.stockQuantity,
                     expiryDate = if (item.expiryDate > 0) item.expiryDate else 0L,
-                    price = 0.0,
+                    price = item.price,
                     costPrice = 0.0,
-                    receivedAt = if (item.lastUpdated > 0) item.lastUpdated else System.currentTimeMillis(),
+                    receivedAt = if (item.lastUpdated > 0) item.lastUpdated else now,
+                    branchId = item.branchId,
+                    version = 1L,
+                    updatedAt = now,
+                    originatingUserUid = item.originatingUserUid,
+                    globalId = java.util.UUID.randomUUID().toString(),
                     status = com.example.data.BatchStatus.ACTIVE
                 )
-                val wasInserted = repository.migrateLegacyBatchIfEmpty(item, migrationBatch)
-                if (wasInserted) {
-                    createdCount++
-                } else {
-                    verifiedCount++
-                }
+                val outbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = item.branchId,
+                    entityType = "INVENTORY_BATCH",
+                    entityId = migrationBatch.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(mapOf(
+                        "inventoryItemId" to migrationBatch.inventoryItemId,
+                        "batchNumber" to migrationBatch.batchNumber,
+                        "stockQuantity" to migrationBatch.stockQuantity,
+                        "expiryDate" to migrationBatch.expiryDate,
+                        "price" to migrationBatch.price,
+                        "costPrice" to migrationBatch.costPrice,
+                        "receivedAt" to migrationBatch.receivedAt,
+                        "branchId" to migrationBatch.branchId,
+                        "version" to migrationBatch.version,
+                        "updatedAt" to migrationBatch.updatedAt,
+                        "originatingUserUid" to migrationBatch.originatingUserUid,
+                        "globalId" to migrationBatch.globalId,
+                        "status" to migrationBatch.status
+                    )).toString(),
+                    originatingUserUid = item.originatingUserUid
+                )
+                repository.insertInventoryBatchAndOutbox(migrationBatch, outbox)
+                createdCount++
             } else {
                 verifiedCount++
             }
@@ -3398,7 +3400,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
         if (countedQuantity != null) {
             val delta = countedQuantity - item.stockQuantity
-            val batches = repository.getBatchesForItem(item.id).first()
+            val batches = repository.getBatchesForItemAndBranch(item.id, item.branchId).first()
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
             val itemBranchId = item.branchId.ifBlank { getActiveBranchId() }
@@ -6288,7 +6290,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val itemUserUid = item.originatingUserUid.ifBlank { getCurrentUserUid() }
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
 
-            val batches = repository.getBatchesForItem(item.id).first()
+            val batches = repository.getBatchesForItemAndBranch(item.id, itemBranchId).first()
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
             val updatedBatches = mutableListOf<com.example.data.InventoryBatch>()
 
@@ -6526,7 +6528,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     )
                     destinationItemId = finalUpdatedItem.id
 
-                    val batches = repository.getBatchesForItem(destinationItemId).firstOrNull() ?: emptyList()
+                    val batches = repository.getBatchesForItemAndBranch(destinationItemId, itemBranchId).firstOrNull() ?: emptyList()
                     val batchResult = com.example.util.StockTransferPayload.resolveDestinationBatch(batches, destinationItemId, payload)
 
                     if (batchResult.hasConflict) {

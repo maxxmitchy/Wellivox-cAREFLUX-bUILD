@@ -221,8 +221,22 @@ abstract class PharmacyDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE inventory_batches ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
                 database.execSQL("ALTER TABLE inventory_batches ADD COLUMN originatingUserUid TEXT NOT NULL DEFAULT ''")
                 database.execSQL("ALTER TABLE inventory_batches ADD COLUMN globalId TEXT NOT NULL DEFAULT ''")
+
+                // Deterministic lineage & identity population during migration
+                database.execSQL(
+                    "UPDATE inventory_batches SET " +
+                    "branchId = COALESCE((SELECT branchId FROM inventory_items WHERE inventory_items.id = inventory_batches.inventoryItemId AND inventory_items.branchId != ''), 'HEADQUARTERS'), " +
+                    "version = CASE WHEN version <= 0 THEN 1 ELSE version END, " +
+                    "originatingUserUid = CASE WHEN originatingUserUid = '' OR originatingUserUid IS NULL THEN 'SYSTEM_MIGRATION' ELSE originatingUserUid END, " +
+                    "updatedAt = CASE WHEN updatedAt <= 0 THEN COALESCE(NULLIF(receivedAt, 0), NULLIF(dateReceived, 0), 1700000000000) ELSE updatedAt END, " +
+                    "globalId = CASE WHEN globalId = '' OR globalId IS NULL THEN 'BATCH_' || id || '_' || LOWER(HEX(RANDOMBLOB(4))) ELSE globalId END"
+                )
+
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_inventory_batches_branchId` ON `inventory_batches` (`branchId`)")
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_inventory_batches_globalId` ON `inventory_batches` (`globalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_inventory_batches_branchId_globalId` ON `inventory_batches` (`branchId`, `globalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_inventory_batches_branchId_inventoryItemId` ON `inventory_batches` (`branchId`, `inventoryItemId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_inventory_batches_branchId_inventoryItemId_batchNumber` ON `inventory_batches` (`branchId`, `inventoryItemId`, `batchNumber`)")
             }
         }
 

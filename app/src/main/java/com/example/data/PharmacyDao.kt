@@ -292,6 +292,9 @@ interface PharmacyDao {
     @Query("SELECT * FROM inventory_batches WHERE globalId = :globalId LIMIT 1")
     suspend fun getBatchByGlobalId(globalId: String): InventoryBatch?
 
+    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND globalId = :globalId LIMIT 1")
+    suspend fun getBatchByBranchAndGlobalId(branchId: String, globalId: String): InventoryBatch?
+
     @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND inventoryItemId = :itemId AND batchNumber = :batchNumber LIMIT 1")
     suspend fun getBatchByBranchItemAndBatchNumber(branchId: String, itemId: Int, batchNumber: String): InventoryBatch?
 
@@ -438,6 +441,9 @@ interface PharmacyDao {
             if (batch.stockQuantity < 0) {
                 throw IllegalArgumentException("Batch stockQuantity cannot be negative: ${batch.stockQuantity}")
             }
+            if (batch.branchId.isNotBlank() && batch.branchId != updatedItem.branchId) {
+                throw IllegalArgumentException("Batch branchId (${batch.branchId}) does not match target item branchId (${updatedItem.branchId})")
+            }
             val nextVersion = if (batch.version <= 0L) 1L else batch.version + 1L
             val batchBranchId = if (batch.branchId.isBlank()) updatedItem.branchId else batch.branchId
             val batchUserUid = if (batch.originatingUserUid.isBlank()) outboxRecord.originatingUserUid else batch.originatingUserUid
@@ -458,7 +464,7 @@ interface PharmacyDao {
                 insertInventoryBatch(batchToPersist.copy(inventoryItemId = updatedItem.id))
             }
         }
-        val allAuthoritativeBatches = getBatchesForItemDirect(updatedItem.id)
+        val allAuthoritativeBatches = getBatchesForItemAndBranchDirect(updatedItem.id, updatedItem.branchId)
         val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE || it.status.isBlank() }
         val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
         if (calculatedTotalStock < 0) {
@@ -516,6 +522,9 @@ interface PharmacyDao {
             if (batch.stockQuantity < 0) {
                 throw IllegalArgumentException("Batch stockQuantity cannot be negative: ${batch.stockQuantity}")
             }
+            if (batch.branchId.isNotBlank() && batch.branchId != updatedItem.branchId) {
+                throw IllegalArgumentException("Batch branchId (${batch.branchId}) does not match target item branchId (${updatedItem.branchId})")
+            }
             val nextVersion = if (batch.version <= 0L) 1L else batch.version + 1L
             val batchBranchId = if (batch.branchId.isBlank()) updatedItem.branchId else batch.branchId
             val batchUserUid = if (batch.originatingUserUid.isBlank()) outboxRecord.originatingUserUid else batch.originatingUserUid
@@ -536,7 +545,7 @@ interface PharmacyDao {
                 insertInventoryBatch(batchToPersist.copy(inventoryItemId = updatedItem.id))
             }
         }
-        val allAuthoritativeBatches = getBatchesForItemDirect(updatedItem.id)
+        val allAuthoritativeBatches = getBatchesForItemAndBranchDirect(updatedItem.id, updatedItem.branchId)
         val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE || it.status.isBlank() }
         val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
         if (calculatedTotalStock < 0) {
@@ -657,19 +666,6 @@ interface PharmacyDao {
         if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson)
         deleteInventoryBatch(batch)
         insertOutboxRecord(outbox)
-    }
-
-    @Transaction
-    suspend fun migrateLegacyBatchIfEmpty(
-        item: InventoryItem,
-        legacyBatch: InventoryBatch
-    ): Boolean {
-        val count = getBatchCountForItem(item.id)
-        if (count == 0 && item.stockQuantity > 0) {
-            insertInventoryBatch(legacyBatch)
-            return true
-        }
-        return false
     }
 
     @Transaction

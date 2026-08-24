@@ -498,11 +498,17 @@ class RealRoomMigrationTest {
         assertTrue("originatingUserUid column must exist", originatingUserUidIdx >= 0)
         assertTrue("globalId column must exist", globalIdIdx >= 0)
 
-        assertEquals("", cursor.getString(branchIdIdx))
-        assertEquals(1L, cursor.getLong(versionIdx))
-        assertEquals(0L, cursor.getLong(updatedAtIdx))
-        assertEquals("", cursor.getString(originatingUserUidIdx))
-        assertEquals("", cursor.getString(globalIdIdx))
+        val migratedBranchId = cursor.getString(branchIdIdx)
+        val migratedVersion = cursor.getLong(versionIdx)
+        val migratedUpdatedAt = cursor.getLong(updatedAtIdx)
+        val migratedUserUid = cursor.getString(originatingUserUidIdx)
+        val migratedGlobalId = cursor.getString(globalIdIdx)
+
+        assertTrue("branchId must not be blank after migration", migratedBranchId.isNotBlank())
+        assertEquals(1L, migratedVersion)
+        assertTrue("updatedAt must be populated", migratedUpdatedAt > 0L)
+        assertEquals("SYSTEM_MIGRATION", migratedUserUid)
+        assertTrue("globalId must not be blank after migration", migratedGlobalId.isNotBlank())
 
         cursor.close()
         db37.close()

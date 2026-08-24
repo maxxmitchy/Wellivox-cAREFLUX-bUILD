@@ -21,7 +21,10 @@ object BatchStatus {
         Index(value = ["batchNumber"]),
         Index(value = ["status"]),
         Index(value = ["branchId"]),
-        Index(value = ["globalId"])
+        Index(value = ["globalId"]),
+        Index(value = ["branchId", "globalId"]),
+        Index(value = ["branchId", "inventoryItemId"]),
+        Index(value = ["branchId", "inventoryItemId", "batchNumber"])
     ]
 )
 data class InventoryBatch(

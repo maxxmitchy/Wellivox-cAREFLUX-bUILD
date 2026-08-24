@@ -554,4 +554,268 @@ class Phase27_11CDurableBatchSynchronizationTest {
         val itemAfterSync = dao.getInventoryItemById(20)!!
         assertEquals("Stock must remain 0", 0, itemAfterSync.stockQuantity)
     }
+
+    @Test
+    fun testBatchLookupIsStrictlyBranchScoped() = runBlocking {
+        val branchA = "BRANCH_LAGOS_MAIN"
+        val branchB = "BRANCH_ABUJA_MAIN"
+        val globalId = "GLOBAL-BATCH-UUID-12345"
+
+        val batchA = InventoryBatch(
+            id = 100,
+            inventoryItemId = 1,
+            batchNumber = "BATCH-A-01",
+            stockQuantity = 50,
+            expiryDate = 1800000000000L,
+            branchId = branchA,
+            globalId = globalId,
+            status = BatchStatus.ACTIVE
+        )
+        dao.insertInventoryBatch(batchA)
+
+        // Lookup in Branch A should succeed
+        val foundA = dao.getBatchByBranchAndGlobalId(branchA, globalId)
+        assertNotNull("Batch must be found in Branch A", foundA)
+        assertEquals("Batch ID must match", 100, foundA?.id)
+
+        // Lookup in Branch B with same globalId MUST return null
+        val foundB = dao.getBatchByBranchAndGlobalId(branchB, globalId)
+        assertNull("Batch must NOT be found when queried under Branch B", foundB)
+    }
+
+    @Test
+    fun testCheckoutFailsClosedOnBatchBranchMismatch() = runBlocking {
+        val branchA = "BRANCH_LAGOS_MAIN"
+        val branchB = "BRANCH_ABUJA_MAIN"
+        val userUid = "USER_01"
+
+        val item = InventoryItem(
+            id = 50,
+            name = "Amoxicillin 500mg",
+            dosage = "500mg",
+            stockQuantity = 100,
+            minRequiredStock = 10,
+            category = "Antibiotic",
+            price = 1200.0,
+            expiryDate = 1800000000000L,
+            batchNumber = "BATCH-50",
+            supplier = "GSK",
+            unitForm = "Capsule",
+            branchId = branchA,
+            originatingUserUid = userUid
+        )
+        dao.insertInventoryItem(item)
+
+        val batchFromBranchB = InventoryBatch(
+            id = 501,
+            inventoryItemId = 50,
+            batchNumber = "BATCH-FOREIGN",
+            stockQuantity = 10,
+            expiryDate = 1800000000000L,
+            branchId = branchB,
+            status = BatchStatus.ACTIVE
+        )
+
+        val sale = MedicationSale(
+            inventoryItemId = 50,
+            medicationName = "Amoxicillin 500mg",
+            quantity = 5,
+            unitPrice = 1200.0,
+            totalPrice = 6000.0,
+            clientTransactionId = "SALE_FAIL_MISMATCH",
+            branchId = branchA,
+            originatingUserUid = userUid
+        )
+
+        val ledgerEntry = InventoryLedgerEntry(
+            inventoryItemId = 50,
+            itemName = "Amoxicillin 500mg",
+            batchNumber = "BATCH-FOREIGN",
+            transactionType = "SALE",
+            quantity = 5,
+            unitPrice = 1200.0,
+            totalValue = 6000.0,
+            branchId = branchA
+        )
+
+        val outbox = SyncOutboxRecord(
+            branchId = branchA,
+            entityType = "SALE",
+            entityId = "1",
+            operationType = "INSERT",
+            payloadJson = "{\"id\":1}",
+            originatingUserUid = userUid,
+            clientTransactionId = "SALE_FAIL_MISMATCH"
+        )
+
+        var thrown = false
+        try {
+            dao.executeCheckoutTransaction(
+                updatedItem = item,
+                updatedBatches = listOf(batchFromBranchB),
+                sale = sale,
+                ledgerEntry = ledgerEntry,
+                outboxRecord = outbox
+            )
+        } catch (e: IllegalArgumentException) {
+            thrown = true
+            assertTrue("Error message must indicate branch mismatch", e.message?.contains("branchId") == true)
+        }
+        assertTrue("Transaction must throw IllegalArgumentException on branch mismatch", thrown)
+    }
+
+    @Test
+    fun testMutationFailsClosedOnBatchBranchMismatch() = runBlocking {
+        val branchA = "BRANCH_LAGOS_MAIN"
+        val branchB = "BRANCH_ABUJA_MAIN"
+        val userUid = "USER_01"
+
+        val item = InventoryItem(
+            id = 60,
+            name = "Paracetamol 500mg",
+            dosage = "500mg",
+            stockQuantity = 50,
+            minRequiredStock = 10,
+            category = "Analgesic",
+            price = 200.0,
+            expiryDate = 1800000000000L,
+            batchNumber = "BATCH-60",
+            supplier = "Emzor",
+            unitForm = "Tablet",
+            branchId = branchA,
+            originatingUserUid = userUid
+        )
+        dao.insertInventoryItem(item)
+
+        val foreignBatch = InventoryBatch(
+            id = 601,
+            inventoryItemId = 60,
+            batchNumber = "BATCH-FOREIGN-60",
+            stockQuantity = 20,
+            expiryDate = 1800000000000L,
+            branchId = branchB,
+            status = BatchStatus.ACTIVE
+        )
+
+        val ledgerEntry = InventoryLedgerEntry(
+            inventoryItemId = 60,
+            itemName = "Paracetamol 500mg",
+            batchNumber = "BATCH-FOREIGN-60",
+            transactionType = "ADJUSTMENT",
+            quantity = 20,
+            unitPrice = 200.0,
+            totalValue = 4000.0,
+            branchId = branchA
+        )
+
+        val outbox = SyncOutboxRecord(
+            branchId = branchA,
+            entityType = "INVENTORY",
+            entityId = "60",
+            operationType = "UPSERT",
+            payloadJson = "{\"id\":60}",
+            originatingUserUid = userUid,
+            clientTransactionId = "MUT_FAIL_MISMATCH"
+        )
+
+        var thrown = false
+        try {
+            dao.executeInventoryBatchMutationTransaction(
+                updatedItem = item,
+                updatedBatches = listOf(foreignBatch),
+                ledgerEntry = ledgerEntry,
+                outboxRecord = outbox
+            )
+        } catch (e: IllegalArgumentException) {
+            thrown = true
+            assertTrue("Error message must indicate branch mismatch", e.message?.contains("branchId") == true)
+        }
+        assertTrue("Transaction must throw IllegalArgumentException on branch mismatch", thrown)
+    }
+
+    @Test
+    fun testStockDerivedAuthoritativelyFromActiveBatchesOnly() = runBlocking {
+        val branchId = "BRANCH_LAGOS_MAIN"
+        val userUid = "USER_01"
+
+        val item = InventoryItem(
+            id = 70,
+            name = "Cough Syrup",
+            dosage = "100ml",
+            stockQuantity = 0,
+            minRequiredStock = 5,
+            category = "Respiratory",
+            price = 1500.0,
+            expiryDate = 1800000000000L,
+            batchNumber = "BATCH-70",
+            supplier = "PZ Cussons",
+            unitForm = "Bottle",
+            branchId = branchId,
+            originatingUserUid = userUid
+        )
+        dao.insertInventoryItem(item)
+
+        val activeBatch = InventoryBatch(
+            id = 701,
+            inventoryItemId = 70,
+            batchNumber = "BATCH-ACTIVE",
+            stockQuantity = 30,
+            expiryDate = 1800000000000L,
+            branchId = branchId,
+            status = BatchStatus.ACTIVE
+        )
+
+        val expiredBatch = InventoryBatch(
+            id = 702,
+            inventoryItemId = 70,
+            batchNumber = "BATCH-EXPIRED",
+            stockQuantity = 20,
+            expiryDate = 1600000000000L,
+            branchId = branchId,
+            status = BatchStatus.EXPIRED
+        )
+
+        val quarantinedBatch = InventoryBatch(
+            id = 703,
+            inventoryItemId = 70,
+            batchNumber = "BATCH-QUARANTINED",
+            stockQuantity = 15,
+            expiryDate = 1800000000000L,
+            branchId = branchId,
+            status = BatchStatus.QUARANTINED
+        )
+
+        val ledgerEntry = InventoryLedgerEntry(
+            inventoryItemId = 70,
+            itemName = "Cough Syrup",
+            batchNumber = "BATCH-ACTIVE",
+            transactionType = "ADJUSTMENT",
+            quantity = 30,
+            unitPrice = 1500.0,
+            totalValue = 45000.0,
+            branchId = branchId
+        )
+
+        val outbox = SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "INVENTORY",
+            entityId = "70",
+            operationType = "UPSERT",
+            payloadJson = "{\"id\":70}",
+            originatingUserUid = userUid,
+            clientTransactionId = "MUT_70"
+        )
+
+        // Mutate with all three batches
+        dao.executeInventoryBatchMutationTransaction(
+            updatedItem = item,
+            updatedBatches = listOf(activeBatch, expiredBatch, quarantinedBatch),
+            ledgerEntry = ledgerEntry,
+            outboxRecord = outbox
+        )
+
+        val persistedItem = dao.getInventoryItemById(70)!!
+        // Only active batch (stock = 30) should be included in item stockQuantity
+        assertEquals("Stock quantity must equal sum of active batches only (30)", 30, persistedItem.stockQuantity)
+    }
 }
