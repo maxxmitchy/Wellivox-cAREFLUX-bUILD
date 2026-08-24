@@ -31,9 +31,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         UserBranchAccess::class,
         CustomerBranch::class,
         InventoryLedgerEntry::class,
-        com.example.data.sync.SyncOutboxRecord::class
+        com.example.data.sync.SyncOutboxRecord::class,
+        SaleTransaction::class,
+        SaleLineItem::class,
+        SaleLineBatchAllocation::class
     ],
-    version = 37,
+    version = 38,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -251,6 +254,87 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_37_38 = object : Migration(37, 38) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE `receipts` ADD COLUMN `clientTransactionId` TEXT NOT NULL DEFAULT ''")
+
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `sale_transactions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `clientTransactionId` TEXT NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `customerId` INTEGER,
+                        `customerNameSnapshot` TEXT NOT NULL DEFAULT '',
+                        `createdAt` INTEGER NOT NULL,
+                        `completedAt` INTEGER NOT NULL,
+                        `subtotal` REAL NOT NULL DEFAULT 0.0,
+                        `discountTotal` REAL NOT NULL DEFAULT 0.0,
+                        `deliveryFee` REAL NOT NULL DEFAULT 0.0,
+                        `taxTotal` REAL NOT NULL DEFAULT 0.0,
+                        `grandTotal` REAL NOT NULL DEFAULT 0.0,
+                        `paymentMethod` TEXT NOT NULL DEFAULT 'Cash',
+                        `paymentStatus` TEXT NOT NULL DEFAULT 'Paid',
+                        `status` TEXT NOT NULL DEFAULT 'COMPLETED',
+                        `overrideReason` TEXT,
+                        `prescribingDoctor` TEXT,
+                        `prescriptionRef` TEXT,
+                        `originatingUserUid` TEXT NOT NULL DEFAULT '',
+                        `version` INTEGER NOT NULL DEFAULT 1
+                    )
+                """.trimIndent())
+
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_sale_transactions_clientTransactionId` ON `sale_transactions` (`clientTransactionId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_transactions_branchId` ON `sale_transactions` (`branchId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_transactions_customerId` ON `sale_transactions` (`customerId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_transactions_createdAt` ON `sale_transactions` (`createdAt`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_transactions_branchId_createdAt` ON `sale_transactions` (`branchId`, `createdAt`)")
+
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `sale_line_items` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `saleTransactionId` INTEGER NOT NULL,
+                        `clientTransactionId` TEXT NOT NULL DEFAULT '',
+                        `inventoryItemId` INTEGER NOT NULL,
+                        `productNameSnapshot` TEXT NOT NULL DEFAULT '',
+                        `quantity` INTEGER NOT NULL,
+                        `unitPrice` REAL NOT NULL,
+                        `unitCost` REAL NOT NULL,
+                        `discount` REAL NOT NULL DEFAULT 0.0,
+                        `lineTotal` REAL NOT NULL,
+                        `branchId` TEXT NOT NULL DEFAULT '',
+                        `version` INTEGER NOT NULL DEFAULT 1
+                    )
+                """.trimIndent())
+
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_line_items_saleTransactionId` ON `sale_line_items` (`saleTransactionId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_line_items_clientTransactionId` ON `sale_line_items` (`clientTransactionId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_line_items_inventoryItemId` ON `sale_line_items` (`inventoryItemId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_line_items_branchId` ON `sale_line_items` (`branchId`)")
+
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `sale_line_batch_allocations` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `saleLineItemId` INTEGER NOT NULL,
+                        `clientTransactionId` TEXT NOT NULL DEFAULT '',
+                        `inventoryItemId` INTEGER NOT NULL,
+                        `inventoryBatchId` INTEGER NOT NULL,
+                        `batchGlobalId` TEXT NOT NULL,
+                        `batchNumberSnapshot` TEXT NOT NULL DEFAULT '',
+                        `quantity` INTEGER NOT NULL,
+                        `unitCost` REAL NOT NULL,
+                        `branchId` TEXT NOT NULL DEFAULT ''
+                    )
+                """.trimIndent())
+
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_line_batch_allocations_saleLineItemId` ON `sale_line_batch_allocations` (`saleLineItemId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_line_batch_allocations_clientTransactionId` ON `sale_line_batch_allocations` (`clientTransactionId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_line_batch_allocations_inventoryItemId` ON `sale_line_batch_allocations` (`inventoryItemId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_line_batch_allocations_inventoryBatchId` ON `sale_line_batch_allocations` (`inventoryBatchId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_line_batch_allocations_batchGlobalId` ON `sale_line_batch_allocations` (`batchGlobalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_line_batch_allocations_branchId` ON `sale_line_batch_allocations` (`branchId`)")
+            }
+        }
+
         @androidx.annotation.VisibleForTesting
         fun setTestInstance(instance: PharmacyDatabase?) {
             INSTANCE = instance
@@ -263,7 +347,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     PharmacyDatabase::class.java,
                     "pharmacy_database"
                 )
-                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37)
+                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38)
                 .build()
                 INSTANCE = instance
                 instance

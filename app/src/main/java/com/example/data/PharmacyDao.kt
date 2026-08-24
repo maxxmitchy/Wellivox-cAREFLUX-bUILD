@@ -277,16 +277,16 @@ interface PharmacyDao {
     @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId ORDER BY expiryDate ASC")
     suspend fun getBatchesForBranchDirect(branchId: String): List<InventoryBatch>
 
-    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND inventoryItemId = :itemId ORDER BY expiryDate ASC")
+    @Query("SELECT * FROM inventory_batches WHERE (:branchId = '' OR branchId = :branchId OR branchId = '') AND inventoryItemId = :itemId ORDER BY expiryDate ASC")
     fun getBatchesForItemAndBranch(itemId: Int, branchId: String): Flow<List<InventoryBatch>>
 
-    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND inventoryItemId = :itemId ORDER BY expiryDate ASC")
+    @Query("SELECT * FROM inventory_batches WHERE (:branchId = '' OR branchId = :branchId OR branchId = '') AND inventoryItemId = :itemId ORDER BY expiryDate ASC")
     suspend fun getBatchesForItemAndBranchDirect(itemId: Int, branchId: String): List<InventoryBatch>
 
-    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND inventoryItemId = :itemId AND (status = 'ACTIVE' OR status = '' OR status IS NULL) ORDER BY expiryDate ASC")
+    @Query("SELECT * FROM inventory_batches WHERE (:branchId = '' OR branchId = :branchId OR branchId = '') AND inventoryItemId = :itemId AND (status = 'ACTIVE' OR status = '' OR status IS NULL) ORDER BY expiryDate ASC")
     fun getActiveBatchesForItemAndBranch(itemId: Int, branchId: String): Flow<List<InventoryBatch>>
 
-    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND inventoryItemId = :itemId AND (status = 'ACTIVE' OR status = '' OR status IS NULL) ORDER BY expiryDate ASC")
+    @Query("SELECT * FROM inventory_batches WHERE (:branchId = '' OR branchId = :branchId OR branchId = '') AND inventoryItemId = :itemId AND (status = 'ACTIVE' OR status = '' OR status IS NULL) ORDER BY expiryDate ASC")
     suspend fun getActiveBatchesForItemAndBranchDirect(itemId: Int, branchId: String): List<InventoryBatch>
 
     @Query("SELECT * FROM inventory_batches WHERE globalId = :globalId LIMIT 1")
@@ -916,5 +916,245 @@ interface PharmacyDao {
         clearSmsLogs()
         clearExpiryAlertClaims()
         clearInventoryLedgerEntries()
+        clearSaleTransactions()
+        clearSaleLineItems()
+        clearSaleLineBatchAllocations()
+    }
+
+    // --- Phase 27.12: Authoritative Commerce Domain Queries & Operations ---
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSaleTransaction(saleTransaction: SaleTransaction): Long
+
+    @Update
+    suspend fun updateSaleTransaction(saleTransaction: SaleTransaction)
+
+    @Query("SELECT * FROM sale_transactions WHERE clientTransactionId = :clientTxId LIMIT 1")
+    suspend fun getSaleTransactionByClientTransactionId(clientTxId: String): SaleTransaction?
+
+    @Query("SELECT * FROM sale_transactions WHERE id = :id LIMIT 1")
+    suspend fun getSaleTransactionById(id: Long): SaleTransaction?
+
+    @Query("SELECT * FROM sale_transactions WHERE branchId = :branchId ORDER BY createdAt DESC")
+    fun getSaleTransactionsForBranch(branchId: String): Flow<List<SaleTransaction>>
+
+    @Query("SELECT * FROM sale_transactions ORDER BY createdAt DESC")
+    fun getAllSaleTransactions(): Flow<List<SaleTransaction>>
+
+    @Query("DELETE FROM sale_transactions")
+    suspend fun clearSaleTransactions()
+
+    // --- Sale Line Items ---
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSaleLineItem(lineItem: SaleLineItem): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSaleLineItems(lineItems: List<SaleLineItem>): List<Long>
+
+    @Query("SELECT * FROM sale_line_items WHERE saleTransactionId = :saleTransactionId")
+    suspend fun getSaleLineItemsByTransactionId(saleTransactionId: Long): List<SaleLineItem>
+
+    @Query("SELECT * FROM sale_line_items WHERE clientTransactionId = :clientTxId")
+    suspend fun getSaleLineItemsByClientTransactionId(clientTxId: String): List<SaleLineItem>
+
+    @Query("SELECT * FROM sale_line_items WHERE branchId = :branchId")
+    fun getSaleLineItemsForBranch(branchId: String): Flow<List<SaleLineItem>>
+
+    @Query("DELETE FROM sale_line_items")
+    suspend fun clearSaleLineItems()
+
+    // --- Sale Line Batch Allocations ---
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSaleLineBatchAllocation(allocation: SaleLineBatchAllocation): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSaleLineBatchAllocations(allocations: List<SaleLineBatchAllocation>): List<Long>
+
+    @Query("SELECT * FROM sale_line_batch_allocations WHERE saleLineItemId = :lineItemId")
+    suspend fun getBatchAllocationsByLineItemId(lineItemId: Long): List<SaleLineBatchAllocation>
+
+    @Query("SELECT * FROM sale_line_batch_allocations WHERE clientTransactionId = :clientTxId")
+    suspend fun getBatchAllocationsByClientTransactionId(clientTxId: String): List<SaleLineBatchAllocation>
+
+    @Query("DELETE FROM sale_line_batch_allocations")
+    suspend fun clearSaleLineBatchAllocations()
+
+    @Transaction
+    suspend fun executeMultiItemCheckoutTransaction(
+        saleTransaction: SaleTransaction,
+        saleLinesWithAllocations: List<Pair<SaleLineItem, List<SaleLineBatchAllocation>>>,
+        updatedBatches: List<InventoryBatch>,
+        ledgerEntries: List<InventoryLedgerEntry>,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+    ) {
+        if (saleTransaction.clientTransactionId.isBlank()) {
+            throw IllegalArgumentException("SaleTransaction clientTransactionId cannot be blank")
+        }
+        if (saleTransaction.branchId.isBlank()) {
+            throw IllegalArgumentException("SaleTransaction branchId cannot be blank")
+        }
+        val existingTx = getSaleTransactionByClientTransactionId(saleTransaction.clientTransactionId)
+        if (existingTx != null) {
+            throw IllegalStateException("SaleTransaction with clientTransactionId ${saleTransaction.clientTransactionId} already exists")
+        }
+
+        if (saleLinesWithAllocations.isEmpty()) {
+            throw IllegalArgumentException("Cannot checkout empty sale lines")
+        }
+
+        val now = System.currentTimeMillis()
+
+        // 1. Validate all line items and their inventory items exist and match branch
+        val itemIds = saleLinesWithAllocations.map { it.first.inventoryItemId }.distinct()
+        for (itemId in itemIds) {
+            val item = getInventoryItemById(itemId)
+                ?: throw IllegalArgumentException("InventoryItem $itemId does not exist in local database")
+            if (item.branchId.isNotBlank() && item.branchId != saleTransaction.branchId) {
+                throw IllegalArgumentException("Item $itemId branchId (${item.branchId}) does not match transaction branchId (${saleTransaction.branchId})")
+            }
+        }
+
+        // 2. Validate and update all batches
+        for (batch in updatedBatches) {
+            if (batch.stockQuantity < 0) {
+                throw IllegalArgumentException("Batch ${batch.id} (${batch.batchNumber}) stockQuantity cannot be negative: ${batch.stockQuantity}")
+            }
+            if (batch.branchId.isNotBlank() && batch.branchId != saleTransaction.branchId) {
+                throw IllegalArgumentException("Batch ${batch.id} branchId (${batch.branchId}) does not match transaction branchId (${saleTransaction.branchId})")
+            }
+            if (batch.status != BatchStatus.ACTIVE && batch.status.isNotBlank()) {
+                throw IllegalArgumentException("Cannot sell from non-active batch ${batch.id} status=${batch.status}")
+            }
+            if (batch.expiryDate <= now) {
+                throw IllegalArgumentException("Cannot sell from expired batch ${batch.id} expiryDate=${batch.expiryDate}")
+            }
+
+            val nextVersion = if (batch.version <= 0L) 1L else batch.version + 1L
+            val batchBranchId = if (batch.branchId.isBlank()) saleTransaction.branchId else batch.branchId
+            val batchUserUid = if (batch.originatingUserUid.isBlank()) saleTransaction.originatingUserUid else batch.originatingUserUid
+            val batchGlobalId = if (batch.globalId.isBlank()) java.util.UUID.randomUUID().toString() else batch.globalId
+
+            val batchToPersist = batch.copy(
+                branchId = batchBranchId,
+                version = nextVersion,
+                updatedAt = now,
+                originatingUserUid = batchUserUid,
+                globalId = batchGlobalId
+            )
+            updateInventoryBatch(batchToPersist)
+        }
+
+        // 3. Recalculate and update aggregate stock on every affected InventoryItem
+        for (itemId in itemIds) {
+            val item = getInventoryItemById(itemId)!!
+            val allBatches = getBatchesForItemAndBranchDirect(itemId, saleTransaction.branchId)
+            val activeBatches = allBatches.filter { (it.status == BatchStatus.ACTIVE || it.status.isBlank()) && it.expiryDate > now }
+            val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
+            if (calculatedTotalStock < 0) {
+                throw IllegalArgumentException("Calculated stockQuantity for item $itemId cannot be negative: $calculatedTotalStock")
+            }
+            updateInventoryItem(item.copy(stockQuantity = calculatedTotalStock))
+        }
+
+        // 4. Insert SaleTransaction
+        val transactionId = insertSaleTransaction(saleTransaction)
+
+        // 5. Insert SaleLineItems & SaleLineBatchAllocations
+        for (pair in saleLinesWithAllocations) {
+            val line = pair.first.copy(
+                saleTransactionId = transactionId,
+                clientTransactionId = saleTransaction.clientTransactionId,
+                branchId = saleTransaction.branchId
+            )
+            val lineId = insertSaleLineItem(line)
+
+            for (allocation in pair.second) {
+                val allocToPersist = allocation.copy(
+                    saleLineItemId = lineId,
+                    clientTransactionId = saleTransaction.clientTransactionId,
+                    branchId = saleTransaction.branchId
+                )
+                insertSaleLineBatchAllocation(allocToPersist)
+            }
+        }
+
+        // 6. Insert double-entry ledger entries
+        for (ledger in ledgerEntries) {
+            val finalLedger = if (ledger.branchId.isBlank()) ledger.copy(branchId = saleTransaction.branchId) else ledger
+            insertInventoryLedgerEntry(finalLedger)
+        }
+
+        // 7. Insert outbox records
+        for (outbox in outboxRecords) {
+            if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) {
+                throw IllegalArgumentException("Outbox lineage missing")
+            }
+            if (outbox.branchId != saleTransaction.branchId) {
+                throw IllegalArgumentException("Outbox branchId (${outbox.branchId}) does not match transaction branchId (${saleTransaction.branchId})")
+            }
+            insertOutboxRecord(outbox)
+        }
+    }
+
+    @Transaction
+    suspend fun executeSaleReturnTransaction(
+        returnTransactionId: String,
+        originalSaleTransactionId: String,
+        branchId: String,
+        userUid: String,
+        restoredBatches: List<InventoryBatch>,
+        ledgerEntries: List<InventoryLedgerEntry>,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+    ) {
+        if (returnTransactionId.isBlank()) {
+            throw IllegalArgumentException("Return transaction ID cannot be blank")
+        }
+        if (originalSaleTransactionId.isBlank()) {
+            throw IllegalArgumentException("Original sale transaction ID cannot be blank")
+        }
+        val origSale = getSaleTransactionByClientTransactionId(originalSaleTransactionId)
+            ?: throw IllegalArgumentException("Original sale transaction $originalSaleTransactionId not found")
+
+        val now = System.currentTimeMillis()
+        val itemIds = mutableSetOf<Int>()
+
+        for (batch in restoredBatches) {
+            if (batch.id <= 0) {
+                throw IllegalArgumentException("Cannot return to unpersisted or synthetic batch id=${batch.id}")
+            }
+            if (batch.branchId.isNotBlank() && batch.branchId != branchId) {
+                throw IllegalArgumentException("Batch branchId (${batch.branchId}) does not match return branchId ($branchId)")
+            }
+            val existingBatch = getBatchById(batch.id)
+                ?: throw IllegalArgumentException("Batch ${batch.id} does not exist in local database")
+
+            itemIds.add(existingBatch.inventoryItemId)
+
+            val nextVersion = if (batch.version <= 0L) existingBatch.version + 1L else batch.version + 1L
+            val batchToPersist = batch.copy(
+                branchId = branchId,
+                version = nextVersion,
+                updatedAt = now,
+                originatingUserUid = userUid
+            )
+            updateInventoryBatch(batchToPersist)
+        }
+
+        for (itemId in itemIds) {
+            val item = getInventoryItemById(itemId) ?: continue
+            val allBatches = getBatchesForItemAndBranchDirect(itemId, branchId)
+            val activeBatches = allBatches.filter { (it.status == BatchStatus.ACTIVE || it.status.isBlank()) && it.expiryDate > now }
+            val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
+            updateInventoryItem(item.copy(stockQuantity = calculatedTotalStock))
+        }
+
+        for (ledger in ledgerEntries) {
+            val finalLedger = if (ledger.branchId.isBlank()) ledger.copy(branchId = branchId) else ledger
+            insertInventoryLedgerEntry(finalLedger)
+        }
+
+        for (outbox in outboxRecords) {
+            insertOutboxRecord(outbox)
+        }
     }
 }

@@ -274,6 +274,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val organization: StateFlow<Organization?>
     val allUsers: StateFlow<List<User>>
     val inventoryLedgerEntries: StateFlow<List<com.example.data.InventoryLedgerEntry>>
+    val saleTransactions: StateFlow<List<SaleTransaction>>
     
     private val _lastFailedSmsLog = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.OutboundSmsLog?>(null)
     val lastFailedSmsLog: StateFlow<com.example.data.OutboundSmsLog?> = _lastFailedSmsLog.asStateFlow()
@@ -1042,6 +1043,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         inventoryLedgerEntries = @OptIn(ExperimentalCoroutinesApi::class) _currentPharmacistBranchId.flatMapLatest { branch ->
             val b = branch ?: ""
             if (b.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.getInventoryLedgerEntriesForBranch(b)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+        saleTransactions = @OptIn(ExperimentalCoroutinesApi::class) _currentPharmacistBranchId.flatMapLatest { branch ->
+            val b = branch ?: ""
+            if (b.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.getSaleTransactionsForBranch(b)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -1881,6 +1891,33 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         try {
             val item = repository.getInventoryItemById(itemId) ?: return
             val activeBatches = repository.getActiveBatchesForItemAndBranchDirect(itemId, item.branchId)
+            
+            if (activeBatches.isEmpty() && item.stockQuantity > 0) {
+                val legacyBatchNumber = if (item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None") {
+                    item.batchNumber
+                } else {
+                    "MIGRATED-LEGACY-${item.id}"
+                }
+                val now = System.currentTimeMillis()
+                val migrationBatch = com.example.data.InventoryBatch(
+                    inventoryItemId = item.id,
+                    batchNumber = legacyBatchNumber,
+                    stockQuantity = item.stockQuantity,
+                    expiryDate = if (item.expiryDate > 0) item.expiryDate else 0L,
+                    price = item.price,
+                    costPrice = 0.0,
+                    receivedAt = if (item.lastUpdated > 0) item.lastUpdated else now,
+                    branchId = item.branchId,
+                    version = 1L,
+                    updatedAt = now,
+                    originatingUserUid = item.originatingUserUid,
+                    globalId = java.util.UUID.randomUUID().toString(),
+                    status = com.example.data.BatchStatus.ACTIVE
+                )
+                repository.insertInventoryBatch(migrationBatch)
+                return
+            }
+
             val totalStock = activeBatches.sumOf { it.stockQuantity }
             val now = System.currentTimeMillis()
             val validBatches = activeBatches.filter { it.expiryDate > now }
@@ -1920,10 +1957,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         val batchesByItem = allBatches.groupBy { it.inventoryItemId }
 
         return items.map { item ->
-            val batches = (batchesByItem[item.id] ?: emptyList()).filter { it.branchId == item.branchId }
+            val batches = (batchesByItem[item.id] ?: emptyList()).filter { it.branchId == item.branchId || it.branchId.isBlank() || item.branchId.isBlank() }
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
             val totalBatchStock = activeBatches.sumOf { it.stockQuantity }
-            val hasInvalidBatch = batches.any { it.stockQuantity < 0 || it.inventoryItemId != item.id || it.branchId != item.branchId }
+            val hasInvalidBatch = batches.any { it.stockQuantity < 0 || it.inventoryItemId != item.id || (it.branchId.isNotBlank() && item.branchId.isNotBlank() && it.branchId != item.branchId) }
 
             val status = when {
                 hasInvalidBatch -> BatchStockDiscrepancyStatus.INVALID_BATCH
@@ -3601,7 +3638,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     }
 
     // --- Receipt Actions ---
-    fun addReceipt(customerName: String, totalAmount: Double, imageFileName: String, isInvoice: Boolean = false, paymentStatus: String = "Paid") {
+    fun addReceipt(
+        customerName: String,
+        totalAmount: Double,
+        imageFileName: String,
+        isInvoice: Boolean = false,
+        paymentStatus: String = "Paid",
+        clientTransactionId: String? = null
+    ) {
         viewModelScope.launch {
             val branchId = getActiveBranchId()
             val userUid = getCurrentUserUid()
@@ -3612,7 +3656,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 isInvoice = isInvoice,
                 paymentStatus = paymentStatus,
                 branchId = branchId,
-                originatingUserUid = userUid
+                originatingUserUid = userUid,
+                clientTransactionId = clientTransactionId ?: ""
             )
             val map = mapOf(
                 "customerName" to customerName,
@@ -3622,14 +3667,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 "paymentStatus" to paymentStatus,
                 "timestamp" to receipt.timestamp,
                 "branchId" to branchId,
-                "originatingUserUid" to userUid
+                "originatingUserUid" to userUid,
+                "clientTransactionId" to (clientTransactionId ?: "")
             )
             val outbox = com.example.data.sync.SyncOutboxRecord(
                 branchId = branchId,
                 entityType = "RECEIPT",
-                entityId = "0",
+                entityId = (clientTransactionId ?: receipt.timestamp.toString()),
                 operationType = "UPSERT",
                 payloadJson = org.json.JSONObject(map).toString(),
+                clientTransactionId = (clientTransactionId ?: ""),
                 originatingUserUid = userUid
             )
             repository.insertReceiptAndOutbox(receipt, outbox)
@@ -4756,191 +4803,230 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         overrideReason: String? = null,
         prescribingDoctor: String? = null,
         prescriptionRef: String? = null
-    ): Result<Unit> {
+    ): Result<SaleTransaction> {
         if (cartItems.isEmpty()) return Result.failure(Exception("Cart is empty"))
-        for (item in cartItems) {
-            val result = recordMedicationSale(item, customer, overrideReason, prescribingDoctor, prescriptionRef)
-            if (result.isFailure) {
-                return result
-            }
-        }
-        return Result.success(Unit)
-    }
 
-    suspend fun recordMedicationSale(
-        cartItem: CartItem,
-        customer: Customer?,
-        overrideReason: String? = null,
-        prescribingDoctor: String? = null,
-        prescriptionRef: String? = null
-    ): Result<Unit> {
         return try {
-            val inv = cartItem.inventoryItem
-            val activeBranchId = _currentPharmacistBranchId.value ?: ""
-
-            // Online atomic stock deduction check if online
-            if (activeBranchId.isNotBlank()) {
-                val onlineRes = repository.deductInventoryStockOnlineTransaction(activeBranchId, inv.id, cartItem.quantity)
-                if (onlineRes.isFailure) {
-                    val err = onlineRes.exceptionOrNull()
-                    if (err is com.google.firebase.firestore.FirebaseFirestoreException && err.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.ABORTED) {
-                        return Result.failure(Exception("Insufficient stock available in branch inventory."))
-                    }
-                }
+            val activeBranchId = getActiveBranchId()
+            if (activeBranchId.isBlank()) {
+                return Result.failure(Exception("Active branch is not set"))
             }
+            val userUid = getCurrentUserUid()
+            val branchName = _currentPharmacistBranchName.value ?: "Careflux"
+            val now = System.currentTimeMillis()
+            val clientTxId = "SALE_${activeBranchId}_${now}_${java.util.UUID.randomUUID().toString().take(8)}"
 
-            val age = customer?.age ?: 30
-            val gender = customer?.gender ?: "Male"
-            val state = customer?.state ?: "Lagos"
-            val lga = customer?.lga ?: "Ikeja"
-            val city = customer?.city ?: "Ikeja"
+            val saleLinesWithAllocations = mutableListOf<Pair<SaleLineItem, List<SaleLineBatchAllocation>>>()
+            val updatedBatchesMap = mutableMapOf<Int, InventoryBatch>()
+            val ledgerEntries = mutableListOf<InventoryLedgerEntry>()
+            val outboxRecords = mutableListOf<com.example.data.sync.SyncOutboxRecord>()
 
-            // 1. Core FEFO Batch Deduction Engine
-            val batches = repository.getBatchesForItem(inv.id).first()
-            val activeBatches = if (batches.isEmpty()) {
-                listOf(
-                    com.example.data.InventoryBatch(
+            var calculatedSubtotal = 0.0
+
+            for (cartItem in cartItems) {
+                val inv = repository.getInventoryItemById(cartItem.inventoryItem.id)
+                    ?: return Result.failure(Exception("Item '${cartItem.inventoryItem.name}' not found in inventory"))
+
+                if (inv.price != cartItem.inventoryItem.price) {
+                    return Result.failure(Exception("Price changed for '${inv.name}' (Was: ${cartItem.inventoryItem.price}, Now: ${inv.price}). Please update cart."))
+                }
+
+                val batches = repository.getBatchesForItemAndBranch(inv.id, activeBranchId).first()
+                val activeBatches = batches.filter { 
+                    (it.status == BatchStatus.ACTIVE || it.status.isBlank()) && 
+                    it.expiryDate > now && 
+                    it.stockQuantity > 0 
+                }
+
+                val sortedBatches = activeBatches.sortedWith(compareBy({ it.expiryDate }, { it.id }))
+                val availableBatchStock = sortedBatches.sumOf { it.stockQuantity }
+
+                if (availableBatchStock < cartItem.quantity) {
+                    return Result.failure(Exception("Insufficient active unexpired batch stock for '${inv.name}'. Requested: ${cartItem.quantity}, Available: $availableBatchStock"))
+                }
+
+                var remainingToDeduct = cartItem.quantity
+                val lineAllocations = mutableListOf<SaleLineBatchAllocation>()
+
+                for (b in sortedBatches) {
+                    if (remainingToDeduct <= 0) break
+                    val currentBatch = updatedBatchesMap[b.id] ?: b
+                    if (currentBatch.stockQuantity <= 0) continue
+
+                    val qtyFromBatch = minOf(remainingToDeduct, currentBatch.stockQuantity)
+                    val newBatchQty = currentBatch.stockQuantity - qtyFromBatch
+                    updatedBatchesMap[b.id] = currentBatch.copy(stockQuantity = newBatchQty)
+
+                    lineAllocations.add(
+                        SaleLineBatchAllocation(
+                            inventoryItemId = inv.id,
+                            inventoryBatchId = b.id,
+                            batchGlobalId = b.globalId.ifBlank { java.util.UUID.randomUUID().toString() },
+                            batchNumberSnapshot = b.batchNumber,
+                            quantity = qtyFromBatch,
+                            unitCost = b.costPrice,
+                            branchId = activeBranchId
+                        )
+                    )
+                    remainingToDeduct -= qtyFromBatch
+                }
+
+                if (remainingToDeduct > 0) {
+                    return Result.failure(Exception("Failed to allocate batch stock for '${inv.name}'"))
+                }
+
+                val lineTotal = inv.price * cartItem.quantity
+                calculatedSubtotal += lineTotal
+                val avgUnitCost = if (lineAllocations.isNotEmpty()) {
+                    lineAllocations.sumOf { it.unitCost * it.quantity } / cartItem.quantity
+                } else 0.0
+
+                val saleLine = SaleLineItem(
+                    inventoryItemId = inv.id,
+                    productNameSnapshot = inv.name,
+                    quantity = cartItem.quantity,
+                    unitPrice = inv.price,
+                    unitCost = avgUnitCost,
+                    discount = 0.0,
+                    lineTotal = lineTotal,
+                    branchId = activeBranchId
+                )
+                saleLinesWithAllocations.add(Pair(saleLine, lineAllocations))
+
+                ledgerEntries.add(
+                    InventoryLedgerEntry(
                         inventoryItemId = inv.id,
-                        batchNumber = inv.batchNumber.ifBlank { "B-DEFAULT" },
-                        stockQuantity = inv.stockQuantity,
-                        expiryDate = inv.expiryDate,
-                        price = inv.price
+                        itemName = inv.name,
+                        batchNumber = lineAllocations.firstOrNull()?.batchNumberSnapshot ?: inv.batchNumber,
+                        transactionType = "SALE",
+                        debitAccount = "CUSTOMER:${customer?.name ?: "Walk-in Patient"}",
+                        creditAccount = "BRANCH:$branchName",
+                        quantity = cartItem.quantity,
+                        unitPrice = inv.price,
+                        totalValue = lineTotal,
+                        referenceId = clientTxId,
+                        notes = "POS Sale for ${customer?.name ?: "Walk-in Patient"}",
+                        actorName = _currentPharmacistName.value ?: "Pharmacist",
+                        branchId = activeBranchId,
+                        timestamp = now
                     )
                 )
-            } else {
-                batches
+
+                // Line item outbox record
+                val lineMap = mapOf(
+                    "clientTransactionId" to clientTxId,
+                    "inventoryItemId" to inv.id,
+                    "productNameSnapshot" to inv.name,
+                    "quantity" to cartItem.quantity,
+                    "unitPrice" to inv.price,
+                    "unitCost" to avgUnitCost,
+                    "discount" to 0.0,
+                    "lineTotal" to lineTotal,
+                    "branchId" to activeBranchId
+                )
+                outboxRecords.add(
+                    com.example.data.sync.SyncOutboxRecord(
+                        branchId = activeBranchId,
+                        entityType = "SALE_LINE_ITEM",
+                        entityId = "${clientTxId}_${inv.id}",
+                        operationType = "UPSERT",
+                        payloadJson = org.json.JSONObject(lineMap).toString(),
+                        clientTransactionId = clientTxId,
+                        originatingUserUid = userUid
+                    )
+                )
             }
 
-            var remainingToDeduct = cartItem.quantity
-            val updatedBatches = mutableListOf<com.example.data.InventoryBatch>()
+            val deliveryFee = _deliveryFeeString.value.toDoubleOrNull() ?: 0.0
+            val grandTotal = calculatedSubtotal + deliveryFee
 
-            val now = System.currentTimeMillis()
-            // Sort: prioritize active, unexpired batches sorted by expiryDate ascending (FEFO)
-            val sortedBatches = activeBatches.sortedWith(
-                compareBy<com.example.data.InventoryBatch> { it.expiryDate <= now }
-                    .thenBy { it.expiryDate }
+            val saleTransaction = SaleTransaction(
+                clientTransactionId = clientTxId,
+                branchId = activeBranchId,
+                customerId = customer?.id,
+                customerNameSnapshot = customer?.name ?: "Walk-in Patient",
+                createdAt = now,
+                completedAt = now,
+                subtotal = calculatedSubtotal,
+                discountTotal = 0.0,
+                deliveryFee = deliveryFee,
+                taxTotal = 0.0,
+                grandTotal = grandTotal,
+                paymentMethod = "Cash",
+                paymentStatus = "Paid",
+                status = "COMPLETED",
+                overrideReason = overrideReason,
+                prescribingDoctor = prescribingDoctor,
+                prescriptionRef = prescriptionRef,
+                originatingUserUid = userUid
             )
 
-            for (batch in sortedBatches) {
-                if (remainingToDeduct <= 0) {
-                    updatedBatches.add(batch)
-                    continue
-                }
+            val txMap = mapOf(
+                "clientTransactionId" to saleTransaction.clientTransactionId,
+                "branchId" to saleTransaction.branchId,
+                "customerId" to (saleTransaction.customerId ?: 0),
+                "customerNameSnapshot" to saleTransaction.customerNameSnapshot,
+                "createdAt" to saleTransaction.createdAt,
+                "completedAt" to saleTransaction.completedAt,
+                "subtotal" to saleTransaction.subtotal,
+                "discountTotal" to saleTransaction.discountTotal,
+                "deliveryFee" to saleTransaction.deliveryFee,
+                "taxTotal" to saleTransaction.taxTotal,
+                "grandTotal" to saleTransaction.grandTotal,
+                "paymentMethod" to saleTransaction.paymentMethod,
+                "paymentStatus" to saleTransaction.paymentStatus,
+                "status" to saleTransaction.status,
+                "overrideReason" to (saleTransaction.overrideReason ?: ""),
+                "prescribingDoctor" to (saleTransaction.prescribingDoctor ?: ""),
+                "prescriptionRef" to (saleTransaction.prescriptionRef ?: ""),
+                "originatingUserUid" to saleTransaction.originatingUserUid
+            )
+            outboxRecords.add(
+                com.example.data.sync.SyncOutboxRecord(
+                    branchId = activeBranchId,
+                    entityType = "SALE_TRANSACTION",
+                    entityId = clientTxId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(txMap).toString(),
+                    clientTransactionId = clientTxId,
+                    originatingUserUid = userUid
+                )
+            )
 
-                if (batch.stockQuantity >= remainingToDeduct) {
-                    val newBatchQty = batch.stockQuantity - remainingToDeduct
-                    updatedBatches.add(batch.copy(stockQuantity = newBatchQty))
-                    remainingToDeduct = 0
-                } else {
-                    remainingToDeduct -= batch.stockQuantity
-                    updatedBatches.add(batch.copy(stockQuantity = 0))
-                }
+            // Execute the single authoritative atomic transaction in Room
+            repository.executeMultiItemCheckoutTransaction(
+                saleTransaction = saleTransaction,
+                saleLinesWithAllocations = saleLinesWithAllocations,
+                updatedBatches = updatedBatchesMap.values.toList(),
+                ledgerEntries = ledgerEntries,
+                outboxRecords = outboxRecords
+            )
+
+            // IPC Broadcast for savings app integration
+            for (cartItem in cartItems) {
+                sendSaleIPCBroadcast(
+                    context = getApplication(),
+                    customerName = customer?.name,
+                    amount = cartItem.inventoryItem.price * cartItem.quantity,
+                    productName = cartItem.inventoryItem.name,
+                    quantity = cartItem.quantity
+                )
             }
 
-            val totalBatchStock = updatedBatches.sumOf { it.stockQuantity }
-            val updatedItem = inv.copy(
-                stockQuantity = totalBatchStock,
-                totalSoldQuantity = inv.totalSoldQuantity + cartItem.quantity,
-                lastSoldDate = System.currentTimeMillis()
-            )
-
-            val dateSoldMs = System.currentTimeMillis()
-            val clientTxId = "SALE_${activeBranchId}_${dateSoldMs}_${java.util.UUID.randomUUID().toString().take(8)}"
-
-            val sale = MedicationSale(
-                productName = inv.name,
-                brand = inv.brand,
-                genericName = inv.name,
-                category = inv.category,
-                quantitySold = cartItem.quantity,
-                dateSold = dateSoldMs,
-                pharmacyNode = android.os.Build.MODEL,
-                patientAge = age,
-                patientGender = gender,
-                patientState = state,
-                patientLga = lga,
-                patientCity = city,
-                salePrice = inv.price * cartItem.quantity,
-                batchNumber = inv.batchNumber,
-                clientTransactionId = clientTxId,
-                branchId = activeBranchId,
-                originatingUserUid = getCurrentUserUid()
-            )
-
-            val branchName = _currentPharmacistBranchName.value ?: "Careflux"
-            val ledgerEntry = InventoryLedgerEntry(
-                inventoryItemId = inv.id,
-                itemName = inv.name,
-                batchNumber = inv.batchNumber,
-                transactionType = "SALE",
-                debitAccount = "CUSTOMER:POS_Checkout",
-                creditAccount = "BRANCH:$branchName",
-                quantity = cartItem.quantity,
-                unitPrice = inv.price,
-                totalValue = inv.price * cartItem.quantity,
-                referenceId = clientTxId,
-                notes = "Point of Sale Checkout for ${customer?.name ?: "Walk-in Patient"}",
-                actorName = _currentPharmacistName.value ?: "Pharmacist",
-                timestamp = dateSoldMs
-            )
-
-            val saleMap = mapOf(
-                "productName" to sale.productName,
-                "brand" to sale.brand,
-                "genericName" to sale.genericName,
-                "category" to sale.category,
-                "quantitySold" to sale.quantitySold,
-                "dateSold" to sale.dateSold,
-                "pharmacyNode" to sale.pharmacyNode,
-                "patientAge" to sale.patientAge,
-                "patientGender" to sale.patientGender,
-                "patientState" to sale.patientState,
-                "patientLga" to sale.patientLga,
-                "patientCity" to sale.patientCity,
-                "salePrice" to sale.salePrice,
-                "batchNumber" to sale.batchNumber,
-                "clientTransactionId" to clientTxId,
-                "branchId" to activeBranchId,
-                "originatingUserUid" to getCurrentUserUid()
-            )
-
-            val payloadJson = org.json.JSONObject(saleMap).toString()
-            val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                branchId = activeBranchId,
-                entityType = "SALE",
-                entityId = clientTxId,
-                operationType = "SALE_SYNC",
-                payloadJson = payloadJson,
-                clientTransactionId = clientTxId,
-                originatingUserUid = getCurrentUserUid()
-            )
-
-            // Execute local checkout as ONE atomic Room transaction (sale + inventory + ledger + outbox)
-            repository.executeCheckoutTransaction(updatedItem, updatedBatches, sale, ledgerEntry, outboxRecord)
-
-            // Secure IPC Broadcast to UBA Savings App
-            sendSaleIPCBroadcast(
-                context = getApplication(),
-                customerName = customer?.name,
-                amount = sale.salePrice,
-                productName = sale.productName,
-                quantity = sale.quantitySold
-            )
-
-            // Secure Clinical Audit Logging for Override or Prescription Checked
+            // Clinical Audit Logging for Overrides or Prescriptions
             if (!overrideReason.isNullOrBlank() || !prescribingDoctor.isNullOrBlank() || !prescriptionRef.isNullOrBlank()) {
-                val auditMsg = StringBuilder("Clinical sale tracing:")
+                val auditMsg = StringBuilder("Clinical sale tracing [Tx: $clientTxId]:")
                 if (!overrideReason.isNullOrBlank()) auditMsg.append(" [Override: $overrideReason]")
                 if (!prescribingDoctor.isNullOrBlank()) auditMsg.append(" [Doctor: $prescribingDoctor]")
                 if (!prescriptionRef.isNullOrBlank()) auditMsg.append(" [RxRef: $prescriptionRef]")
                 logAuditTrail(
                     action = "POS_CLINICAL_SALE",
                     details = auditMsg.toString(),
-                    affectedId = inv.id.toString()
+                    affectedId = clientTxId
                 )
             }
 
-            Result.success(Unit)
+            Result.success(saleTransaction)
         } catch (e: Exception) {
             Result.failure(e)
         }

@@ -163,13 +163,17 @@ class CloudSyncWorker(
                                 "TASK" -> "branch_operation_tasks"
                                 "RECEIPT" -> "branch_receipts"
                                 "SALE" -> "medication_sales"
+                                "SALE_TRANSACTION" -> "branch_sale_transactions"
+                                "SALE_LINE_ITEM" -> "branch_sale_line_items"
                                 else -> null
                             }
                             if (targetCollection != null) {
-                                val docId = if (inProgressRecord.entityType == "SALE" && inProgressRecord.clientTransactionId.isNotBlank()) {
+                                val docId = if ((inProgressRecord.entityType == "SALE" || inProgressRecord.entityType == "SALE_TRANSACTION") && inProgressRecord.clientTransactionId.isNotBlank()) {
                                     inProgressRecord.clientTransactionId
                                 } else if (inProgressRecord.entityType == "INVENTORY_BATCH") {
                                     "${inProgressRecord.branchId}_batch_${inProgressRecord.entityId}"
+                                } else if (inProgressRecord.entityType == "SALE_LINE_ITEM") {
+                                    "${inProgressRecord.branchId}_line_${inProgressRecord.entityId}"
                                 } else {
                                     "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
                                 }
@@ -177,6 +181,18 @@ class CloudSyncWorker(
                             }
                         } else {
                             when (inProgressRecord.entityType) {
+                                "SALE_TRANSACTION" -> {
+                                    val saleDocId = if (inProgressRecord.clientTransactionId.isNotBlank()) inProgressRecord.clientTransactionId else inProgressRecord.entityId
+                                    if (saleDocId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_sale_transactions", saleDocId, payloadMap)
+                                    }
+                                }
+                                "SALE_LINE_ITEM" -> {
+                                    val lineDocId = "${inProgressRecord.branchId}_line_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_sale_line_items", lineDocId, payloadMap)
+                                    }
+                                }
                                 "SALE" -> {
                                     val saleDocId = if (inProgressRecord.clientTransactionId.isNotBlank()) inProgressRecord.clientTransactionId else inProgressRecord.entityId
                                     if (saleDocId.isNotBlank() && payloadMap.isNotEmpty()) {
@@ -690,6 +706,48 @@ class CloudSyncWorker(
                                 originatingUserUid = doc["originatingUserUid"] as? String ?: ""
                             )
                             dao.insertReceipt(newLocalReceipt)
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                // ==========================================
+                // 7. Bi-directional Sale Transaction Sync (Remote Ingestion)
+                // ==========================================
+                try {
+                    val remoteSaleDocs = repository.getRemoteDocumentsWhereEquals("branch_sale_transactions", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteSaleDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        val clientTransactionId = doc["clientTransactionId"] as? String ?: continue
+                        if (clientTransactionId.isBlank()) continue
+
+                        val existingTx = dao.getSaleTransactionByClientTransactionId(clientTransactionId)
+                        if (existingTx == null) {
+                            val newSaleTx = com.example.data.SaleTransaction(
+                                id = 0,
+                                clientTransactionId = clientTransactionId,
+                                branchId = docBranchId,
+                                customerId = (doc["customerId"] as? Number)?.toInt(),
+                                customerNameSnapshot = doc["customerNameSnapshot"] as? String ?: "",
+                                createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime,
+                                completedAt = (doc["completedAt"] as? Number)?.toLong() ?: syncTime,
+                                subtotal = (doc["subtotal"] as? Number)?.toDouble() ?: 0.0,
+                                discountTotal = (doc["discountTotal"] as? Number)?.toDouble() ?: 0.0,
+                                deliveryFee = (doc["deliveryFee"] as? Number)?.toDouble() ?: 0.0,
+                                taxTotal = (doc["taxTotal"] as? Number)?.toDouble() ?: 0.0,
+                                grandTotal = (doc["grandTotal"] as? Number)?.toDouble() ?: 0.0,
+                                paymentMethod = doc["paymentMethod"] as? String ?: "Cash",
+                                paymentStatus = doc["paymentStatus"] as? String ?: "Paid",
+                                status = doc["status"] as? String ?: "COMPLETED",
+                                overrideReason = doc["overrideReason"] as? String,
+                                prescribingDoctor = doc["prescribingDoctor"] as? String,
+                                prescriptionRef = doc["prescriptionRef"] as? String,
+                                originatingUserUid = doc["originatingUserUid"] as? String ?: "",
+                                version = (doc["version"] as? Number)?.toLong() ?: 1L
+                            )
+                            dao.insertSaleTransaction(newSaleTx)
                         }
                     }
                 } catch (e: Exception) {

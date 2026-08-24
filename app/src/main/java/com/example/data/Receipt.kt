@@ -14,5 +14,6 @@ data class Receipt(
     val paymentStatus: String = "Paid", // e.g., Paid, Pending, Rejected, Cancelled
     val orderId: String = "",
     val branchId: String = "",
-    val originatingUserUid: String = ""
+    val originatingUserUid: String = "",
+    val clientTransactionId: String = ""
 )

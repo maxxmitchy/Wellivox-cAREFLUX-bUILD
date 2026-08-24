@@ -627,6 +627,70 @@ class PharmacyRepository(
 
     suspend fun insertInventoryLedgerEntry(entry: InventoryLedgerEntry): Long = pharmacyDao.insertInventoryLedgerEntry(entry)
 
+    // --- Phase 27.12: Commerce Operations ---
+    suspend fun executeMultiItemCheckoutTransaction(
+        saleTransaction: SaleTransaction,
+        saleLinesWithAllocations: List<Pair<SaleLineItem, List<SaleLineBatchAllocation>>>,
+        updatedBatches: List<InventoryBatch>,
+        ledgerEntries: List<InventoryLedgerEntry>,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+    ) {
+        pharmacyDao.executeMultiItemCheckoutTransaction(
+            saleTransaction,
+            saleLinesWithAllocations,
+            updatedBatches,
+            ledgerEntries,
+            outboxRecords
+        )
+    }
+
+    suspend fun executeSaleReturnTransaction(
+        returnTransactionId: String,
+        originalSaleTransactionId: String,
+        branchId: String,
+        userUid: String,
+        restoredBatches: List<InventoryBatch>,
+        ledgerEntries: List<InventoryLedgerEntry>,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+    ) {
+        pharmacyDao.executeSaleReturnTransaction(
+            returnTransactionId,
+            originalSaleTransactionId,
+            branchId,
+            userUid,
+            restoredBatches,
+            ledgerEntries,
+            outboxRecords
+        )
+    }
+
+    suspend fun getSaleTransactionByClientTransactionId(clientTxId: String): SaleTransaction? =
+        pharmacyDao.getSaleTransactionByClientTransactionId(clientTxId)
+
+    suspend fun getSaleTransactionById(id: Long): SaleTransaction? =
+        pharmacyDao.getSaleTransactionById(id)
+
+    fun getSaleTransactionsForBranch(branchId: String): Flow<List<SaleTransaction>> =
+        pharmacyDao.getSaleTransactionsForBranch(branchId)
+
+    val allSaleTransactions: Flow<List<SaleTransaction>> =
+        pharmacyDao.getAllSaleTransactions()
+
+    suspend fun getSaleLineItemsByTransactionId(saleTransactionId: Long): List<SaleLineItem> =
+        pharmacyDao.getSaleLineItemsByTransactionId(saleTransactionId)
+
+    suspend fun getSaleLineItemsByClientTransactionId(clientTxId: String): List<SaleLineItem> =
+        pharmacyDao.getSaleLineItemsByClientTransactionId(clientTxId)
+
+    fun getSaleLineItemsForBranch(branchId: String): Flow<List<SaleLineItem>> =
+        pharmacyDao.getSaleLineItemsForBranch(branchId)
+
+    suspend fun getBatchAllocationsByLineItemId(lineItemId: Long): List<SaleLineBatchAllocation> =
+        pharmacyDao.getBatchAllocationsByLineItemId(lineItemId)
+
+    suspend fun getBatchAllocationsByClientTransactionId(clientTxId: String): List<SaleLineBatchAllocation> =
+        pharmacyDao.getBatchAllocationsByClientTransactionId(clientTxId)
+
     suspend fun clearAllData() {
         pharmacyDao.clearAllData()
     }
