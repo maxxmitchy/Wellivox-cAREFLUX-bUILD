@@ -4850,6 +4850,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
                 for (b in sortedBatches) {
                     if (remainingToDeduct <= 0) break
+                    if (b.globalId.isBlank()) {
+                        return Result.failure(Exception("Batch ${b.id} for item '${inv.name}' has invalid/blank globalId. Commerce identity validation failed."))
+                    }
+                    if (b.branchId != activeBranchId) {
+                        return Result.failure(Exception("Batch ${b.id} branchId (${b.branchId}) does not match active branch ($activeBranchId)"))
+                    }
                     val currentBatch = updatedBatchesMap[b.id] ?: b
                     if (currentBatch.stockQuantity <= 0) continue
 
@@ -4861,7 +4867,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         SaleLineBatchAllocation(
                             inventoryItemId = inv.id,
                             inventoryBatchId = b.id,
-                            batchGlobalId = b.globalId.ifBlank { java.util.UUID.randomUUID().toString() },
+                            batchGlobalId = b.globalId,
                             batchNumberSnapshot = b.batchNumber,
                             quantity = qtyFromBatch,
                             unitCost = b.costPrice,
