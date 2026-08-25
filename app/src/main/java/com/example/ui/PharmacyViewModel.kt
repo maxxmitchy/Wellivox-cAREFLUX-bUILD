@@ -3723,14 +3723,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             clientTransactionId = updatedReceipt.clientTransactionId ?: "",
             originatingUserUid = updatedReceipt.originatingUserUid
         )
-        repository.updateReceiptAndOutbox(updatedReceipt, outbox)
 
         // Reconcile authoritative SaleTransaction if linked
         val clientTxId = updatedReceipt.clientTransactionId
         if (!clientTxId.isNullOrBlank()) {
             val saleTx = repository.getSaleTransactionByClientTransactionId(clientTxId)
-            if (saleTx != null && saleTx.paymentStatus != normalizedStatus) {
-                val updatedSaleTx = saleTx.copy(paymentStatus = normalizedStatus)
+            if (saleTx != null) {
+                val updatedSaleTx = if (saleTx.paymentStatus != normalizedStatus) {
+                    saleTx.copy(paymentStatus = normalizedStatus)
+                } else {
+                    saleTx
+                }
                 val txMap = mapOf(
                     "clientTransactionId" to updatedSaleTx.clientTransactionId,
                     "branchId" to updatedSaleTx.branchId,
@@ -3770,7 +3773,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
                     if (remainingBalance > 0.001) {
                         val now = System.currentTimeMillis()
-                        val payGlobalId = "PAY_${updatedSaleTx.branchId}_${now}_${java.util.UUID.randomUUID().toString().take(8)}"
+                        val settleSequence = existingPayments.size + 1
+                        val payGlobalId = "PAY_${updatedSaleTx.branchId}_${clientTxId}_SETTLE_$settleSequence"
                         val payment = com.example.data.PaymentTransaction(
                             paymentGlobalId = payGlobalId,
                             clientTransactionId = clientTxId,
@@ -3807,20 +3811,33 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             clientTransactionId = clientTxId,
                             originatingUserUid = updatedReceipt.originatingUserUid
                         )
-                        repository.executePaymentTransaction(
+                        repository.executeInvoiceSettlementTransaction(
+                            receipt = updatedReceipt,
+                            saleTransaction = updatedSaleTx,
                             payment = payment,
-                            updatedSaleTransaction = updatedSaleTx,
-                            outboxRecords = listOf(payOutbox)
+                            outboxRecords = listOf(outbox, saleOutbox, payOutbox)
                         )
                     } else {
-                        repository.updateSaleTransaction(updatedSaleTx)
-                        repository.insertOutboxRecord(saleOutbox)
+                        repository.executeInvoiceSettlementTransaction(
+                            receipt = updatedReceipt,
+                            saleTransaction = updatedSaleTx,
+                            payment = null,
+                            outboxRecords = listOf(outbox, saleOutbox)
+                        )
                     }
                 } else {
-                    repository.updateSaleTransaction(updatedSaleTx)
-                    repository.insertOutboxRecord(saleOutbox)
+                    repository.executeInvoiceSettlementTransaction(
+                        receipt = updatedReceipt,
+                        saleTransaction = updatedSaleTx,
+                        payment = null,
+                        outboxRecords = listOf(outbox, saleOutbox)
+                    )
                 }
+            } else {
+                repository.updateReceiptAndOutbox(updatedReceipt, outbox)
             }
+        } else {
+            repository.updateReceiptAndOutbox(updatedReceipt, outbox)
         }
     }
 
@@ -5069,14 +5086,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val deliveryFee = _deliveryFeeString.value.toDoubleOrNull() ?: 0.0
             val grandTotal = calculatedSubtotal - discountTotal + deliveryFee + taxTotal
 
-            val resolvedPaymentStatus = if (isInvoice || paymentStatus.equals(com.example.data.PaymentStatus.PENDING_INVOICE, true) || paymentStatus.equals("Pending", true)) {
-                com.example.data.PaymentStatus.PENDING_INVOICE
-            } else if (paymentStatus.equals(com.example.data.PaymentStatus.CREDIT_ACCOUNT, true) || paymentStatus.equals("Credit", true)) {
-                com.example.data.PaymentStatus.CREDIT_ACCOUNT
-            } else if (paymentStatus.equals(com.example.data.PaymentStatus.CANCELLED, true)) {
+            val resolvedPaymentStatus = if (paymentStatus.equals(com.example.data.PaymentStatus.CANCELLED, true)) {
                 com.example.data.PaymentStatus.CANCELLED
+            } else if (isInvoice) {
+                com.example.data.PaymentStatus.PENDING_INVOICE
             } else {
-                com.example.data.PaymentStatus.PAID
+                com.example.data.PaymentStatus.normalize(paymentStatus)
             }
 
             val saleTransaction = SaleTransaction(
@@ -5134,7 +5149,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
             // Initial payment if transaction is paid upfront
             val initialPayment = if (resolvedPaymentStatus == com.example.data.PaymentStatus.PAID) {
-                val paymentGlobalId = "PAY_${activeBranchId}_${now}_${java.util.UUID.randomUUID().toString().take(8)}"
+                val paymentGlobalId = "PAY_${activeBranchId}_${clientTxId}_INIT"
                 val payment = com.example.data.PaymentTransaction(
                     paymentGlobalId = paymentGlobalId,
                     clientTransactionId = clientTxId,

@@ -1088,7 +1088,13 @@ interface PharmacyDao {
             if (updatedSaleTransaction.clientTransactionId != payment.clientTransactionId) {
                 throw IllegalArgumentException("Updated SaleTransaction clientTransactionId mismatch")
             }
-            updateSaleTransaction(updatedSaleTransaction)
+            val existingSale = getSaleTransactionByClientTransactionId(payment.clientTransactionId)
+            val saleToUpdate = if (updatedSaleTransaction.id == 0L && existingSale != null) {
+                updatedSaleTransaction.copy(id = existingSale.id)
+            } else {
+                updatedSaleTransaction
+            }
+            updateSaleTransaction(saleToUpdate)
         }
 
         // Insert ledger entries
@@ -1495,6 +1501,15 @@ interface PharmacyDao {
                 }
 
                 insertPaymentTransaction(refundPayment)
+
+                // Update original sale paymentStatus to reflect refund
+                val newTotalRefunded = totalPriorRefunds + refundPayment.amount
+                val newStatus = if (kotlin.math.abs(newTotalRefunded - totalPaymentsMade) <= 0.001) {
+                    PaymentStatus.REFUNDED
+                } else {
+                    PaymentStatus.PARTIALLY_REFUNDED
+                }
+                updateSaleTransaction(origSale.copy(paymentStatus = newStatus))
             }
         }
 
@@ -1530,6 +1545,54 @@ interface PharmacyDao {
                 throw IllegalArgumentException("Outbox payloadJson cannot be blank")
             }
             org.json.JSONObject(outbox.payloadJson)
+            insertOutboxRecord(outbox)
+        }
+    }
+
+    @Transaction
+    suspend fun executeInvoiceSettlementTransaction(
+        receipt: Receipt,
+        saleTransaction: SaleTransaction?,
+        payment: PaymentTransaction?,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+    ) {
+        if (receipt.branchId.isBlank() || receipt.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Receipt missing branchId or originatingUserUid")
+        }
+        updateReceipt(receipt)
+        if (saleTransaction != null) {
+            if (saleTransaction.branchId != receipt.branchId) {
+                throw IllegalArgumentException("Sale branchId does not match receipt branchId")
+            }
+            val existingSale = getSaleTransactionByClientTransactionId(saleTransaction.clientTransactionId)
+            val saleToUpdate = if (saleTransaction.id == 0L && existingSale != null) {
+                saleTransaction.copy(id = existingSale.id)
+            } else {
+                saleTransaction
+            }
+            updateSaleTransaction(saleToUpdate)
+        }
+        if (payment != null) {
+            if (payment.branchId != receipt.branchId) {
+                throw IllegalArgumentException("Payment branchId does not match receipt branchId")
+            }
+            executePaymentTransaction(
+                payment = payment,
+                updatedSaleTransaction = null,
+                ledgerEntries = emptyList(),
+                outboxRecords = emptyList()
+            )
+        }
+        for (outbox in outboxRecords) {
+            if (outbox.branchId.isBlank() || outbox.branchId != receipt.branchId) {
+                throw IllegalArgumentException("Outbox branchId (${outbox.branchId}) does not match receipt branchId (${receipt.branchId})")
+            }
+            if (outbox.originatingUserUid.isBlank()) {
+                throw IllegalArgumentException("Outbox originatingUserUid cannot be blank")
+            }
+            if (outbox.payloadJson.isBlank()) {
+                throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+            }
             insertOutboxRecord(outbox)
         }
     }

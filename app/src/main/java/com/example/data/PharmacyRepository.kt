@@ -684,6 +684,20 @@ class PharmacyRepository(
         )
     }
 
+    suspend fun executeInvoiceSettlementTransaction(
+        receipt: Receipt,
+        saleTransaction: SaleTransaction?,
+        payment: PaymentTransaction?,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+    ) {
+        pharmacyDao.executeInvoiceSettlementTransaction(
+            receipt,
+            saleTransaction,
+            payment,
+            outboxRecords
+        )
+    }
+
     suspend fun insertPaymentTransaction(paymentTransaction: PaymentTransaction): Long =
         pharmacyDao.insertPaymentTransaction(paymentTransaction)
 

@@ -761,21 +761,57 @@ class CloudSyncWorker(
                         }
                     }
 
-                    // Phase 27.14: Ingest branch_payments
+                    // Phase 27.14: Ingest branch_payments (Strict Fail-Closed Validation)
                     val remotePaymentDocs = repository.getRemoteDocumentsWhereEquals("branch_payments", "branchId", branchId).getOrDefault(emptyList())
                     for (doc in remotePaymentDocs) {
                         val docBranchId = doc["branchId"] as? String
-                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
-                        val paymentGlobalId = doc["paymentGlobalId"] as? String ?: continue
-                        if (paymentGlobalId.isBlank()) continue
-                        val clientTransactionId = doc["clientTransactionId"] as? String ?: continue
-                        if (clientTransactionId.isBlank()) continue
-                        val originatingUserUid = doc["originatingUserUid"] as? String ?: continue
-                        if (originatingUserUid.isBlank()) continue
-                        val amount = (doc["amount"] as? Number)?.toDouble() ?: continue
-                        if (amount <= 0.0) continue
-                        val transactionType = doc["transactionType"] as? String ?: "PAYMENT"
-                        val paymentMethod = doc["paymentMethod"] as? String ?: "Cash"
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment doc: invalid or mismatched branchId '$docBranchId' (expected '$branchId')")
+                            continue
+                        }
+                        val paymentGlobalId = doc["paymentGlobalId"] as? String
+                        if (paymentGlobalId.isNullOrBlank()) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment doc: missing or blank paymentGlobalId")
+                            continue
+                        }
+                        val clientTransactionId = doc["clientTransactionId"] as? String
+                        if (clientTransactionId.isNullOrBlank()) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment $paymentGlobalId: missing or blank clientTransactionId")
+                            continue
+                        }
+                        val originatingUserUid = doc["originatingUserUid"] as? String
+                        if (originatingUserUid.isNullOrBlank()) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment $paymentGlobalId: missing or blank originatingUserUid")
+                            continue
+                        }
+                        val amount = (doc["amount"] as? Number)?.toDouble()
+                        if (amount == null || amount <= 0.0) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment $paymentGlobalId: invalid or non-positive amount ($amount)")
+                            continue
+                        }
+                        val transactionType = doc["transactionType"] as? String
+                        if (transactionType.isNullOrBlank() || transactionType !in listOf("PAYMENT", "CREDIT_SETTLEMENT", "ADJUSTMENT", "REFUND")) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment $paymentGlobalId: missing or invalid transactionType '$transactionType'")
+                            continue
+                        }
+                        val paymentMethod = doc["paymentMethod"] as? String
+                        if (paymentMethod.isNullOrBlank()) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment $paymentGlobalId: missing or blank paymentMethod")
+                            continue
+                        }
+                        val timestamp = (doc["timestamp"] as? Number)?.toLong()
+                        if (timestamp == null || timestamp <= 0L) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment $paymentGlobalId: missing or invalid timestamp ($timestamp)")
+                            continue
+                        }
+                        val version = (doc["version"] as? Number)?.toLong() ?: 1L
+
+                        // Validate against local parent sale if present
+                        val localSale = dao.getSaleTransactionByClientTransactionId(clientTransactionId)
+                        if (localSale != null && localSale.branchId != docBranchId) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment $paymentGlobalId: sale branchId (${localSale.branchId}) does not match payment branchId ($docBranchId)")
+                            continue
+                        }
 
                         val existingPayment = dao.getPaymentTransactionByGlobalId(paymentGlobalId)
                         if (existingPayment == null) {
@@ -789,10 +825,10 @@ class CloudSyncWorker(
                                 amount = amount,
                                 paymentMethod = paymentMethod,
                                 transactionType = transactionType,
-                                timestamp = (doc["timestamp"] as? Number)?.toLong() ?: syncTime,
+                                timestamp = timestamp,
                                 notes = doc["notes"] as? String ?: "",
                                 originatingUserUid = originatingUserUid,
-                                version = (doc["version"] as? Number)?.toLong() ?: 1L
+                                version = version
                             )
                             dao.insertPaymentTransaction(newPayment)
                         } else {
@@ -801,6 +837,7 @@ class CloudSyncWorker(
                                     existingPayment.clientTransactionId != clientTransactionId ||
                                     kotlin.math.abs(existingPayment.amount - amount) > 0.001 ||
                                     existingPayment.transactionType != transactionType ||
+                                    existingPayment.paymentMethod != paymentMethod ||
                                     existingPayment.originatingUserUid != originatingUserUid
                             if (isConflict) {
                                 android.util.Log.w("CloudSyncWorker", "Conflict detected for paymentGlobalId $paymentGlobalId; skipping overwrite to preserve immutable ledger")
