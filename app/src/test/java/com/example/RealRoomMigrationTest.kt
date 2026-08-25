@@ -621,4 +621,103 @@ class RealRoomMigrationTest {
 
         assertTrue("Migration must fail loudly on unowned legacy batches", migrationFailed)
     }
+
+    @Test
+    fun testMigration38_39_createsPaymentTransactionsTableAndUniqueIndex() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "test_migration_38_39.db"
+        context.deleteDatabase(dbName)
+
+        val callback38 = object : SupportSQLiteOpenHelper.Callback(38) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `sale_transactions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `clientTransactionId` TEXT NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `grandTotal` REAL NOT NULL DEFAULT 0.0,
+                        `paymentStatus` TEXT NOT NULL DEFAULT 'Paid'
+                    )
+                """.trimIndent())
+            }
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+        }
+
+        val config38 = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callback38)
+            .build()
+
+        val helper38 = FrameworkSQLiteOpenHelperFactory().create(config38)
+        val db38 = helper38.writableDatabase
+        db38.close()
+        helper38.close()
+
+        // Apply MIGRATION_38_39
+        val callbackMigrate = object : SupportSQLiteOpenHelper.Callback(39) {
+            override fun onCreate(db: SupportSQLiteDatabase) {}
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                if (oldVersion == 38 && newVersion == 39) {
+                    PharmacyDatabase.MIGRATION_38_39.migrate(db)
+                }
+            }
+        }
+
+        val configMigrate = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callbackMigrate)
+            .build()
+
+        val helperMigrate = FrameworkSQLiteOpenHelperFactory().create(configMigrate)
+        val db39 = helperMigrate.writableDatabase
+
+        // Verify table existence and columns
+        val cursor = db39.query("SELECT * FROM payment_transactions LIMIT 0")
+        assertNotNull(cursor)
+        val cols = cursor.columnNames.toSet()
+        assertTrue(cols.contains("id"))
+        assertTrue(cols.contains("paymentGlobalId"))
+        assertTrue(cols.contains("clientTransactionId"))
+        assertTrue(cols.contains("branchId"))
+        assertTrue(cols.contains("customerId"))
+        assertTrue(cols.contains("customerNameSnapshot"))
+        assertTrue(cols.contains("amount"))
+        assertTrue(cols.contains("paymentMethod"))
+        assertTrue(cols.contains("transactionType"))
+        assertTrue(cols.contains("timestamp"))
+        assertTrue(cols.contains("notes"))
+        assertTrue(cols.contains("originatingUserUid"))
+        assertTrue(cols.contains("version"))
+        cursor.close()
+
+        // Insert a record
+        val cv = ContentValues().apply {
+            put("paymentGlobalId", "PAY_GLOBAL_001")
+            put("clientTransactionId", "TX_001")
+            put("branchId", "LAG-001")
+            put("customerId", 42)
+            put("customerNameSnapshot", "Test Customer")
+            put("amount", 1500.0)
+            put("paymentMethod", "Cash")
+            put("transactionType", "PAYMENT")
+            put("timestamp", 1700000000000L)
+            put("notes", "Initial Payment")
+            put("originatingUserUid", "USER_TEST")
+            put("version", 1L)
+        }
+        val insertedId = db39.insert("payment_transactions", SQLiteDatabase.CONFLICT_FAIL, cv)
+        assertTrue(insertedId > 0)
+
+        // Verify unique constraint on paymentGlobalId
+        var duplicateFailed = false
+        try {
+            db39.insert("payment_transactions", SQLiteDatabase.CONFLICT_FAIL, cv)
+        } catch (e: Exception) {
+            duplicateFailed = true
+        }
+        assertTrue("Inserting duplicate paymentGlobalId must fail unique constraint", duplicateFailed)
+
+        db39.close()
+        helperMigrate.close()
+    }
 }

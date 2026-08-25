@@ -768,25 +768,43 @@ class CloudSyncWorker(
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
                         val paymentGlobalId = doc["paymentGlobalId"] as? String ?: continue
                         if (paymentGlobalId.isBlank()) continue
+                        val clientTransactionId = doc["clientTransactionId"] as? String ?: continue
+                        if (clientTransactionId.isBlank()) continue
+                        val originatingUserUid = doc["originatingUserUid"] as? String ?: continue
+                        if (originatingUserUid.isBlank()) continue
+                        val amount = (doc["amount"] as? Number)?.toDouble() ?: continue
+                        if (amount <= 0.0) continue
+                        val transactionType = doc["transactionType"] as? String ?: "PAYMENT"
+                        val paymentMethod = doc["paymentMethod"] as? String ?: "Cash"
 
                         val existingPayment = dao.getPaymentTransactionByGlobalId(paymentGlobalId)
                         if (existingPayment == null) {
                             val newPayment = com.example.data.PaymentTransaction(
                                 id = 0,
                                 paymentGlobalId = paymentGlobalId,
-                                clientTransactionId = doc["clientTransactionId"] as? String ?: "",
+                                clientTransactionId = clientTransactionId,
                                 branchId = docBranchId,
                                 customerId = (doc["customerId"] as? Number)?.toInt(),
                                 customerNameSnapshot = doc["customerNameSnapshot"] as? String ?: "",
-                                amount = (doc["amount"] as? Number)?.toDouble() ?: 0.0,
-                                paymentMethod = doc["paymentMethod"] as? String ?: "Cash",
-                                transactionType = doc["transactionType"] as? String ?: "PAYMENT",
+                                amount = amount,
+                                paymentMethod = paymentMethod,
+                                transactionType = transactionType,
                                 timestamp = (doc["timestamp"] as? Number)?.toLong() ?: syncTime,
                                 notes = doc["notes"] as? String ?: "",
-                                originatingUserUid = doc["originatingUserUid"] as? String ?: "",
+                                originatingUserUid = originatingUserUid,
                                 version = (doc["version"] as? Number)?.toLong() ?: 1L
                             )
                             dao.insertPaymentTransaction(newPayment)
+                        } else {
+                            // Validate immutable fields for conflict detection
+                            val isConflict = existingPayment.branchId != docBranchId ||
+                                    existingPayment.clientTransactionId != clientTransactionId ||
+                                    kotlin.math.abs(existingPayment.amount - amount) > 0.001 ||
+                                    existingPayment.transactionType != transactionType ||
+                                    existingPayment.originatingUserUid != originatingUserUid
+                            if (isConflict) {
+                                android.util.Log.w("CloudSyncWorker", "Conflict detected for paymentGlobalId $paymentGlobalId; skipping overwrite to preserve immutable ledger")
+                            }
                         }
                     }
                 } catch (e: Exception) {

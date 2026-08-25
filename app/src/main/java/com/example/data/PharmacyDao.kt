@@ -1034,11 +1034,25 @@ interface PharmacyDao {
         if (payment.amount <= 0.0) {
             throw IllegalArgumentException("Payment amount must be positive: ${payment.amount}")
         }
+        if (payment.transactionType !in listOf("PAYMENT", "CREDIT_SETTLEMENT", "ADJUSTMENT", "REFUND")) {
+            throw IllegalArgumentException("Invalid transactionType: ${payment.transactionType}")
+        }
 
         val existingPayment = getPaymentTransactionByGlobalId(payment.paymentGlobalId)
         if (existingPayment != null) {
-            // Idempotent no-op
-            return
+            val isIdentical = existingPayment.branchId == payment.branchId &&
+                    existingPayment.clientTransactionId == payment.clientTransactionId &&
+                    kotlin.math.abs(existingPayment.amount - payment.amount) <= 0.001 &&
+                    existingPayment.transactionType == payment.transactionType &&
+                    existingPayment.paymentMethod == payment.paymentMethod &&
+                    existingPayment.originatingUserUid == payment.originatingUserUid &&
+                    existingPayment.customerId == payment.customerId
+            if (isIdentical) {
+                // Idempotent replay
+                return
+            } else {
+                throw IllegalStateException("Conflicting duplicate payment transaction for globalId '${payment.paymentGlobalId}' with mismatched immutable fields")
+            }
         }
 
         val saleTx = getSaleTransactionByClientTransactionId(payment.clientTransactionId)
@@ -1046,6 +1060,21 @@ interface PharmacyDao {
 
         if (saleTx.branchId != payment.branchId) {
             throw IllegalArgumentException("Payment branchId (${payment.branchId}) does not match sale branchId (${saleTx.branchId})")
+        }
+
+        if (saleTx.paymentStatus == PaymentStatus.CANCELLED || saleTx.status.equals("CANCELLED", ignoreCase = true)) {
+            throw IllegalStateException("Cannot record payment for CANCELLED sale ${saleTx.clientTransactionId}")
+        }
+
+        // Financial Invariant: Total payments for transaction cannot exceed grandTotal
+        if (payment.transactionType in listOf("PAYMENT", "CREDIT_SETTLEMENT")) {
+            val existingPayments = getPaymentsForTransaction(payment.clientTransactionId)
+                .filter { it.transactionType in listOf("PAYMENT", "CREDIT_SETTLEMENT") }
+            val existingPaidTotal = existingPayments.sumOf { it.amount }
+            val newPaidTotal = existingPaidTotal + payment.amount
+            if (newPaidTotal > saleTx.grandTotal + 0.001) {
+                throw IllegalArgumentException("Payment amount (${payment.amount}) causes total payments ($newPaidTotal) to exceed sale grandTotal (${saleTx.grandTotal})")
+            }
         }
 
         // Insert payment
@@ -1273,7 +1302,26 @@ interface PharmacyDao {
             if (initialPayment.originatingUserUid.isBlank()) {
                 throw IllegalArgumentException("Initial payment originatingUserUid cannot be blank")
             }
-            insertPaymentTransaction(initialPayment)
+            if (initialPayment.amount <= 0.0) {
+                throw IllegalArgumentException("Initial payment amount must be positive: ${initialPayment.amount}")
+            }
+            if (initialPayment.amount > saleTransaction.grandTotal + 0.001) {
+                throw IllegalArgumentException("Initial payment amount (${initialPayment.amount}) cannot exceed sale grandTotal (${saleTransaction.grandTotal})")
+            }
+            val existingInitial = getPaymentTransactionByGlobalId(initialPayment.paymentGlobalId)
+            if (existingInitial != null) {
+                val isIdentical = existingInitial.branchId == initialPayment.branchId &&
+                        existingInitial.clientTransactionId == initialPayment.clientTransactionId &&
+                        kotlin.math.abs(existingInitial.amount - initialPayment.amount) <= 0.001 &&
+                        existingInitial.transactionType == initialPayment.transactionType &&
+                        existingInitial.paymentMethod == initialPayment.paymentMethod &&
+                        existingInitial.originatingUserUid == initialPayment.originatingUserUid
+                if (!isIdentical) {
+                    throw IllegalStateException("Conflicting duplicate initial payment for globalId '${initialPayment.paymentGlobalId}'")
+                }
+            } else {
+                insertPaymentTransaction(initialPayment)
+            }
         }
 
         // 6. Insert validated double-entry ledger entries
@@ -1411,7 +1459,43 @@ interface PharmacyDao {
             if (refundPayment.originatingUserUid.isBlank()) {
                 throw IllegalArgumentException("Refund payment originatingUserUid cannot be blank")
             }
-            insertPaymentTransaction(refundPayment)
+            if (refundPayment.clientTransactionId.isBlank() || refundPayment.clientTransactionId != originalSaleTransactionId) {
+                throw IllegalArgumentException("Refund payment clientTransactionId (${refundPayment.clientTransactionId}) must match original sale ($originalSaleTransactionId)")
+            }
+            if (refundPayment.amount <= 0.0) {
+                throw IllegalArgumentException("Refund payment amount must be positive: ${refundPayment.amount}")
+            }
+            if (refundPayment.transactionType != "REFUND") {
+                throw IllegalArgumentException("Refund payment transactionType must be REFUND: ${refundPayment.transactionType}")
+            }
+
+            val existingRefund = getPaymentTransactionByGlobalId(refundPayment.paymentGlobalId)
+            if (existingRefund != null) {
+                val isIdentical = existingRefund.branchId == refundPayment.branchId &&
+                        existingRefund.clientTransactionId == refundPayment.clientTransactionId &&
+                        kotlin.math.abs(existingRefund.amount - refundPayment.amount) <= 0.001 &&
+                        existingRefund.transactionType == refundPayment.transactionType &&
+                        existingRefund.paymentMethod == refundPayment.paymentMethod &&
+                        existingRefund.originatingUserUid == refundPayment.originatingUserUid &&
+                        existingRefund.customerId == refundPayment.customerId
+                if (!isIdentical) {
+                    throw IllegalStateException("Conflicting duplicate refund payment for globalId '${refundPayment.paymentGlobalId}' with mismatched immutable fields")
+                }
+            } else {
+                val allTxPayments = getPaymentsForTransaction(originalSaleTransactionId)
+                val totalPaymentsMade = allTxPayments.filter { it.transactionType in listOf("PAYMENT", "CREDIT_SETTLEMENT") }.sumOf { it.amount }
+                val totalPriorRefunds = allTxPayments.filter { it.transactionType == "REFUND" }.sumOf { it.amount }
+
+                if (totalPaymentsMade <= 0.0) {
+                    throw IllegalStateException("Cannot refund sale $originalSaleTransactionId with no valid payments recorded")
+                }
+                val remainingRefundable = totalPaymentsMade - totalPriorRefunds
+                if (refundPayment.amount > remainingRefundable + 0.001) {
+                    throw IllegalArgumentException("Refund amount (${refundPayment.amount}) exceeds remaining refundable amount ($remainingRefundable)")
+                }
+
+                insertPaymentTransaction(refundPayment)
+            }
         }
 
         // Update return sale transaction if provided

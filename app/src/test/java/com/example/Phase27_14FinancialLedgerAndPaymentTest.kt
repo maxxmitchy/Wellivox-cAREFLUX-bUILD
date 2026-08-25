@@ -244,4 +244,221 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             assertTrue(e.message!!.contains("does not match sale branchId"))
         }
     }
+
+    @Test
+    fun testPaymentStatus_failClosedNormalization() {
+        assertEquals(PaymentStatus.PAID, PaymentStatus.normalize("PAID"))
+        assertEquals(PaymentStatus.PAID, PaymentStatus.normalize("paid"))
+        assertEquals(PaymentStatus.PAID, PaymentStatus.normalize(" Paid "))
+        assertEquals(PaymentStatus.PENDING_INVOICE, PaymentStatus.normalize("PENDING_INVOICE"))
+        assertEquals(PaymentStatus.PENDING_INVOICE, PaymentStatus.normalize("pending"))
+        assertEquals(PaymentStatus.PENDING_INVOICE, PaymentStatus.normalize("Pending Invoice"))
+        assertEquals(PaymentStatus.CREDIT_ACCOUNT, PaymentStatus.normalize("CREDIT_ACCOUNT"))
+        assertEquals(PaymentStatus.CREDIT_ACCOUNT, PaymentStatus.normalize("credit"))
+        assertEquals(PaymentStatus.CANCELLED, PaymentStatus.normalize("CANCELLED"))
+        assertEquals(PaymentStatus.CANCELLED, PaymentStatus.normalize("cancelled"))
+
+        // Unrecognized / blank / future statuses must fail-closed
+        val invalidStatuses = listOf("", "   ", "UNKNOWN", "INVALID", "COMPLETED", "PROCESSED", "REFUNDED_STATE", "some_random_string")
+        for (invalid in invalidStatuses) {
+            try {
+                PaymentStatus.normalize(invalid)
+                fail("PaymentStatus.normalize should throw IllegalArgumentException for '$invalid'")
+            } catch (e: IllegalArgumentException) {
+                // Expected fail-closed behavior
+            }
+            assertNull(PaymentStatus.normalizeOrNull(invalid))
+            assertFalse(PaymentStatus.isValid(invalid))
+        }
+    }
+
+    @Test
+    fun testExecutePaymentTransaction_idempotencyReplayAndConflict() = runBlocking {
+        val (item, _) = seedItemAndBatch(itemId = 205, branchId = branchA, stock = 20, price = 2000.0)
+        val cartItem = CartItem(inventoryItem = item, quantity = 1)
+
+        val result = viewModel.completeCheckout(
+            cartItems = listOf(cartItem),
+            customer = Customer(id = 5, name = "Charlie", phoneNumber = "08011223344", branchId = branchA),
+            paymentStatus = PaymentStatus.PENDING_INVOICE,
+            isInvoice = true
+        )
+        assertTrue(result.isSuccess)
+        val saleTx = result.getOrNull()!!
+
+        val payGlobalId = "PAY_IDEMP_TEST_001"
+        val payment1 = PaymentTransaction(
+            paymentGlobalId = payGlobalId,
+            clientTransactionId = saleTx.clientTransactionId,
+            branchId = branchA,
+            amount = 1000.0,
+            paymentMethod = "Cash",
+            transactionType = "PAYMENT",
+            originatingUserUid = testUserUid
+        )
+
+        // 1. Initial execution succeeds
+        dao.executePaymentTransaction(payment1)
+        var payments = dao.getPaymentsForTransaction(saleTx.clientTransactionId)
+        assertEquals(1, payments.size)
+        assertEquals(1000.0, payments[0].amount, 0.001)
+
+        // 2. Exact replay is idempotent (no duplicates added)
+        val paymentReplay = payment1.copy(id = 0)
+        dao.executePaymentTransaction(paymentReplay)
+        payments = dao.getPaymentsForTransaction(saleTx.clientTransactionId)
+        assertEquals(1, payments.size)
+
+        // 3. Conflicting replay with same globalId but different amount fails closed
+        val paymentConflict = payment1.copy(id = 0, amount = 1500.0)
+        try {
+            dao.executePaymentTransaction(paymentConflict)
+            fail("Expected conflicting duplicate paymentGlobalId to throw IllegalStateException")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("Conflicting duplicate payment"))
+        }
+    }
+
+    @Test
+    fun testExecutePaymentTransaction_cannotExceedGrandTotal() = runBlocking {
+        val (item, _) = seedItemAndBatch(itemId = 206, branchId = branchA, stock = 20, price = 1000.0)
+        val cartItem = CartItem(inventoryItem = item, quantity = 2) // Grand total = 2000.0
+
+        val result = viewModel.completeCheckout(
+            cartItems = listOf(cartItem),
+            customer = Customer(id = 6, name = "David", phoneNumber = "08011223355", branchId = branchA),
+            paymentStatus = PaymentStatus.PENDING_INVOICE,
+            isInvoice = true
+        )
+        assertTrue(result.isSuccess)
+        val saleTx = result.getOrNull()!!
+
+        val payment1 = PaymentTransaction(
+            paymentGlobalId = "PAY_OVERPAY_001",
+            clientTransactionId = saleTx.clientTransactionId,
+            branchId = branchA,
+            amount = 1500.0,
+            originatingUserUid = testUserUid
+        )
+        dao.executePaymentTransaction(payment1)
+
+        // Payment 2 exceeds remaining balance (1500 + 1000 = 2500 > 2000)
+        val payment2 = PaymentTransaction(
+            paymentGlobalId = "PAY_OVERPAY_002",
+            clientTransactionId = saleTx.clientTransactionId,
+            branchId = branchA,
+            amount = 1000.0,
+            originatingUserUid = testUserUid
+        )
+
+        try {
+            dao.executePaymentTransaction(payment2)
+            fail("Expected overpayment to throw IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message!!.contains("exceed sale grandTotal"))
+        }
+    }
+
+    @Test
+    fun testExecutePaymentTransaction_cancelledSale_rejected() = runBlocking {
+        val (item, _) = seedItemAndBatch(itemId = 207, branchId = branchA, stock = 20, price = 1000.0)
+        val cartItem = CartItem(inventoryItem = item, quantity = 1)
+
+        val result = viewModel.completeCheckout(
+            cartItems = listOf(cartItem),
+            customer = Customer(id = 7, name = "Eve", phoneNumber = "08011223366", branchId = branchA),
+            paymentStatus = PaymentStatus.CANCELLED,
+            isInvoice = false
+        )
+        assertTrue(result.isSuccess)
+        val saleTx = result.getOrNull()!!
+
+        val payment = PaymentTransaction(
+            paymentGlobalId = "PAY_CANCELLED_001",
+            clientTransactionId = saleTx.clientTransactionId,
+            branchId = branchA,
+            amount = 1000.0,
+            originatingUserUid = testUserUid
+        )
+
+        try {
+            dao.executePaymentTransaction(payment)
+            fail("Expected payment on CANCELLED sale to throw IllegalStateException")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("Cannot record payment for CANCELLED sale"))
+        }
+    }
+
+    @Test
+    fun testSaleReturn_refundValidation_and_limits() = runBlocking {
+        val (item, batch) = seedItemAndBatch(itemId = 208, branchId = branchA, stock = 20, price = 2000.0)
+        val cartItem = CartItem(inventoryItem = item, quantity = 2) // Grand total = 4000.0
+
+        val result = viewModel.completeCheckout(
+            cartItems = listOf(cartItem),
+            customer = Customer(id = 8, name = "Frank", phoneNumber = "08011223377", branchId = branchA),
+            paymentStatus = PaymentStatus.PAID,
+            isInvoice = false
+        )
+        assertTrue(result.isSuccess)
+        val saleTx = result.getOrNull()!!
+
+        // Verify upfront payment was recorded
+        val payments = dao.getPaymentsForTransaction(saleTx.clientTransactionId)
+        assertEquals(1, payments.size)
+        assertEquals(4000.0, payments[0].amount, 0.001)
+
+        // 1. Partial refund of 2000.0 succeeds
+        val returnTxId = "RET_001"
+        val refundPayment1 = PaymentTransaction(
+            paymentGlobalId = "REF_001",
+            clientTransactionId = saleTx.clientTransactionId,
+            branchId = branchA,
+            amount = 2000.0,
+            paymentMethod = "Cash",
+            transactionType = "REFUND",
+            originatingUserUid = testUserUid
+        )
+
+        dao.executeSaleReturnTransaction(
+            returnTransactionId = returnTxId,
+            originalSaleTransactionId = saleTx.clientTransactionId,
+            branchId = branchA,
+            userUid = testUserUid,
+            restoredBatches = listOf(batch.copy(stockQuantity = 19)), // 1 returned
+            ledgerEntries = emptyList(),
+            outboxRecords = emptyList(),
+            refundPayment = refundPayment1
+        )
+
+        val txPaymentsAfterRefund = dao.getPaymentsForTransaction(saleTx.clientTransactionId)
+        assertEquals(2, txPaymentsAfterRefund.size)
+
+        // 2. Second refund of 3000.0 exceeds remaining refundable amount (4000 - 2000 = 2000)
+        val refundPayment2 = PaymentTransaction(
+            paymentGlobalId = "REF_002",
+            clientTransactionId = saleTx.clientTransactionId,
+            branchId = branchA,
+            amount = 3000.0,
+            paymentMethod = "Cash",
+            transactionType = "REFUND",
+            originatingUserUid = testUserUid
+        )
+
+        try {
+            dao.executeSaleReturnTransaction(
+                returnTransactionId = "RET_002",
+                originalSaleTransactionId = saleTx.clientTransactionId,
+                branchId = branchA,
+                userUid = testUserUid,
+                restoredBatches = listOf(batch.copy(stockQuantity = 20)),
+                ledgerEntries = emptyList(),
+                outboxRecords = emptyList(),
+                refundPayment = refundPayment2
+            )
+            fail("Expected excessive refund to throw IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message!!.contains("exceeds remaining refundable amount"))
+        }
+    }
 }
