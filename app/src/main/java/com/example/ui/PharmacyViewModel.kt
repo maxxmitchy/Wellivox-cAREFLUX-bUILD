@@ -3773,7 +3773,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
                     if (remainingBalance > 0.001) {
                         val now = System.currentTimeMillis()
-                        val settleSequence = existingPayments.size + 1
+                        val settleSequence = repository.allocateNextPaymentSequence(clientTxId, updatedSaleTx.branchId)
                         val payGlobalId = "PAY_${updatedSaleTx.branchId}_${clientTxId}_SETTLE_$settleSequence"
                         val payment = com.example.data.PaymentTransaction(
                             paymentGlobalId = payGlobalId,

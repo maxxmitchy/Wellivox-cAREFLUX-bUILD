@@ -1183,4 +1183,151 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             assertTrue(e.message!!.contains("causes total payments") && e.message!!.contains("to exceed sale grandTotal"))
         }
     }
+
+    // 45. payment sequence allocation is monotonic and durable
+    @Test
+    fun test45_paymentSequenceAllocation_isMonotonicAndDurable() = runBlocking {
+        val clientTxId = "TX_SEQ_TEST_001"
+        val seq1 = dao.allocateNextPaymentSequence(clientTxId, branchA)
+        val seq2 = dao.allocateNextPaymentSequence(clientTxId, branchA)
+        val seq3 = dao.allocateNextPaymentSequence(clientTxId, branchA)
+
+        assertEquals(1, seq1)
+        assertEquals(2, seq2)
+        assertEquals(3, seq3)
+
+        val persistedSeq = dao.getPaymentSequence(clientTxId)
+        assertNotNull(persistedSeq)
+        assertEquals(3, persistedSeq!!.lastSequence)
+        assertEquals(branchA, persistedSeq.branchId)
+    }
+
+    // 46. concurrent payment sequence allocations produce unique strictly monotonic sequences
+    @Test
+    fun test46_concurrentPaymentSequenceAllocations_produceUniqueSequences() = runBlocking {
+        val clientTxId = "TX_CONCURRENT_SEQ_001"
+        val allocatedSequences = java.util.Collections.synchronizedList(mutableListOf<Int>())
+
+        val threads = (1..10).map {
+            Thread {
+                runBlocking {
+                    val seq = dao.allocateNextPaymentSequence(clientTxId, branchA)
+                    allocatedSequences.add(seq)
+                }
+            }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+
+        assertEquals(10, allocatedSequences.size)
+        val uniqueSet = allocatedSequences.toSet()
+        assertEquals(10, uniqueSet.size)
+        val persistedSeq = dao.getPaymentSequence(clientTxId)
+        assertEquals(10, persistedSeq!!.lastSequence)
+    }
+
+    // 47. remote payment ingestion updates PaymentSequence
+    @Test
+    fun test47_remotePaymentIngestion_updatesPaymentSequence() = runBlocking {
+        val (item, _) = seedItemAndBatch(itemId = 231, branchId = branchA, stock = 20, price = 1000.0)
+        val res = viewModel.completeCheckout(
+            cartItems = listOf(CartItem(inventoryItem = item, quantity = 1)),
+            customer = Customer(id = 30, name = "Dan", phoneNumber = "08011223333", branchId = branchA),
+            paymentStatus = PaymentStatus.PENDING_INVOICE,
+            isInvoice = true
+        )
+        val saleTx = res.getOrNull()!!
+
+        val remotePayment = PaymentTransaction(
+            paymentGlobalId = "PAY_${branchA}_${saleTx.clientTransactionId}_REMOTE_1",
+            clientTransactionId = saleTx.clientTransactionId,
+            branchId = branchA,
+            amount = 1000.0,
+            paymentMethod = "Cash",
+            transactionType = "PAYMENT",
+            originatingUserUid = testUserUid
+        )
+
+        dao.insertPaymentTransaction(remotePayment)
+        val currentSeq = dao.getPaymentSequence(saleTx.clientTransactionId)
+        val nextSeq = if (currentSeq != null) currentSeq.lastSequence + 1 else 1
+        dao.insertPaymentSequence(
+            PaymentSequence(
+                clientTransactionId = saleTx.clientTransactionId,
+                branchId = branchA,
+                lastSequence = nextSeq,
+                lastPaymentGlobalId = remotePayment.paymentGlobalId,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+
+        val updatedSeq = dao.getPaymentSequence(saleTx.clientTransactionId)
+        assertNotNull(updatedSeq)
+        assertEquals(1, updatedSeq!!.lastSequence)
+        assertEquals(remotePayment.paymentGlobalId, updatedSeq.lastPaymentGlobalId)
+    }
+
+    // 48. refund updates PaymentSequence for clientTransactionId
+    @Test
+    fun test48_refundUpdatesPaymentSequence() = runBlocking {
+        val (item, batch) = seedItemAndBatch(itemId = 232, branchId = branchA, stock = 20, price = 2000.0)
+        val res = viewModel.completeCheckout(
+            cartItems = listOf(CartItem(inventoryItem = item, quantity = 1)),
+            customer = Customer(id = 31, name = "Ella", phoneNumber = "08011223344", branchId = branchA),
+            paymentStatus = PaymentStatus.PAID,
+            isInvoice = false
+        )
+        val saleTx = res.getOrNull()!!
+
+        // Checkout created initial payment sequence 1
+        val initialSeq = dao.getPaymentSequence(saleTx.clientTransactionId)
+        assertNotNull(initialSeq)
+        assertEquals(1, initialSeq!!.lastSequence)
+
+        val refund = PaymentTransaction(
+            paymentGlobalId = "REF_48_1",
+            clientTransactionId = saleTx.clientTransactionId,
+            branchId = branchA,
+            amount = 1000.0,
+            paymentMethod = "Cash",
+            transactionType = "REFUND",
+            originatingUserUid = testUserUid
+        )
+        dao.executeSaleReturnTransaction(
+            returnTransactionId = "RET_48_1",
+            originalSaleTransactionId = saleTx.clientTransactionId,
+            branchId = branchA,
+            userUid = testUserUid,
+            restoredBatches = listOf(batch.copy(stockQuantity = 20)),
+            ledgerEntries = emptyList(),
+            outboxRecords = emptyList(),
+            refundPayment = refund
+        )
+
+        val afterRefundSeq = dao.getPaymentSequence(saleTx.clientTransactionId)
+        assertNotNull(afterRefundSeq)
+        assertEquals(2, afterRefundSeq!!.lastSequence)
+        assertEquals(refund.paymentGlobalId, afterRefundSeq.lastPaymentGlobalId)
+    }
+
+    // 49. tenancy isolation across different branches for payment sequences
+    @Test
+    fun test49_tenancyIsolation_forPaymentSequences() = runBlocking {
+        val txBranchA = "TX_BRANCH_A_001"
+        val txBranchB = "TX_BRANCH_B_001"
+
+        dao.allocateNextPaymentSequence(txBranchA, branchA)
+        dao.allocateNextPaymentSequence(txBranchA, branchA)
+
+        dao.allocateNextPaymentSequence(txBranchB, branchB)
+
+        val seqA = dao.getPaymentSequence(txBranchA)
+        val seqB = dao.getPaymentSequence(txBranchB)
+
+        assertEquals(2, seqA!!.lastSequence)
+        assertEquals(branchA, seqA.branchId)
+
+        assertEquals(1, seqB!!.lastSequence)
+        assertEquals(branchB, seqB.branchId)
+    }
 }

@@ -991,6 +991,40 @@ interface PharmacyDao {
     suspend fun clearSaleLineBatchAllocations()
 
     // --- Phase 27.14: Payment Transactions & Financial Ledger ---
+    @Query("SELECT * FROM payment_sequences WHERE clientTransactionId = :clientTxId LIMIT 1")
+    suspend fun getPaymentSequence(clientTxId: String): PaymentSequence?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPaymentSequence(sequence: PaymentSequence): Long
+
+    @Update
+    suspend fun updatePaymentSequence(sequence: PaymentSequence)
+
+    @Query("DELETE FROM payment_sequences")
+    suspend fun clearPaymentSequences()
+
+    @Transaction
+    suspend fun allocateNextPaymentSequence(clientTxId: String, branchId: String): Int {
+        if (clientTxId.isBlank()) {
+            throw IllegalArgumentException("clientTxId cannot be blank for payment sequence allocation")
+        }
+        if (branchId.isBlank()) {
+            throw IllegalArgumentException("branchId cannot be blank for payment sequence allocation")
+        }
+        val current = getPaymentSequence(clientTxId)
+        val nextSeq = (current?.lastSequence ?: 0) + 1
+        insertPaymentSequence(
+            PaymentSequence(
+                clientTransactionId = clientTxId,
+                branchId = branchId,
+                lastSequence = nextSeq,
+                lastPaymentGlobalId = "",
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        return nextSeq
+    }
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPaymentTransaction(paymentTransaction: PaymentTransaction): Long
 
@@ -1079,6 +1113,18 @@ interface PharmacyDao {
 
         // Insert payment
         insertPaymentTransaction(payment)
+
+        val currentSeq = getPaymentSequence(payment.clientTransactionId)
+        val nextSeq = if (currentSeq != null) currentSeq.lastSequence + 1 else 1
+        insertPaymentSequence(
+            PaymentSequence(
+                clientTransactionId = payment.clientTransactionId,
+                branchId = payment.branchId,
+                lastSequence = nextSeq,
+                lastPaymentGlobalId = payment.paymentGlobalId,
+                updatedAt = payment.timestamp
+            )
+        )
 
         // Update Sale Transaction if provided
         if (updatedSaleTransaction != null) {
@@ -1327,6 +1373,17 @@ interface PharmacyDao {
                 }
             } else {
                 insertPaymentTransaction(initialPayment)
+                val currentSeq = getPaymentSequence(initialPayment.clientTransactionId)
+                val nextSeq = if (currentSeq != null) currentSeq.lastSequence + 1 else 1
+                insertPaymentSequence(
+                    PaymentSequence(
+                        clientTransactionId = initialPayment.clientTransactionId,
+                        branchId = initialPayment.branchId,
+                        lastSequence = nextSeq,
+                        lastPaymentGlobalId = initialPayment.paymentGlobalId,
+                        updatedAt = now
+                    )
+                )
             }
         }
 
@@ -1501,6 +1558,18 @@ interface PharmacyDao {
                 }
 
                 insertPaymentTransaction(refundPayment)
+
+                val currentSeq = getPaymentSequence(refundPayment.clientTransactionId)
+                val nextSeq = if (currentSeq != null) currentSeq.lastSequence + 1 else 1
+                insertPaymentSequence(
+                    PaymentSequence(
+                        clientTransactionId = refundPayment.clientTransactionId,
+                        branchId = refundPayment.branchId,
+                        lastSequence = nextSeq,
+                        lastPaymentGlobalId = refundPayment.paymentGlobalId,
+                        updatedAt = now
+                    )
+                )
 
                 // Update original sale paymentStatus to reflect refund
                 val newTotalRefunded = totalPriorRefunds + refundPayment.amount
