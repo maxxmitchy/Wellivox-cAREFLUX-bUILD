@@ -701,6 +701,9 @@ class PharmacyRepository(
     suspend fun insertPaymentTransaction(paymentTransaction: PaymentTransaction): Long =
         pharmacyDao.insertPaymentTransaction(paymentTransaction)
 
+    suspend fun getPaymentSequence(clientTxId: String, branchId: String): PaymentSequence? =
+        pharmacyDao.getPaymentSequence(clientTxId, branchId)
+
     suspend fun getPaymentSequence(clientTxId: String): PaymentSequence? =
         pharmacyDao.getPaymentSequence(clientTxId)
 

@@ -1249,19 +1249,19 @@ class Phase27_14FinancialLedgerAndPaymentTest {
         )
 
         dao.insertPaymentTransaction(remotePayment)
-        val currentSeq = dao.getPaymentSequence(saleTx.clientTransactionId)
+        val currentSeq = dao.getPaymentSequence(saleTx.clientTransactionId, branchA)
         val nextSeq = if (currentSeq != null) currentSeq.lastSequence + 1 else 1
         dao.insertPaymentSequence(
             PaymentSequence(
-                clientTransactionId = saleTx.clientTransactionId,
                 branchId = branchA,
+                clientTransactionId = saleTx.clientTransactionId,
                 lastSequence = nextSeq,
                 lastPaymentGlobalId = remotePayment.paymentGlobalId,
                 updatedAt = System.currentTimeMillis()
             )
         )
 
-        val updatedSeq = dao.getPaymentSequence(saleTx.clientTransactionId)
+        val updatedSeq = dao.getPaymentSequence(saleTx.clientTransactionId, branchA)
         assertNotNull(updatedSeq)
         assertEquals(1, updatedSeq!!.lastSequence)
         assertEquals(remotePayment.paymentGlobalId, updatedSeq.lastPaymentGlobalId)
@@ -1321,13 +1321,57 @@ class Phase27_14FinancialLedgerAndPaymentTest {
 
         dao.allocateNextPaymentSequence(txBranchB, branchB)
 
-        val seqA = dao.getPaymentSequence(txBranchA)
-        val seqB = dao.getPaymentSequence(txBranchB)
+        val seqA = dao.getPaymentSequence(txBranchA, branchA)
+        val seqB = dao.getPaymentSequence(txBranchB, branchB)
 
         assertEquals(2, seqA!!.lastSequence)
         assertEquals(branchA, seqA.branchId)
 
         assertEquals(1, seqB!!.lastSequence)
         assertEquals(branchB, seqB.branchId)
+    }
+
+    // 50. atomic rollback ensures payment sequence is not bumped if transaction fails
+    @Test
+    fun test50_atomicRollback_ensuresPaymentSequenceNotCorrupted() = runBlocking {
+        val (item, _) = seedItemAndBatch(itemId = 233, branchId = branchA, stock = 20, price = 2000.0)
+        val res = viewModel.completeCheckout(
+            cartItems = listOf(CartItem(inventoryItem = item, quantity = 1)),
+            customer = Customer(id = 32, name = "Frank", phoneNumber = "08011223355", branchId = branchA),
+            paymentStatus = PaymentStatus.PENDING_INVOICE,
+            isInvoice = true
+        )
+        val saleTx = res.getOrNull()!!
+
+        // Initially no sequence allocated yet for pending invoice
+        val initialSeq = dao.getPaymentSequence(saleTx.clientTransactionId, branchA)
+        assertNull(initialSeq)
+
+        // Attempting an invalid payment transaction that causes failure (e.g., amount exceeding grandTotal)
+        val invalidPayment = PaymentTransaction(
+            paymentGlobalId = "PAY_${branchA}_${saleTx.clientTransactionId}_FAIL",
+            clientTransactionId = saleTx.clientTransactionId,
+            branchId = branchA,
+            amount = 99999.0, // Exceeds 2000.0
+            paymentMethod = "Cash",
+            transactionType = "PAYMENT",
+            originatingUserUid = testUserUid
+        )
+
+        try {
+            dao.executePaymentTransaction(
+                payment = invalidPayment,
+                updatedSaleTransaction = null,
+                ledgerEntries = emptyList(),
+                outboxRecords = emptyList()
+            )
+            fail("Expected IllegalArgumentException for overpayment")
+        } catch (e: IllegalArgumentException) {
+            // Expected
+        }
+
+        // Sequence must still be null/unmodified
+        val afterFailureSeq = dao.getPaymentSequence(saleTx.clientTransactionId, branchA)
+        assertNull(afterFailureSeq)
     }
 }
