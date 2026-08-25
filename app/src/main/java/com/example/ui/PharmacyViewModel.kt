@@ -275,6 +275,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val allUsers: StateFlow<List<User>>
     val inventoryLedgerEntries: StateFlow<List<com.example.data.InventoryLedgerEntry>>
     val saleTransactions: StateFlow<List<SaleTransaction>>
+    val paymentTransactions: StateFlow<List<com.example.data.PaymentTransaction>>
     
     private val _lastFailedSmsLog = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.OutboundSmsLog?>(null)
     val lastFailedSmsLog: StateFlow<com.example.data.OutboundSmsLog?> = _lastFailedSmsLog.asStateFlow()
@@ -1052,6 +1053,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         saleTransactions = @OptIn(ExperimentalCoroutinesApi::class) _currentPharmacistBranchId.flatMapLatest { branch ->
             val b = branch ?: ""
             if (b.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.getSaleTransactionsForBranch(b)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+        paymentTransactions = @OptIn(ExperimentalCoroutinesApi::class) _currentPharmacistBranchId.flatMapLatest { branch ->
+            val b = branch ?: ""
+            if (b.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.getPaymentsForBranch(b)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -3683,32 +3693,129 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    suspend fun updateReceiptSync(receipt: Receipt) {
+        if (receipt.branchId.isBlank() || receipt.originatingUserUid.isBlank()) {
+            android.util.Log.w("PharmacyViewModel", "Cannot update receipt ${receipt.id}: missing immutable branchId or originatingUserUid lineage.")
+            return
+        }
+
+        val normalizedStatus = com.example.data.PaymentStatus.normalize(receipt.paymentStatus)
+        val updatedReceipt = receipt.copy(paymentStatus = receipt.paymentStatus)
+
+        val map = mapOf(
+            "id" to updatedReceipt.id,
+            "customerName" to updatedReceipt.customerName,
+            "totalAmount" to updatedReceipt.totalAmount,
+            "imageFileName" to updatedReceipt.imageFileName,
+            "isInvoice" to updatedReceipt.isInvoice,
+            "paymentStatus" to updatedReceipt.paymentStatus,
+            "timestamp" to updatedReceipt.timestamp,
+            "branchId" to updatedReceipt.branchId,
+            "originatingUserUid" to updatedReceipt.originatingUserUid,
+            "clientTransactionId" to (updatedReceipt.clientTransactionId ?: "")
+        )
+        val outbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = updatedReceipt.branchId,
+            entityType = "RECEIPT",
+            entityId = updatedReceipt.id.toString(),
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(map).toString(),
+            clientTransactionId = updatedReceipt.clientTransactionId ?: "",
+            originatingUserUid = updatedReceipt.originatingUserUid
+        )
+        repository.updateReceiptAndOutbox(updatedReceipt, outbox)
+
+        // Reconcile authoritative SaleTransaction if linked
+        val clientTxId = updatedReceipt.clientTransactionId
+        if (!clientTxId.isNullOrBlank()) {
+            val saleTx = repository.getSaleTransactionByClientTransactionId(clientTxId)
+            if (saleTx != null && saleTx.paymentStatus != normalizedStatus) {
+                val updatedSaleTx = saleTx.copy(paymentStatus = normalizedStatus)
+                val txMap = mapOf(
+                    "clientTransactionId" to updatedSaleTx.clientTransactionId,
+                    "branchId" to updatedSaleTx.branchId,
+                    "customerId" to (updatedSaleTx.customerId ?: 0),
+                    "customerNameSnapshot" to updatedSaleTx.customerNameSnapshot,
+                    "createdAt" to updatedSaleTx.createdAt,
+                    "completedAt" to updatedSaleTx.completedAt,
+                    "subtotal" to updatedSaleTx.subtotal,
+                    "discountTotal" to updatedSaleTx.discountTotal,
+                    "deliveryFee" to updatedSaleTx.deliveryFee,
+                    "taxTotal" to updatedSaleTx.taxTotal,
+                    "grandTotal" to updatedSaleTx.grandTotal,
+                    "paymentMethod" to updatedSaleTx.paymentMethod,
+                    "paymentStatus" to updatedSaleTx.paymentStatus,
+                    "status" to updatedSaleTx.status,
+                    "overrideReason" to (updatedSaleTx.overrideReason ?: ""),
+                    "prescribingDoctor" to (updatedSaleTx.prescribingDoctor ?: ""),
+                    "prescriptionRef" to (updatedSaleTx.prescriptionRef ?: ""),
+                    "originatingUserUid" to updatedSaleTx.originatingUserUid
+                )
+                val saleOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = updatedSaleTx.branchId,
+                    entityType = "SALE_TRANSACTION",
+                    entityId = clientTxId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(txMap).toString(),
+                    clientTransactionId = clientTxId,
+                    originatingUserUid = updatedSaleTx.originatingUserUid
+                )
+                repository.updateSaleTransaction(updatedSaleTx)
+                repository.insertOutboxRecord(saleOutbox)
+
+                // If newly paid, record payment transaction
+                if (normalizedStatus == com.example.data.PaymentStatus.PAID) {
+                    val now = System.currentTimeMillis()
+                    val payGlobalId = "PAY_${updatedSaleTx.branchId}_${now}_${java.util.UUID.randomUUID().toString().take(8)}"
+                    val payment = com.example.data.PaymentTransaction(
+                        paymentGlobalId = payGlobalId,
+                        clientTransactionId = clientTxId,
+                        branchId = updatedSaleTx.branchId,
+                        customerId = updatedSaleTx.customerId,
+                        customerNameSnapshot = updatedSaleTx.customerNameSnapshot,
+                        amount = updatedSaleTx.grandTotal,
+                        paymentMethod = updatedSaleTx.paymentMethod,
+                        transactionType = "PAYMENT",
+                        timestamp = now,
+                        notes = "Invoice settlement",
+                        originatingUserUid = updatedReceipt.originatingUserUid
+                    )
+                    val paymentMap = mapOf(
+                        "paymentGlobalId" to payment.paymentGlobalId,
+                        "clientTransactionId" to payment.clientTransactionId,
+                        "branchId" to payment.branchId,
+                        "customerId" to (payment.customerId ?: 0),
+                        "customerNameSnapshot" to payment.customerNameSnapshot,
+                        "amount" to payment.amount,
+                        "paymentMethod" to payment.paymentMethod,
+                        "transactionType" to payment.transactionType,
+                        "timestamp" to payment.timestamp,
+                        "notes" to payment.notes,
+                        "originatingUserUid" to payment.originatingUserUid,
+                        "version" to payment.version
+                    )
+                    val payOutbox = com.example.data.sync.SyncOutboxRecord(
+                        branchId = updatedSaleTx.branchId,
+                        entityType = "PAYMENT",
+                        entityId = payGlobalId,
+                        operationType = "UPSERT",
+                        payloadJson = org.json.JSONObject(paymentMap).toString(),
+                        clientTransactionId = clientTxId,
+                        originatingUserUid = updatedReceipt.originatingUserUid
+                    )
+                    repository.executePaymentTransaction(
+                        payment = payment,
+                        updatedSaleTransaction = updatedSaleTx,
+                        outboxRecords = listOf(payOutbox)
+                    )
+                }
+            }
+        }
+    }
+
     fun updateReceipt(receipt: Receipt) {
         viewModelScope.launch {
-            if (receipt.branchId.isBlank() || receipt.originatingUserUid.isBlank()) {
-                android.util.Log.w("PharmacyViewModel", "Cannot update receipt ${receipt.id}: missing immutable branchId or originatingUserUid lineage.")
-                return@launch
-            }
-            val map = mapOf(
-                "id" to receipt.id,
-                "customerName" to receipt.customerName,
-                "totalAmount" to receipt.totalAmount,
-                "imageFileName" to receipt.imageFileName,
-                "isInvoice" to receipt.isInvoice,
-                "paymentStatus" to receipt.paymentStatus,
-                "timestamp" to receipt.timestamp,
-                "branchId" to receipt.branchId,
-                "originatingUserUid" to receipt.originatingUserUid
-            )
-            val outbox = com.example.data.sync.SyncOutboxRecord(
-                branchId = receipt.branchId,
-                entityType = "RECEIPT",
-                entityId = receipt.id.toString(),
-                operationType = "UPSERT",
-                payloadJson = org.json.JSONObject(map).toString(),
-                originatingUserUid = receipt.originatingUserUid
-            )
-            repository.updateReceiptAndOutbox(receipt, outbox)
+            updateReceiptSync(receipt)
         }
     }
 
@@ -4802,7 +4909,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         customer: Customer?,
         overrideReason: String? = null,
         prescribingDoctor: String? = null,
-        prescriptionRef: String? = null
+        prescriptionRef: String? = null,
+        paymentMethod: String = "Cash",
+        paymentStatus: String = com.example.data.PaymentStatus.PAID,
+        isInvoice: Boolean = false,
+        discountTotal: Double = 0.0,
+        taxTotal: Double = 0.0
     ): Result<SaleTransaction> {
         if (cartItems.isEmpty()) return Result.failure(Exception("Cart is empty"))
 
@@ -4944,7 +5056,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
 
             val deliveryFee = _deliveryFeeString.value.toDoubleOrNull() ?: 0.0
-            val grandTotal = calculatedSubtotal + deliveryFee
+            val grandTotal = calculatedSubtotal - discountTotal + deliveryFee + taxTotal
+
+            val resolvedPaymentStatus = if (isInvoice || paymentStatus.equals(com.example.data.PaymentStatus.PENDING_INVOICE, true) || paymentStatus.equals("Pending", true)) {
+                com.example.data.PaymentStatus.PENDING_INVOICE
+            } else if (paymentStatus.equals(com.example.data.PaymentStatus.CREDIT_ACCOUNT, true) || paymentStatus.equals("Credit", true)) {
+                com.example.data.PaymentStatus.CREDIT_ACCOUNT
+            } else if (paymentStatus.equals(com.example.data.PaymentStatus.CANCELLED, true)) {
+                com.example.data.PaymentStatus.CANCELLED
+            } else {
+                com.example.data.PaymentStatus.PAID
+            }
 
             val saleTransaction = SaleTransaction(
                 clientTransactionId = clientTxId,
@@ -4954,12 +5076,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 createdAt = now,
                 completedAt = now,
                 subtotal = calculatedSubtotal,
-                discountTotal = 0.0,
+                discountTotal = discountTotal,
                 deliveryFee = deliveryFee,
-                taxTotal = 0.0,
+                taxTotal = taxTotal,
                 grandTotal = grandTotal,
-                paymentMethod = "Cash",
-                paymentStatus = "Paid",
+                paymentMethod = paymentMethod,
+                paymentStatus = resolvedPaymentStatus,
                 status = "COMPLETED",
                 overrideReason = overrideReason,
                 prescribingDoctor = prescribingDoctor,
@@ -4999,13 +5121,60 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 )
             )
 
+            // Initial payment if transaction is paid upfront
+            val initialPayment = if (resolvedPaymentStatus == com.example.data.PaymentStatus.PAID) {
+                val paymentGlobalId = "PAY_${activeBranchId}_${now}_${java.util.UUID.randomUUID().toString().take(8)}"
+                val payment = com.example.data.PaymentTransaction(
+                    paymentGlobalId = paymentGlobalId,
+                    clientTransactionId = clientTxId,
+                    branchId = activeBranchId,
+                    customerId = customer?.id,
+                    customerNameSnapshot = customer?.name ?: "Walk-in Patient",
+                    amount = grandTotal,
+                    paymentMethod = paymentMethod,
+                    transactionType = "PAYMENT",
+                    timestamp = now,
+                    notes = "POS Checkout Payment",
+                    originatingUserUid = userUid
+                )
+                val paymentMap = mapOf(
+                    "paymentGlobalId" to payment.paymentGlobalId,
+                    "clientTransactionId" to payment.clientTransactionId,
+                    "branchId" to payment.branchId,
+                    "customerId" to (payment.customerId ?: 0),
+                    "customerNameSnapshot" to payment.customerNameSnapshot,
+                    "amount" to payment.amount,
+                    "paymentMethod" to payment.paymentMethod,
+                    "transactionType" to payment.transactionType,
+                    "timestamp" to payment.timestamp,
+                    "notes" to payment.notes,
+                    "originatingUserUid" to payment.originatingUserUid,
+                    "version" to payment.version
+                )
+                outboxRecords.add(
+                    com.example.data.sync.SyncOutboxRecord(
+                        branchId = activeBranchId,
+                        entityType = "PAYMENT",
+                        entityId = paymentGlobalId,
+                        operationType = "UPSERT",
+                        payloadJson = org.json.JSONObject(paymentMap).toString(),
+                        clientTransactionId = clientTxId,
+                        originatingUserUid = userUid
+                    )
+                )
+                payment
+            } else {
+                null
+            }
+
             // Execute the single authoritative atomic transaction in Room
             repository.executeMultiItemCheckoutTransaction(
                 saleTransaction = saleTransaction,
                 saleLinesWithAllocations = saleLinesWithAllocations,
                 updatedBatches = updatedBatchesMap.values.toList(),
                 ledgerEntries = ledgerEntries,
-                outboxRecords = outboxRecords
+                outboxRecords = outboxRecords,
+                initialPayment = initialPayment
             )
 
             // IPC Broadcast for savings app integration

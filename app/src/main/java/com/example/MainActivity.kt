@@ -1452,7 +1452,15 @@ fun PharmacyRootScreen(
                         onNeedRefillChange = { id, need -> viewModel.updateCartItemNeedsRefill(id, need) },
                         onCheckout = { customer, total, fileName, isInvoice, status, overrideReason, prescribingDoctor, prescriptionRef ->
                             scope.launch {
-                                val checkoutResult = viewModel.completeCheckout(cartItems, customer, overrideReason, prescribingDoctor, prescriptionRef)
+                                val checkoutResult = viewModel.completeCheckout(
+                                    cartItems = cartItems,
+                                    customer = customer,
+                                    overrideReason = overrideReason,
+                                    prescribingDoctor = prescribingDoctor,
+                                    prescriptionRef = prescriptionRef,
+                                    paymentStatus = status,
+                                    isInvoice = isInvoice
+                                )
                                 if (checkoutResult.isSuccess) {
                                     val completedTx = checkoutResult.getOrNull()
                                     if (fileName.isNotEmpty()) {

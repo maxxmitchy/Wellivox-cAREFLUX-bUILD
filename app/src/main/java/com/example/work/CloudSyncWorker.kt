@@ -162,6 +162,8 @@ class CloudSyncWorker(
                                 "INTERVENTION" -> "branch_interventions"
                                 "TASK" -> "branch_operation_tasks"
                                 "RECEIPT" -> "branch_receipts"
+                                "PAYMENT" -> "branch_payments"
+                                "PAYMENT_TRANSACTION" -> "branch_payments"
                                 "SALE" -> "medication_sales"
                                 "SALE_TRANSACTION" -> "branch_sale_transactions"
                                 "SALE_LINE_ITEM" -> "branch_sale_line_items"
@@ -170,6 +172,8 @@ class CloudSyncWorker(
                             if (targetCollection != null) {
                                 val docId = if ((inProgressRecord.entityType == "SALE" || inProgressRecord.entityType == "SALE_TRANSACTION") && inProgressRecord.clientTransactionId.isNotBlank()) {
                                     inProgressRecord.clientTransactionId
+                                } else if (inProgressRecord.entityType == "PAYMENT" || inProgressRecord.entityType == "PAYMENT_TRANSACTION") {
+                                    inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
                                 } else if (inProgressRecord.entityType == "INVENTORY_BATCH") {
                                     "${inProgressRecord.branchId}_batch_${inProgressRecord.entityId}"
                                 } else if (inProgressRecord.entityType == "SALE_LINE_ITEM") {
@@ -181,6 +185,12 @@ class CloudSyncWorker(
                             }
                         } else {
                             when (inProgressRecord.entityType) {
+                                "PAYMENT", "PAYMENT_TRANSACTION" -> {
+                                    val paymentDocId = inProgressRecord.entityId.ifBlank { "${inProgressRecord.branchId}_${inProgressRecord.clientTransactionId}" }
+                                    if (paymentDocId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_payments", paymentDocId, payloadMap)
+                                    }
+                                }
                                 "SALE_TRANSACTION" -> {
                                     val saleDocId = if (inProgressRecord.clientTransactionId.isNotBlank()) inProgressRecord.clientTransactionId else inProgressRecord.entityId
                                     if (saleDocId.isNotBlank() && payloadMap.isNotEmpty()) {
@@ -748,6 +758,35 @@ class CloudSyncWorker(
                                 version = (doc["version"] as? Number)?.toLong() ?: 1L
                             )
                             dao.insertSaleTransaction(newSaleTx)
+                        }
+                    }
+
+                    // Phase 27.14: Ingest branch_payments
+                    val remotePaymentDocs = repository.getRemoteDocumentsWhereEquals("branch_payments", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remotePaymentDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        val paymentGlobalId = doc["paymentGlobalId"] as? String ?: continue
+                        if (paymentGlobalId.isBlank()) continue
+
+                        val existingPayment = dao.getPaymentTransactionByGlobalId(paymentGlobalId)
+                        if (existingPayment == null) {
+                            val newPayment = com.example.data.PaymentTransaction(
+                                id = 0,
+                                paymentGlobalId = paymentGlobalId,
+                                clientTransactionId = doc["clientTransactionId"] as? String ?: "",
+                                branchId = docBranchId,
+                                customerId = (doc["customerId"] as? Number)?.toInt(),
+                                customerNameSnapshot = doc["customerNameSnapshot"] as? String ?: "",
+                                amount = (doc["amount"] as? Number)?.toDouble() ?: 0.0,
+                                paymentMethod = doc["paymentMethod"] as? String ?: "Cash",
+                                transactionType = doc["transactionType"] as? String ?: "PAYMENT",
+                                timestamp = (doc["timestamp"] as? Number)?.toLong() ?: syncTime,
+                                notes = doc["notes"] as? String ?: "",
+                                originatingUserUid = doc["originatingUserUid"] as? String ?: "",
+                                version = (doc["version"] as? Number)?.toLong() ?: 1L
+                            )
+                            dao.insertPaymentTransaction(newPayment)
                         }
                     }
                 } catch (e: Exception) {

@@ -990,13 +990,113 @@ interface PharmacyDao {
     @Query("DELETE FROM sale_line_batch_allocations")
     suspend fun clearSaleLineBatchAllocations()
 
+    // --- Phase 27.14: Payment Transactions & Financial Ledger ---
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPaymentTransaction(paymentTransaction: PaymentTransaction): Long
+
+    @Query("SELECT * FROM payment_transactions WHERE paymentGlobalId = :paymentGlobalId LIMIT 1")
+    suspend fun getPaymentTransactionByGlobalId(paymentGlobalId: String): PaymentTransaction?
+
+    @Query("SELECT * FROM payment_transactions WHERE clientTransactionId = :clientTxId ORDER BY timestamp ASC")
+    suspend fun getPaymentsForTransaction(clientTxId: String): List<PaymentTransaction>
+
+    @Query("SELECT * FROM payment_transactions WHERE clientTransactionId = :clientTxId ORDER BY timestamp ASC")
+    fun observePaymentsForTransaction(clientTxId: String): Flow<List<PaymentTransaction>>
+
+    @Query("SELECT * FROM payment_transactions WHERE branchId = :branchId ORDER BY timestamp DESC")
+    fun getPaymentsForBranch(branchId: String): Flow<List<PaymentTransaction>>
+
+    @Query("SELECT * FROM payment_transactions WHERE customerId = :customerId AND branchId = :branchId ORDER BY timestamp DESC")
+    fun getPaymentsForCustomerAndBranch(customerId: Int, branchId: String): Flow<List<PaymentTransaction>>
+
+    @Query("DELETE FROM payment_transactions")
+    suspend fun clearPaymentTransactions()
+
+    @Transaction
+    suspend fun executePaymentTransaction(
+        payment: PaymentTransaction,
+        updatedSaleTransaction: SaleTransaction? = null,
+        ledgerEntries: List<InventoryLedgerEntry> = emptyList(),
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord> = emptyList()
+    ) {
+        if (payment.paymentGlobalId.isBlank()) {
+            throw IllegalArgumentException("Payment globalId cannot be blank")
+        }
+        if (payment.branchId.isBlank()) {
+            throw IllegalArgumentException("Payment branchId cannot be blank")
+        }
+        if (payment.clientTransactionId.isBlank()) {
+            throw IllegalArgumentException("Payment clientTransactionId cannot be blank")
+        }
+        if (payment.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Payment originatingUserUid cannot be blank")
+        }
+        if (payment.amount <= 0.0) {
+            throw IllegalArgumentException("Payment amount must be positive: ${payment.amount}")
+        }
+
+        val existingPayment = getPaymentTransactionByGlobalId(payment.paymentGlobalId)
+        if (existingPayment != null) {
+            // Idempotent no-op
+            return
+        }
+
+        val saleTx = getSaleTransactionByClientTransactionId(payment.clientTransactionId)
+            ?: throw IllegalArgumentException("SaleTransaction ${payment.clientTransactionId} not found")
+
+        if (saleTx.branchId != payment.branchId) {
+            throw IllegalArgumentException("Payment branchId (${payment.branchId}) does not match sale branchId (${saleTx.branchId})")
+        }
+
+        // Insert payment
+        insertPaymentTransaction(payment)
+
+        // Update Sale Transaction if provided
+        if (updatedSaleTransaction != null) {
+            if (updatedSaleTransaction.branchId != payment.branchId) {
+                throw IllegalArgumentException("Updated SaleTransaction branchId mismatch")
+            }
+            if (updatedSaleTransaction.clientTransactionId != payment.clientTransactionId) {
+                throw IllegalArgumentException("Updated SaleTransaction clientTransactionId mismatch")
+            }
+            updateSaleTransaction(updatedSaleTransaction)
+        }
+
+        // Insert ledger entries
+        for (ledger in ledgerEntries) {
+            if (ledger.branchId.isBlank() || ledger.branchId != payment.branchId) {
+                throw IllegalArgumentException("Ledger entry branchId (${ledger.branchId}) does not match payment branchId (${payment.branchId})")
+            }
+            if (ledger.referenceId.isBlank() || ledger.referenceId != payment.clientTransactionId) {
+                throw IllegalArgumentException("Ledger referenceId (${ledger.referenceId}) does not match clientTransactionId (${payment.clientTransactionId})")
+            }
+            insertInventoryLedgerEntry(ledger)
+        }
+
+        // Insert outbox records
+        for (outbox in outboxRecords) {
+            if (outbox.branchId.isBlank() || outbox.branchId != payment.branchId) {
+                throw IllegalArgumentException("Outbox branchId (${outbox.branchId}) does not match payment branchId (${payment.branchId})")
+            }
+            if (outbox.originatingUserUid.isBlank()) {
+                throw IllegalArgumentException("Outbox originatingUserUid cannot be blank")
+            }
+            if (outbox.payloadJson.isBlank()) {
+                throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+            }
+            org.json.JSONObject(outbox.payloadJson)
+            insertOutboxRecord(outbox)
+        }
+    }
+
     @Transaction
     suspend fun executeMultiItemCheckoutTransaction(
         saleTransaction: SaleTransaction,
         saleLinesWithAllocations: List<Pair<SaleLineItem, List<SaleLineBatchAllocation>>>,
         updatedBatches: List<InventoryBatch>,
         ledgerEntries: List<InventoryLedgerEntry>,
-        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>,
+        initialPayment: PaymentTransaction? = null
     ) {
         if (saleTransaction.clientTransactionId.isBlank()) {
             throw IllegalArgumentException("SaleTransaction clientTransactionId cannot be blank")
@@ -1014,6 +1114,12 @@ interface PharmacyDao {
 
         if (saleLinesWithAllocations.isEmpty()) {
             throw IllegalArgumentException("Cannot checkout empty sale lines")
+        }
+
+        // Financial invariant check
+        val expectedGrandTotal = saleTransaction.subtotal - saleTransaction.discountTotal + saleTransaction.deliveryFee + saleTransaction.taxTotal
+        if (kotlin.math.abs(saleTransaction.grandTotal - expectedGrandTotal) > 0.001) {
+            throw IllegalArgumentException("Financial total calculation invariant violated: grandTotal (${saleTransaction.grandTotal}) != subtotal (${saleTransaction.subtotal}) - discount (${saleTransaction.discountTotal}) + delivery (${saleTransaction.deliveryFee}) + tax (${saleTransaction.taxTotal})")
         }
 
         val now = System.currentTimeMillis()
@@ -1153,6 +1259,23 @@ interface PharmacyDao {
             }
         }
 
+        // 5b. Insert Initial Payment if present
+        if (initialPayment != null) {
+            if (initialPayment.branchId.isBlank() || initialPayment.branchId != saleTransaction.branchId) {
+                throw IllegalArgumentException("Initial payment branchId (${initialPayment.branchId}) does not match saleTransaction branchId (${saleTransaction.branchId})")
+            }
+            if (initialPayment.clientTransactionId.isBlank() || initialPayment.clientTransactionId != saleTransaction.clientTransactionId) {
+                throw IllegalArgumentException("Initial payment clientTransactionId (${initialPayment.clientTransactionId}) does not match saleTransaction clientTransactionId (${saleTransaction.clientTransactionId})")
+            }
+            if (initialPayment.paymentGlobalId.isBlank()) {
+                throw IllegalArgumentException("Initial payment paymentGlobalId cannot be blank")
+            }
+            if (initialPayment.originatingUserUid.isBlank()) {
+                throw IllegalArgumentException("Initial payment originatingUserUid cannot be blank")
+            }
+            insertPaymentTransaction(initialPayment)
+        }
+
         // 6. Insert validated double-entry ledger entries
         for (ledger in ledgerEntries) {
             if (ledger.branchId.isBlank() || ledger.branchId != saleTransaction.branchId) {
@@ -1197,7 +1320,9 @@ interface PharmacyDao {
         userUid: String,
         restoredBatches: List<InventoryBatch>,
         ledgerEntries: List<InventoryLedgerEntry>,
-        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>,
+        refundPayment: PaymentTransaction? = null,
+        returnSaleTransaction: SaleTransaction? = null
     ) {
         if (returnTransactionId.isBlank()) {
             throw IllegalArgumentException("Return transaction ID cannot be blank")
@@ -1273,6 +1398,28 @@ interface PharmacyDao {
             val activeBatches = allBatches.filter { (it.status == BatchStatus.ACTIVE || it.status.isBlank()) && it.expiryDate > now }
             val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
             updateInventoryItem(item.copy(stockQuantity = calculatedTotalStock, lastUpdated = now))
+        }
+
+        // Insert refund payment if provided
+        if (refundPayment != null) {
+            if (refundPayment.branchId.isBlank() || refundPayment.branchId != branchId) {
+                throw IllegalArgumentException("Refund payment branchId (${refundPayment.branchId}) does not match return branchId ($branchId)")
+            }
+            if (refundPayment.paymentGlobalId.isBlank()) {
+                throw IllegalArgumentException("Refund payment paymentGlobalId cannot be blank")
+            }
+            if (refundPayment.originatingUserUid.isBlank()) {
+                throw IllegalArgumentException("Refund payment originatingUserUid cannot be blank")
+            }
+            insertPaymentTransaction(refundPayment)
+        }
+
+        // Update return sale transaction if provided
+        if (returnSaleTransaction != null) {
+            if (returnSaleTransaction.branchId.isBlank() || returnSaleTransaction.branchId != branchId) {
+                throw IllegalArgumentException("Return sale transaction branchId mismatch")
+            }
+            updateSaleTransaction(returnSaleTransaction)
         }
 
         for (ledger in ledgerEntries) {

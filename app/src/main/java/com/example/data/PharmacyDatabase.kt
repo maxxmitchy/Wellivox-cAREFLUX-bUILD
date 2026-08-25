@@ -34,9 +34,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         com.example.data.sync.SyncOutboxRecord::class,
         SaleTransaction::class,
         SaleLineItem::class,
-        SaleLineBatchAllocation::class
+        SaleLineBatchAllocation::class,
+        PaymentTransaction::class
     ],
-    version = 38,
+    version = 39,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -335,6 +336,35 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_38_39 = object : Migration(38, 39) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `payment_transactions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `paymentGlobalId` TEXT NOT NULL,
+                        `clientTransactionId` TEXT NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `customerId` INTEGER,
+                        `customerNameSnapshot` TEXT NOT NULL DEFAULT '',
+                        `amount` REAL NOT NULL,
+                        `paymentMethod` TEXT NOT NULL DEFAULT 'Cash',
+                        `transactionType` TEXT NOT NULL DEFAULT 'PAYMENT',
+                        `timestamp` INTEGER NOT NULL,
+                        `notes` TEXT NOT NULL DEFAULT '',
+                        `originatingUserUid` TEXT NOT NULL,
+                        `version` INTEGER NOT NULL DEFAULT 1
+                    )
+                """.trimIndent())
+
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_payment_transactions_paymentGlobalId` ON `payment_transactions` (`paymentGlobalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_transactions_clientTransactionId` ON `payment_transactions` (`clientTransactionId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_transactions_branchId` ON `payment_transactions` (`branchId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_transactions_customerId` ON `payment_transactions` (`customerId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_transactions_timestamp` ON `payment_transactions` (`timestamp`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_transactions_branchId_timestamp` ON `payment_transactions` (`branchId`, `timestamp`)")
+            }
+        }
+
         @androidx.annotation.VisibleForTesting
         fun setTestInstance(instance: PharmacyDatabase?) {
             INSTANCE = instance
@@ -347,7 +377,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     PharmacyDatabase::class.java,
                     "pharmacy_database"
                 )
-                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38)
+                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39)
                 .build()
                 INSTANCE = instance
                 instance

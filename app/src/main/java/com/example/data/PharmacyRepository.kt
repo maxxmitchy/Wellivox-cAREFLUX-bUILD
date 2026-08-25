@@ -627,20 +627,22 @@ class PharmacyRepository(
 
     suspend fun insertInventoryLedgerEntry(entry: InventoryLedgerEntry): Long = pharmacyDao.insertInventoryLedgerEntry(entry)
 
-    // --- Phase 27.12: Commerce Operations ---
+    // --- Phase 27.12 & 27.14: Commerce & Finance Operations ---
     suspend fun executeMultiItemCheckoutTransaction(
         saleTransaction: SaleTransaction,
         saleLinesWithAllocations: List<Pair<SaleLineItem, List<SaleLineBatchAllocation>>>,
         updatedBatches: List<InventoryBatch>,
         ledgerEntries: List<InventoryLedgerEntry>,
-        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>,
+        initialPayment: PaymentTransaction? = null
     ) {
         pharmacyDao.executeMultiItemCheckoutTransaction(
             saleTransaction,
             saleLinesWithAllocations,
             updatedBatches,
             ledgerEntries,
-            outboxRecords
+            outboxRecords,
+            initialPayment
         )
     }
 
@@ -651,7 +653,9 @@ class PharmacyRepository(
         userUid: String,
         restoredBatches: List<InventoryBatch>,
         ledgerEntries: List<InventoryLedgerEntry>,
-        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>,
+        refundPayment: PaymentTransaction? = null,
+        returnSaleTransaction: SaleTransaction? = null
     ) {
         pharmacyDao.executeSaleReturnTransaction(
             returnTransactionId,
@@ -660,9 +664,46 @@ class PharmacyRepository(
             userUid,
             restoredBatches,
             ledgerEntries,
+            outboxRecords,
+            refundPayment,
+            returnSaleTransaction
+        )
+    }
+
+    suspend fun executePaymentTransaction(
+        payment: PaymentTransaction,
+        updatedSaleTransaction: SaleTransaction? = null,
+        ledgerEntries: List<InventoryLedgerEntry> = emptyList(),
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord> = emptyList()
+    ) {
+        pharmacyDao.executePaymentTransaction(
+            payment,
+            updatedSaleTransaction,
+            ledgerEntries,
             outboxRecords
         )
     }
+
+    suspend fun insertPaymentTransaction(paymentTransaction: PaymentTransaction): Long =
+        pharmacyDao.insertPaymentTransaction(paymentTransaction)
+
+    suspend fun getPaymentTransactionByGlobalId(paymentGlobalId: String): PaymentTransaction? =
+        pharmacyDao.getPaymentTransactionByGlobalId(paymentGlobalId)
+
+    suspend fun getPaymentsForTransaction(clientTxId: String): List<PaymentTransaction> =
+        pharmacyDao.getPaymentsForTransaction(clientTxId)
+
+    fun observePaymentsForTransaction(clientTxId: String): Flow<List<PaymentTransaction>> =
+        pharmacyDao.observePaymentsForTransaction(clientTxId)
+
+    fun getPaymentsForBranch(branchId: String): Flow<List<PaymentTransaction>> =
+        pharmacyDao.getPaymentsForBranch(branchId)
+
+    fun getPaymentsForCustomerAndBranch(customerId: Int, branchId: String): Flow<List<PaymentTransaction>> =
+        pharmacyDao.getPaymentsForCustomerAndBranch(customerId, branchId)
+
+    suspend fun updateSaleTransaction(saleTransaction: SaleTransaction) =
+        pharmacyDao.updateSaleTransaction(saleTransaction)
 
     suspend fun getSaleTransactionByClientTransactionId(clientTxId: String): SaleTransaction? =
         pharmacyDao.getSaleTransactionByClientTransactionId(clientTxId)
