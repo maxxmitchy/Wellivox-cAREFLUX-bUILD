@@ -704,17 +704,17 @@ class PharmacyRepository(
     suspend fun getPaymentSequence(clientTxId: String, branchId: String): PaymentSequence? =
         pharmacyDao.getPaymentSequence(clientTxId, branchId)
 
-    suspend fun getPaymentSequence(clientTxId: String): PaymentSequence? =
-        pharmacyDao.getPaymentSequence(clientTxId)
-
     suspend fun insertPaymentSequence(sequence: PaymentSequence): Long =
         pharmacyDao.insertPaymentSequence(sequence)
 
     suspend fun updatePaymentSequence(sequence: PaymentSequence) =
         pharmacyDao.updatePaymentSequence(sequence)
 
-    suspend fun allocateNextPaymentSequence(clientTxId: String, branchId: String): Int =
-        pharmacyDao.allocateNextPaymentSequence(clientTxId, branchId)
+    suspend fun allocateNextPaymentSequence(clientTxId: String, branchId: String, paymentGlobalId: String = ""): Int =
+        pharmacyDao.allocateNextPaymentSequence(clientTxId, branchId, paymentGlobalId)
+
+    suspend fun reconcilePaymentSequence(clientTxId: String, branchId: String, paymentGlobalId: String) =
+        pharmacyDao.reconcilePaymentSequence(clientTxId, branchId, paymentGlobalId)
 
     suspend fun getPaymentTransactionByGlobalId(paymentGlobalId: String): PaymentTransaction? =
         pharmacyDao.getPaymentTransactionByGlobalId(paymentGlobalId)

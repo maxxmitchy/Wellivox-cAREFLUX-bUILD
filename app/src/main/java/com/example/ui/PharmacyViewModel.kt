@@ -3773,8 +3773,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
                     if (remainingBalance > 0.001) {
                         val now = System.currentTimeMillis()
-                        val settleSequence = repository.allocateNextPaymentSequence(clientTxId, updatedSaleTx.branchId)
-                        val payGlobalId = "PAY_${updatedSaleTx.branchId}_${clientTxId}_SETTLE_$settleSequence"
+                        val currentSeq = repository.getPaymentSequence(clientTxId, updatedSaleTx.branchId)
+                        val nextSeq = (currentSeq?.lastSequence ?: 0) + 1
+                        val payGlobalId = "PAY_${updatedSaleTx.branchId}_${clientTxId}_SETTLE_$nextSeq"
                         val payment = com.example.data.PaymentTransaction(
                             paymentGlobalId = payGlobalId,
                             clientTransactionId = clientTxId,

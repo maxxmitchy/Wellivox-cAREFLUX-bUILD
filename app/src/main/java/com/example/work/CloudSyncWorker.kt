@@ -831,17 +831,7 @@ class CloudSyncWorker(
                                 version = version
                             )
                             dao.insertPaymentTransaction(newPayment)
-                            val currentSeq = dao.getPaymentSequence(clientTransactionId, docBranchId)
-                            val nextSeq = if (currentSeq != null) currentSeq.lastSequence + 1 else 1
-                            dao.insertPaymentSequence(
-                                com.example.data.PaymentSequence(
-                                    branchId = docBranchId,
-                                    clientTransactionId = clientTransactionId,
-                                    lastSequence = nextSeq,
-                                    lastPaymentGlobalId = paymentGlobalId,
-                                    updatedAt = timestamp
-                                )
-                            )
+                            dao.reconcilePaymentSequence(clientTransactionId, docBranchId, paymentGlobalId)
                         } else {
                             // Validate immutable fields for conflict detection
                             val isConflict = existingPayment.branchId != docBranchId ||
