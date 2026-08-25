@@ -1492,4 +1492,212 @@ class Phase27_14FinancialLedgerAndPaymentTest {
         assertEquals(2, payments.size)
         assertEquals(5000.0, payments.sumOf { it.amount }, 0.001)
     }
+
+    // 54. Two-step invoice settlement with replay idempotency
+    @Test
+    fun test54_twoStepInvoiceSettlement_allocatesSequentialSequences_andReplayIsIdempotent() = runBlocking {
+        val (item, _) = seedItemAndBatch(itemId = 237, branchId = branchA, stock = 100, price = 100000.0)
+        val res = viewModel.completeCheckout(
+            cartItems = listOf(CartItem(inventoryItem = item, quantity = 1)),
+            customer = Customer(id = 36, name = "Julia", phoneNumber = "08011223399", branchId = branchA),
+            paymentStatus = PaymentStatus.PENDING_INVOICE,
+            isInvoice = true
+        )
+        val saleTx = res.getOrNull()!!
+        assertEquals(100000.0, saleTx.grandTotal, 0.001)
+
+        // Initial invoice state - no payments yet
+        val initialPayments = dao.getPaymentsForTransaction(saleTx.clientTransactionId)
+        assertEquals(0, initialPayments.size)
+
+        // First settlement: 40,000
+        val p1 = PaymentTransaction(
+            paymentGlobalId = "PAY_${branchA}_${saleTx.clientTransactionId}_1",
+            clientTransactionId = saleTx.clientTransactionId,
+            branchId = branchA,
+            amount = 40000.0,
+            paymentMethod = "Cash",
+            transactionType = "PAYMENT",
+            originatingUserUid = testUserUid
+        )
+        dao.executePaymentTransaction(
+            payment = p1,
+            updatedSaleTransaction = saleTx.copy(paymentStatus = PaymentStatus.PARTIALLY_PAID)
+        )
+
+        val seq1 = dao.getPaymentSequence(saleTx.clientTransactionId, branchA)
+        assertNotNull(seq1)
+        assertEquals(1, seq1!!.lastSequence)
+        assertEquals(p1.paymentGlobalId, seq1.lastPaymentGlobalId)
+
+        // Second settlement: 60,000 (completes full 100,000)
+        val p2 = PaymentTransaction(
+            paymentGlobalId = "PAY_${branchA}_${saleTx.clientTransactionId}_2",
+            clientTransactionId = saleTx.clientTransactionId,
+            branchId = branchA,
+            amount = 60000.0,
+            paymentMethod = "Transfer",
+            transactionType = "PAYMENT",
+            originatingUserUid = testUserUid
+        )
+        dao.executePaymentTransaction(
+            payment = p2,
+            updatedSaleTransaction = saleTx.copy(paymentStatus = PaymentStatus.PAID, status = "Completed")
+        )
+
+        val seq2 = dao.getPaymentSequence(saleTx.clientTransactionId, branchA)
+        assertNotNull(seq2)
+        assertEquals(2, seq2!!.lastSequence)
+        assertEquals(p2.paymentGlobalId, seq2.lastPaymentGlobalId)
+
+        val allPayments = dao.getPaymentsForTransaction(saleTx.clientTransactionId)
+        assertEquals(2, allPayments.size)
+        assertEquals(100000.0, allPayments.sumOf { it.amount }, 0.001)
+
+        val finalSale = dao.getSaleTransactionByClientTransactionId(saleTx.clientTransactionId)
+        assertEquals(PaymentStatus.PAID, finalSale!!.paymentStatus)
+
+        // Replay first settlement (40,000 with exact identical immutable fields)
+        dao.executePaymentTransaction(p1)
+
+        // Must remain exactly 2 payments, sequence must still be 2, total must still be 100,000
+        val afterReplayPayments = dao.getPaymentsForTransaction(saleTx.clientTransactionId)
+        assertEquals(2, afterReplayPayments.size)
+        assertEquals(100000.0, afterReplayPayments.sumOf { it.amount }, 0.001)
+        val seqAfterReplay = dao.getPaymentSequence(saleTx.clientTransactionId, branchA)
+        assertEquals(2, seqAfterReplay!!.lastSequence)
+    }
+
+    // 55. Concurrent settlements allocate distinct sequences without collision
+    @Test
+    fun test55_concurrentSettlements_allocateDistinctSequences() = runBlocking {
+        val (item, _) = seedItemAndBatch(itemId = 238, branchId = branchA, stock = 50, price = 20000.0)
+        val res = viewModel.completeCheckout(
+            cartItems = listOf(CartItem(inventoryItem = item, quantity = 1)),
+            customer = Customer(id = 37, name = "Kevin", phoneNumber = "08011223300", branchId = branchA),
+            paymentStatus = PaymentStatus.PENDING_INVOICE,
+            isInvoice = true
+        )
+        val saleTx = res.getOrNull()!!
+
+        val jobCount = 8
+        val results = java.util.Collections.synchronizedList(mutableListOf<Int>())
+
+        val threads = (1..jobCount).map {
+            Thread {
+                runBlocking {
+                    val seq = dao.allocateNextPaymentSequence(saleTx.clientTransactionId, branchA)
+                    results.add(seq)
+                }
+            }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+
+        assertEquals(jobCount, results.size)
+        val uniqueSet = results.toSet()
+        assertEquals(jobCount, uniqueSet.size)
+
+        val finalSeq = dao.getPaymentSequence(saleTx.clientTransactionId, branchA)
+        assertEquals(jobCount, finalSeq!!.lastSequence)
+    }
+
+    // 56. Settlement transaction failure rolls back sequence, payment, and sale status
+    @Test
+    fun test56_settlementFailure_rollsBackSequenceAndPayment() = runBlocking {
+        val (item, _) = seedItemAndBatch(itemId = 239, branchId = branchA, stock = 20, price = 5000.0)
+        val res = viewModel.completeCheckout(
+            cartItems = listOf(CartItem(inventoryItem = item, quantity = 1)),
+            customer = Customer(id = 38, name = "Laura", phoneNumber = "08011223311", branchId = branchA),
+            paymentStatus = PaymentStatus.PENDING_INVOICE,
+            isInvoice = true
+        )
+        val saleTx = res.getOrNull()!!
+
+        val receipt = Receipt(
+            id = 239,
+            customerName = "Laura",
+            totalAmount = saleTx.grandTotal,
+            imageFileName = "invoice_${saleTx.clientTransactionId}.jpg",
+            isInvoice = true,
+            paymentStatus = "Pending",
+            timestamp = System.currentTimeMillis(),
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            clientTransactionId = saleTx.clientTransactionId
+        )
+        dao.insertReceipt(receipt)
+
+        // Attempt settlement with invalid outbox branchId to trigger rollback
+        val invalidOutbox = SyncOutboxRecord(
+            branchId = "MISMATCHED_BRANCH",
+            entityType = "PAYMENT",
+            entityId = "PAY_FAIL",
+            operationType = "UPSERT",
+            payloadJson = "{}",
+            clientTransactionId = saleTx.clientTransactionId,
+            originatingUserUid = testUserUid
+        )
+
+        try {
+            dao.executeInvoiceSettlementTransaction(
+                receipt = receipt.copy(paymentStatus = PaymentStatus.PAID),
+                saleTransaction = saleTx.copy(paymentStatus = PaymentStatus.PAID),
+                payment = null,
+                outboxRecords = listOf(invalidOutbox)
+            )
+            fail("Expected IllegalArgumentException to abort transaction")
+        } catch (e: IllegalArgumentException) {
+            // Expected
+        }
+
+        // Must be completely rolled back
+        val payments = dao.getPaymentsForTransaction(saleTx.clientTransactionId)
+        assertEquals(0, payments.size)
+        val seq = dao.getPaymentSequence(saleTx.clientTransactionId, branchA)
+        assertNull(seq)
+        val currentSale = dao.getSaleTransactionByClientTransactionId(saleTx.clientTransactionId)
+        assertEquals(PaymentStatus.PENDING_INVOICE, currentSale!!.paymentStatus)
+    }
+
+    // 57. Conflicting payment replay fails closed
+    @Test
+    fun test57_conflictingPaymentReplay_failsClosed() = runBlocking {
+        val (item, _) = seedItemAndBatch(itemId = 240, branchId = branchA, stock = 20, price = 8000.0)
+        val res = viewModel.completeCheckout(
+            cartItems = listOf(CartItem(inventoryItem = item, quantity = 1)),
+            customer = Customer(id = 39, name = "Mike", phoneNumber = "08011223322", branchId = branchA),
+            paymentStatus = PaymentStatus.PENDING_INVOICE,
+            isInvoice = true
+        )
+        val saleTx = res.getOrNull()!!
+
+        val p1 = PaymentTransaction(
+            paymentGlobalId = "PAY_${branchA}_${saleTx.clientTransactionId}_1",
+            clientTransactionId = saleTx.clientTransactionId,
+            branchId = branchA,
+            amount = 4000.0,
+            paymentMethod = "Cash",
+            transactionType = "PAYMENT",
+            originatingUserUid = testUserUid
+        )
+        dao.executePaymentTransaction(p1)
+
+        // Conflicting payment with same globalId but different amount
+        val conflictingPayment = p1.copy(amount = 9999.0)
+
+        try {
+            dao.executePaymentTransaction(conflictingPayment)
+            fail("Expected IllegalStateException for conflicting duplicate payment")
+        } catch (e: IllegalStateException) {
+            // Expected fail-closed behavior
+        }
+
+        // Ensure database state is pristine: only original p1 exists
+        val payments = dao.getPaymentsForTransaction(saleTx.clientTransactionId)
+        assertEquals(1, payments.size)
+        assertEquals(4000.0, payments[0].amount, 0.001)
+        val seq = dao.getPaymentSequence(saleTx.clientTransactionId, branchA)
+        assertEquals(1, seq!!.lastSequence)
+    }
 }

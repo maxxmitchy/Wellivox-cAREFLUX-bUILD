@@ -3764,76 +3764,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     originatingUserUid = updatedSaleTx.originatingUserUid
                 )
 
-                // If newly paid, record payment transaction for remaining balance
-                if (normalizedStatus == com.example.data.PaymentStatus.PAID) {
-                    val existingPayments = repository.getPaymentsForTransaction(clientTxId)
-                        .filter { it.transactionType in listOf("PAYMENT", "CREDIT_SETTLEMENT") }
-                    val totalPaidAlready = existingPayments.sumOf { it.amount }
-                    val remainingBalance = updatedSaleTx.grandTotal - totalPaidAlready
-
-                    if (remainingBalance > 0.001) {
-                        val now = System.currentTimeMillis()
-                        val currentSeq = repository.getPaymentSequence(clientTxId, updatedSaleTx.branchId)
-                        val nextSeq = (currentSeq?.lastSequence ?: 0) + 1
-                        val payGlobalId = "PAY_${updatedSaleTx.branchId}_${clientTxId}_SETTLE_$nextSeq"
-                        val payment = com.example.data.PaymentTransaction(
-                            paymentGlobalId = payGlobalId,
-                            clientTransactionId = clientTxId,
-                            branchId = updatedSaleTx.branchId,
-                            customerId = updatedSaleTx.customerId,
-                            customerNameSnapshot = updatedSaleTx.customerNameSnapshot,
-                            amount = remainingBalance,
-                            paymentMethod = updatedSaleTx.paymentMethod,
-                            transactionType = "PAYMENT",
-                            timestamp = now,
-                            notes = "Invoice settlement",
-                            originatingUserUid = updatedReceipt.originatingUserUid
-                        )
-                        val paymentMap = mapOf(
-                            "paymentGlobalId" to payment.paymentGlobalId,
-                            "clientTransactionId" to payment.clientTransactionId,
-                            "branchId" to payment.branchId,
-                            "customerId" to (payment.customerId ?: 0),
-                            "customerNameSnapshot" to payment.customerNameSnapshot,
-                            "amount" to payment.amount,
-                            "paymentMethod" to payment.paymentMethod,
-                            "transactionType" to payment.transactionType,
-                            "timestamp" to payment.timestamp,
-                            "notes" to payment.notes,
-                            "originatingUserUid" to payment.originatingUserUid,
-                            "version" to payment.version
-                        )
-                        val payOutbox = com.example.data.sync.SyncOutboxRecord(
-                            branchId = updatedSaleTx.branchId,
-                            entityType = "PAYMENT",
-                            entityId = payGlobalId,
-                            operationType = "UPSERT",
-                            payloadJson = org.json.JSONObject(paymentMap).toString(),
-                            clientTransactionId = clientTxId,
-                            originatingUserUid = updatedReceipt.originatingUserUid
-                        )
-                        repository.executeInvoiceSettlementTransaction(
-                            receipt = updatedReceipt,
-                            saleTransaction = updatedSaleTx,
-                            payment = payment,
-                            outboxRecords = listOf(outbox, saleOutbox, payOutbox)
-                        )
-                    } else {
-                        repository.executeInvoiceSettlementTransaction(
-                            receipt = updatedReceipt,
-                            saleTransaction = updatedSaleTx,
-                            payment = null,
-                            outboxRecords = listOf(outbox, saleOutbox)
-                        )
-                    }
-                } else {
-                    repository.executeInvoiceSettlementTransaction(
-                        receipt = updatedReceipt,
-                        saleTransaction = updatedSaleTx,
-                        payment = null,
-                        outboxRecords = listOf(outbox, saleOutbox)
-                    )
-                }
+                repository.executeInvoiceSettlementTransaction(
+                    receipt = updatedReceipt,
+                    saleTransaction = updatedSaleTx,
+                    payment = null,
+                    outboxRecords = listOf(outbox, saleOutbox)
+                )
             } else {
                 repository.updateReceiptAndOutbox(updatedReceipt, outbox)
             }

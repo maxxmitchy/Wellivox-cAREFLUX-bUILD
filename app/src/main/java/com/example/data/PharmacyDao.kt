@@ -1663,6 +1663,63 @@ interface PharmacyDao {
                 ledgerEntries = emptyList(),
                 outboxRecords = emptyList()
             )
+        } else if (saleTransaction != null && (receipt.paymentStatus == PaymentStatus.PAID || saleTransaction.paymentStatus == PaymentStatus.PAID)) {
+            val existingPayments = getPaymentsForTransaction(saleTransaction.clientTransactionId)
+                .filter { it.transactionType in listOf("PAYMENT", "CREDIT_SETTLEMENT") }
+            val totalPaidAlready = existingPayments.sumOf { it.amount }
+            val remainingBalance = saleTransaction.grandTotal - totalPaidAlready
+            if (remainingBalance > 0.001) {
+                val nextSeq = allocateNextPaymentSequence(
+                    clientTxId = saleTransaction.clientTransactionId,
+                    branchId = saleTransaction.branchId
+                )
+                val payGlobalId = "PAY_${saleTransaction.branchId}_${saleTransaction.clientTransactionId}_SETTLE_$nextSeq"
+                val now = System.currentTimeMillis()
+                val settlementPayment = PaymentTransaction(
+                    paymentGlobalId = payGlobalId,
+                    clientTransactionId = saleTransaction.clientTransactionId,
+                    branchId = saleTransaction.branchId,
+                    customerId = saleTransaction.customerId,
+                    customerNameSnapshot = saleTransaction.customerNameSnapshot,
+                    amount = remainingBalance,
+                    paymentMethod = saleTransaction.paymentMethod,
+                    transactionType = "PAYMENT",
+                    timestamp = now,
+                    notes = "Invoice settlement",
+                    originatingUserUid = receipt.originatingUserUid
+                )
+                insertPaymentTransaction(settlementPayment)
+
+                val currentSeq = getPaymentSequence(saleTransaction.clientTransactionId, saleTransaction.branchId)
+                if (currentSeq != null) {
+                    updatePaymentSequence(currentSeq.copy(lastPaymentGlobalId = payGlobalId, updatedAt = now))
+                }
+
+                val paymentMap = mapOf(
+                    "paymentGlobalId" to settlementPayment.paymentGlobalId,
+                    "clientTransactionId" to settlementPayment.clientTransactionId,
+                    "branchId" to settlementPayment.branchId,
+                    "customerId" to (settlementPayment.customerId ?: 0),
+                    "customerNameSnapshot" to settlementPayment.customerNameSnapshot,
+                    "amount" to settlementPayment.amount,
+                    "paymentMethod" to settlementPayment.paymentMethod,
+                    "transactionType" to settlementPayment.transactionType,
+                    "timestamp" to settlementPayment.timestamp,
+                    "notes" to settlementPayment.notes,
+                    "originatingUserUid" to settlementPayment.originatingUserUid,
+                    "version" to settlementPayment.version
+                )
+                val payOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = saleTransaction.branchId,
+                    entityType = "PAYMENT",
+                    entityId = payGlobalId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(paymentMap).toString(),
+                    clientTransactionId = saleTransaction.clientTransactionId,
+                    originatingUserUid = receipt.originatingUserUid
+                )
+                insertOutboxRecord(payOutbox)
+            }
         }
         for (outbox in outboxRecords) {
             if (outbox.branchId.isBlank() || outbox.branchId != receipt.branchId) {
