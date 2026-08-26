@@ -1671,11 +1671,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 } else {
                     // Physical stock quantity changed on existing item
                     val existingBatches = repository.getBatchesForItem(actualId).first()
-                    val activeBatches = existingBatches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
+                    val activeBatches = existingBatches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
                     
                     val targetBatch: com.example.data.InventoryBatch
-                    if (itemBatch.isNotBlank() && existingBatches.any { it.batchNumber == itemBatch }) {
-                        val matched = existingBatches.first { it.batchNumber == itemBatch }
+                    if (itemBatch.isNotBlank() && activeBatches.any { it.batchNumber == itemBatch }) {
+                        val matched = activeBatches.first { it.batchNumber == itemBatch }
                         val newQty = matched.stockQuantity + delta
                         if (newQty < 0) {
                             android.widget.Toast.makeText(getApplication(), "Adjustment failed: Batch stock cannot be negative ($newQty)", android.widget.Toast.LENGTH_LONG).show()
@@ -1968,7 +1968,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
         return items.map { item ->
             val batches = (batchesByItem[item.id] ?: emptyList()).filter { it.branchId == item.branchId || it.branchId.isBlank() || item.branchId.isBlank() }
-            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
+            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
             val totalBatchStock = activeBatches.sumOf { it.stockQuantity }
             val hasInvalidBatch = batches.any { it.stockQuantity < 0 || it.inventoryItemId != item.id || (it.branchId.isNotBlank() && item.branchId.isNotBlank() && it.branchId != item.branchId) }
 
@@ -2839,7 +2839,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         assignedToUid: String? = null,
         inventoryItemId: Int? = null,
         taskType: String? = null,
-        dueTimestamp: Long? = null
+        dueTimestamp: Long? = null,
+        inventoryBatchId: Int? = null,
+        inventoryBatchGlobalId: String? = null
     ) {
         viewModelScope.launch {
             val localId = (100000..999999).random()
@@ -2859,7 +2861,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 originatingUserUid = userUid,
                 inventoryItemId = inventoryItemId,
                 taskType = effectiveTaskType,
-                dueTimestamp = dueTimestamp
+                dueTimestamp = dueTimestamp,
+                inventoryBatchId = inventoryBatchId,
+                inventoryBatchGlobalId = inventoryBatchGlobalId
             )
             val map = mapOf(
                 "id" to localId,
@@ -2875,7 +2879,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 "assignedToUid" to (assignedToUid ?: ""),
                 "inventoryItemId" to (inventoryItemId ?: 0),
                 "taskType" to effectiveTaskType,
-                "dueTimestamp" to (dueTimestamp ?: 0L)
+                "dueTimestamp" to (dueTimestamp ?: 0L),
+                "inventoryBatchId" to (inventoryBatchId ?: 0),
+                "inventoryBatchGlobalId" to (inventoryBatchGlobalId ?: "")
             )
             val outbox = com.example.data.sync.SyncOutboxRecord(
                 branchId = branchId,
@@ -2934,7 +2940,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             "approvalNotes" to (task.approvalNotes ?: ""),
             "inventoryItemId" to (task.inventoryItemId ?: 0),
             "taskType" to (task.taskType ?: ""),
-            "dueTimestamp" to (task.dueTimestamp ?: 0L)
+            "dueTimestamp" to (task.dueTimestamp ?: 0L),
+            "inventoryBatchId" to (task.inventoryBatchId ?: 0),
+            "inventoryBatchGlobalId" to (task.inventoryBatchGlobalId ?: "")
         )
         val outbox = com.example.data.sync.SyncOutboxRecord(
             branchId = task.branchId,
@@ -3385,7 +3393,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "approvalNotes" to (updated.approvalNotes ?: ""),
                     "inventoryItemId" to (updated.inventoryItemId ?: 0),
                     "taskType" to (updated.taskType ?: ""),
-                    "dueTimestamp" to (updated.dueTimestamp ?: 0L)
+                    "dueTimestamp" to (updated.dueTimestamp ?: 0L),
+                    "inventoryBatchId" to (updated.inventoryBatchId ?: 0),
+                    "inventoryBatchGlobalId" to (updated.inventoryBatchGlobalId ?: "")
                 )
                 syncEntityToFirestore("branch_operation_tasks", updated.id.toString(), map)
                 logAuditTrail(
@@ -4910,7 +4920,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
                 val batches = repository.getBatchesForItemAndBranch(inv.id, activeBranchId).first()
                 val activeBatches = batches.filter { 
-                    (it.status == BatchStatus.ACTIVE || it.status.isBlank()) && 
+                    it.status == BatchStatus.ACTIVE && 
                     it.expiryDate > now && 
                     it.stockQuantity > 0 
                 }
@@ -6217,7 +6227,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 originatingUserUid = data["originatingUserUid"] as? String ?: "",
                                 inventoryItemId = (data["inventoryItemId"] as? Number)?.toInt(),
                                 taskType = data["taskType"] as? String,
-                                dueTimestamp = (data["dueTimestamp"] as? Number)?.toLong()
+                                dueTimestamp = (data["dueTimestamp"] as? Number)?.toLong(),
+                                inventoryBatchId = (data["inventoryBatchId"] as? Number)?.toInt(),
+                                inventoryBatchGlobalId = data["inventoryBatchGlobalId"] as? String
                             )
                         }
 
@@ -6515,7 +6527,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
 
             val batches = repository.getBatchesForItemAndBranch(item.id, itemBranchId).first()
-            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
+            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
             val updatedBatches = mutableListOf<com.example.data.InventoryBatch>()
 
             if (activeBatches.isNotEmpty()) {
@@ -8045,7 +8057,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         batches.add(expiredBatch)
                     }
 
-                    val totalRollup = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }.sumOf { it.stockQuantity }
+                    val totalRollup = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }.sumOf { it.stockQuantity }
                     val seededMed = med.copy(stockQuantity = totalRollup)
                     repository.insertInventoryItem(seededMed)
                     batches.forEach { repository.insertInventoryBatch(it) }

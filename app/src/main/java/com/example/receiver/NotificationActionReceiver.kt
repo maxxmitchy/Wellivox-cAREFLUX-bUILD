@@ -166,30 +166,48 @@ class NotificationActionReceiver : BroadcastReceiver() {
                                 ?: intent.getStringExtra(EXTRA_BATCH_ID)?.toIntOrNull()
                             val batchGlobalIdExtra = intent.getStringExtra(EXTRA_BATCH_GLOBAL_ID)?.takeIf { it.isNotBlank() }
 
+                            // Reject conflicting task and intent batch identities
+                            if (task.inventoryBatchId != null && batchIdExtra != null && task.inventoryBatchId != batchIdExtra) {
+                                android.util.Log.e("NotificationActionReceiver", "Conflicting batch ID: task has ${task.inventoryBatchId}, intent extra has $batchIdExtra. Failing closed.")
+                                return@launch
+                            }
+                            if (!task.inventoryBatchGlobalId.isNullOrBlank() && batchGlobalIdExtra != null && task.inventoryBatchGlobalId != batchGlobalIdExtra) {
+                                android.util.Log.e("NotificationActionReceiver", "Conflicting batch global ID: task has ${task.inventoryBatchGlobalId}, intent extra has $batchGlobalIdExtra. Failing closed.")
+                                return@launch
+                            }
+
+                            val effectiveBatchId = task.inventoryBatchId ?: batchIdExtra
+                            val effectiveBatchGlobalId = task.inventoryBatchGlobalId?.takeIf { it.isNotBlank() } ?: batchGlobalIdExtra
+
                             val targetBatch: com.example.data.InventoryBatch? = when {
-                                batchIdExtra != null -> {
-                                    val b = repository.getBatchById(batchIdExtra)
-                                    if (b != null && b.inventoryItemId == targetItemId && b.branchId == task.branchId && b.status == com.example.data.BatchStatus.ACTIVE) {
+                                effectiveBatchId != null -> {
+                                    val b = repository.getBatchById(effectiveBatchId)
+                                    if (b != null &&
+                                        b.inventoryItemId == targetItemId &&
+                                        b.branchId == task.branchId &&
+                                        b.status == com.example.data.BatchStatus.ACTIVE &&
+                                        (effectiveBatchGlobalId == null || b.globalId == effectiveBatchGlobalId)
+                                    ) {
                                         b
                                     } else {
-                                        android.util.Log.e("NotificationActionReceiver", "Specified batchId $batchIdExtra does not match item $targetItemId, branch ${task.branchId}, or is not ACTIVE. Failing closed.")
+                                        android.util.Log.e("NotificationActionReceiver", "Specified batchId $effectiveBatchId does not match item $targetItemId, branch ${task.branchId}, or is not ACTIVE. Failing closed.")
                                         null
                                     }
                                 }
-                                batchGlobalIdExtra != null -> {
-                                    val b = repository.getBatchByBranchAndGlobalId(task.branchId, batchGlobalIdExtra)
-                                    if (b != null && b.inventoryItemId == targetItemId && b.status == com.example.data.BatchStatus.ACTIVE) {
+                                effectiveBatchGlobalId != null -> {
+                                    val b = repository.getBatchByBranchAndGlobalId(task.branchId, effectiveBatchGlobalId)
+                                    if (b != null &&
+                                        b.inventoryItemId == targetItemId &&
+                                        b.status == com.example.data.BatchStatus.ACTIVE
+                                    ) {
                                         b
                                     } else {
-                                        android.util.Log.e("NotificationActionReceiver", "Specified batchGlobalId $batchGlobalIdExtra does not match item $targetItemId in branch ${task.branchId} or is not ACTIVE. Failing closed.")
+                                        android.util.Log.e("NotificationActionReceiver", "Specified batchGlobalId $effectiveBatchGlobalId does not match item $targetItemId in branch ${task.branchId} or is not ACTIVE. Failing closed.")
                                         null
                                     }
-                                }
-                                activeBatches.size == 1 -> {
-                                    activeBatches.first()
                                 }
                                 else -> {
-                                    android.util.Log.e("NotificationActionReceiver", "Ambiguous batch identity: Item $targetItemId has ${activeBatches.size} active batches in branch ${task.branchId} and no deterministic batch ID was provided. Failing closed.")
+                                    android.util.Log.e("NotificationActionReceiver", "Ambiguous batch identity: Task $taskId / Intent has no deterministic batch ID. Failing closed.")
                                     null
                                 }
                             }
@@ -217,11 +235,14 @@ class NotificationActionReceiver : BroadcastReceiver() {
                                 branchId = task.branchId
                             )
 
+                            val remainingActiveBatches = activeBatches.filter { it.id != targetBatch.id }
+                            val calculatedPostMutationStock = remainingActiveBatches.sumOf { it.stockQuantity }
+
                             val map: Map<String, Any> = mapOf(
                                 "id" to parentItem.id,
                                 "name" to parentItem.name,
                                 "dosage" to parentItem.dosage,
-                                "stockQuantity" to (parentItem.stockQuantity - targetBatch.stockQuantity).coerceAtLeast(0),
+                                "stockQuantity" to calculatedPostMutationStock,
                                 "minRequiredStock" to parentItem.minRequiredStock,
                                 "category" to parentItem.category,
                                 "price" to parentItem.price,

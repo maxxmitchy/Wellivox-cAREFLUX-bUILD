@@ -13,7 +13,9 @@ import androidx.room.PrimaryKey
         Index(value = ["assignedToUid"]),
         Index(value = ["branchId"]),
         Index(value = ["inventoryItemId"]),
-        Index(value = ["taskType"])
+        Index(value = ["taskType"]),
+        Index(value = ["inventoryBatchId"]),
+        Index(value = ["inventoryBatchGlobalId"])
     ]
 )
 data class OperationTask(
@@ -39,5 +41,7 @@ data class OperationTask(
     val originatingUserUid: String = "",
     val inventoryItemId: Int? = null,
     val taskType: String? = null, // EXPIRY_AUDIT, CYCLE_COUNT, LOW_STOCK_VERIFICATION, STOCK_TRANSFER, GENERAL, LEGACY_UNRESOLVED
-    val dueTimestamp: Long? = null
+    val dueTimestamp: Long? = null,
+    val inventoryBatchId: Int? = null,
+    val inventoryBatchGlobalId: String? = null
 )

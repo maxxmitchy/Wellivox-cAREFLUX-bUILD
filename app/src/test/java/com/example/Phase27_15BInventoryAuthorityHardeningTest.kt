@@ -9,6 +9,7 @@ import com.example.data.sync.SyncOutboxRecord
 import com.example.receiver.NotificationActionReceiver
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -55,7 +56,882 @@ class Phase27_15BInventoryAuthorityHardeningTest {
         }
     }
 
-    // 1. Blank/Null Status Never Active
+    private suspend fun waitUntil(timeoutMs: Long = 2000, condition: suspend () -> Boolean): Boolean {
+        val start = System.currentTimeMillis()
+        while (System.currentTimeMillis() - start < timeoutMs) {
+            if (condition()) return true
+            kotlinx.coroutines.delay(25)
+        }
+        return condition()
+    }
+
+    // =========================================================================
+    // 12 ADVERSARIAL NOTIFICATION & BATCH AUTHORITY TESTS
+    // =========================================================================
+
+    // 1. Explicit Batch ID on Task Quarantines Target Batch & Adjusts Parent Stock from DB Truth
+    @Test
+    fun test1_ExplicitBatchId_QuarantinesTargetBatch_AndAdjustsParentStock() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val item = InventoryItem(
+                id = 1001,
+                name = "Paracetamol",
+                dosage = "500mg",
+                stockQuantity = 100,
+                minRequiredStock = 10,
+                category = "Analgesic",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryItem(item)
+
+            val batchA = InventoryBatch(
+                id = 10011,
+                inventoryItemId = 1001,
+                batchNumber = "PARA-LOT-A",
+                stockQuantity = 40,
+                expiryDate = now + 1000000L,
+                price = 100.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-para-001",
+                originatingUserUid = "user-uid-001"
+            )
+            val batchB = InventoryBatch(
+                id = 10012,
+                inventoryItemId = 1001,
+                batchNumber = "PARA-LOT-B",
+                stockQuantity = 60,
+                expiryDate = now + 90000000L,
+                price = 100.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-para-002",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryBatch(batchA)
+            repository.insertInventoryBatch(batchB)
+
+            val task = OperationTask(
+                id = 101,
+                title = "Quarantine Expiring Paracetamol Lot A",
+                description = "Lot A near expiry",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 1001,
+                inventoryBatchId = 10011,
+                isCompleted = false
+            )
+            repository.insertOperationTask(task)
+
+            val receiver = NotificationActionReceiver()
+            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
+                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 101L)
+            }
+            receiver.onReceive(context, intent)
+
+            val completed = waitUntil {
+                val t = repository.getOperationTaskById(101)
+                t?.isCompleted == true
+            }
+            assertTrue("Task should be completed", completed)
+
+            // Batch A transitioned to QUARANTINED
+            val storedA = repository.getBatchById(10011)
+            assertNotNull(storedA)
+            assertEquals(BatchStatus.QUARANTINED, storedA!!.status)
+
+            // Batch B remains untouched and ACTIVE
+            val storedB = repository.getBatchById(10012)
+            assertNotNull(storedB)
+            assertEquals(BatchStatus.ACTIVE, storedB!!.status)
+            assertEquals(60, storedB.stockQuantity)
+
+            // Parent item aggregate is strictly 60 (sum of remaining active batches)
+            val updatedItem = repository.getInventoryItemById(1001)
+            assertNotNull(updatedItem)
+            assertEquals(60, updatedItem!!.stockQuantity)
+        }
+    }
+
+    // 2. Explicit Batch Global ID Quarantines Target Batch & Adjusts Parent Stock
+    @Test
+    fun test2_ExplicitBatchGlobalId_QuarantinesTargetBatch_AndAdjustsParentStock() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val item = InventoryItem(
+                id = 1002,
+                name = "Amoxicillin",
+                dosage = "500mg",
+                stockQuantity = 100,
+                minRequiredStock = 15,
+                category = "Antibiotic",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryItem(item)
+
+            val batchA = InventoryBatch(
+                id = 10021,
+                inventoryItemId = 1002,
+                batchNumber = "AMX-LOT-1",
+                stockQuantity = 30,
+                expiryDate = now + 500000L,
+                price = 200.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-amx-global-01",
+                originatingUserUid = "user-uid-001"
+            )
+            val batchB = InventoryBatch(
+                id = 10022,
+                inventoryItemId = 1002,
+                batchNumber = "AMX-LOT-2",
+                stockQuantity = 70,
+                expiryDate = now + 50000000L,
+                price = 200.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-amx-global-02",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryBatch(batchA)
+            repository.insertInventoryBatch(batchB)
+
+            val task = OperationTask(
+                id = 102,
+                title = "Quarantine Expiring Amoxicillin",
+                description = "Expiring soon",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 1002,
+                inventoryBatchGlobalId = "g-amx-global-01",
+                isCompleted = false
+            )
+            repository.insertOperationTask(task)
+
+            val receiver = NotificationActionReceiver()
+            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
+                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 102L)
+            }
+            receiver.onReceive(context, intent)
+
+            val completed = waitUntil {
+                val t = repository.getOperationTaskById(102)
+                t?.isCompleted == true
+            }
+            assertTrue("Task should be completed", completed)
+
+            assertEquals(BatchStatus.QUARANTINED, repository.getBatchById(10021)!!.status)
+            assertEquals(BatchStatus.ACTIVE, repository.getBatchById(10022)!!.status)
+            assertEquals(70, repository.getInventoryItemById(1002)!!.stockQuantity)
+        }
+    }
+
+    // 3. Ambiguous Target Without Batch ID When Multiple Active Batches Exist Fails Closed
+    @Test
+    fun test3_AmbiguousTarget_NoBatchId_MultipleActiveBatches_FailsClosed() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val item = InventoryItem(
+                id = 1003,
+                name = "Amlodipine",
+                dosage = "10mg",
+                stockQuantity = 80,
+                minRequiredStock = 10,
+                category = "Antihypertensive",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryItem(item)
+
+            val batch1 = InventoryBatch(
+                id = 10031,
+                inventoryItemId = 1003,
+                batchNumber = "AML-LOT-1",
+                stockQuantity = 50,
+                expiryDate = now + 10000000L,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-aml-001",
+                originatingUserUid = "user-uid-001"
+            )
+            val batch2 = InventoryBatch(
+                id = 10032,
+                inventoryItemId = 1003,
+                batchNumber = "AML-LOT-2",
+                stockQuantity = 30,
+                expiryDate = now + 20000000L,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-aml-002",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryBatch(batch1)
+            repository.insertInventoryBatch(batch2)
+
+            val task = OperationTask(
+                id = 103,
+                title = "Ambiguous Quarantine Task",
+                description = "Quarantine without specifying lot",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 1003,
+                inventoryBatchId = null,
+                inventoryBatchGlobalId = null,
+                isCompleted = false
+            )
+            repository.insertOperationTask(task)
+
+            val receiver = NotificationActionReceiver()
+            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
+                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 103L)
+            }
+            receiver.onReceive(context, intent)
+            kotlinx.coroutines.delay(200)
+
+            // Both batches must remain ACTIVE (fail-closed, no arbitrary selection)
+            assertEquals(BatchStatus.ACTIVE, repository.getBatchById(10031)!!.status)
+            assertEquals(BatchStatus.ACTIVE, repository.getBatchById(10032)!!.status)
+            assertEquals(80, repository.getInventoryItemById(1003)!!.stockQuantity)
+
+            // Task must NOT be completed
+            assertFalse(repository.getOperationTaskById(103)!!.isCompleted)
+        }
+    }
+
+    // 4. Non-Active Target Batch Fails Closed Without Side Effects
+    @Test
+    fun test4_NonActiveTargetBatch_FailsClosed() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val item = InventoryItem(
+                id = 1004,
+                name = "Ibuprofen",
+                dosage = "400mg",
+                stockQuantity = 0,
+                minRequiredStock = 10,
+                category = "Analgesic",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryItem(item)
+
+            val quarantinedBatch = InventoryBatch(
+                id = 10041,
+                inventoryItemId = 1004,
+                batchNumber = "IBU-ALREADY-Q",
+                stockQuantity = 20,
+                expiryDate = now + 1000000L,
+                status = BatchStatus.QUARANTINED,
+                branchId = "branch-alpha",
+                globalId = "g-ibu-q",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryBatch(quarantinedBatch)
+
+            val task = OperationTask(
+                id = 104,
+                title = "Quarantine Already Quarantined Lot",
+                description = "Task targeting inactive lot",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 1004,
+                inventoryBatchId = 10041,
+                isCompleted = false
+            )
+            repository.insertOperationTask(task)
+
+            val receiver = NotificationActionReceiver()
+            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
+                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 104L)
+            }
+            receiver.onReceive(context, intent)
+            kotlinx.coroutines.delay(200)
+
+            // Must remain unchanged
+            assertEquals(BatchStatus.QUARANTINED, repository.getBatchById(10041)!!.status)
+            assertFalse(repository.getOperationTaskById(104)!!.isCompleted)
+            val ledgers = repository.getLedgerEntriesByItem(1004).first()
+            assertTrue("No ledger entry on fail-closed", ledgers.isEmpty())
+        }
+    }
+
+    // 5. Cross-Branch Target Batch Fails Closed
+    @Test
+    fun test5_CrossBranchTargetBatch_FailsClosed() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val item = InventoryItem(
+                id = 1005,
+                name = "Omeprazole",
+                dosage = "20mg",
+                stockQuantity = 30,
+                minRequiredStock = 5,
+                category = "Antacid",
+                branchId = "branch-beta",
+                originatingUserUid = "user-uid-999"
+            )
+            repository.insertInventoryItem(item)
+
+            val batch = InventoryBatch(
+                id = 10051,
+                inventoryItemId = 1005,
+                batchNumber = "OME-001",
+                stockQuantity = 30,
+                expiryDate = now + 1000000L,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-beta",
+                globalId = "g-ome-001",
+                originatingUserUid = "user-uid-999"
+            )
+            repository.insertInventoryBatch(batch)
+
+            val task = OperationTask(
+                id = 105,
+                title = "Quarantine Beta Item",
+                description = "Task in branch-beta",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-beta",
+                originatingUserUid = "user-uid-999",
+                inventoryItemId = 1005,
+                inventoryBatchId = 10051,
+                isCompleted = false
+            )
+            repository.insertOperationTask(task)
+
+            // Current context user is Pharmacist in branch-alpha
+            val receiver = NotificationActionReceiver()
+            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
+                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 105L)
+            }
+            receiver.onReceive(context, intent)
+            kotlinx.coroutines.delay(200)
+
+            // Target in branch-beta must remain unchanged
+            assertEquals(BatchStatus.ACTIVE, repository.getBatchById(10051)!!.status)
+            assertFalse(repository.getOperationTaskById(105)!!.isCompleted)
+        }
+    }
+
+    // 6. Invalid or Nonexistent Batch Identity Fails Closed
+    @Test
+    fun test6_InvalidOrNonexistentBatch_FailsClosed() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val item = InventoryItem(
+                id = 1006,
+                name = "Metformin",
+                dosage = "500mg",
+                stockQuantity = 50,
+                minRequiredStock = 10,
+                category = "Antidiabetic",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryItem(item)
+
+            val batch = InventoryBatch(
+                id = 10061,
+                inventoryItemId = 1006,
+                batchNumber = "MET-001",
+                stockQuantity = 50,
+                expiryDate = now + 5000000L,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-met-001",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryBatch(batch)
+
+            val task = OperationTask(
+                id = 106,
+                title = "Quarantine Nonexistent Batch",
+                description = "Task pointing to nonexistent batch ID",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 1006,
+                inventoryBatchId = 999999, // Nonexistent
+                isCompleted = false
+            )
+            repository.insertOperationTask(task)
+
+            val receiver = NotificationActionReceiver()
+            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
+                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 106L)
+            }
+            receiver.onReceive(context, intent)
+            kotlinx.coroutines.delay(200)
+
+            // Existing batch must remain untouched
+            assertEquals(BatchStatus.ACTIVE, repository.getBatchById(10061)!!.status)
+            assertEquals(50, repository.getInventoryItemById(1006)!!.stockQuantity)
+            assertFalse(repository.getOperationTaskById(106)!!.isCompleted)
+        }
+    }
+
+    // 7. Conflicting Batch ID and Batch Global ID Fails Closed
+    @Test
+    fun test7_ConflictingBatchIdAndBatchGlobalId_FailsClosed() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val item = InventoryItem(
+                id = 1007,
+                name = "Atorvastatin",
+                dosage = "20mg",
+                stockQuantity = 100,
+                minRequiredStock = 10,
+                category = "Cardiovascular",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryItem(item)
+
+            val batch1 = InventoryBatch(
+                id = 10071,
+                inventoryItemId = 1007,
+                batchNumber = "ATV-001",
+                stockQuantity = 40,
+                expiryDate = now + 1000000L,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-atv-001",
+                originatingUserUid = "user-uid-001"
+            )
+            val batch2 = InventoryBatch(
+                id = 10072,
+                inventoryItemId = 1007,
+                batchNumber = "ATV-002",
+                stockQuantity = 60,
+                expiryDate = now + 90000000L,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-atv-002",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryBatch(batch1)
+            repository.insertInventoryBatch(batch2)
+
+            // Task specifies Batch 1 ID, but intent extra passes Batch 2 global ID (conflict!)
+            val task = OperationTask(
+                id = 107,
+                title = "Quarantine Atorvastatin",
+                description = "Conflicting extras",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 1007,
+                inventoryBatchId = 10071,
+                isCompleted = false
+            )
+            repository.insertOperationTask(task)
+
+            val receiver = NotificationActionReceiver()
+            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
+                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 107L)
+                putExtra(NotificationActionReceiver.EXTRA_BATCH_ID, 10072) // Mismatched batch ID
+            }
+            receiver.onReceive(context, intent)
+            kotlinx.coroutines.delay(200)
+
+            // Both batches must remain ACTIVE
+            assertEquals(BatchStatus.ACTIVE, repository.getBatchById(10071)!!.status)
+            assertEquals(BatchStatus.ACTIVE, repository.getBatchById(10072)!!.status)
+            assertFalse(repository.getOperationTaskById(107)!!.isCompleted)
+        }
+    }
+
+    // 8. Repeated Notification Action Is Idempotent With Zero Side Effects
+    @Test
+    fun test8_RepeatedNotificationAction_IsIdempotent_ZeroSideEffects() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val item = InventoryItem(
+                id = 1008,
+                name = "Cetirizine",
+                dosage = "10mg",
+                stockQuantity = 50,
+                minRequiredStock = 10,
+                category = "Antihistamine",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryItem(item)
+
+            val batch = InventoryBatch(
+                id = 10081,
+                inventoryItemId = 1008,
+                batchNumber = "CTZ-001",
+                stockQuantity = 50,
+                expiryDate = now + 1000000L,
+                price = 80.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-ctz-001",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryBatch(batch)
+
+            val task = OperationTask(
+                id = 108,
+                title = "Quarantine Cetirizine",
+                description = "Near expiry",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 1008,
+                inventoryBatchId = 10081,
+                isCompleted = false
+            )
+            repository.insertOperationTask(task)
+
+            val receiver = NotificationActionReceiver()
+            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
+                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 108L)
+            }
+
+            // First execution -> succeeds
+            receiver.onReceive(context, intent)
+            val completed = waitUntil { repository.getOperationTaskById(108)?.isCompleted == true }
+            assertTrue(completed)
+            assertEquals(BatchStatus.QUARANTINED, repository.getBatchById(10081)!!.status)
+            assertEquals(0, repository.getInventoryItemById(1008)!!.stockQuantity)
+
+            val initialLedgers = repository.getLedgerEntriesByItem(1008).first()
+            assertEquals(1, initialLedgers.size)
+
+            val initialOutbox = database.pharmacyDao().getOutboxRecordsForBranch("branch-alpha").first()
+            val initialOutboxCount = initialOutbox.size
+
+            // Second execution (replay) -> must do nothing!
+            receiver.onReceive(context, intent)
+            kotlinx.coroutines.delay(200)
+
+            val secondLedgers = repository.getLedgerEntriesByItem(1008).first()
+            assertEquals("Ledger count must remain 1 after repeated execution", 1, secondLedgers.size)
+
+            val secondOutbox = database.pharmacyDao().getOutboxRecordsForBranch("branch-alpha").first()
+            assertEquals("Outbox count must remain unchanged on replay", initialOutboxCount, secondOutbox.size)
+
+            assertEquals(0, repository.getInventoryItemById(1008)!!.stockQuantity)
+        }
+    }
+
+    // 9. Task Targeting Batch A Does Not Quarantine Batch B When Batch A Becomes Inactive
+    @Test
+    fun test9_TaskTargetingBatchA_DoesNotQuarantineBatchB_WhenBatchABecomesInactive() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val item = InventoryItem(
+                id = 1009,
+                name = "Losartan",
+                dosage = "50mg",
+                stockQuantity = 75,
+                minRequiredStock = 10,
+                category = "Antihypertensive",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryItem(item)
+
+            val batchA = InventoryBatch(
+                id = 10091,
+                inventoryItemId = 1009,
+                batchNumber = "LOS-LOT-A",
+                stockQuantity = 25,
+                expiryDate = now - 1000000L, // Expired / already Quarantined
+                price = 120.0,
+                status = BatchStatus.QUARANTINED,
+                branchId = "branch-alpha",
+                globalId = "g-los-001",
+                originatingUserUid = "user-uid-001"
+            )
+            val batchB = InventoryBatch(
+                id = 10092,
+                inventoryItemId = 1009,
+                batchNumber = "LOS-LOT-B",
+                stockQuantity = 75,
+                expiryDate = now + 50000000L,
+                price = 120.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-los-002",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryBatch(batchA)
+            repository.insertInventoryBatch(batchB)
+
+            // Task was generated targeting Batch A specifically
+            val task = OperationTask(
+                id = 109,
+                title = "Quarantine Expired Losartan Lot A",
+                description = "Lot A expired",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 1009,
+                inventoryBatchId = 10091,
+                isCompleted = false
+            )
+            repository.insertOperationTask(task)
+
+            val receiver = NotificationActionReceiver()
+            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
+                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 109L)
+            }
+            receiver.onReceive(context, intent)
+            kotlinx.coroutines.delay(200)
+
+            // Batch B must NEVER be mutated (no silent fallthrough to the remaining active batch)
+            val storedB = repository.getBatchById(10092)
+            assertNotNull(storedB)
+            assertEquals(BatchStatus.ACTIVE, storedB!!.status)
+            assertEquals(75, storedB.stockQuantity)
+
+            // Task fails closed because its target batch is not ACTIVE
+            assertFalse(repository.getOperationTaskById(109)!!.isCompleted)
+        }
+    }
+
+    // 10. Parent Aggregate Derived from Authoritative Batches in DB, Not Arithmetic
+    @Test
+    fun test10_ParentAggregateDerivedFromAuthoritativeBatches_NotArithmetic() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            // Parent item has corrupted in-memory stock quantity of 999
+            val item = InventoryItem(
+                id = 1010,
+                name = "Pantoprazole",
+                dosage = "40mg",
+                stockQuantity = 999, // Corrupted parent stock
+                minRequiredStock = 10,
+                category = "Gastrointestinal",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryItem(item)
+
+            val batchA = InventoryBatch(
+                id = 10101,
+                inventoryItemId = 1010,
+                batchNumber = "PAN-A",
+                stockQuantity = 30,
+                expiryDate = now + 1000000L,
+                price = 150.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-pan-001",
+                originatingUserUid = "user-uid-001"
+            )
+            val batchB = InventoryBatch(
+                id = 10102,
+                inventoryItemId = 1010,
+                batchNumber = "PAN-B",
+                stockQuantity = 40,
+                expiryDate = now + 50000000L,
+                price = 150.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-pan-002",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryBatch(batchA)
+            repository.insertInventoryBatch(batchB)
+
+            val task = OperationTask(
+                id = 110,
+                title = "Quarantine Pantoprazole Lot A",
+                description = "Quarantine lot A",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 1010,
+                inventoryBatchId = 10101,
+                isCompleted = false
+            )
+            repository.insertOperationTask(task)
+
+            val receiver = NotificationActionReceiver()
+            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
+                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 110L)
+            }
+            receiver.onReceive(context, intent)
+
+            val completed = waitUntil { repository.getOperationTaskById(110)?.isCompleted == true }
+            assertTrue(completed)
+
+            // Post-mutation parent stock MUST be 40 (sum of remaining active batches in DB), NOT 999 - 30 = 969
+            val updatedItem = repository.getInventoryItemById(1010)
+            assertNotNull(updatedItem)
+            assertEquals("Parent stock must equal sum of remaining active batches (40)", 40, updatedItem!!.stockQuantity)
+        }
+    }
+
+    // 11. Outbox Payload Reflects Actual Post-Mutation Database Aggregate
+    @Test
+    fun test11_OutboxPayloadReflectsActualPostMutationAggregate() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val item = InventoryItem(
+                id = 1011,
+                name = "Levothyroxine",
+                dosage = "100mcg",
+                stockQuantity = 50,
+                minRequiredStock = 10,
+                category = "Endocrine",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryItem(item)
+
+            val batchA = InventoryBatch(
+                id = 10111,
+                inventoryItemId = 1011,
+                batchNumber = "LEVO-A",
+                stockQuantity = 15,
+                expiryDate = now + 1000000L,
+                price = 180.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-levo-001",
+                originatingUserUid = "user-uid-001"
+            )
+            val batchB = InventoryBatch(
+                id = 10112,
+                inventoryItemId = 1011,
+                batchNumber = "LEVO-B",
+                stockQuantity = 35,
+                expiryDate = now + 50000000L,
+                price = 180.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-levo-002",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryBatch(batchA)
+            repository.insertInventoryBatch(batchB)
+
+            val task = OperationTask(
+                id = 111,
+                title = "Quarantine Levo Lot A",
+                description = "Quarantine lot A",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 1011,
+                inventoryBatchId = 10111,
+                isCompleted = false
+            )
+            repository.insertOperationTask(task)
+
+            val receiver = NotificationActionReceiver()
+            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
+                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 111L)
+            }
+            receiver.onReceive(context, intent)
+
+            val completed = waitUntil { repository.getOperationTaskById(111)?.isCompleted == true }
+            assertTrue(completed)
+
+            val outboxRecords = database.pharmacyDao().getOutboxRecordsForBranch("branch-alpha").first()
+            val invOutbox = outboxRecords.lastOrNull { it.entityType == "INVENTORY" && it.entityId == "1011" }
+            assertNotNull("Outbox record for inventory item must exist", invOutbox)
+
+            val payloadJson = JSONObject(invOutbox!!.payloadJson)
+            assertEquals("Outbox stockQuantity must match remaining active batch sum (35)", 35, payloadJson.getInt("stockQuantity"))
+        }
+    }
+
+    // 12. Ledger Lineage Is Exact and Tied Directly to Target Physical Batch
+    @Test
+    fun test12_LedgerLineage_IsExactAndTiedToTargetBatch() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val item = InventoryItem(
+                id = 1012,
+                name = "Ciprofloxacin",
+                dosage = "500mg",
+                stockQuantity = 80,
+                minRequiredStock = 10,
+                category = "Antibiotic",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryItem(item)
+
+            val batchA = InventoryBatch(
+                id = 10121,
+                inventoryItemId = 1012,
+                batchNumber = "CIP-EXACT-LOT-99",
+                stockQuantity = 80,
+                expiryDate = now + 1000000L,
+                price = 250.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-cip-001",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryBatch(batchA)
+
+            val task = OperationTask(
+                id = 112,
+                title = "Quarantine Ciprofloxacin Lot 99",
+                description = "Quarantine physical batch",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 1012,
+                inventoryBatchId = 10121,
+                isCompleted = false
+            )
+            repository.insertOperationTask(task)
+
+            val receiver = NotificationActionReceiver()
+            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
+                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 112L)
+            }
+            receiver.onReceive(context, intent)
+
+            val completed = waitUntil { repository.getOperationTaskById(112)?.isCompleted == true }
+            assertTrue(completed)
+
+            val ledgers = repository.getLedgerEntriesByItem(1012).first()
+            assertEquals(1, ledgers.size)
+            val ledger = ledgers[0]
+            assertEquals("CIP-EXACT-LOT-99", ledger.batchNumber)
+            assertEquals("QUARANTINE", ledger.transactionType)
+            assertEquals("SUSPENSE:Quarantine", ledger.debitAccount)
+            assertEquals("BRANCH:branch-alpha", ledger.creditAccount)
+            assertEquals(80, ledger.quantity)
+            assertEquals(250.0, ledger.unitPrice, 0.001)
+            assertEquals(20000.0, ledger.totalValue, 0.001)
+            assertEquals("branch-alpha", ledger.branchId)
+            assertEquals("Dr. Test", ledger.actorName)
+        }
+    }
+
+    // =========================================================================
+    // FOUNDATIONAL REPOSITORY & TRANSACTION INTEGRITY TESTS
+    // =========================================================================
+
     @Test
     fun testBlankOrNullStatusNeverTreatedAsActive() {
         runBlocking {
@@ -109,7 +985,6 @@ class Phase27_15BInventoryAuthorityHardeningTest {
             repository.insertInventoryBatch(blankBatch)
             repository.insertInventoryBatch(quarantinedBatch)
 
-            // Query active batches
             val activeBatches = repository.getActiveBatchesForItemAndBranchDirect(101, "branch-alpha")
             assertEquals(1, activeBatches.size)
             assertEquals("BATCH-ACTIVE", activeBatches.first().batchNumber)
@@ -121,7 +996,6 @@ class Phase27_15BInventoryAuthorityHardeningTest {
         }
     }
 
-    // 2. Remote Batch Ingestion LWW & Aggregate Recalculation
     @Test
     fun testRemoteBatchIngestionAtomicTransaction() {
         runBlocking {
@@ -156,18 +1030,15 @@ class Phase27_15BInventoryAuthorityHardeningTest {
             val ingested = repository.executeRemoteBatchIngestionTransaction(incomingBatch, now)
             assertTrue(ingested)
 
-            // Verify batch was inserted
             val storedBatch = repository.getBatchByBranchAndGlobalId("branch-alpha", "global-amx-remote-01")
             assertNotNull(storedBatch)
             assertEquals(75, storedBatch!!.stockQuantity)
             assertEquals(BatchStatus.ACTIVE, storedBatch.status)
 
-            // Verify parent item stock was atomically updated
             val updatedItem = repository.getInventoryItemById(201)
             assertNotNull(updatedItem)
             assertEquals(75, updatedItem!!.stockQuantity)
 
-            // Ingesting newer version
             val updatedRemoteBatch = incomingBatch.copy(
                 stockQuantity = 50,
                 version = 2L,
@@ -179,7 +1050,6 @@ class Phase27_15BInventoryAuthorityHardeningTest {
             val refetchedItem = repository.getInventoryItemById(201)
             assertEquals(50, refetchedItem!!.stockQuantity)
 
-            // Ingesting stale/older version -> no mutation
             val staleBatch = incomingBatch.copy(
                 stockQuantity = 100,
                 version = 1L,
@@ -191,7 +1061,6 @@ class Phase27_15BInventoryAuthorityHardeningTest {
         }
     }
 
-    // 3. Item Deletion Guard Prevents Orphaning Active Lots
     @Test
     fun testInventoryItemDeletionGuardPreventsOrphaning() {
         runBlocking {
@@ -230,321 +1099,16 @@ class Phase27_15BInventoryAuthorityHardeningTest {
                 originatingUserUid = "user-uid-001"
             )
 
-            // Deleting item with active batches must fail
             assertThrows(IllegalStateException::class.java) {
                 runBlocking {
                     repository.executeInventoryItemDeletionTransaction(item, outbox)
                 }
             }
 
-            // Verify item still exists
             assertNotNull(repository.getInventoryItemById(301))
         }
     }
 
-    // 4. Notification Quarantine with Single Active Lot (Authoritative Mutation)
-    @Test
-    fun testNotificationQuarantineAuthoritativePhysicalMutation() {
-        runBlocking {
-            val now = System.currentTimeMillis()
-            val item = InventoryItem(
-                id = 401,
-                name = "Ciprofloxacin",
-                dosage = "500mg",
-                stockQuantity = 60,
-                minRequiredStock = 10,
-                category = "Antibiotic",
-                branchId = "branch-alpha",
-                originatingUserUid = "user-uid-001"
-            )
-            repository.insertInventoryItem(item)
-
-            val batch = InventoryBatch(
-                id = 40101,
-                inventoryItemId = 401,
-                batchNumber = "CIP-LOT-99",
-                stockQuantity = 60,
-                expiryDate = now + 86400000L,
-                price = 500.0,
-                status = BatchStatus.ACTIVE,
-                branchId = "branch-alpha",
-                globalId = "g-cip-001",
-                originatingUserUid = "user-uid-001"
-            )
-            repository.insertInventoryBatch(batch)
-
-            val task = OperationTask(
-                id = 55,
-                title = "Quarantine Expiring Ciprofloxacin",
-                description = "Batch CIP-LOT-99 near expiry",
-                urgency = "HIGH",
-                category = "EXPIRY",
-                branchId = "branch-alpha",
-                originatingUserUid = "user-uid-001",
-                inventoryItemId = 401,
-                isCompleted = false
-            )
-            repository.insertOperationTask(task)
-
-            val receiver = NotificationActionReceiver()
-            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
-                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 55L)
-            }
-
-            receiver.onReceive(context, intent)
-
-            // Allow async dispatch
-            kotlinx.coroutines.delay(500)
-
-            // 1. Verify batch status changed to QUARANTINED
-            val storedBatch = repository.getBatchById(40101)
-            assertNotNull(storedBatch)
-            assertEquals(BatchStatus.QUARANTINED, storedBatch!!.status)
-
-            // 2. Verify parent item aggregate stock recalculated to 0
-            val updatedItem = repository.getInventoryItemById(401)
-            assertNotNull(updatedItem)
-            assertEquals(0, updatedItem!!.stockQuantity)
-
-            // 3. Verify ledger entry created with SUSPENSE:Quarantine
-            val ledgerEntries = repository.getLedgerEntriesByItem(401).first()
-            assertTrue(ledgerEntries.isNotEmpty())
-            val quarantineLedger = ledgerEntries.firstOrNull { it.transactionType == "QUARANTINE" }
-            assertNotNull(quarantineLedger)
-            assertEquals("SUSPENSE:Quarantine", quarantineLedger!!.debitAccount)
-            assertEquals("BRANCH:branch-alpha", quarantineLedger.creditAccount)
-            assertEquals(60, quarantineLedger.quantity)
-
-            // 4. Verify task marked completed
-            val updatedTask = repository.getOperationTaskById(55)
-            assertNotNull(updatedTask)
-            assertTrue(updatedTask!!.isCompleted)
-            assertEquals("Dr. Test", updatedTask.verifiedBy)
-        }
-    }
-
-    // 5. Notification Quarantine Targets Specific Batch ID When Multiple Lots Exist
-    @Test
-    fun testNotificationQuarantineWithExplicitBatchIdTargeting() {
-        runBlocking {
-            val now = System.currentTimeMillis()
-            val item = InventoryItem(
-                id = 450,
-                name = "Metformin",
-                dosage = "500mg",
-                stockQuantity = 100,
-                minRequiredStock = 20,
-                category = "Antidiabetic",
-                branchId = "branch-alpha",
-                originatingUserUid = "user-uid-001"
-            )
-            repository.insertInventoryItem(item)
-
-            val batch1 = InventoryBatch(
-                id = 45001,
-                inventoryItemId = 450,
-                batchNumber = "MET-LOT-A",
-                stockQuantity = 40,
-                expiryDate = now + 5000000L,
-                price = 300.0,
-                status = BatchStatus.ACTIVE,
-                branchId = "branch-alpha",
-                globalId = "g-met-001",
-                originatingUserUid = "user-uid-001"
-            )
-            val batch2 = InventoryBatch(
-                id = 45002,
-                inventoryItemId = 450,
-                batchNumber = "MET-LOT-B",
-                stockQuantity = 60,
-                expiryDate = now + 90000000L,
-                price = 300.0,
-                status = BatchStatus.ACTIVE,
-                branchId = "branch-alpha",
-                globalId = "g-met-002",
-                originatingUserUid = "user-uid-001"
-            )
-            repository.insertInventoryBatch(batch1)
-            repository.insertInventoryBatch(batch2)
-
-            val task = OperationTask(
-                id = 56,
-                title = "Quarantine Expiring Metformin Lot A",
-                description = "Lot A expiring soon",
-                urgency = "HIGH",
-                category = "EXPIRY",
-                branchId = "branch-alpha",
-                originatingUserUid = "user-uid-001",
-                inventoryItemId = 450,
-                isCompleted = false
-            )
-            repository.insertOperationTask(task)
-
-            val receiver = NotificationActionReceiver()
-            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
-                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 56L)
-                putExtra(NotificationActionReceiver.EXTRA_BATCH_ID, 45001)
-            }
-
-            receiver.onReceive(context, intent)
-            kotlinx.coroutines.delay(500)
-
-            // Batch 1 is QUARANTINED
-            val storedBatch1 = repository.getBatchById(45001)
-            assertNotNull(storedBatch1)
-            assertEquals(BatchStatus.QUARANTINED, storedBatch1!!.status)
-
-            // Batch 2 remains ACTIVE and untouched
-            val storedBatch2 = repository.getBatchById(45002)
-            assertNotNull(storedBatch2)
-            assertEquals(BatchStatus.ACTIVE, storedBatch2!!.status)
-            assertEquals(60, storedBatch2.stockQuantity)
-
-            // Parent aggregate is updated to 60 (sum of remaining ACTIVE batches)
-            val updatedItem = repository.getInventoryItemById(450)
-            assertNotNull(updatedItem)
-            assertEquals(60, updatedItem!!.stockQuantity)
-        }
-    }
-
-    // 6. Notification Quarantine Fails Closed on Ambiguous Multiple Lots Without Explicit Batch ID
-    @Test
-    fun testNotificationQuarantineFailsClosedOnAmbiguousBatchesWithoutBatchId() {
-        runBlocking {
-            val now = System.currentTimeMillis()
-            val item = InventoryItem(
-                id = 460,
-                name = "Amlodipine",
-                dosage = "10mg",
-                stockQuantity = 80,
-                minRequiredStock = 10,
-                category = "Antihypertensive",
-                branchId = "branch-alpha",
-                originatingUserUid = "user-uid-001"
-            )
-            repository.insertInventoryItem(item)
-
-            val batch1 = InventoryBatch(
-                id = 46001,
-                inventoryItemId = 460,
-                batchNumber = "AML-LOT-1",
-                stockQuantity = 50,
-                expiryDate = now + 10000000L,
-                status = BatchStatus.ACTIVE,
-                branchId = "branch-alpha",
-                globalId = "g-aml-001",
-                originatingUserUid = "user-uid-001"
-            )
-            val batch2 = InventoryBatch(
-                id = 46002,
-                inventoryItemId = 460,
-                batchNumber = "AML-LOT-2",
-                stockQuantity = 30,
-                expiryDate = now + 20000000L,
-                status = BatchStatus.ACTIVE,
-                branchId = "branch-alpha",
-                globalId = "g-aml-002",
-                originatingUserUid = "user-uid-001"
-            )
-            repository.insertInventoryBatch(batch1)
-            repository.insertInventoryBatch(batch2)
-
-            val task = OperationTask(
-                id = 57,
-                title = "Ambiguous Quarantine Task",
-                description = "Quarantine without specifying lot",
-                urgency = "HIGH",
-                category = "EXPIRY",
-                branchId = "branch-alpha",
-                originatingUserUid = "user-uid-001",
-                inventoryItemId = 460,
-                isCompleted = false
-            )
-            repository.insertOperationTask(task)
-
-            val receiver = NotificationActionReceiver()
-            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
-                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 57L)
-                // No EXTRA_BATCH_ID provided
-            }
-
-            receiver.onReceive(context, intent)
-            kotlinx.coroutines.delay(500)
-
-            // Both batches must remain ACTIVE (fail-closed, no blind first() quarantine)
-            val storedBatch1 = repository.getBatchById(46001)
-            val storedBatch2 = repository.getBatchById(46002)
-            assertEquals(BatchStatus.ACTIVE, storedBatch1!!.status)
-            assertEquals(BatchStatus.ACTIVE, storedBatch2!!.status)
-
-            // Task must NOT be marked completed
-            val storedTask = repository.getOperationTaskById(57)
-            assertFalse(storedTask!!.isCompleted)
-        }
-    }
-
-    // 7. Notification Quarantine Rejects Cross-Branch Breach
-    @Test
-    fun testNotificationQuarantineFailsClosedOnCrossBranchBreach() {
-        runBlocking {
-            val now = System.currentTimeMillis()
-            val item = InventoryItem(
-                id = 470,
-                name = "Omeprazole",
-                dosage = "20mg",
-                stockQuantity = 30,
-                minRequiredStock = 5,
-                category = "Antacid",
-                branchId = "branch-beta", // Branch Beta
-                originatingUserUid = "user-uid-999"
-            )
-            repository.insertInventoryItem(item)
-
-            val batch = InventoryBatch(
-                id = 47001,
-                inventoryItemId = 470,
-                batchNumber = "OME-001",
-                stockQuantity = 30,
-                expiryDate = now + 1000000L,
-                status = BatchStatus.ACTIVE,
-                branchId = "branch-beta",
-                globalId = "g-ome-001",
-                originatingUserUid = "user-uid-999"
-            )
-            repository.insertInventoryBatch(batch)
-
-            val task = OperationTask(
-                id = 58,
-                title = "Quarantine Beta Item",
-                description = "Task in branch-beta",
-                urgency = "HIGH",
-                category = "EXPIRY",
-                branchId = "branch-beta",
-                originatingUserUid = "user-uid-999",
-                inventoryItemId = 470,
-                isCompleted = false
-            )
-            repository.insertOperationTask(task)
-
-            // Caller is in branch-alpha (configured in setUp)
-            val receiver = NotificationActionReceiver()
-            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
-                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 58L)
-            }
-
-            receiver.onReceive(context, intent)
-            kotlinx.coroutines.delay(500)
-
-            // Batch must remain unchanged in branch-beta
-            val storedBatch = repository.getBatchById(47001)
-            assertEquals(BatchStatus.ACTIVE, storedBatch!!.status)
-
-            val storedTask = repository.getOperationTaskById(58)
-            assertFalse(storedTask!!.isCompleted)
-        }
-    }
-
-    // 8. Multi-Item Checkout Fails Closed on Quarantined / Non-Active Batch Allocation
     @Test
     fun testCheckoutFailsClosedOnNonActiveOrExpiredBatch() {
         runBlocking {
@@ -631,7 +1195,6 @@ class Phase27_15BInventoryAuthorityHardeningTest {
         }
     }
 
-    // 9. Batch Branch Mismatch Fails Closed in Mutation Transaction
     @Test
     fun testBranchMismatchBatchMutationThrowsException() {
         runBlocking {
@@ -655,7 +1218,7 @@ class Phase27_15BInventoryAuthorityHardeningTest {
                 stockQuantity = 40,
                 expiryDate = now + 100000000L,
                 status = BatchStatus.ACTIVE,
-                branchId = "branch-beta", // Mismatch branch
+                branchId = "branch-beta",
                 globalId = "g-atv-001",
                 originatingUserUid = "user-uid-001"
             )
@@ -698,7 +1261,6 @@ class Phase27_15BInventoryAuthorityHardeningTest {
         }
     }
 
-    // 10. Initial Stock Intake Atomically Creates Batch and Aggregate Stock
     @Test
     fun testInitialStockIntakeTransactionCreatesBatchAndRecalculatesParent() {
         runBlocking {
@@ -772,7 +1334,6 @@ class Phase27_15BInventoryAuthorityHardeningTest {
         }
     }
 
-    // 11. Stock Reconciliation Recalculates Parent Aggregate from Batch Truth
     @Test
     fun testStockReconciliationRecalculatesParentAggregate() {
         runBlocking {
@@ -803,7 +1364,6 @@ class Phase27_15BInventoryAuthorityHardeningTest {
             )
             repository.insertInventoryBatch(batch)
 
-            // Reconcile batch down to 45 units
             val updatedBatch = batch.copy(stockQuantity = 45)
             val updatedItem = item.copy(stockQuantity = 45, lastReconciledAt = now)
 
@@ -847,7 +1407,6 @@ class Phase27_15BInventoryAuthorityHardeningTest {
         }
     }
 
-    // 12. Batch Deduction Fails on Insufficient Batch Stock
     @Test
     fun testBatchTransferDeductionFailsOnInsufficientBatchStock() {
         runBlocking {
@@ -877,7 +1436,6 @@ class Phase27_15BInventoryAuthorityHardeningTest {
             )
             repository.insertInventoryBatch(batch)
 
-            // Attempting to mutate batch to negative stock
             val invalidBatch = batch.copy(stockQuantity = -5)
             val updatedItem = item.copy(stockQuantity = -5)
 
@@ -916,92 +1474,6 @@ class Phase27_15BInventoryAuthorityHardeningTest {
                     )
                 }
             }
-        }
-    }
-
-    // 13. Multi-Batch Quarantine Records Complete Ledger & Outbox Lineage
-    @Test
-    fun testMultiBatchQuarantineAuditTrailAndLedgerIsolation() {
-        runBlocking {
-            val now = System.currentTimeMillis()
-            val item = InventoryItem(
-                id = 950,
-                name = "Levothyroxine",
-                dosage = "100mcg",
-                stockQuantity = 100,
-                minRequiredStock = 20,
-                category = "Endocrine",
-                branchId = "branch-alpha",
-                originatingUserUid = "user-uid-001"
-            )
-            repository.insertInventoryItem(item)
-
-            val batch = InventoryBatch(
-                id = 95001,
-                inventoryItemId = 950,
-                batchNumber = "LEVO-RECALL-99",
-                stockQuantity = 100,
-                expiryDate = now + 50000000L,
-                price = 180.0,
-                status = BatchStatus.ACTIVE,
-                branchId = "branch-alpha",
-                globalId = "g-levo-001",
-                originatingUserUid = "user-uid-001"
-            )
-            repository.insertInventoryBatch(batch)
-
-            val quarantinedBatch = batch.copy(status = BatchStatus.QUARANTINED)
-            val updatedItem = item.copy(stockQuantity = 0, lastUpdated = now)
-
-            val ledger = InventoryLedgerEntry(
-                inventoryItemId = 950,
-                itemName = "Levothyroxine",
-                batchNumber = "LEVO-RECALL-99",
-                transactionType = "QUARANTINE",
-                debitAccount = "SUSPENSE:Quarantine",
-                creditAccount = "BRANCH:branch-alpha",
-                quantity = 100,
-                unitPrice = 180.0,
-                totalValue = 18000.0,
-                referenceId = "RECALL_LEVO_001",
-                actorName = "Dr. Test",
-                notes = "Manufacturer recall quarantine",
-                timestamp = now,
-                branchId = "branch-alpha"
-            )
-            val outbox = SyncOutboxRecord(
-                branchId = "branch-alpha",
-                entityType = "INVENTORY",
-                entityId = "950",
-                operationType = "UPSERT",
-                payloadJson = "{}",
-                originatingUserUid = "user-uid-001"
-            )
-
-            repository.executeInventoryBatchMutationTransaction(
-                updatedItem = updatedItem,
-                updatedBatches = listOf(quarantinedBatch),
-                ledgerEntry = ledger,
-                outboxRecord = outbox
-            )
-
-            // Verify item aggregate is 0
-            val refetchedItem = repository.getInventoryItemById(950)
-            assertEquals(0, refetchedItem!!.stockQuantity)
-
-            // Verify batch status is QUARANTINED
-            val refetchedBatch = repository.getBatchById(95001)
-            assertEquals(BatchStatus.QUARANTINED, refetchedBatch!!.status)
-
-            // Verify active batch query returns 0
-            val activeBatches = repository.getActiveBatchesForItemAndBranchDirect(950, "branch-alpha")
-            assertTrue(activeBatches.isEmpty())
-
-            // Verify ledger entry
-            val ledgers = repository.getLedgerEntriesByItem(950).first()
-            assertEquals(1, ledgers.size)
-            assertEquals("SUSPENSE:Quarantine", ledgers[0].debitAccount)
-            assertEquals("LEVO-RECALL-99", ledgers[0].batchNumber)
         }
     }
 }

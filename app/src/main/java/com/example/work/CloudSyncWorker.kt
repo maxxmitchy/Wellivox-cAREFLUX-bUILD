@@ -633,7 +633,9 @@ class CloudSyncWorker(
                                 approvalNotes = doc["approvalNotes"] as? String,
                                 inventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt(),
                                 taskType = doc["taskType"] as? String,
-                                dueTimestamp = (doc["dueTimestamp"] as? Number)?.toLong()
+                                dueTimestamp = (doc["dueTimestamp"] as? Number)?.toLong(),
+                                inventoryBatchId = (doc["inventoryBatchId"] as? Number)?.toInt(),
+                                inventoryBatchGlobalId = doc["inventoryBatchGlobalId"] as? String
                             )
                             dao.insertOperationTask(newLocalTask)
                         }

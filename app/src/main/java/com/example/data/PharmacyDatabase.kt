@@ -38,7 +38,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PaymentTransaction::class,
         PaymentSequence::class
     ],
-    version = 41,
+    version = 42,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -405,6 +405,15 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_41_42 = object : Migration(41, 42) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE `operations_tasks` ADD COLUMN `inventoryBatchId` INTEGER DEFAULT NULL")
+                database.execSQL("ALTER TABLE `operations_tasks` ADD COLUMN `inventoryBatchGlobalId` TEXT DEFAULT NULL")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_operations_tasks_inventoryBatchId` ON `operations_tasks` (`inventoryBatchId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_operations_tasks_inventoryBatchGlobalId` ON `operations_tasks` (`inventoryBatchGlobalId`)")
+            }
+        }
+
         @androidx.annotation.VisibleForTesting
         fun setTestInstance(instance: PharmacyDatabase?) {
             INSTANCE = instance
@@ -417,7 +426,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     PharmacyDatabase::class.java,
                     "pharmacy_database"
                 )
-                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41)
+                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42)
                 .build()
                 INSTANCE = instance
                 instance
