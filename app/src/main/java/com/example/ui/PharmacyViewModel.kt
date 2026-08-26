@@ -2087,7 +2087,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val itemUserUid = item.originatingUserUid.ifBlank { getCurrentUserUid() }
                 val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
                 val batches = repository.getBatchesForItem(item.id).first()
-                val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
+                val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
 
                 val targetBatch: com.example.data.InventoryBatch
                 if (activeBatches.size == 1) {
@@ -2231,7 +2231,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val branchId = _currentPharmacistBranchId.value ?: "Self"
 
             val batches = repository.getBatchesForItem(item.id).first()
-            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
+            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
 
             if (activeBatches.size == 1) {
                 val targetBatch = activeBatches[0].copy(stockQuantity = verifiedQuantity)
@@ -3448,7 +3448,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         if (countedQuantity != null) {
             val delta = countedQuantity - item.stockQuantity
             val batches = repository.getBatchesForItemAndBranch(item.id, item.branchId).first()
-            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
+            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
             val itemBranchId = item.branchId.ifBlank { getActiveBranchId() }
             val itemUserUid = item.originatingUserUid.ifBlank { getCurrentUserUid() }
@@ -7013,7 +7013,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val newQty = item.stockQuantity - quantity
 
                 val batches = repository.getBatchesForItem(item.id).first()
-                val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
+                val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
                 val updatedBatches = mutableListOf<com.example.data.InventoryBatch>()
 
                 if (activeBatches.isNotEmpty()) {
@@ -7189,10 +7189,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
 
             val batches = repository.getBatchesForItem(item.id).first()
-            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
-            val targetBatch = if (activeBatches.isNotEmpty()) {
-                val matched = activeBatches.find { it.batchNumber.equals(item.batchNumber, ignoreCase = true) } ?: activeBatches.first()
-                matched.copy(stockQuantity = matched.stockQuantity + quantity)
+            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
+            val targetBatch = if (activeBatches.size == 1) {
+                activeBatches[0].copy(stockQuantity = activeBatches[0].stockQuantity + quantity)
+            } else if (activeBatches.size > 1) {
+                val matched = activeBatches.find { it.batchNumber.equals(item.batchNumber, ignoreCase = true) }
+                if (matched != null) {
+                    matched.copy(stockQuantity = matched.stockQuantity + quantity)
+                } else {
+                    android.widget.Toast.makeText(getApplication(), "Return requires specific batch identification among multiple active batches", android.widget.Toast.LENGTH_LONG).show()
+                    return@launch
+                }
             } else {
                 com.example.data.InventoryBatch(
                     id = 0,

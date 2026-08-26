@@ -19,6 +19,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val EXTRA_TASK_ID = "EXTRA_TASK_ID"
         const val EXTRA_NOTIFICATION_ID = "EXTRA_NOTIFICATION_ID"
         const val EXTRA_ITEM_NAME = "EXTRA_ITEM_NAME"
+        const val EXTRA_BATCH_ID = "EXTRA_BATCH_ID"
+        const val EXTRA_BATCH_GLOBAL_ID = "EXTRA_BATCH_GLOBAL_ID"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -160,7 +162,42 @@ class NotificationActionReceiver : BroadcastReceiver() {
                                 return@launch
                             }
 
-                            val targetBatch = activeBatches.first()
+                            val batchIdExtra = intent.getIntExtra(EXTRA_BATCH_ID, -1).takeIf { it > 0 }
+                                ?: intent.getStringExtra(EXTRA_BATCH_ID)?.toIntOrNull()
+                            val batchGlobalIdExtra = intent.getStringExtra(EXTRA_BATCH_GLOBAL_ID)?.takeIf { it.isNotBlank() }
+
+                            val targetBatch: com.example.data.InventoryBatch? = when {
+                                batchIdExtra != null -> {
+                                    val b = repository.getBatchById(batchIdExtra)
+                                    if (b != null && b.inventoryItemId == targetItemId && b.branchId == task.branchId && b.status == com.example.data.BatchStatus.ACTIVE) {
+                                        b
+                                    } else {
+                                        android.util.Log.e("NotificationActionReceiver", "Specified batchId $batchIdExtra does not match item $targetItemId, branch ${task.branchId}, or is not ACTIVE. Failing closed.")
+                                        null
+                                    }
+                                }
+                                batchGlobalIdExtra != null -> {
+                                    val b = repository.getBatchByBranchAndGlobalId(task.branchId, batchGlobalIdExtra)
+                                    if (b != null && b.inventoryItemId == targetItemId && b.status == com.example.data.BatchStatus.ACTIVE) {
+                                        b
+                                    } else {
+                                        android.util.Log.e("NotificationActionReceiver", "Specified batchGlobalId $batchGlobalIdExtra does not match item $targetItemId in branch ${task.branchId} or is not ACTIVE. Failing closed.")
+                                        null
+                                    }
+                                }
+                                activeBatches.size == 1 -> {
+                                    activeBatches.first()
+                                }
+                                else -> {
+                                    android.util.Log.e("NotificationActionReceiver", "Ambiguous batch identity: Item $targetItemId has ${activeBatches.size} active batches in branch ${task.branchId} and no deterministic batch ID was provided. Failing closed.")
+                                    null
+                                }
+                            }
+
+                            if (targetBatch == null) {
+                                return@launch
+                            }
+
                             val now = System.currentTimeMillis()
 
                             val ledgerEntry = com.example.data.InventoryLedgerEntry(
