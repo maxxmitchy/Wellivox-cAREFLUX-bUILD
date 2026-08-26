@@ -1967,10 +1967,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         val batchesByItem = allBatches.groupBy { it.inventoryItemId }
 
         return items.map { item ->
-            val batches = (batchesByItem[item.id] ?: emptyList()).filter { it.branchId == item.branchId || it.branchId.isBlank() || item.branchId.isBlank() }
+            val batches = (batchesByItem[item.id] ?: emptyList()).filter { 
+                item.branchId.isNotBlank() && it.branchId == item.branchId 
+            }
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
             val totalBatchStock = activeBatches.sumOf { it.stockQuantity }
-            val hasInvalidBatch = batches.any { it.stockQuantity < 0 || it.inventoryItemId != item.id || (it.branchId.isNotBlank() && item.branchId.isNotBlank() && it.branchId != item.branchId) }
+            val hasInvalidBatch = batches.any { it.stockQuantity < 0 || it.inventoryItemId != item.id || it.branchId != item.branchId }
 
             val status = when {
                 hasInvalidBatch -> BatchStockDiscrepancyStatus.INVALID_BATCH
@@ -3268,6 +3270,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         else -> "Expires in $daysLeft day${if (daysLeft == 1) "" else "s"} on $dateStr (Batch $batch). Perform physical count & apply FEFO markdown for ${item.name}${if (item.dosage.isNotBlank()) " (${item.dosage})" else ""} [Item ID: ${item.id}]."
                     }
                     val urgencyStr = if (daysLeft <= 7) "High" else "Medium"
+                    val branchBatches = repository.getBatchesForItemAndBranchDirect(item.id, item.branchId)
+                    val targetExpiringBatch = branchBatches.filter { it.status == com.example.data.BatchStatus.ACTIVE && it.stockQuantity > 0 && (it.expiryDate in 1L..(now + ninetyDaysMs) || (it.expiryDate > 0 && it.expiryDate < now)) }
+                        .minByOrNull { it.expiryDate }
+                        ?: branchBatches.firstOrNull { it.status == com.example.data.BatchStatus.ACTIVE && it.batchNumber == item.batchNumber }
 
                     addOperationTask(
                         title = "Expiry Shelf Audit: ${item.name}$variantSuffix $itemTag",
@@ -3277,7 +3283,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         assignedToName = null,
                         inventoryItemId = item.id,
                         taskType = "EXPIRY_AUDIT",
-                        dueTimestamp = if (item.expiryDate > 0) item.expiryDate else now + (30L * 24 * 60 * 60 * 1000L)
+                        dueTimestamp = if (item.expiryDate > 0) item.expiryDate else now + (30L * 24 * 60 * 60 * 1000L),
+                        inventoryBatchId = targetExpiringBatch?.id,
+                        inventoryBatchGlobalId = targetExpiringBatch?.globalId
                     )
                     dispatchedCount++
                 }
@@ -6714,10 +6722,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
+        if (currentBranch.isBlank()) {
+            onFinished(false, "No active branch selected for stock transfer reception.")
+            return
+        }
+
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 val branchItems = repository.allInventoryItems.first().filter { 
-                    it.branchId.isBlank() || it.branchId.equals(currentBranch, ignoreCase = true)
+                    it.branchId.isNotBlank() && it.branchId.equals(currentBranch, ignoreCase = true)
                 }
 
                 val sameNameAndDosage = branchItems.filter {

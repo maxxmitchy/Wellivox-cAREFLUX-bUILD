@@ -465,7 +465,8 @@ class Phase27_11CDurableBatchSynchronizationTest {
             "updatedAt" to 1700000000000L,
             "status" to "ACTIVE",
             "entityType" to "INVENTORY_BATCH",
-            "globalId" to "GLOBAL-CIPRO-A"
+            "globalId" to "GLOBAL-CIPRO-A",
+            "originatingUserUid" to userUid
         )
         val batch2Doc = mapOf(
             "id" to 102,
@@ -478,7 +479,8 @@ class Phase27_11CDurableBatchSynchronizationTest {
             "updatedAt" to 1700000000000L,
             "status" to "ACTIVE",
             "entityType" to "INVENTORY_BATCH",
-            "globalId" to "GLOBAL-CIPRO-B"
+            "globalId" to "GLOBAL-CIPRO-B",
+            "originatingUserUid" to userUid
         )
         fakeRemoteDataSource.documents["branch_inventory_${branchId}_batch_101"] = batch1Doc.toMutableMap()
         fakeRemoteDataSource.documents["branch_inventory_${branchId}_batch_102"] = batch2Doc.toMutableMap()
@@ -950,7 +952,8 @@ class Phase27_11CDurableBatchSynchronizationTest {
             "updatedAt" to System.currentTimeMillis(),
             "status" to "ACTIVE",
             "entityType" to "INVENTORY_BATCH",
-            "globalId" to "GLOBAL-AUTH-01"
+            "globalId" to "GLOBAL-AUTH-01",
+            "originatingUserUid" to userUid
         )
         fakeRemoteDataSource.documents["branch_inventory_${branchA}_batch_auth"] = remoteDoc.toMutableMap()
 
@@ -1150,7 +1153,8 @@ class Phase27_11CDurableBatchSynchronizationTest {
             "updatedAt" to System.currentTimeMillis(),
             "status" to "ACTIVE",
             "entityType" to "INVENTORY_BATCH",
-            "globalId" to "GLOBAL-COLLISION-01"
+            "globalId" to "GLOBAL-COLLISION-01",
+            "originatingUserUid" to userUid
         )
         fakeRemoteDataSource.documents["branch_inventory_${branchB}_batch_col"] = remoteDocB.toMutableMap()
 

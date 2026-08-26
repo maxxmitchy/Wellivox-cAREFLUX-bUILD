@@ -53,6 +53,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             ?: authUser?.email
             ?: "Staff Pharmacist"
         val userRole = prefs.getString("cached_role", "Staff") ?: "Staff"
+        val userUid = authUser?.uid ?: cachedUid.orEmpty()
 
         val db = PharmacyDatabase.getDatabase(context)
         val repository = PharmacyRepository(db.pharmacyDao())
@@ -150,151 +151,34 @@ class NotificationActionReceiver : BroadcastReceiver() {
                                 return@launch
                             }
 
-                            val parentItem = repository.getInventoryItemById(targetItemId)
-                            if (parentItem == null || parentItem.branchId != task.branchId) {
-                                android.util.Log.e("NotificationActionReceiver", "Parent item $targetItemId not found or branch mismatch for task $taskId. Failing closed.")
-                                return@launch
-                            }
-
-                            val activeBatches = repository.getActiveBatchesForItemAndBranchDirect(targetItemId, task.branchId)
-                            if (activeBatches.isEmpty()) {
-                                android.util.Log.e("NotificationActionReceiver", "No active batches found to quarantine for item $targetItemId in branch ${task.branchId}. Failing closed.")
-                                return@launch
-                            }
-
                             val batchIdExtra = intent.getIntExtra(EXTRA_BATCH_ID, -1).takeIf { it > 0 }
                                 ?: intent.getStringExtra(EXTRA_BATCH_ID)?.toIntOrNull()
                             val batchGlobalIdExtra = intent.getStringExtra(EXTRA_BATCH_GLOBAL_ID)?.takeIf { it.isNotBlank() }
 
-                            // Reject conflicting task and intent batch identities
-                            if (task.inventoryBatchId != null && batchIdExtra != null && task.inventoryBatchId != batchIdExtra) {
-                                android.util.Log.e("NotificationActionReceiver", "Conflicting batch ID: task has ${task.inventoryBatchId}, intent extra has $batchIdExtra. Failing closed.")
-                                return@launch
-                            }
-                            if (!task.inventoryBatchGlobalId.isNullOrBlank() && batchGlobalIdExtra != null && task.inventoryBatchGlobalId != batchGlobalIdExtra) {
-                                android.util.Log.e("NotificationActionReceiver", "Conflicting batch global ID: task has ${task.inventoryBatchGlobalId}, intent extra has $batchGlobalIdExtra. Failing closed.")
-                                return@launch
-                            }
+                            try {
+                                val success = repository.executeQuarantineTaskAuthoritativeTransaction(
+                                    taskId = taskId.toInt(),
+                                    targetItemId = targetItemId,
+                                    branchId = task.branchId,
+                                    actorName = staffName,
+                                    actorUid = userUid,
+                                    targetBatchId = batchIdExtra,
+                                    targetBatchGlobalId = batchGlobalIdExtra,
+                                    verificationNotes = "Quarantined physical batch via 1-tap notification action shade.",
+                                    verificationChannel = "SYSTEM_NOTIFICATION_SHADE"
+                                )
 
-                            val effectiveBatchId = task.inventoryBatchId ?: batchIdExtra
-                            val effectiveBatchGlobalId = task.inventoryBatchGlobalId?.takeIf { it.isNotBlank() } ?: batchGlobalIdExtra
-
-                            val targetBatch: com.example.data.InventoryBatch? = when {
-                                effectiveBatchId != null -> {
-                                    val b = repository.getBatchById(effectiveBatchId)
-                                    if (b != null &&
-                                        b.inventoryItemId == targetItemId &&
-                                        b.branchId == task.branchId &&
-                                        b.status == com.example.data.BatchStatus.ACTIVE &&
-                                        (effectiveBatchGlobalId == null || b.globalId == effectiveBatchGlobalId)
-                                    ) {
-                                        b
-                                    } else {
-                                        android.util.Log.e("NotificationActionReceiver", "Specified batchId $effectiveBatchId does not match item $targetItemId, branch ${task.branchId}, or is not ACTIVE. Failing closed.")
-                                        null
+                                if (success) {
+                                    CoroutineScope(Dispatchers.Main).launch {
+                                        Toast.makeText(
+                                            context,
+                                            "Stock for '${task.title}' moved to Quarantine",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     }
                                 }
-                                effectiveBatchGlobalId != null -> {
-                                    val b = repository.getBatchByBranchAndGlobalId(task.branchId, effectiveBatchGlobalId)
-                                    if (b != null &&
-                                        b.inventoryItemId == targetItemId &&
-                                        b.status == com.example.data.BatchStatus.ACTIVE
-                                    ) {
-                                        b
-                                    } else {
-                                        android.util.Log.e("NotificationActionReceiver", "Specified batchGlobalId $effectiveBatchGlobalId does not match item $targetItemId in branch ${task.branchId} or is not ACTIVE. Failing closed.")
-                                        null
-                                    }
-                                }
-                                else -> {
-                                    android.util.Log.e("NotificationActionReceiver", "Ambiguous batch identity: Task $taskId / Intent has no deterministic batch ID. Failing closed.")
-                                    null
-                                }
-                            }
-
-                            if (targetBatch == null) {
-                                return@launch
-                            }
-
-                            val now = System.currentTimeMillis()
-
-                            val ledgerEntry = com.example.data.InventoryLedgerEntry(
-                                inventoryItemId = parentItem.id,
-                                itemName = parentItem.name,
-                                batchNumber = targetBatch.batchNumber,
-                                transactionType = "QUARANTINE",
-                                debitAccount = "SUSPENSE:Quarantine",
-                                creditAccount = "BRANCH:${task.branchId}",
-                                quantity = targetBatch.stockQuantity,
-                                unitPrice = targetBatch.price,
-                                totalValue = targetBatch.stockQuantity * targetBatch.price,
-                                referenceId = "QUARANTINE_TASK_${task.id}_$now",
-                                actorName = staffName,
-                                notes = "Quarantined via notification action: ${task.title}",
-                                timestamp = now,
-                                branchId = task.branchId
-                            )
-
-                            val remainingActiveBatches = activeBatches.filter { it.id != targetBatch.id }
-                            val calculatedPostMutationStock = remainingActiveBatches.sumOf { it.stockQuantity }
-
-                            val map: Map<String, Any> = mapOf(
-                                "id" to parentItem.id,
-                                "name" to parentItem.name,
-                                "dosage" to parentItem.dosage,
-                                "stockQuantity" to calculatedPostMutationStock,
-                                "minRequiredStock" to parentItem.minRequiredStock,
-                                "category" to parentItem.category,
-                                "price" to parentItem.price,
-                                "expiryDate" to parentItem.expiryDate,
-                                "batchNumber" to parentItem.batchNumber,
-                                "supplier" to parentItem.supplier,
-                                "unitForm" to parentItem.unitForm,
-                                "lastSoldDate" to parentItem.lastSoldDate,
-                                "totalSoldQuantity" to parentItem.totalSoldQuantity,
-                                "brand" to parentItem.brand,
-                                "salesStrategy" to parentItem.salesStrategy,
-                                "lastUpdated" to now,
-                                "branchId" to task.branchId,
-                                "originatingUserUid" to task.originatingUserUid,
-                                "imageUri" to (parentItem.imageUri ?: "")
-                            )
-
-                            val outbox = com.example.data.sync.SyncOutboxRecord(
-                                branchId = task.branchId,
-                                entityType = "INVENTORY",
-                                entityId = parentItem.id.toString(),
-                                operationType = "UPSERT",
-                                payloadJson = org.json.JSONObject(map).toString(),
-                                originatingUserUid = task.originatingUserUid
-                            )
-
-                            val updated = task.copy(
-                                isCompleted = true,
-                                verifiedBy = staffName,
-                                verificationNotes = "Quarantined physical batch '${targetBatch.batchNumber}' via 1-tap notification action shade.",
-                                verificationChannel = "SYSTEM_NOTIFICATION_SHADE",
-                                verifiedAt = now
-                            )
-
-                            val batchToQuarantine = targetBatch.copy(
-                                status = com.example.data.BatchStatus.QUARANTINED
-                            )
-
-                            repository.executeInventoryBatchMutationTransaction(
-                                updatedItem = parentItem,
-                                updatedBatches = listOf(batchToQuarantine),
-                                ledgerEntry = ledgerEntry,
-                                outboxRecord = outbox,
-                                taskToUpdate = updated
-                            )
-
-                            CoroutineScope(Dispatchers.Main).launch {
-                                Toast.makeText(
-                                    context,
-                                    "Stock for '${task.title}' moved to Quarantine",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                            } catch (e: Exception) {
+                                android.util.Log.e("NotificationActionReceiver", "Quarantine transaction aborted: ${e.message}", e)
                             }
                         }
                     }

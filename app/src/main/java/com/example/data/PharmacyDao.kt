@@ -256,6 +256,9 @@ interface PharmacyDao {
     @Query("SELECT * FROM inventory_batches WHERE id = :id LIMIT 1")
     suspend fun getBatchById(id: Int): InventoryBatch?
 
+    @Query("SELECT * FROM inventory_batches WHERE id = :id AND branchId = :branchId LIMIT 1")
+    suspend fun getBatchByIdAndBranchDirect(id: Int, branchId: String): InventoryBatch?
+
     @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId ORDER BY expiryDate ASC")
     fun getBatchesForItem(itemId: Int): Flow<List<InventoryBatch>>
 
@@ -451,8 +454,8 @@ interface PharmacyDao {
                 throw IllegalArgumentException("Batch ${batch.id} has blank globalId - runtime identity fabrication is forbidden")
             }
             if (batch.id != 0) {
-                val existingBatch = getBatchById(batch.id)
-                    ?: throw IllegalArgumentException("Batch ${batch.id} does not exist in local database")
+                val existingBatch = getBatchByIdAndBranchDirect(batch.id, updatedItem.branchId)
+                    ?: throw IllegalArgumentException("Batch ${batch.id} does not exist in branch ${updatedItem.branchId}")
                 if (existingBatch.branchId.isBlank() || existingBatch.branchId != updatedItem.branchId) {
                     throw IllegalArgumentException("Existing batch branchId (${existingBatch.branchId}) does not match target item branchId (${updatedItem.branchId})")
                 }
@@ -554,6 +557,8 @@ interface PharmacyDao {
                 if (batch.inventoryItemId != updatedItem.id) {
                     throw IllegalArgumentException("Existing batch ${batch.id} has inventoryItemId ${batch.inventoryItemId} which does not match target item ${updatedItem.id}")
                 }
+                val existingBatch = getBatchByIdAndBranchDirect(batch.id, updatedItem.branchId)
+                    ?: throw IllegalArgumentException("Batch ${batch.id} does not exist in branch ${updatedItem.branchId}")
                 updateInventoryBatch(batchToPersist)
             } else {
                 insertInventoryBatch(batchToPersist.copy(inventoryItemId = updatedItem.id))
@@ -569,10 +574,230 @@ interface PharmacyDao {
         updateInventoryItem(finalItem)
         val finalLedger = if (ledgerEntry.branchId.isBlank()) ledgerEntry.copy(branchId = updatedItem.branchId) else ledgerEntry
         insertInventoryLedgerEntry(finalLedger)
-        insertOutboxRecord(outboxRecord)
+
+        val authoritativeOutboxRecord = if (outboxRecord.entityType == "INVENTORY") {
+            try {
+                val json = org.json.JSONObject(outboxRecord.payloadJson)
+                json.put("stockQuantity", calculatedTotalStock)
+                json.put("lastUpdated", now)
+                outboxRecord.copy(payloadJson = json.toString())
+            } catch (e: Exception) {
+                outboxRecord
+            }
+        } else {
+            outboxRecord
+        }
+        insertOutboxRecord(authoritativeOutboxRecord)
+
         if (taskToUpdate != null) {
             updateOperationTask(taskToUpdate)
         }
+    }
+
+    @Transaction
+    suspend fun executeQuarantineTaskAuthoritativeTransaction(
+        taskId: Int,
+        targetItemId: Int,
+        branchId: String,
+        actorName: String,
+        actorUid: String,
+        targetBatchId: Int?,
+        targetBatchGlobalId: String?,
+        verificationNotes: String? = null,
+        verificationChannel: String = "SYSTEM_NOTIFICATION_SHADE"
+    ): Boolean {
+        if (taskId <= 0 || targetItemId <= 0 || branchId.isBlank() || actorUid.isBlank()) {
+            throw IllegalArgumentException("Invalid parameters for quarantine task transaction: taskId=$taskId, targetItemId=$targetItemId, branchId=$branchId, actorUid=$actorUid")
+        }
+
+        // 1. Resolve authoritative task from database
+        val task = getOperationTaskById(taskId)
+            ?: throw IllegalArgumentException("Task $taskId not found in local database")
+
+        // Idempotent completion check
+        if (task.isCompleted) {
+            return false
+        }
+
+        // Validate branch ownership & lineage
+        if (task.branchId.isBlank() || task.branchId != branchId) {
+            throw IllegalArgumentException("Cross-branch authorization breach: Task branch (${task.branchId}) does not match requested branch ($branchId)")
+        }
+        if (task.inventoryItemId == null || task.inventoryItemId != targetItemId) {
+            throw IllegalArgumentException("Task inventoryItemId (${task.inventoryItemId}) does not match target item ($targetItemId)")
+        }
+        if (task.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Task lineage missing originatingUserUid")
+        }
+
+        // Reject conflicting task and intent batch identities
+        if (task.inventoryBatchId != null && targetBatchId != null && task.inventoryBatchId != targetBatchId) {
+            throw IllegalArgumentException("Conflicting batch ID: task has ${task.inventoryBatchId}, intent has $targetBatchId")
+        }
+        if (!task.inventoryBatchGlobalId.isNullOrBlank() && !targetBatchGlobalId.isNullOrBlank() && task.inventoryBatchGlobalId != targetBatchGlobalId) {
+            throw IllegalArgumentException("Conflicting batch global ID: task has ${task.inventoryBatchGlobalId}, intent has $targetBatchGlobalId")
+        }
+
+        val effectiveBatchId = task.inventoryBatchId ?: targetBatchId
+        val effectiveBatchGlobalId = task.inventoryBatchGlobalId?.takeIf { it.isNotBlank() } ?: targetBatchGlobalId?.takeIf { it.isNotBlank() }
+
+        if (effectiveBatchId == null && effectiveBatchGlobalId == null) {
+            throw IllegalArgumentException("Ambiguous batch identity: Task $taskId / Intent has no deterministic batch ID")
+        }
+
+        // 2. Resolve parent inventory item from database
+        val parentItem = getInventoryItemById(targetItemId)
+            ?: throw IllegalArgumentException("Parent InventoryItem $targetItemId does not exist")
+        if (parentItem.branchId.isBlank() || parentItem.branchId != branchId) {
+            throw IllegalArgumentException("Parent item branchId (${parentItem.branchId}) does not match requested branch ($branchId)")
+        }
+
+        // 3. Resolve authoritative target batch from database using branch-scoped lookup
+        val targetBatch: InventoryBatch = when {
+            effectiveBatchId != null -> {
+                val b = getBatchByIdAndBranchDirect(effectiveBatchId, branchId)
+                    ?: throw IllegalArgumentException("Batch $effectiveBatchId in branch $branchId not found")
+                if (b.inventoryItemId != targetItemId) {
+                    throw IllegalArgumentException("Batch $effectiveBatchId inventoryItemId (${b.inventoryItemId}) does not match item $targetItemId")
+                }
+                if (effectiveBatchGlobalId != null && b.globalId != effectiveBatchGlobalId) {
+                    throw IllegalArgumentException("Batch $effectiveBatchId globalId (${b.globalId}) does not match expected $effectiveBatchGlobalId")
+                }
+                b
+            }
+            effectiveBatchGlobalId != null -> {
+                val b = getBatchByBranchAndGlobalId(branchId, effectiveBatchGlobalId)
+                    ?: throw IllegalArgumentException("Batch with globalId $effectiveBatchGlobalId in branch $branchId not found")
+                if (b.inventoryItemId != targetItemId) {
+                    throw IllegalArgumentException("Batch ${b.id} inventoryItemId (${b.inventoryItemId}) does not match item $targetItemId")
+                }
+                b
+            }
+            else -> throw IllegalArgumentException("No deterministic batch ID provided")
+        }
+
+        // 4. Validate target batch is ACTIVE
+        if (targetBatch.status != BatchStatus.ACTIVE) {
+            throw IllegalStateException("Cannot quarantine non-active batch ${targetBatch.id} (current status: ${targetBatch.status})")
+        }
+
+        val now = System.currentTimeMillis()
+
+        // 5. Apply QUARANTINED state
+        val nextVersion = if (targetBatch.version <= 0L) 1L else targetBatch.version + 1L
+        val quarantinedBatch = targetBatch.copy(
+            status = BatchStatus.QUARANTINED,
+            version = nextVersion,
+            updatedAt = now
+        )
+        updateInventoryBatch(quarantinedBatch)
+
+        // 6. Query database for authoritative post-mutation batch set
+        val allAuthoritativeBatches = getBatchesForItemAndBranchDirect(targetItemId, branchId)
+        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE }
+        val calculatedPostMutationStock = activeBatches.sumOf { it.stockQuantity }.coerceAtLeast(0)
+
+        // 7. Persist InventoryItem.stockQuantity using database-derived value
+        val finalItem = parentItem.copy(
+            stockQuantity = calculatedPostMutationStock,
+            lastUpdated = now
+        )
+        updateInventoryItem(finalItem)
+
+        // 8. Create and insert InventoryLedgerEntry
+        val ledgerEntry = InventoryLedgerEntry(
+            inventoryItemId = finalItem.id,
+            itemName = finalItem.name,
+            batchNumber = targetBatch.batchNumber,
+            transactionType = "QUARANTINE",
+            debitAccount = "SUSPENSE:Quarantine",
+            creditAccount = "BRANCH:$branchId",
+            quantity = targetBatch.stockQuantity,
+            unitPrice = targetBatch.price,
+            totalValue = targetBatch.stockQuantity * targetBatch.price,
+            referenceId = "QUARANTINE_TASK_${task.id}_$now",
+            actorName = actorName,
+            notes = "Quarantined via notification action: ${task.title}",
+            timestamp = now,
+            branchId = branchId
+        )
+        insertInventoryLedgerEntry(ledgerEntry)
+
+        // 9. Construct and insert SyncOutboxRecord for InventoryItem with exact post-mutation aggregate
+        val invMap: Map<String, Any> = mapOf(
+            "id" to finalItem.id,
+            "name" to finalItem.name,
+            "dosage" to finalItem.dosage,
+            "stockQuantity" to calculatedPostMutationStock,
+            "minRequiredStock" to finalItem.minRequiredStock,
+            "category" to finalItem.category,
+            "price" to finalItem.price,
+            "expiryDate" to finalItem.expiryDate,
+            "batchNumber" to finalItem.batchNumber,
+            "supplier" to finalItem.supplier,
+            "unitForm" to finalItem.unitForm,
+            "lastSoldDate" to finalItem.lastSoldDate,
+            "totalSoldQuantity" to finalItem.totalSoldQuantity,
+            "brand" to finalItem.brand,
+            "salesStrategy" to finalItem.salesStrategy,
+            "lastUpdated" to now,
+            "branchId" to branchId,
+            "originatingUserUid" to task.originatingUserUid,
+            "imageUri" to (finalItem.imageUri ?: "")
+        )
+        val invOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "INVENTORY",
+            entityId = finalItem.id.toString(),
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(invMap).toString(),
+            originatingUserUid = task.originatingUserUid
+        )
+        insertOutboxRecord(invOutbox)
+
+        // 10. Complete/update OperationTask and insert Task Outbox
+        val finalNotes = verificationNotes ?: "Quarantined physical batch '${targetBatch.batchNumber}' via 1-tap notification action shade."
+        val updatedTask = task.copy(
+            isCompleted = true,
+            verifiedBy = actorName,
+            verificationNotes = finalNotes,
+            verificationChannel = verificationChannel,
+            verifiedAt = now
+        )
+        updateOperationTask(updatedTask)
+
+        val taskMap: Map<String, Any> = mapOf(
+            "id" to updatedTask.id,
+            "title" to updatedTask.title,
+            "description" to updatedTask.description,
+            "urgency" to updatedTask.urgency,
+            "category" to updatedTask.category,
+            "isCompleted" to true,
+            "assignedToName" to (updatedTask.assignedToName ?: ""),
+            "assignedToUid" to (updatedTask.assignedToUid ?: ""),
+            "branchId" to updatedTask.branchId,
+            "originatingUserUid" to updatedTask.originatingUserUid,
+            "inventoryItemId" to (updatedTask.inventoryItemId ?: 0),
+            "taskType" to (updatedTask.taskType ?: ""),
+            "dueTimestamp" to (updatedTask.dueTimestamp ?: 0L),
+            "verifiedBy" to actorName,
+            "verifiedAt" to now,
+            "verificationNotes" to finalNotes,
+            "verificationChannel" to verificationChannel,
+            "inventoryBatchId" to (updatedTask.inventoryBatchId ?: 0),
+            "inventoryBatchGlobalId" to (updatedTask.inventoryBatchGlobalId ?: "")
+        )
+        val taskOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "TASK",
+            entityId = updatedTask.id.toString(),
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(taskMap).toString(),
+            originatingUserUid = task.originatingUserUid
+        )
+        insertOutboxRecord(taskOutbox)
+
+        return true
     }
 
     @Transaction
@@ -1383,8 +1608,8 @@ interface PharmacyDao {
                 }
 
                 val authoritativeBatch = authoritativeBatchesMap[alloc.inventoryBatchId] ?: run {
-                    val loaded = getBatchById(alloc.inventoryBatchId)
-                        ?: throw IllegalArgumentException("InventoryBatch ${alloc.inventoryBatchId} does not exist in local database")
+                    val loaded = getBatchByIdAndBranchDirect(alloc.inventoryBatchId, saleTransaction.branchId)
+                        ?: throw IllegalArgumentException("InventoryBatch ${alloc.inventoryBatchId} does not exist in branch ${saleTransaction.branchId}")
                     authoritativeBatchesMap[alloc.inventoryBatchId] = loaded
                     loaded
                 }
@@ -1585,8 +1810,8 @@ interface PharmacyDao {
             if (batch.globalId.isBlank()) {
                 throw IllegalArgumentException("Batch ${batch.id} has blank globalId")
             }
-            val existingBatch = getBatchById(batch.id)
-                ?: throw IllegalArgumentException("Batch ${batch.id} does not exist in local database")
+            val existingBatch = getBatchByIdAndBranchDirect(batch.id, branchId)
+                ?: throw IllegalArgumentException("Batch ${batch.id} does not exist in branch $branchId")
             if (existingBatch.branchId.isBlank() || existingBatch.branchId != branchId) {
                 throw IllegalArgumentException("Existing batch branchId (${existingBatch.branchId}) does not match return branchId ($branchId)")
             }

@@ -286,7 +286,7 @@ class Phase27_11ABatchArchitectureTest {
         val itemDiscrepant = InventoryItem(id = 90, name = "Azithromycin", dosage = "500mg", stockQuantity = 100, minRequiredStock = 10, category = "Antibiotic", branchId = "branch-a", originatingUserUid = "test-user-uid")
         repository.insertInventoryItem(itemDiscrepant)
 
-        val b1 = InventoryBatch(id = 1, inventoryItemId = 90, batchNumber = "AZ-01", stockQuantity = 40, expiryDate = 1800000000000L)
+        val b1 = InventoryBatch(id = 1, inventoryItemId = 90, batchNumber = "AZ-01", stockQuantity = 40, expiryDate = 1800000000000L, branchId = "branch-a", globalId = "g-az-01", originatingUserUid = "test-user-uid")
         repository.insertInventoryBatch(b1)
 
         val reports = viewModel.analyzeBatchStockDiscrepancies()

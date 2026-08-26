@@ -89,6 +89,30 @@ class PharmacyRepository(
         pharmacyDao.executeInventoryBatchMutationTransaction(updatedItem, updatedBatches, ledgerEntry, outboxRecord, taskToUpdate)
     }
 
+    suspend fun executeQuarantineTaskAuthoritativeTransaction(
+        taskId: Int,
+        targetItemId: Int,
+        branchId: String,
+        actorName: String,
+        actorUid: String,
+        targetBatchId: Int?,
+        targetBatchGlobalId: String?,
+        verificationNotes: String? = null,
+        verificationChannel: String = "SYSTEM_NOTIFICATION_SHADE"
+    ): Boolean {
+        return pharmacyDao.executeQuarantineTaskAuthoritativeTransaction(
+            taskId = taskId,
+            targetItemId = targetItemId,
+            branchId = branchId,
+            actorName = actorName,
+            actorUid = actorUid,
+            targetBatchId = targetBatchId,
+            targetBatchGlobalId = targetBatchGlobalId,
+            verificationNotes = verificationNotes,
+            verificationChannel = verificationChannel
+        )
+    }
+
     suspend fun executeInitialStockIntakeTransaction(
         item: InventoryItem,
         initialBatch: InventoryBatch,
@@ -502,6 +526,10 @@ class PharmacyRepository(
 
     suspend fun getBatchById(id: Int): InventoryBatch? {
         return pharmacyDao.getBatchById(id)
+    }
+
+    suspend fun getBatchByIdAndBranchDirect(id: Int, branchId: String): InventoryBatch? {
+        return pharmacyDao.getBatchByIdAndBranchDirect(id, branchId)
     }
 
     fun getBatchesForBranch(branchId: String): Flow<List<InventoryBatch>> {
