@@ -473,85 +473,46 @@ class CloudSyncWorker(
                             val price = (doc["price"] as? Number)?.toDouble() ?: 0.0
                             val costPrice = (doc["costPrice"] as? Number)?.toDouble() ?: price
                             val receivedAt = (doc["receivedAt"] as? Number)?.toLong() ?: dateReceived
-                            val status = doc["status"] as? String ?: com.example.data.BatchStatus.ACTIVE
+                            val rawStatus = doc["status"] as? String
+                            if (rawStatus.isNullOrBlank()) {
+                                android.util.Log.w("CloudSyncWorker", "Skipping remote batch doc: blank or null status is invalid")
+                                continue
+                            }
+                            val status = rawStatus
                             val version = (doc["version"] as? Number)?.toLong() ?: 1L
                             val updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: 0L
                             val originatingUserUid = doc["originatingUserUid"] as? String ?: ""
                             val globalId = doc["globalId"] as? String ?: ""
 
-                            // MISSING GLOBAL ID MUST NOT CREATE AMBIGUITY
-                            // If incoming remote INVENTORY_BATCH has blank globalId, reject/skip safely without fabricating identity
-                            if (globalId.isBlank()) {
-                                android.util.Log.w("CloudSyncWorker", "Skipping remote batch doc: missing authoritative globalId")
+                            // MISSING GLOBAL ID, BRANCH ID OR ORIGINATING USER UID MUST FAIL CLOSED
+                            if (globalId.isBlank() || docBranchId.isBlank() || originatingUserUid.isBlank()) {
+                                android.util.Log.w("CloudSyncWorker", "Skipping remote batch doc: missing authoritative globalId, branchId, or originatingUserUid")
                                 continue
                             }
 
-                            // BRANCH ISOLATION MUST REMAIN FAIL-CLOSED
-                            val parentItem = dao.getInventoryItemById(inventoryItemId)
-                            if (parentItem == null || parentItem.branchId != docBranchId) {
-                                android.util.Log.w("CloudSyncWorker", "Skipping batch doc ingestion: parent item $inventoryItemId missing or branch mismatch (${parentItem?.branchId} vs $docBranchId)")
-                                continue
-                            }
+                            val incomingBatch = com.example.data.InventoryBatch(
+                                id = 0,
+                                inventoryItemId = inventoryItemId,
+                                batchNumber = batchNumber,
+                                stockQuantity = stockQuantity,
+                                expiryDate = expiryDate,
+                                dateReceived = dateReceived,
+                                supplier = supplier,
+                                price = price,
+                                costPrice = costPrice,
+                                receivedAt = receivedAt,
+                                status = status,
+                                branchId = docBranchId,
+                                version = version,
+                                updatedAt = updatedAt,
+                                originatingUserUid = originatingUserUid,
+                                globalId = globalId
+                            )
 
-                            // GLOBAL ID MUST BE AUTHORITATIVE FOR MODERN BATCHES
-                            // Resolve ONLY by branchId + globalId. Do NOT fall back to numeric ID or batchNumber.
-                            val localBatch = dao.getBatchByBranchAndGlobalId(docBranchId, globalId)
-
-                            if (localBatch == null) {
-                                val newBatch = com.example.data.InventoryBatch(
-                                    id = 0,
-                                    inventoryItemId = inventoryItemId,
-                                    batchNumber = batchNumber,
-                                    stockQuantity = stockQuantity,
-                                    expiryDate = expiryDate,
-                                    dateReceived = dateReceived,
-                                    supplier = supplier,
-                                    price = price,
-                                    costPrice = costPrice,
-                                    receivedAt = receivedAt,
-                                    status = status,
-                                    branchId = docBranchId,
-                                    version = version,
-                                    updatedAt = updatedAt,
-                                    originatingUserUid = originatingUserUid,
-                                    globalId = globalId
-                                )
-                                dao.insertInventoryBatch(newBatch)
-
-                                val activeBatches = dao.getActiveBatchesForItemAndBranchDirect(inventoryItemId, docBranchId)
-                                val recalculatedStock = activeBatches.sumOf { it.stockQuantity }
-                                dao.updateInventoryItem(parentItem.copy(stockQuantity = recalculatedStock, lastUpdated = syncTime))
-                            } else {
-                                // REMOTE GLOBAL ID / ITEM IDENTITY INVARIANT:
-                                // existingBatch.branchId == docBranchId && existingBatch.globalId == globalId && existingBatch.inventoryItemId == inventoryItemId
-                                if (localBatch.branchId != docBranchId || localBatch.globalId != globalId || localBatch.inventoryItemId != inventoryItemId) {
-                                    android.util.Log.w("CloudSyncWorker", "Skipping conflicting remote batch doc: local batch item ${localBatch.inventoryItemId} != incoming $inventoryItemId or branch mismatch (${localBatch.branchId} vs $docBranchId)")
-                                    continue
-                                }
-
-                                if (version > localBatch.version || (version == localBatch.version && updatedAt > localBatch.updatedAt)) {
-                                    val updatedBatch = localBatch.copy(
-                                        batchNumber = batchNumber,
-                                        stockQuantity = stockQuantity,
-                                        expiryDate = expiryDate,
-                                        dateReceived = dateReceived,
-                                        supplier = supplier,
-                                        price = price,
-                                        costPrice = costPrice,
-                                        receivedAt = receivedAt,
-                                        status = status,
-                                        branchId = docBranchId,
-                                        version = version,
-                                        updatedAt = updatedAt,
-                                        originatingUserUid = originatingUserUid,
-                                        globalId = globalId
-                                    )
-                                    dao.updateInventoryBatch(updatedBatch)
-
-                                    val activeBatches = dao.getActiveBatchesForItemAndBranchDirect(inventoryItemId, docBranchId)
-                                    val recalculatedStock = activeBatches.sumOf { it.stockQuantity }
-                                    dao.updateInventoryItem(parentItem.copy(stockQuantity = recalculatedStock, lastUpdated = syncTime))
-                                }
+                            try {
+                                dao.executeRemoteBatchIngestionTransaction(incomingBatch, syncTime)
+                            } catch (e: Exception) {
+                                android.util.Log.w("CloudSyncWorker", "Remote batch ingestion failed for globalId $globalId: ${e.message}")
                             }
                         } else {
                             val id = (doc["id"] as? Number)?.toInt() ?: continue

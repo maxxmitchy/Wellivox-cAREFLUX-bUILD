@@ -7279,7 +7279,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
 
             val batches = repository.getBatchesForItem(item.id).first()
-            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE || it.status.isBlank() }
+            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
             val updatedBatches = mutableListOf<com.example.data.InventoryBatch>()
 
             if (activeBatches.isNotEmpty()) {

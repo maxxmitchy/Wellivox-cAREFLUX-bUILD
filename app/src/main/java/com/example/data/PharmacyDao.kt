@@ -262,10 +262,10 @@ interface PharmacyDao {
     @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId ORDER BY expiryDate ASC")
     suspend fun getBatchesForItemDirect(itemId: Int): List<InventoryBatch>
 
-    @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId AND (status = 'ACTIVE' OR status = '' OR status IS NULL) ORDER BY expiryDate ASC")
+    @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId AND status = 'ACTIVE' ORDER BY expiryDate ASC")
     fun getActiveBatchesForItem(itemId: Int): Flow<List<InventoryBatch>>
 
-    @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId AND (status = 'ACTIVE' OR status = '' OR status IS NULL) ORDER BY expiryDate ASC")
+    @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId AND status = 'ACTIVE' ORDER BY expiryDate ASC")
     suspend fun getActiveBatchesForItemDirect(itemId: Int): List<InventoryBatch>
 
     @Query("SELECT * FROM inventory_batches WHERE inventoryItemId = :itemId AND batchNumber = :batchNumber LIMIT 1")
@@ -283,10 +283,10 @@ interface PharmacyDao {
     @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND inventoryItemId = :itemId ORDER BY expiryDate ASC")
     suspend fun getBatchesForItemAndBranchDirect(itemId: Int, branchId: String): List<InventoryBatch>
 
-    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND inventoryItemId = :itemId AND (status = 'ACTIVE' OR status = '' OR status IS NULL) ORDER BY expiryDate ASC")
+    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND inventoryItemId = :itemId AND status = 'ACTIVE' ORDER BY expiryDate ASC")
     fun getActiveBatchesForItemAndBranch(itemId: Int, branchId: String): Flow<List<InventoryBatch>>
 
-    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND inventoryItemId = :itemId AND (status = 'ACTIVE' OR status = '' OR status IS NULL) ORDER BY expiryDate ASC")
+    @Query("SELECT * FROM inventory_batches WHERE branchId = :branchId AND inventoryItemId = :itemId AND status = 'ACTIVE' ORDER BY expiryDate ASC")
     suspend fun getActiveBatchesForItemAndBranchDirect(itemId: Int, branchId: String): List<InventoryBatch>
 
     @Query("SELECT * FROM inventory_batches WHERE globalId = :globalId LIMIT 1")
@@ -391,6 +391,9 @@ interface PharmacyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertInventoryLedgerEntry(entry: InventoryLedgerEntry): Long
 
+    @Query("SELECT COUNT(*) FROM inventory_ledger_entries WHERE inventoryItemId = :itemId")
+    suspend fun getLedgerEntryCountForItem(itemId: Int): Int
+
     @Query("DELETE FROM inventory_ledger_entries")
     suspend fun clearInventoryLedgerEntries()
 
@@ -476,7 +479,7 @@ interface PharmacyDao {
             }
         }
         val allAuthoritativeBatches = getBatchesForItemAndBranchDirect(updatedItem.id, updatedItem.branchId)
-        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE || it.status.isBlank() }
+        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE }
         val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
         if (calculatedTotalStock < 0) {
             throw IllegalArgumentException("Item stockQuantity cannot be negative: $calculatedTotalStock")
@@ -557,7 +560,7 @@ interface PharmacyDao {
             }
         }
         val allAuthoritativeBatches = getBatchesForItemAndBranchDirect(updatedItem.id, updatedItem.branchId)
-        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE || it.status.isBlank() }
+        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE }
         val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
         if (calculatedTotalStock < 0) {
             throw IllegalArgumentException("Item stockQuantity cannot be negative: $calculatedTotalStock")
@@ -800,11 +803,105 @@ interface PharmacyDao {
     }
 
     @Transaction
-    suspend fun deleteInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord) {
-        if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
+    suspend fun executeInventoryItemDeletionTransaction(
+        item: InventoryItem,
+        outbox: com.example.data.sync.SyncOutboxRecord
+    ) {
+        if (item.id <= 0) {
+            throw IllegalArgumentException("Item id must be positive for deletion: ${item.id}")
+        }
+        if (item.branchId.isBlank()) {
+            throw IllegalArgumentException("Item branchId cannot be blank for deletion")
+        }
+        if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage missing")
+        }
+        if (outbox.branchId != item.branchId) {
+            throw IllegalArgumentException("Outbox branchId (${outbox.branchId}) does not match item branchId (${item.branchId})")
+        }
         if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson)
+
+        val existingItem = getInventoryItemById(item.id)
+            ?: throw IllegalArgumentException("Item ${item.id} not found for deletion")
+        if (existingItem.branchId.isNotBlank() && existingItem.branchId != item.branchId) {
+            throw IllegalArgumentException("Cross-branch deletion forbidden: existing item branch is ${existingItem.branchId} but requested branch is ${item.branchId}")
+        }
+        val existingBatches = getBatchesForItemDirect(item.id)
+        val activeOrStockedBatches = existingBatches.filter { it.status == BatchStatus.ACTIVE || it.stockQuantity > 0 }
+        if (activeOrStockedBatches.isNotEmpty()) {
+            throw IllegalStateException("Cannot hard-delete item ${item.id} (${item.name}): item has active batches or remaining stock (${activeOrStockedBatches.sumOf { it.stockQuantity }} units). Decommission or deplete stock first.")
+        }
+        val totalBatchesCount = existingBatches.size
+        val ledgerCount = getLedgerEntryCountForItem(item.id)
+        val saleAllocationCount = getSaleAllocationCountForItem(item.id)
+        if (totalBatchesCount > 0 || ledgerCount > 0 || saleAllocationCount > 0) {
+            throw IllegalStateException("Cannot hard-delete item ${item.id} (${item.name}): item has historical physical lineage (batches=$totalBatchesCount, ledger=$ledgerCount, sales=$saleAllocationCount). Item must be archived or marked inactive, not hard-deleted.")
+        }
         deleteInventoryItem(item)
         insertOutboxRecord(outbox)
+    }
+
+    @Transaction
+    suspend fun deleteInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord) {
+        executeInventoryItemDeletionTransaction(item, outbox)
+    }
+
+    @Transaction
+    suspend fun executeRemoteBatchIngestionTransaction(
+        incomingBatch: InventoryBatch,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (incomingBatch.branchId.isBlank()) {
+            throw IllegalArgumentException("Remote batch branchId cannot be blank")
+        }
+        if (incomingBatch.globalId.isBlank()) {
+            throw IllegalArgumentException("Remote batch globalId cannot be blank")
+        }
+        if (incomingBatch.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Remote batch originatingUserUid cannot be blank")
+        }
+        if (incomingBatch.inventoryItemId <= 0) {
+            throw IllegalArgumentException("Remote batch inventoryItemId must be positive: ${incomingBatch.inventoryItemId}")
+        }
+        val parentItem = getInventoryItemById(incomingBatch.inventoryItemId)
+            ?: throw IllegalArgumentException("Parent item ${incomingBatch.inventoryItemId} does not exist for remote batch ${incomingBatch.globalId}")
+        if (parentItem.branchId != incomingBatch.branchId) {
+            throw IllegalArgumentException("Branch mismatch: parent item branch (${parentItem.branchId}) != remote batch branch (${incomingBatch.branchId})")
+        }
+
+        val localBatch = getBatchByBranchAndGlobalId(incomingBatch.branchId, incomingBatch.globalId)
+        if (localBatch == null) {
+            val batchToInsert = incomingBatch.copy(
+                id = 0,
+                version = if (incomingBatch.version <= 0L) 1L else incomingBatch.version,
+                updatedAt = if (incomingBatch.updatedAt <= 0L) syncTime else incomingBatch.updatedAt
+            )
+            insertInventoryBatch(batchToInsert)
+        } else {
+            if (localBatch.branchId != incomingBatch.branchId || localBatch.globalId != incomingBatch.globalId || localBatch.inventoryItemId != incomingBatch.inventoryItemId) {
+                throw IllegalArgumentException("Conflicting remote batch identity for globalId ${incomingBatch.globalId}")
+            }
+            if (incomingBatch.version > localBatch.version || (incomingBatch.version == localBatch.version && incomingBatch.updatedAt > localBatch.updatedAt)) {
+                val batchToUpdate = incomingBatch.copy(
+                    id = localBatch.id
+                )
+                updateInventoryBatch(batchToUpdate)
+            } else {
+                // Incoming version is older or identical -> no mutation needed
+                return false
+            }
+        }
+
+        // Recalculate parent item aggregate stock exclusively from ACTIVE and unexpired batches
+        val now = System.currentTimeMillis()
+        val allBatches = getBatchesForItemAndBranchDirect(incomingBatch.inventoryItemId, incomingBatch.branchId)
+        val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && it.expiryDate > now }
+        val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
+        if (calculatedTotalStock < 0) {
+            throw IllegalArgumentException("Calculated stockQuantity for parent item cannot be negative: $calculatedTotalStock")
+        }
+        updateInventoryItem(parentItem.copy(stockQuantity = calculatedTotalStock, lastUpdated = syncTime))
+        return true
     }
 
     @Transaction
@@ -986,6 +1083,9 @@ interface PharmacyDao {
 
     @Query("SELECT * FROM sale_line_batch_allocations WHERE clientTransactionId = :clientTxId")
     suspend fun getBatchAllocationsByClientTransactionId(clientTxId: String): List<SaleLineBatchAllocation>
+
+    @Query("SELECT COUNT(*) FROM sale_line_batch_allocations WHERE inventoryItemId = :itemId")
+    suspend fun getSaleAllocationCountForItem(itemId: Int): Int
 
     @Query("DELETE FROM sale_line_batch_allocations")
     suspend fun clearSaleLineBatchAllocations()
@@ -1301,7 +1401,7 @@ interface PharmacyDao {
                 if (authoritativeBatch.inventoryItemId != line.inventoryItemId) {
                     throw IllegalArgumentException("InventoryBatch ${authoritativeBatch.id} inventoryItemId (${authoritativeBatch.inventoryItemId}) does not match sale line item (${line.inventoryItemId})")
                 }
-                if (authoritativeBatch.status != BatchStatus.ACTIVE && authoritativeBatch.status.isNotBlank()) {
+                if (authoritativeBatch.status != BatchStatus.ACTIVE) {
                     throw IllegalArgumentException("Cannot sell from non-active batch ${authoritativeBatch.id} (status=${authoritativeBatch.status})")
                 }
                 if (authoritativeBatch.expiryDate <= now) {
@@ -1332,7 +1432,7 @@ interface PharmacyDao {
         for (itemId in itemIds) {
             val item = getInventoryItemById(itemId)!!
             val allBatches = getBatchesForItemAndBranchDirect(itemId, saleTransaction.branchId)
-            val activeBatches = allBatches.filter { (it.status == BatchStatus.ACTIVE || it.status.isBlank()) && it.expiryDate > now }
+            val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && it.expiryDate > now }
             val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
             if (calculatedTotalStock < 0) {
                 throw IllegalArgumentException("Calculated stockQuantity for item $itemId cannot be negative: $calculatedTotalStock")
@@ -1499,7 +1599,7 @@ interface PharmacyDao {
                     throw IllegalArgumentException("Batch ${batch.id} was not allocated in original sale $originalSaleTransactionId")
                 }
             }
-            if (existingBatch.status != BatchStatus.ACTIVE && existingBatch.status.isNotBlank()) {
+            if (existingBatch.status != BatchStatus.ACTIVE) {
                 throw IllegalArgumentException("Cannot restore return into non-active batch ${existingBatch.id} (status=${existingBatch.status})")
             }
             if (batch.stockQuantity < existingBatch.stockQuantity) {
@@ -1524,7 +1624,7 @@ interface PharmacyDao {
                 throw IllegalArgumentException("Item $itemId branchId (${item.branchId}) does not match return branchId ($branchId)")
             }
             val allBatches = getBatchesForItemAndBranchDirect(itemId, branchId)
-            val activeBatches = allBatches.filter { (it.status == BatchStatus.ACTIVE || it.status.isBlank()) && it.expiryDate > now }
+            val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && it.expiryDate > now }
             val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
             updateInventoryItem(item.copy(stockQuantity = calculatedTotalStock, lastUpdated = now))
         }

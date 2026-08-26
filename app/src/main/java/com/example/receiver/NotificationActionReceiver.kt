@@ -39,14 +39,16 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
         // Session & Branch verification
         val authUser = com.example.data.auth.AuthRepository().getCurrentUser()
+        val cachedUid = prefs.getString("cached_uid", null)
         val branchId = prefs.getString("cached_branch_id", null)
-        if (authUser == null || branchId.isNullOrBlank()) {
+        if ((authUser == null && cachedUid.isNullOrBlank()) || branchId.isNullOrBlank()) {
             return
         }
 
         val staffName = prefs.getString("cached_user_name", null)?.takeIf { it.isNotBlank() }
-            ?: authUser.displayName?.takeIf { it.isNotBlank() }
-            ?: authUser.email
+            ?: prefs.getString("cached_name", null)?.takeIf { it.isNotBlank() }
+            ?: authUser?.displayName?.takeIf { it.isNotBlank() }
+            ?: authUser?.email
             ?: "Staff Pharmacist"
         val userRole = prefs.getString("cached_role", "Staff") ?: "Staff"
 
@@ -68,7 +70,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                             }
                             val updated = task.copy(
                                 assignedToName = staffName,
-                                assignedToUid = authUser.uid
+                                assignedToUid = authUser?.uid ?: cachedUid.orEmpty()
                             )
                             if (updated.branchId.isBlank() || updated.originatingUserUid.isBlank()) {
                                 android.util.Log.e("NotificationActionReceiver", "Task lineage missing. Failing closed.")
@@ -130,48 +132,104 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         // Do not overwrite verification metadata if already completed
                         if (task != null && !task.isCompleted) {
                             val isUserAdmin = userRole.equals("Admin", ignoreCase = true) || userRole.equals("SuperAdmin", ignoreCase = true)
-                            if (task.branchId != branchId && !isUserAdmin) {
+                            if (task.branchId.isBlank() || (task.branchId != branchId && !isUserAdmin)) {
                                 android.util.Log.e("NotificationActionReceiver", "Cross-branch authorization breach attempt: User in branch $branchId tried quarantining task belonging to branch ${task.branchId}. Failing closed.")
                                 return@launch
                             }
-                            val updated = task.copy(
-                                isCompleted = true,
-                                verifiedBy = staffName,
-                                verificationNotes = "Quarantined immediately via 1-tap notification action shade.",
-                                verificationChannel = "SYSTEM_NOTIFICATION_SHADE",
-                                verifiedAt = System.currentTimeMillis()
-                            )
-                            if (updated.branchId.isBlank() || updated.originatingUserUid.isBlank()) {
+                            if (task.originatingUserUid.isBlank()) {
                                 android.util.Log.e("NotificationActionReceiver", "Task lineage missing. Failing closed.")
                                 return@launch
                             }
-                            val map: Map<String, Any> = mapOf(
-                                "id" to updated.id,
-                                "title" to updated.title,
-                                "description" to updated.description,
-                                "urgency" to updated.urgency,
-                                "category" to updated.category,
-                                "isCompleted" to updated.isCompleted,
-                                "createdAt" to updated.createdAt,
-                                "branchId" to updated.branchId,
-                                "originatingUserUid" to updated.originatingUserUid,
-                                "verifiedBy" to (updated.verifiedBy ?: ""),
-                                "verificationNotes" to (updated.verificationNotes ?: ""),
-                                "verificationChannel" to (updated.verificationChannel ?: ""),
-                                "verifiedAt" to (updated.verifiedAt ?: 0L),
-                                "inventoryItemId" to (updated.inventoryItemId ?: 0),
-                                "taskType" to (updated.taskType ?: ""),
-                                "dueTimestamp" to (updated.dueTimestamp ?: 0L)
+
+                            // Authoritatively resolve task item identity
+                            val targetItemId = task.inventoryItemId ?: 0
+                            if (targetItemId <= 0) {
+                                android.util.Log.e("NotificationActionReceiver", "Task $taskId has invalid or missing inventoryItemId ($targetItemId). Failing closed.")
+                                return@launch
+                            }
+
+                            val parentItem = repository.getInventoryItemById(targetItemId)
+                            if (parentItem == null || parentItem.branchId != task.branchId) {
+                                android.util.Log.e("NotificationActionReceiver", "Parent item $targetItemId not found or branch mismatch for task $taskId. Failing closed.")
+                                return@launch
+                            }
+
+                            val activeBatches = repository.getActiveBatchesForItemAndBranchDirect(targetItemId, task.branchId)
+                            if (activeBatches.isEmpty()) {
+                                android.util.Log.e("NotificationActionReceiver", "No active batches found to quarantine for item $targetItemId in branch ${task.branchId}. Failing closed.")
+                                return@launch
+                            }
+
+                            val targetBatch = activeBatches.first()
+                            val now = System.currentTimeMillis()
+
+                            val ledgerEntry = com.example.data.InventoryLedgerEntry(
+                                inventoryItemId = parentItem.id,
+                                itemName = parentItem.name,
+                                batchNumber = targetBatch.batchNumber,
+                                transactionType = "QUARANTINE",
+                                debitAccount = "SUSPENSE:Quarantine",
+                                creditAccount = "BRANCH:${task.branchId}",
+                                quantity = targetBatch.stockQuantity,
+                                unitPrice = targetBatch.price,
+                                totalValue = targetBatch.stockQuantity * targetBatch.price,
+                                referenceId = "QUARANTINE_TASK_${task.id}_$now",
+                                actorName = staffName,
+                                notes = "Quarantined via notification action: ${task.title}",
+                                timestamp = now,
+                                branchId = task.branchId
                             )
+
+                            val map: Map<String, Any> = mapOf(
+                                "id" to parentItem.id,
+                                "name" to parentItem.name,
+                                "dosage" to parentItem.dosage,
+                                "stockQuantity" to (parentItem.stockQuantity - targetBatch.stockQuantity).coerceAtLeast(0),
+                                "minRequiredStock" to parentItem.minRequiredStock,
+                                "category" to parentItem.category,
+                                "price" to parentItem.price,
+                                "expiryDate" to parentItem.expiryDate,
+                                "batchNumber" to parentItem.batchNumber,
+                                "supplier" to parentItem.supplier,
+                                "unitForm" to parentItem.unitForm,
+                                "lastSoldDate" to parentItem.lastSoldDate,
+                                "totalSoldQuantity" to parentItem.totalSoldQuantity,
+                                "brand" to parentItem.brand,
+                                "salesStrategy" to parentItem.salesStrategy,
+                                "lastUpdated" to now,
+                                "branchId" to task.branchId,
+                                "originatingUserUid" to task.originatingUserUid,
+                                "imageUri" to (parentItem.imageUri ?: "")
+                            )
+
                             val outbox = com.example.data.sync.SyncOutboxRecord(
-                                branchId = updated.branchId,
-                                entityType = "TASK",
-                                entityId = updated.id.toString(),
+                                branchId = task.branchId,
+                                entityType = "INVENTORY",
+                                entityId = parentItem.id.toString(),
                                 operationType = "UPSERT",
                                 payloadJson = org.json.JSONObject(map).toString(),
-                                originatingUserUid = updated.originatingUserUid
+                                originatingUserUid = task.originatingUserUid
                             )
-                            repository.updateOperationTaskAndOutbox(updated, outbox)
+
+                            val updated = task.copy(
+                                isCompleted = true,
+                                verifiedBy = staffName,
+                                verificationNotes = "Quarantined physical batch '${targetBatch.batchNumber}' via 1-tap notification action shade.",
+                                verificationChannel = "SYSTEM_NOTIFICATION_SHADE",
+                                verifiedAt = now
+                            )
+
+                            val batchToQuarantine = targetBatch.copy(
+                                status = com.example.data.BatchStatus.QUARANTINED
+                            )
+
+                            repository.executeInventoryBatchMutationTransaction(
+                                updatedItem = parentItem,
+                                updatedBatches = listOf(batchToQuarantine),
+                                ledgerEntry = ledgerEntry,
+                                outboxRecord = outbox,
+                                taskToUpdate = updated
+                            )
 
                             CoroutineScope(Dispatchers.Main).launch {
                                 Toast.makeText(

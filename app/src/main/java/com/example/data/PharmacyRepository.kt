@@ -150,6 +150,18 @@ class PharmacyRepository(
     suspend fun deleteInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.deleteInventoryItemAndOutbox(item, outbox)
 
+    suspend fun executeInventoryItemDeletionTransaction(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord) =
+        pharmacyDao.executeInventoryItemDeletionTransaction(item, outbox)
+
+    suspend fun executeRemoteBatchIngestionTransaction(incomingBatch: InventoryBatch, syncTime: Long = System.currentTimeMillis()): Boolean =
+        pharmacyDao.executeRemoteBatchIngestionTransaction(incomingBatch, syncTime)
+
+    suspend fun getLedgerEntryCountForItem(itemId: Int): Int =
+        pharmacyDao.getLedgerEntryCountForItem(itemId)
+
+    suspend fun getSaleAllocationCountForItem(itemId: Int): Int =
+        pharmacyDao.getSaleAllocationCountForItem(itemId)
+
     suspend fun insertOperationTaskAndOutbox(task: OperationTask, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.insertOperationTaskAndOutbox(task, outbox)
 
