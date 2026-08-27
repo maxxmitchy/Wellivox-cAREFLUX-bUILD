@@ -1549,8 +1549,28 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val finalImageUri = imageUri ?: previousExisting?.imageUri
             val finalFastMoving = isFastMoving ?: previousExisting?.isFastMoving ?: false
 
-            val itemBranchId = previousExisting?.branchId?.ifBlank { getActiveBranchId() } ?: getActiveBranchId()
-            val itemUserUid = previousExisting?.originatingUserUid?.ifBlank { getCurrentUserUid() } ?: getCurrentUserUid()
+            val itemBranchId: String
+            val itemUserUid: String
+            if (previousExisting != null) {
+                if (previousExisting.branchId.isBlank() || previousExisting.originatingUserUid.isBlank()) {
+                    android.util.Log.e("PharmacyViewModel", "Cannot update inventory item ${previousExisting.id}: missing tenant lineage. Failing closed.")
+                    return@launch
+                }
+                itemBranchId = previousExisting.branchId
+                itemUserUid = previousExisting.originatingUserUid
+            } else {
+                itemBranchId = getActiveBranchId()
+                itemUserUid = getCurrentUserUid()
+                if (itemBranchId.isBlank() || itemUserUid.isBlank()) {
+                    android.util.Log.e("PharmacyViewModel", "Cannot create inventory item: missing lineage. Failing closed.")
+                    return@launch
+                }
+                val activeBranch = getActiveBranchId()
+                if (!isCurrentUserAdmin() && activeBranch.isNotBlank() && itemBranchId != activeBranch) {
+                    android.util.Log.e("PharmacyViewModel", "Tenant authorization breach attempt: User in branch $activeBranch tried creating inventory in branch $itemBranchId. Failing closed.")
+                    return@launch
+                }
+            }
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
             val now = System.currentTimeMillis()
 
@@ -1683,32 +1703,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             return@launch
                         }
                         targetBatch = matched.copy(stockQuantity = newQty)
-                    } else if (activeBatches.size == 1) {
-                        val newQty = activeBatches[0].stockQuantity + delta
-                        if (newQty < 0) {
-                            android.widget.Toast.makeText(getApplication(), "Adjustment failed: Batch stock cannot be negative ($newQty)", android.widget.Toast.LENGTH_LONG).show()
-                            return@launch
-                        }
-                        targetBatch = activeBatches[0].copy(stockQuantity = newQty)
-                    } else if (activeBatches.isEmpty()) {
-                        if (currentStock < 0) {
-                            android.widget.Toast.makeText(getApplication(), "Stock quantity cannot be negative ($currentStock)", android.widget.Toast.LENGTH_LONG).show()
-                            return@launch
-                        }
-                        targetBatch = com.example.data.InventoryBatch(
-                            id = 0,
-                            inventoryItemId = actualId,
-                            batchNumber = itemBatch.ifBlank { "LOT-${System.currentTimeMillis() % 100000}" },
-                            stockQuantity = currentStock,
-                            expiryDate = itemExpiry,
-                            price = price,
-                            costPrice = 0.0,
-                            receivedAt = now,
-                            status = com.example.data.BatchStatus.ACTIVE
-                        )
                     } else {
-                        // Multi-batch without specific batch target -> fail closed to prevent batch corruption
-                        android.widget.Toast.makeText(getApplication(), "Multiple batches exist for this medication. Please adjust stock on the specific batch.", android.widget.Toast.LENGTH_LONG).show()
+                        // Strict Authority: Missing or ambiguous batch target fails closed
+                        android.util.Log.e("PharmacyViewModel", "Stock adjustment failed closed: explicit batch matching required.")
+                        android.widget.Toast.makeText(getApplication(), "Stock adjustment requires specifying an existing matching batch.", android.widget.Toast.LENGTH_LONG).show()
                         return@launch
                     }
 
@@ -1848,8 +1846,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val isManager = _currentPharmacistRole.value == "Branch Manager" || isCurrentUserAdmin()
             val userName = _currentPharmacistName.value ?: "Staff Pharmacist"
             val userRole = _currentPharmacistRole.value ?: "Pharmacist"
-            val userUid = authRepository.getCurrentUser()?.uid ?: getCurrentUserUid()
-            val branchId = _currentPharmacistBranchId.value ?: "Self"
+            val userUid = authRepository.getCurrentUser()?.uid ?: item.originatingUserUid
+            val branchId = item.branchId
             
             val auditMap = hashMapOf(
                 "branchId" to branchId,
@@ -1901,33 +1899,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     suspend fun recalculateItemStockFromBatchesSuspend(itemId: Int) {
         try {
             val item = repository.getInventoryItemById(itemId) ?: return
-            val activeBatches = repository.getActiveBatchesForItemAndBranchDirect(itemId, item.branchId)
-            
-            if (activeBatches.isEmpty() && item.stockQuantity > 0) {
-                val legacyBatchNumber = if (item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None") {
-                    item.batchNumber
-                } else {
-                    "MIGRATED-LEGACY-${item.id}"
-                }
-                val now = System.currentTimeMillis()
-                val migrationBatch = com.example.data.InventoryBatch(
-                    inventoryItemId = item.id,
-                    batchNumber = legacyBatchNumber,
-                    stockQuantity = item.stockQuantity,
-                    expiryDate = if (item.expiryDate > 0) item.expiryDate else 0L,
-                    price = item.price,
-                    costPrice = 0.0,
-                    receivedAt = if (item.lastUpdated > 0) item.lastUpdated else now,
-                    branchId = item.branchId,
-                    version = 1L,
-                    updatedAt = now,
-                    originatingUserUid = item.originatingUserUid,
-                    globalId = java.util.UUID.randomUUID().toString(),
-                    status = com.example.data.BatchStatus.ACTIVE
-                )
-                repository.insertInventoryBatch(migrationBatch)
+            if (item.branchId.isBlank() || item.originatingUserUid.isBlank()) {
+                android.util.Log.e("PharmacyViewModel", "Cannot recalculate item $itemId: missing tenant lineage. Failing closed.")
                 return
             }
+            val activeBatches = repository.getActiveBatchesForItemAndBranchDirect(itemId, item.branchId)
 
             val totalStock = activeBatches.sumOf { it.stockQuantity }
             val now = System.currentTimeMillis()
@@ -2086,38 +2062,28 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val delta = newQuantity - oldQty
             val now = System.currentTimeMillis()
             if (delta != 0) {
-                val itemBranchId = item.branchId.ifBlank { getActiveBranchId() }
-                val itemUserUid = item.originatingUserUid.ifBlank { getCurrentUserUid() }
+                if (item.branchId.isBlank() || item.originatingUserUid.isBlank()) {
+                    android.util.Log.e("PharmacyViewModel", "updateStockLevel failed closed: missing lineage on item ${item.id}")
+                    return@launch
+                }
+                val itemBranchId = item.branchId
+                val itemUserUid = item.originatingUserUid
                 val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
                 val batches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
                 val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
 
                 val targetBatch: com.example.data.InventoryBatch
-                if (activeBatches.size == 1) {
-                    val newQty = activeBatches[0].stockQuantity + delta
+                if (item.batchNumber.isNotBlank() && activeBatches.any { it.batchNumber == item.batchNumber }) {
+                    val matched = activeBatches.first { it.batchNumber == item.batchNumber }
+                    val newQty = matched.stockQuantity + delta
                     if (newQty < 0) {
                         android.widget.Toast.makeText(getApplication(), "Adjustment failed: Batch stock cannot be negative ($newQty)", android.widget.Toast.LENGTH_LONG).show()
                         return@launch
                     }
-                    targetBatch = activeBatches[0].copy(stockQuantity = newQty)
-                } else if (activeBatches.isEmpty()) {
-                    if (newQuantity < 0) {
-                        android.widget.Toast.makeText(getApplication(), "Stock quantity cannot be negative ($newQuantity)", android.widget.Toast.LENGTH_LONG).show()
-                        return@launch
-                    }
-                    targetBatch = com.example.data.InventoryBatch(
-                        id = 0,
-                        inventoryItemId = item.id,
-                        batchNumber = item.batchNumber.ifBlank { "MIGRATED-LEGACY-${item.id}" },
-                        stockQuantity = newQuantity,
-                        expiryDate = item.expiryDate,
-                        price = item.price,
-                        costPrice = 0.0,
-                        receivedAt = now,
-                        status = com.example.data.BatchStatus.ACTIVE
-                    )
+                    targetBatch = matched.copy(stockQuantity = newQty)
                 } else {
-                    android.widget.Toast.makeText(getApplication(), "Multiple batch lots exist. Please adjust stock on the specific batch.", android.widget.Toast.LENGTH_LONG).show()
+                    android.util.Log.e("PharmacyViewModel", "updateStockLevel failed closed: deterministic batch resolution required for item ${item.id}")
+                    android.widget.Toast.makeText(getApplication(), "Stock adjustment requires selecting a specific matching batch.", android.widget.Toast.LENGTH_LONG).show()
                     return@launch
                 }
 
@@ -2178,8 +2144,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val isManager = _currentPharmacistRole.value == "Branch Manager" || isCurrentUserAdmin()
                 val userName = _currentPharmacistName.value ?: "Staff Pharmacist"
                 val userRole = _currentPharmacistRole.value ?: "Pharmacist"
-                val userUid = authRepository.getCurrentUser()?.uid ?: "LocalNode"
-                val branchId = _currentPharmacistBranchId.value ?: "Self"
+                val userUid = authRepository.getCurrentUser()?.uid ?: itemUserUid
+                val branchId = itemBranchId
                 
                 val auditMap = hashMapOf(
                     "branchId" to branchId,
@@ -2225,151 +2191,128 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val now = System.currentTimeMillis()
             val oldQty = item.stockQuantity
             val delta = verifiedQuantity - oldQty
-            val itemBranchId = item.branchId.ifBlank { getActiveBranchId() }
-            val itemUserUid = item.originatingUserUid.ifBlank { getCurrentUserUid() }
+            if (item.branchId.isBlank() || item.originatingUserUid.isBlank()) {
+                android.util.Log.e("PharmacyViewModel", "reconcileItemStock failed closed: missing lineage on item ${item.id}")
+                return@launch
+            }
+            val itemBranchId = item.branchId
+            val itemUserUid = item.originatingUserUid
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
             val userName = _currentPharmacistName.value ?: "Staff Pharmacist"
             val userRole = _currentPharmacistRole.value ?: "Pharmacist"
-            val userUid = authRepository.getCurrentUser()?.uid ?: "LocalNode"
-            val branchId = item.branchId.ifBlank { _currentPharmacistBranchId.value ?: "Self" }
+            val userUid = authRepository.getCurrentUser()?.uid ?: itemUserUid
+            val branchId = item.branchId
 
             val batches = repository.getBatchesForItemAndBranchDirect(item.id, branchId)
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
 
-            if (activeBatches.size == 1) {
-                val targetBatch = activeBatches[0].copy(stockQuantity = verifiedQuantity)
-                val updated = item.copy(
-                    stockQuantity = verifiedQuantity,
-                    lastReconciledAt = now,
-                    lastUpdated = now
-                )
-                val ledgerEntry = com.example.data.InventoryLedgerEntry(
-                    inventoryItemId = item.id,
-                    itemName = item.name,
-                    batchNumber = targetBatch.batchNumber,
-                    transactionType = if (delta >= 0) "RECONCILIATION_GAIN" else "RECONCILIATION_LOSS",
-                    debitAccount = if (delta >= 0) "BRANCH:$currentBranchName" else "EXPENSE:Reconciliation_Discrepancy",
-                    creditAccount = if (delta >= 0) "SYSTEM:Reconciliation_Surplus" else "BRANCH:$currentBranchName",
-                    quantity = kotlin.math.abs(delta),
-                    unitPrice = item.price,
-                    totalValue = kotlin.math.abs(delta) * item.price,
-                    referenceId = "RECON_${item.id}_$now",
-                    actorName = userName,
-                    notes = reason,
-                    timestamp = now
-                )
-                val map = mapOf(
-                    "id" to updated.id,
-                    "name" to updated.name,
-                    "dosage" to updated.dosage,
-                    "stockQuantity" to updated.stockQuantity,
-                    "minRequiredStock" to updated.minRequiredStock,
-                    "category" to updated.category,
-                    "price" to updated.price,
-                    "expiryDate" to updated.expiryDate,
-                    "batchNumber" to updated.batchNumber,
-                    "supplier" to updated.supplier,
-                    "unitForm" to updated.unitForm,
-                    "lastSoldDate" to updated.lastSoldDate,
-                    "totalSoldQuantity" to updated.totalSoldQuantity,
-                    "brand" to updated.brand,
-                    "salesStrategy" to updated.salesStrategy,
-                    "lastUpdated" to updated.lastUpdated,
-                    "lastReconciledAt" to updated.lastReconciledAt,
-                    "branchId" to itemBranchId,
-                    "originatingUserUid" to itemUserUid,
-                    "imageUri" to (updated.imageUri ?: "")
-                )
-                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                    branchId = itemBranchId,
-                    entityType = "INVENTORY",
-                    entityId = updated.id.toString(),
-                    operationType = "UPSERT",
-                    payloadJson = org.json.JSONObject(map).toString(),
-                    originatingUserUid = itemUserUid
-                )
-                repository.executeInventoryBatchMutationTransaction(updated, listOf(targetBatch), ledgerEntry, outboxRecord)
-                syncEntityToFirestore("branch_inventory", updated.id.toString(), map)
-            } else if (activeBatches.isEmpty()) {
-                if (verifiedQuantity > 0) {
-                    val targetBatch = com.example.data.InventoryBatch(
-                        id = 0,
-                        inventoryItemId = item.id,
-                        batchNumber = item.batchNumber.ifBlank { "MIGRATED-LEGACY-${item.id}" },
-                        stockQuantity = verifiedQuantity,
-                        expiryDate = item.expiryDate,
-                        price = item.price,
-                        costPrice = 0.0,
-                        receivedAt = now,
-                        status = com.example.data.BatchStatus.ACTIVE
-                    )
-                    val updated = item.copy(
-                        stockQuantity = verifiedQuantity,
-                        lastReconciledAt = now,
-                        lastUpdated = now
-                    )
-                    val ledgerEntry = com.example.data.InventoryLedgerEntry(
-                        inventoryItemId = item.id,
-                        itemName = item.name,
-                        batchNumber = targetBatch.batchNumber,
-                        transactionType = "RECONCILIATION_GAIN",
-                        debitAccount = "BRANCH:$currentBranchName",
-                        creditAccount = "SYSTEM:Reconciliation_Surplus",
-                        quantity = verifiedQuantity,
-                        unitPrice = item.price,
-                        totalValue = verifiedQuantity * item.price,
-                        referenceId = "RECON_${item.id}_$now",
-                        actorName = userName,
-                        notes = reason,
-                        timestamp = now
-                    )
-                    val map = mapOf(
-                        "id" to updated.id,
-                        "name" to updated.name,
-                        "dosage" to updated.dosage,
-                        "stockQuantity" to updated.stockQuantity,
-                        "minRequiredStock" to updated.minRequiredStock,
-                        "category" to updated.category,
-                        "price" to updated.price,
-                        "expiryDate" to updated.expiryDate,
-                        "batchNumber" to updated.batchNumber,
-                        "supplier" to updated.supplier,
-                        "unitForm" to updated.unitForm,
-                        "lastSoldDate" to updated.lastSoldDate,
-                        "totalSoldQuantity" to updated.totalSoldQuantity,
-                        "brand" to updated.brand,
-                        "salesStrategy" to updated.salesStrategy,
-                        "lastUpdated" to updated.lastUpdated,
-                        "lastReconciledAt" to updated.lastReconciledAt,
-                        "branchId" to itemBranchId,
-                        "originatingUserUid" to itemUserUid,
-                        "imageUri" to (updated.imageUri ?: "")
-                    )
-                    val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                        branchId = itemBranchId,
-                        entityType = "INVENTORY",
-                        entityId = updated.id.toString(),
-                        operationType = "UPSERT",
-                        payloadJson = org.json.JSONObject(map).toString(),
-                        originatingUserUid = itemUserUid
-                    )
-                    repository.executeInventoryBatchMutationTransaction(updated, listOf(targetBatch), ledgerEntry, outboxRecord)
-                    syncEntityToFirestore("branch_inventory", updated.id.toString(), map)
-                } else {
-                    val updated = item.copy(stockQuantity = 0, lastReconciledAt = now, lastUpdated = now)
-                    saveAndSyncInventoryItemDirectly(updated)
-                }
-            } else {
-                // Multi-batch reconciliation
+            if (delta == 0) {
                 val totalBatchStock = activeBatches.sumOf { it.stockQuantity }
                 if (totalBatchStock == verifiedQuantity) {
                     val updated = item.copy(lastReconciledAt = now, lastUpdated = now)
                     saveAndSyncInventoryItemDirectly(updated)
-                } else {
-                    android.widget.Toast.makeText(getApplication(), "Multi-batch discrepancy cannot be reconciled without batch-level counts.", android.widget.Toast.LENGTH_LONG).show()
+                    
+                    val auditMap = hashMapOf(
+                        "branchId" to branchId,
+                        "uid" to userUid,
+                        "displayName" to userName,
+                        "role" to userRole,
+                        "action" to "CYCLE_COUNT_RECONCILIATION",
+                        "timestamp" to now,
+                        "details" to "Reconciled stock for ${item.name} (${item.dosage}) verified matching at $verifiedQuantity. Reason: $reason",
+                        "affectedId" to item.id.toString(),
+                        "medicationId" to item.id,
+                        "previousQty" to oldQty,
+                        "newQty" to verifiedQuantity,
+                        "verifiedBy" to "$userName ($userRole)"
+                    )
+                    try {
+                        repository.addRemoteDocument("branch_audit_logs", auditMap)
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                    logAuditTrail(
+                        action = "CYCLE_COUNT",
+                        details = "Physical count reconciled for ${item.name} (${item.dosage}): verified at $verifiedQuantity. Reason: $reason",
+                        affectedId = item.id.toString()
+                    )
                     return@launch
                 }
             }
+
+            val targetBatch: com.example.data.InventoryBatch? = if (item.batchNumber.isNotBlank()) {
+                activeBatches.find { it.batchNumber == item.batchNumber }
+            } else {
+                null
+            }
+
+            if (targetBatch == null) {
+                android.util.Log.e("PharmacyViewModel", "reconcileItemStock failed closed: explicit batch identity required for item ${item.id}")
+                android.widget.Toast.makeText(getApplication(), "Reconciliation requires selecting a specific matching batch lot.", android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
+
+            val newBatchQty = targetBatch.stockQuantity + delta
+            if (newBatchQty < 0) {
+                android.widget.Toast.makeText(getApplication(), "Reconciliation failed: Batch stock cannot be negative ($newBatchQty)", android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val mutatedBatch = targetBatch.copy(stockQuantity = newBatchQty)
+            val otherBatches = activeBatches.filter { it.id != mutatedBatch.id }
+            val newTotalStock = otherBatches.sumOf { it.stockQuantity } + mutatedBatch.stockQuantity
+
+            val updated = item.copy(
+                stockQuantity = newTotalStock,
+                lastReconciledAt = now,
+                lastUpdated = now
+            )
+            val ledgerEntry = com.example.data.InventoryLedgerEntry(
+                inventoryItemId = item.id,
+                itemName = item.name,
+                batchNumber = mutatedBatch.batchNumber,
+                transactionType = if (delta >= 0) "RECONCILIATION_GAIN" else "RECONCILIATION_LOSS",
+                debitAccount = if (delta >= 0) "BRANCH:$currentBranchName" else "EXPENSE:Reconciliation_Discrepancy",
+                creditAccount = if (delta >= 0) "SYSTEM:Reconciliation_Surplus" else "BRANCH:$currentBranchName",
+                quantity = kotlin.math.abs(delta),
+                unitPrice = item.price,
+                totalValue = kotlin.math.abs(delta) * item.price,
+                referenceId = "RECON_${item.id}_$now",
+                actorName = userName,
+                notes = reason,
+                timestamp = now
+            )
+            val map = mapOf(
+                "id" to updated.id,
+                "name" to updated.name,
+                "dosage" to updated.dosage,
+                "stockQuantity" to updated.stockQuantity,
+                "minRequiredStock" to updated.minRequiredStock,
+                "category" to updated.category,
+                "price" to updated.price,
+                "expiryDate" to updated.expiryDate,
+                "batchNumber" to updated.batchNumber,
+                "supplier" to updated.supplier,
+                "unitForm" to updated.unitForm,
+                "lastSoldDate" to updated.lastSoldDate,
+                "totalSoldQuantity" to updated.totalSoldQuantity,
+                "brand" to updated.brand,
+                "salesStrategy" to updated.salesStrategy,
+                "lastUpdated" to updated.lastUpdated,
+                "lastReconciledAt" to updated.lastReconciledAt,
+                "branchId" to itemBranchId,
+                "originatingUserUid" to itemUserUid,
+                "imageUri" to (updated.imageUri ?: "")
+            )
+            val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                branchId = itemBranchId,
+                entityType = "INVENTORY",
+                entityId = updated.id.toString(),
+                operationType = "UPSERT",
+                payloadJson = org.json.JSONObject(map).toString(),
+                originatingUserUid = itemUserUid
+            )
+            repository.executeInventoryBatchMutationTransaction(updated, listOf(mutatedBatch), ledgerEntry, outboxRecord)
+            syncEntityToFirestore("branch_inventory", updated.id.toString(), map)
 
             val auditMap = hashMapOf(
                 "branchId" to branchId,
@@ -3466,19 +3409,43 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
         if (countedQuantity != null) {
             val delta = countedQuantity - item.stockQuantity
-            val batches = repository.getBatchesForItemAndBranch(item.id, item.branchId).first()
+            val batches = repository.getBatchesForItemAndBranchDirect(item.id, item.branchId)
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
-            val itemBranchId = item.branchId.ifBlank { getActiveBranchId() }
-            val itemUserUid = item.originatingUserUid.ifBlank { getCurrentUserUid() }
+            val itemBranchId = item.branchId
+            val itemUserUid = item.originatingUserUid
 
-            if (activeBatches.size == 1) {
-                val targetBatch = activeBatches[0].copy(stockQuantity = countedQuantity)
-                val updated = item.copy(stockQuantity = countedQuantity, lastReconciledAt = taskTime, lastUpdated = now)
+            val targetBatch: com.example.data.InventoryBatch? = when {
+                task.inventoryBatchId != null && task.inventoryBatchId > 0 -> activeBatches.find { it.id == task.inventoryBatchId }
+                !task.inventoryBatchGlobalId.isNullOrBlank() -> activeBatches.find { it.globalId == task.inventoryBatchGlobalId }
+                item.batchNumber.isNotBlank() -> activeBatches.find { it.batchNumber == item.batchNumber }
+                else -> null
+            }
+
+            if (targetBatch == null) {
+                val totalBatchStock = activeBatches.sumOf { it.stockQuantity }
+                if (totalBatchStock == countedQuantity) {
+                    val updated = item.copy(lastReconciledAt = taskTime, lastUpdated = now)
+                    saveAndSyncInventoryItemDirectly(updated)
+                } else {
+                    android.util.Log.e("PharmacyViewModel", "resolveDiscrepancy failed closed: explicit batch identity required to mutate physical stock for task ${task.id}")
+                    return
+                }
+            } else {
+                val newBatchQty = targetBatch.stockQuantity + delta
+                if (newBatchQty < 0) {
+                    android.util.Log.e("PharmacyViewModel", "resolveDiscrepancy failed closed: resulting batch stock negative ($newBatchQty)")
+                    return
+                }
+                val mutatedBatch = targetBatch.copy(stockQuantity = newBatchQty)
+                val otherBatches = activeBatches.filter { it.id != mutatedBatch.id }
+                val newTotalStock = otherBatches.sumOf { it.stockQuantity } + mutatedBatch.stockQuantity
+
+                val updated = item.copy(stockQuantity = newTotalStock, lastReconciledAt = taskTime, lastUpdated = now)
                 val ledgerEntry = com.example.data.InventoryLedgerEntry(
                     inventoryItemId = item.id,
                     itemName = item.name,
-                    batchNumber = targetBatch.batchNumber,
+                    batchNumber = mutatedBatch.batchNumber,
                     transactionType = if (delta >= 0) "RECONCILIATION_GAIN" else "RECONCILIATION_LOSS",
                     debitAccount = if (delta >= 0) "BRANCH:$currentBranchName" else "EXPENSE:TaskReconciliation",
                     creditAccount = if (delta >= 0) "SYSTEM:TaskReconciliationSurplus" else "BRANCH:$currentBranchName",
@@ -3520,76 +3487,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     payloadJson = org.json.JSONObject(map).toString(),
                     originatingUserUid = itemUserUid
                 )
-                repository.executeInventoryBatchMutationTransaction(updated, listOf(targetBatch), ledgerEntry, outboxRecord)
+                repository.executeInventoryBatchMutationTransaction(updated, listOf(mutatedBatch), ledgerEntry, outboxRecord)
                 syncEntityToFirestore("branch_inventory", updated.id.toString(), map)
-            } else if (activeBatches.isEmpty()) {
-                val targetBatch = com.example.data.InventoryBatch(
-                    id = 0,
-                    inventoryItemId = item.id,
-                    batchNumber = item.batchNumber.ifBlank { "MIGRATED-LEGACY-${item.id}" },
-                    stockQuantity = countedQuantity,
-                    expiryDate = item.expiryDate,
-                    price = item.price,
-                    costPrice = 0.0,
-                    receivedAt = now,
-                    status = com.example.data.BatchStatus.ACTIVE
-                )
-                val updated = item.copy(stockQuantity = countedQuantity, lastReconciledAt = taskTime, lastUpdated = now)
-                val ledgerEntry = com.example.data.InventoryLedgerEntry(
-                    inventoryItemId = item.id,
-                    itemName = item.name,
-                    batchNumber = targetBatch.batchNumber,
-                    transactionType = "RECONCILIATION_GAIN",
-                    debitAccount = "BRANCH:$currentBranchName",
-                    creditAccount = "SYSTEM:TaskReconciliationSurplus",
-                    quantity = countedQuantity,
-                    unitPrice = item.price,
-                    totalValue = countedQuantity * item.price,
-                    referenceId = "TASK_RECON_${task.id}_${item.id}_$now",
-                    actorName = task.verifiedBy ?: "Pharmacist",
-                    notes = "Audit count from task '${task.title}'",
-                    timestamp = now
-                )
-                val map = mapOf(
-                    "id" to updated.id,
-                    "name" to updated.name,
-                    "dosage" to updated.dosage,
-                    "stockQuantity" to updated.stockQuantity,
-                    "minRequiredStock" to updated.minRequiredStock,
-                    "category" to updated.category,
-                    "price" to updated.price,
-                    "expiryDate" to updated.expiryDate,
-                    "batchNumber" to updated.batchNumber,
-                    "supplier" to updated.supplier,
-                    "unitForm" to updated.unitForm,
-                    "lastSoldDate" to updated.lastSoldDate,
-                    "totalSoldQuantity" to updated.totalSoldQuantity,
-                    "brand" to updated.brand,
-                    "salesStrategy" to updated.salesStrategy,
-                    "lastUpdated" to updated.lastUpdated,
-                    "lastReconciledAt" to updated.lastReconciledAt,
-                    "branchId" to itemBranchId,
-                    "originatingUserUid" to itemUserUid,
-                    "imageUri" to (updated.imageUri ?: "")
-                )
-                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                    branchId = itemBranchId,
-                    entityType = "INVENTORY",
-                    entityId = updated.id.toString(),
-                    operationType = "UPSERT",
-                    payloadJson = org.json.JSONObject(map).toString(),
-                    originatingUserUid = itemUserUid
-                )
-                repository.executeInventoryBatchMutationTransaction(updated, listOf(targetBatch), ledgerEntry, outboxRecord)
-                syncEntityToFirestore("branch_inventory", updated.id.toString(), map)
-            } else {
-                val totalBatchStock = activeBatches.sumOf { it.stockQuantity }
-                if (totalBatchStock == countedQuantity) {
-                    val updated = item.copy(lastReconciledAt = taskTime, lastUpdated = now)
-                    saveAndSyncInventoryItemDirectly(updated)
-                } else {
-                    android.util.Log.w("PharmacyViewModel", "Cannot adjust multi-batch item without batch-level counts for task ${task.id}")
-                }
             }
 
             logAuditTrail(
@@ -6525,50 +6424,46 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun performBranchTransfer(item: com.example.data.InventoryItem, quantity: Int, destinationBranch: String, reason: String) {
         viewModelScope.launch {
+            if (item.branchId.isBlank() || item.originatingUserUid.isBlank()) {
+                android.util.Log.e("PharmacyViewModel", "performBranchTransfer failed closed: missing lineage on item ${item.id}")
+                return@launch
+            }
             if (item.stockQuantity < quantity) {
                 android.widget.Toast.makeText(getApplication(), "Transfer Failed: Insufficient stock available", android.widget.Toast.LENGTH_SHORT).show()
                 return@launch
             }
             val now = System.currentTimeMillis()
-            val newQty = item.stockQuantity - quantity
-            val itemBranchId = item.branchId.ifBlank { getActiveBranchId() }
-            val itemUserUid = item.originatingUserUid.ifBlank { getCurrentUserUid() }
+            val itemBranchId = item.branchId
+            val itemUserUid = item.originatingUserUid
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
 
-            val batches = repository.getBatchesForItemAndBranch(item.id, itemBranchId).first()
+            val batches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
-            val updatedBatches = mutableListOf<com.example.data.InventoryBatch>()
-
-            if (activeBatches.isNotEmpty()) {
-                var remainingToDeduct = quantity
-                val sortedBatches = activeBatches.sortedWith(compareBy({ it.expiryDate }, { it.id }))
-                for (batch in sortedBatches) {
-                    if (remainingToDeduct <= 0) break
-                    if (batch.stockQuantity <= 0) continue
-                    val deductFromThis = minOf(batch.stockQuantity, remainingToDeduct)
-                    updatedBatches.add(batch.copy(stockQuantity = batch.stockQuantity - deductFromThis))
-                    remainingToDeduct -= deductFromThis
-                }
-                if (remainingToDeduct > 0) {
-                    android.widget.Toast.makeText(getApplication(), "Transfer Failed: Batch stock mismatch", android.widget.Toast.LENGTH_SHORT).show()
-                    return@launch
-                }
-            } else {
-                val legacyBatch = com.example.data.InventoryBatch(
-                    id = 0,
-                    inventoryItemId = item.id,
-                    batchNumber = item.batchNumber.ifBlank { "MIGRATED-LEGACY-${item.id}" },
-                    stockQuantity = newQty,
-                    expiryDate = item.expiryDate,
-                    price = item.price,
-                    costPrice = 0.0,
-                    receivedAt = now,
-                    status = com.example.data.BatchStatus.ACTIVE
-                )
-                updatedBatches.add(legacyBatch)
+            if (activeBatches.isEmpty()) {
+                android.util.Log.e("PharmacyViewModel", "performBranchTransfer failed closed: no active batches found for item ${item.id}")
+                android.widget.Toast.makeText(getApplication(), "Transfer Failed: No active batch records found", android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
             }
 
-            val updated = item.copy(stockQuantity = newQty, lastUpdated = now)
+            var remainingToDeduct = quantity
+            val updatedBatches = mutableListOf<com.example.data.InventoryBatch>()
+            val sortedBatches = activeBatches.sortedWith(compareBy({ it.expiryDate }, { it.id }))
+            for (batch in sortedBatches) {
+                if (remainingToDeduct <= 0) break
+                if (batch.stockQuantity <= 0) continue
+                val deductFromThis = minOf(batch.stockQuantity, remainingToDeduct)
+                updatedBatches.add(batch.copy(stockQuantity = batch.stockQuantity - deductFromThis))
+                remainingToDeduct -= deductFromThis
+            }
+            if (remainingToDeduct > 0) {
+                android.widget.Toast.makeText(getApplication(), "Transfer Failed: Batch stock mismatch", android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
+            val mutatedIds = updatedBatches.map { it.id }.toSet()
+            val untouchedBatches = activeBatches.filter { it.id !in mutatedIds }
+            val newTotalStock = untouchedBatches.sumOf { it.stockQuantity } + updatedBatches.sumOf { it.stockQuantity }
+            val updated = item.copy(stockQuantity = newTotalStock, lastUpdated = now)
             val ledgerEntry = com.example.data.InventoryLedgerEntry(
                 inventoryItemId = item.id,
                 itemName = item.name,
@@ -7028,51 +6923,48 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val now = System.currentTimeMillis()
             
             transfers.forEach { (item, quantity) ->
+                if (item.branchId.isBlank() || item.originatingUserUid.isBlank()) {
+                    failCount++
+                    stringBuilder.append("• ${item.name}: Missing branch/user lineage\n")
+                    return@forEach
+                }
                 if (item.stockQuantity < quantity) {
                     failCount++
                     stringBuilder.append("• ${item.name}: Insufficient stock\n")
                     return@forEach
                 }
                 
-                val itemBranchId = item.branchId.ifBlank { getActiveBranchId() }
-                val itemUserUid = item.originatingUserUid.ifBlank { getCurrentUserUid() }
-                val newQty = item.stockQuantity - quantity
+                val itemBranchId = item.branchId
+                val itemUserUid = item.originatingUserUid
 
                 val batches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
                 val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
-                val updatedBatches = mutableListOf<com.example.data.InventoryBatch>()
-
-                if (activeBatches.isNotEmpty()) {
-                    var remainingToDeduct = quantity
-                    val sortedBatches = activeBatches.sortedWith(compareBy({ it.expiryDate }, { it.id }))
-                    for (batch in sortedBatches) {
-                        if (remainingToDeduct <= 0) break
-                        if (batch.stockQuantity <= 0) continue
-                        val deductFromThis = minOf(batch.stockQuantity, remainingToDeduct)
-                        updatedBatches.add(batch.copy(stockQuantity = batch.stockQuantity - deductFromThis))
-                        remainingToDeduct -= deductFromThis
-                    }
-                    if (remainingToDeduct > 0) {
-                        failCount++
-                        stringBuilder.append("• ${item.name}: Batch stock mismatch\n")
-                        return@forEach
-                    }
-                } else {
-                    val legacyBatch = com.example.data.InventoryBatch(
-                        id = 0,
-                        inventoryItemId = item.id,
-                        batchNumber = item.batchNumber.ifBlank { "MIGRATED-LEGACY-${item.id}" },
-                        stockQuantity = newQty,
-                        expiryDate = item.expiryDate,
-                        price = item.price,
-                        costPrice = 0.0,
-                        receivedAt = now,
-                        status = com.example.data.BatchStatus.ACTIVE
-                    )
-                    updatedBatches.add(legacyBatch)
+                if (activeBatches.isEmpty()) {
+                    failCount++
+                    stringBuilder.append("• ${item.name}: No active batches found\n")
+                    return@forEach
                 }
 
-                val updated = item.copy(stockQuantity = newQty, lastUpdated = now)
+                val updatedBatches = mutableListOf<com.example.data.InventoryBatch>()
+                var remainingToDeduct = quantity
+                val sortedBatches = activeBatches.sortedWith(compareBy({ it.expiryDate }, { it.id }))
+                for (batch in sortedBatches) {
+                    if (remainingToDeduct <= 0) break
+                    if (batch.stockQuantity <= 0) continue
+                    val deductFromThis = minOf(batch.stockQuantity, remainingToDeduct)
+                    updatedBatches.add(batch.copy(stockQuantity = batch.stockQuantity - deductFromThis))
+                    remainingToDeduct -= deductFromThis
+                }
+                if (remainingToDeduct > 0) {
+                    failCount++
+                    stringBuilder.append("• ${item.name}: Batch stock mismatch\n")
+                    return@forEach
+                }
+
+                val mutatedIds = updatedBatches.map { it.id }.toSet()
+                val untouchedBatches = activeBatches.filter { it.id !in mutatedIds }
+                val newTotalStock = untouchedBatches.sumOf { it.stockQuantity } + updatedBatches.sumOf { it.stockQuantity }
+                val updated = item.copy(stockQuantity = newTotalStock, lastUpdated = now)
                 val ledgerEntry = com.example.data.InventoryLedgerEntry(
                     inventoryItemId = item.id,
                     itemName = item.name,
@@ -7208,43 +7100,38 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun performReturn(item: com.example.data.InventoryItem, quantity: Int, customerName: String, reason: String) {
         viewModelScope.launch {
+            if (item.branchId.isBlank() || item.originatingUserUid.isBlank()) {
+                android.util.Log.e("PharmacyViewModel", "performReturn failed closed: missing lineage on item ${item.id}")
+                return@launch
+            }
             val now = System.currentTimeMillis()
-            val newQty = item.stockQuantity + quantity
-            val itemBranchId = item.branchId.ifBlank { getActiveBranchId() }
-            val itemUserUid = item.originatingUserUid.ifBlank { getCurrentUserUid() }
+            val itemBranchId = item.branchId
+            val itemUserUid = item.originatingUserUid
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
 
             val batches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
-            val targetBatch = if (activeBatches.size == 1) {
-                activeBatches[0].copy(stockQuantity = activeBatches[0].stockQuantity + quantity)
-            } else if (activeBatches.size > 1) {
-                val matched = activeBatches.find { it.batchNumber.equals(item.batchNumber, ignoreCase = true) }
-                if (matched != null) {
-                    matched.copy(stockQuantity = matched.stockQuantity + quantity)
-                } else {
-                    android.widget.Toast.makeText(getApplication(), "Return requires specific batch identification among multiple active batches", android.widget.Toast.LENGTH_LONG).show()
-                    return@launch
-                }
+            val targetBatch: com.example.data.InventoryBatch? = if (item.batchNumber.isNotBlank()) {
+                activeBatches.find { it.batchNumber.equals(item.batchNumber, ignoreCase = true) }
             } else {
-                com.example.data.InventoryBatch(
-                    id = 0,
-                    inventoryItemId = item.id,
-                    batchNumber = item.batchNumber.ifBlank { "RETURN-$now" },
-                    stockQuantity = quantity,
-                    expiryDate = item.expiryDate,
-                    price = item.price,
-                    costPrice = 0.0,
-                    receivedAt = now,
-                    status = com.example.data.BatchStatus.ACTIVE
-                )
+                null
             }
 
-            val updated = item.copy(stockQuantity = newQty, lastUpdated = now)
+            if (targetBatch == null) {
+                android.util.Log.e("PharmacyViewModel", "performReturn failed closed: explicit batch identification required for item ${item.id}")
+                android.widget.Toast.makeText(getApplication(), "Return requires specific batch identification", android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
+
+            val mutatedBatch = targetBatch.copy(stockQuantity = targetBatch.stockQuantity + quantity)
+            val otherBatches = activeBatches.filter { it.id != mutatedBatch.id }
+            val newTotalStock = otherBatches.sumOf { it.stockQuantity } + mutatedBatch.stockQuantity
+
+            val updated = item.copy(stockQuantity = newTotalStock, lastUpdated = now)
             val ledgerEntry = com.example.data.InventoryLedgerEntry(
                 inventoryItemId = item.id,
                 itemName = item.name,
-                batchNumber = targetBatch.batchNumber,
+                batchNumber = mutatedBatch.batchNumber,
                 transactionType = "RETURN",
                 debitAccount = "BRANCH:$currentBranchName",
                 creditAccount = "CUSTOMER:${customerName.ifBlank { "Patient" }}",
@@ -7287,7 +7174,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 originatingUserUid = itemUserUid
             )
 
-            repository.executeInventoryBatchMutationTransaction(updated, listOf(targetBatch), ledgerEntry, outboxRecord)
+            repository.executeInventoryBatchMutationTransaction(updated, listOf(mutatedBatch), ledgerEntry, outboxRecord)
             syncEntityToFirestore("branch_inventory", updated.id.toString(), map)
 
             logAuditTrail(
@@ -7301,52 +7188,47 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun performExpiryWriteOff(item: com.example.data.InventoryItem, quantity: Int, reason: String) {
         viewModelScope.launch {
+            if (item.branchId.isBlank() || item.originatingUserUid.isBlank()) {
+                android.util.Log.e("PharmacyViewModel", "performExpiryWriteOff failed closed: missing lineage on item ${item.id}")
+                return@launch
+            }
             if (item.stockQuantity < quantity) {
                 android.widget.Toast.makeText(getApplication(), "Write-off Failed: Insufficient stock", android.widget.Toast.LENGTH_SHORT).show()
                 return@launch
             }
             val now = System.currentTimeMillis()
-            val newQty = item.stockQuantity - quantity
-            val itemBranchId = item.branchId.ifBlank { getActiveBranchId() }
-            val itemUserUid = item.originatingUserUid.ifBlank { getCurrentUserUid() }
+            val itemBranchId = item.branchId
+            val itemUserUid = item.originatingUserUid
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
 
             val batches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
-            val updatedBatches = mutableListOf<com.example.data.InventoryBatch>()
-
-            if (activeBatches.isNotEmpty()) {
-                var remainingToDeduct = quantity
-                // Deduct from expired / earliest expiring batches first
-                val sorted = activeBatches.sortedWith(compareBy({ it.expiryDate }, { it.id }))
-                for (batch in sorted) {
-                    if (remainingToDeduct <= 0) break
-                    if (batch.stockQuantity <= 0) continue
-                    val deductFromThis = minOf(batch.stockQuantity, remainingToDeduct)
-                    updatedBatches.add(batch.copy(stockQuantity = batch.stockQuantity - deductFromThis))
-                    remainingToDeduct -= deductFromThis
-                }
-                if (remainingToDeduct > 0) {
-                    android.widget.Toast.makeText(getApplication(), "Write-off Failed: Batch stock mismatch", android.widget.Toast.LENGTH_SHORT).show()
-                    return@launch
-                }
-            } else {
-                // If no batches exist for legacy item, create legacy batch with remaining quantity
-                val legacyBatch = com.example.data.InventoryBatch(
-                    id = 0,
-                    inventoryItemId = item.id,
-                    batchNumber = item.batchNumber.ifBlank { "MIGRATED-LEGACY-${item.id}" },
-                    stockQuantity = newQty,
-                    expiryDate = item.expiryDate,
-                    price = item.price,
-                    costPrice = 0.0,
-                    receivedAt = now,
-                    status = com.example.data.BatchStatus.ACTIVE
-                )
-                updatedBatches.add(legacyBatch)
+            if (activeBatches.isEmpty()) {
+                android.util.Log.e("PharmacyViewModel", "performExpiryWriteOff failed closed: no active batches found for item ${item.id}")
+                android.widget.Toast.makeText(getApplication(), "Write-off Failed: No active batch records found", android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
             }
 
-            val updated = item.copy(stockQuantity = newQty, lastUpdated = now)
+            var remainingToDeduct = quantity
+            val updatedBatches = mutableListOf<com.example.data.InventoryBatch>()
+            val sorted = activeBatches.sortedWith(compareBy({ it.expiryDate }, { it.id }))
+            for (batch in sorted) {
+                if (remainingToDeduct <= 0) break
+                if (batch.stockQuantity <= 0) continue
+                val deductFromThis = minOf(batch.stockQuantity, remainingToDeduct)
+                updatedBatches.add(batch.copy(stockQuantity = batch.stockQuantity - deductFromThis))
+                remainingToDeduct -= deductFromThis
+            }
+            if (remainingToDeduct > 0) {
+                android.widget.Toast.makeText(getApplication(), "Write-off Failed: Batch stock mismatch", android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
+            val mutatedIds = updatedBatches.map { it.id }.toSet()
+            val untouchedBatches = activeBatches.filter { it.id !in mutatedIds }
+            val newTotalStock = untouchedBatches.sumOf { it.stockQuantity } + updatedBatches.sumOf { it.stockQuantity }
+
+            val updated = item.copy(stockQuantity = newTotalStock, lastUpdated = now)
             val ledgerEntry = com.example.data.InventoryLedgerEntry(
                 inventoryItemId = item.id,
                 itemName = item.name,
