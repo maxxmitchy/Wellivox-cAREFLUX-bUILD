@@ -188,6 +188,17 @@ class Phase27_10BOperationsTaskIdentityTest {
             branchId = "MAIN_BRANCH"
         )
         database.pharmacyDao().insertInventoryItem(item)
+        val batch = InventoryBatch(
+            id = 2011,
+            inventoryItemId = 201,
+            batchNumber = "PARA-BATCH-201",
+            stockQuantity = 100,
+            expiryDate = System.currentTimeMillis() + 180L * 24 * 60 * 60 * 1000L,
+            status = BatchStatus.ACTIVE,
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID"
+        )
+        database.pharmacyDao().insertInventoryBatch(batch)
 
         val task = OperationTask(
             id = 501,
@@ -197,6 +208,7 @@ class Phase27_10BOperationsTaskIdentityTest {
             category = "Clinical Intelligence",
             isCompleted = false,
             inventoryItemId = 201,
+            inventoryBatchId = 2011,
             taskType = "LOW_STOCK_VERIFICATION",
             branchId = "MAIN_BRANCH",
             originatingUserUid = "TEST_USER_UID"
@@ -325,6 +337,18 @@ class Phase27_10BOperationsTaskIdentityTest {
         database.pharmacyDao().insertInventoryItem(variantA)
         database.pharmacyDao().insertInventoryItem(variantB)
 
+        val batchA = InventoryBatch(
+            id = 5011,
+            inventoryItemId = 501,
+            batchNumber = "EXF-A-BATCH",
+            stockQuantity = 100,
+            expiryDate = System.currentTimeMillis() + 180L * 24 * 60 * 60 * 1000L,
+            status = BatchStatus.ACTIVE,
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID"
+        )
+        database.pharmacyDao().insertInventoryBatch(batchA)
+
         val taskA = OperationTask(
             id = 801,
             title = "Inventory Verification: Exforge (5/160mg)",
@@ -333,6 +357,7 @@ class Phase27_10BOperationsTaskIdentityTest {
             category = "Clinical Intelligence",
             isCompleted = false,
             inventoryItemId = 501, // Points strictly to variant A
+            inventoryBatchId = 5011,
             taskType = "LOW_STOCK_VERIFICATION",
             branchId = "MAIN_BRANCH",
             originatingUserUid = "TEST_USER_UID"

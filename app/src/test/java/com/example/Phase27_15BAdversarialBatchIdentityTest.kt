@@ -475,4 +475,94 @@ class Phase27_15BAdversarialBatchIdentityTest {
             assertEquals("Item aggregate stock must be 80", 80, itm.stockQuantity)
         }
     }
+
+    // 8. updateStockLevel with null batch ID and null global ID FAILS CLOSED
+    @Test
+    fun test8_UpdateStockLevel_MissingBatchIdentity_FailsClosed() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val item = InventoryItem(
+                id = 9008,
+                name = "Amlodipine",
+                dosage = "5mg",
+                stockQuantity = 50,
+                minRequiredStock = 10,
+                category = "Cardiovascular",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                batchNumber = "AML-BATCH-01"
+            )
+            repository.insertInventoryItem(item)
+
+            val batch = InventoryBatch(
+                id = 90081,
+                inventoryItemId = 9008,
+                batchNumber = "AML-BATCH-01",
+                stockQuantity = 50,
+                expiryDate = now + 10000000L,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-aml-1",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryBatch(batch)
+
+            // Attempt update without targetBatchId or targetBatchGlobalId
+            viewModel.updateStockLevel(item, newQuantity = 60, reason = "Stock Count", targetBatchId = null, targetBatchGlobalId = null)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            kotlinx.coroutines.delay(100)
+
+            // Batch and Item must remain untouched (50)
+            assertEquals("Batch must remain 50", 50, repository.getBatchById(90081)!!.stockQuantity)
+            assertEquals("Item must remain 50", 50, repository.getInventoryItemById(9008)!!.stockQuantity)
+            val ledgers = repository.getLedgerEntriesByItem(9008).first()
+            assertTrue("Zero ledger entries created", ledgers.isEmpty())
+            val outbox = repository.getPendingOutboxRecords().filter { it.entityId == "9008" }
+            assertTrue("Zero outbox records created", outbox.isEmpty())
+        }
+    }
+
+    // 9. reconcileItemStock with null batch ID and blank global ID with discrepancy FAILS CLOSED
+    @Test
+    fun test9_ReconcileItemStock_MissingBatchIdentity_WithDiscrepancy_FailsClosed() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val item = InventoryItem(
+                id = 9009,
+                name = "Omeprazole",
+                dosage = "20mg",
+                stockQuantity = 40,
+                minRequiredStock = 5,
+                category = "Gastrointestinal",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                batchNumber = "OME-BATCH-01"
+            )
+            repository.insertInventoryItem(item)
+
+            val batch = InventoryBatch(
+                id = 90091,
+                inventoryItemId = 9009,
+                batchNumber = "OME-BATCH-01",
+                stockQuantity = 40,
+                expiryDate = now + 10000000L,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-ome-1",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryBatch(batch)
+
+            // Attempt reconciliation with delta (+5) but no targetBatchId or targetBatchGlobalId
+            viewModel.reconcileItemStock(item, verifiedQuantity = 45, reason = "Cycle count", targetBatchId = null, targetBatchGlobalId = null)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            kotlinx.coroutines.delay(100)
+
+            // Batch and Item must remain untouched (40)
+            assertEquals("Batch must remain 40", 40, repository.getBatchById(90091)!!.stockQuantity)
+            assertEquals("Item must remain 40", 40, repository.getInventoryItemById(9009)!!.stockQuantity)
+            val ledgers = repository.getLedgerEntriesByItem(9009).first()
+            assertTrue("Zero ledger entries created", ledgers.isEmpty())
+        }
+    }
 }

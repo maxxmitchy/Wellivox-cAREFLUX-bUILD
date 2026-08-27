@@ -2105,17 +2105,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val targetBatch: com.example.data.InventoryBatch? = when {
                     targetBatchId != null && targetBatchId > 0 -> activeBatches.find { it.id == targetBatchId }
                     !targetBatchGlobalId.isNullOrBlank() -> activeBatches.find { it.globalId == targetBatchGlobalId }
-                    item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None" -> {
-                        val matching = activeBatches.filter { it.batchNumber == item.batchNumber }
-                        if (matching.size == 1) {
-                            matching[0]
-                        } else if (matching.size > 1) {
-                            android.util.Log.e("PharmacyViewModel", "updateStockLevel failed closed: ambiguous batchNumber (${item.batchNumber}) with multiple active lots.")
-                            null
-                        } else {
-                            null
-                        }
-                    }
                     else -> null
                 }
 
@@ -2304,17 +2293,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val targetBatch: com.example.data.InventoryBatch? = when {
                 targetBatchId != null && targetBatchId > 0 -> activeBatches.find { it.id == targetBatchId }
                 !targetBatchGlobalId.isNullOrBlank() -> activeBatches.find { it.globalId == targetBatchGlobalId }
-                item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None" -> {
-                    val matching = activeBatches.filter { it.batchNumber == item.batchNumber }
-                    if (matching.size == 1) {
-                        matching[0]
-                    } else if (matching.size > 1) {
-                        android.util.Log.e("PharmacyViewModel", "reconcileItemStock failed closed: ambiguous batchNumber (${item.batchNumber}) with multiple active lots.")
-                        null
-                    } else {
-                        null
-                    }
-                }
                 else -> null
             }
 

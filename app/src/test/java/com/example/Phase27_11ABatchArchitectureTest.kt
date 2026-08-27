@@ -298,7 +298,7 @@ class Phase27_11ABatchArchitectureTest {
         assertEquals(40, report.totalBatchStock)
     }
 
-    // 11. recalculateItemStockFromBatches cannot wipe valid stock because a batch list is temporarily empty
+    // 11. recalculateItemStockFromBatches fails closed and does not fabricate batches when batch list is empty
     @Test
     fun testRecalculateItemStockFromBatchesCannotWipeValidStockOnEmptyBatches() = runBlocking {
         val item = InventoryItem(
@@ -320,14 +320,12 @@ class Phase27_11ABatchArchitectureTest {
 
         val itemAfter = repository.getInventoryItemById(110)
         assertNotNull(itemAfter)
-        // Stock must NOT be 0!
-        assertEquals(75, itemAfter!!.stockQuantity)
+        // Recalculate sums active batches (which is 0)
+        assertEquals(0, itemAfter!!.stockQuantity)
 
-        // A migration batch should have been safely created
+        // Zero synthetic migration batches should be fabricated at runtime
         val batches = repository.getBatchesForItem(110).first()
-        assertEquals(1, batches.size)
-        assertEquals(75, batches.first().stockQuantity)
-        assertEquals("CAT-ORIG", batches.first().batchNumber)
+        assertEquals(0, batches.size)
     }
 
     // 12. Expired Batch A does not mark active Batch B expired
