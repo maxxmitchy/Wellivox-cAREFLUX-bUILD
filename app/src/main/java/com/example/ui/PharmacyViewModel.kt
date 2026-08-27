@@ -1517,9 +1517,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             var actualId = id
             var previousExisting: com.example.data.InventoryItem? = null
             
+            val currentBranchId = getActiveBranchId()
             if (actualId == 0) {
-                // Find all existing items with the same name
-                val existingItems = repository.getInventoryItemsByName(name.trim())
+                // Find all existing items with the same name within the active branch
+                val existingItems = repository.getInventoryItemsByName(name.trim()).filter { it.branchId == currentBranchId }
                 
                 // Strictly match dosage, unitForm, and batchNumber to treat each variant as an individual entity
                 previousExisting = existingItems.find { 
@@ -1670,7 +1671,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     finalSavedId = saveAndSyncInventoryItemDirectly(updatedItem)
                 } else {
                     // Physical stock quantity changed on existing item
-                    val existingBatches = repository.getBatchesForItem(actualId).first()
+                    val existingBatches = repository.getBatchesForItemAndBranchDirect(actualId, itemBranchId)
                     val activeBatches = existingBatches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
                     
                     val targetBatch: com.example.data.InventoryBatch
@@ -2088,7 +2089,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val itemBranchId = item.branchId.ifBlank { getActiveBranchId() }
                 val itemUserUid = item.originatingUserUid.ifBlank { getCurrentUserUid() }
                 val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
-                val batches = repository.getBatchesForItem(item.id).first()
+                val batches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
                 val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
 
                 val targetBatch: com.example.data.InventoryBatch
@@ -2230,9 +2231,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val userName = _currentPharmacistName.value ?: "Staff Pharmacist"
             val userRole = _currentPharmacistRole.value ?: "Pharmacist"
             val userUid = authRepository.getCurrentUser()?.uid ?: "LocalNode"
-            val branchId = _currentPharmacistBranchId.value ?: "Self"
+            val branchId = item.branchId.ifBlank { _currentPharmacistBranchId.value ?: "Self" }
 
-            val batches = repository.getBatchesForItem(item.id).first()
+            val batches = repository.getBatchesForItemAndBranchDirect(item.id, branchId)
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
 
             if (activeBatches.size == 1) {
@@ -7037,7 +7038,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val itemUserUid = item.originatingUserUid.ifBlank { getCurrentUserUid() }
                 val newQty = item.stockQuantity - quantity
 
-                val batches = repository.getBatchesForItem(item.id).first()
+                val batches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
                 val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
                 val updatedBatches = mutableListOf<com.example.data.InventoryBatch>()
 
@@ -7213,7 +7214,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val itemUserUid = item.originatingUserUid.ifBlank { getCurrentUserUid() }
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
 
-            val batches = repository.getBatchesForItem(item.id).first()
+            val batches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
             val targetBatch = if (activeBatches.size == 1) {
                 activeBatches[0].copy(stockQuantity = activeBatches[0].stockQuantity + quantity)
@@ -7310,7 +7311,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val itemUserUid = item.originatingUserUid.ifBlank { getCurrentUserUid() }
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
 
-            val batches = repository.getBatchesForItem(item.id).first()
+            val batches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
             val updatedBatches = mutableListOf<com.example.data.InventoryBatch>()
 

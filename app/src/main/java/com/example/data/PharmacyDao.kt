@@ -416,8 +416,8 @@ interface PharmacyDao {
         }
         val existingItem = getInventoryItemById(updatedItem.id)
             ?: throw IllegalArgumentException("Target InventoryItem ${updatedItem.id} does not exist in local database")
-        if (existingItem.branchId.isNotBlank() && existingItem.branchId != updatedItem.branchId) {
-            throw IllegalArgumentException("Branch mismatch: existing item branch is ${existingItem.branchId} but target item specifies ${updatedItem.branchId}")
+        if (existingItem.branchId.isBlank() || existingItem.branchId != updatedItem.branchId) {
+            throw IllegalArgumentException("Branch mismatch: existing item branch is '${existingItem.branchId}' but target item specifies '${updatedItem.branchId}'")
         }
         if (sale.branchId.isNotBlank() && sale.branchId != updatedItem.branchId) {
             throw IllegalArgumentException("Sale branchId (${sale.branchId}) does not match target item branchId (${updatedItem.branchId})")
@@ -511,8 +511,8 @@ interface PharmacyDao {
         }
         val existingItem = getInventoryItemById(updatedItem.id)
             ?: throw IllegalArgumentException("Target InventoryItem ${updatedItem.id} does not exist in local database")
-        if (existingItem.branchId.isNotBlank() && existingItem.branchId != updatedItem.branchId) {
-            throw IllegalArgumentException("Branch mismatch: existing item branch is ${existingItem.branchId} but target item specifies ${updatedItem.branchId}")
+        if (existingItem.branchId.isBlank() || existingItem.branchId != updatedItem.branchId) {
+            throw IllegalArgumentException("Branch mismatch: existing item branch is '${existingItem.branchId}' but target item specifies '${updatedItem.branchId}'")
         }
         if (ledgerEntry.inventoryItemId != updatedItem.id) {
             throw IllegalArgumentException("Ledger entry inventoryItemId (${ledgerEntry.inventoryItemId}) does not match target item (${updatedItem.id})")
@@ -1048,19 +1048,15 @@ interface PharmacyDao {
 
         val existingItem = getInventoryItemById(item.id)
             ?: throw IllegalArgumentException("Item ${item.id} not found for deletion")
-        if (existingItem.branchId.isNotBlank() && existingItem.branchId != item.branchId) {
-            throw IllegalArgumentException("Cross-branch deletion forbidden: existing item branch is ${existingItem.branchId} but requested branch is ${item.branchId}")
+        if (existingItem.branchId.isBlank() || existingItem.branchId != item.branchId) {
+            throw IllegalArgumentException("Cross-branch or missing tenant branch deletion forbidden: existing item branch is '${existingItem.branchId}' but requested branch is '${item.branchId}'")
         }
-        val existingBatches = getBatchesForItemDirect(item.id)
-        val activeOrStockedBatches = existingBatches.filter { it.status == BatchStatus.ACTIVE || it.stockQuantity > 0 }
-        if (activeOrStockedBatches.isNotEmpty()) {
-            throw IllegalStateException("Cannot hard-delete item ${item.id} (${item.name}): item has active batches or remaining stock (${activeOrStockedBatches.sumOf { it.stockQuantity }} units). Decommission or deplete stock first.")
-        }
+        val existingBatches = getBatchesForItemAndBranchDirect(item.id, item.branchId)
         val totalBatchesCount = existingBatches.size
         val ledgerCount = getLedgerEntryCountForItem(item.id)
         val saleAllocationCount = getSaleAllocationCountForItem(item.id)
         if (totalBatchesCount > 0 || ledgerCount > 0 || saleAllocationCount > 0) {
-            throw IllegalStateException("Cannot hard-delete item ${item.id} (${item.name}): item has historical physical lineage (batches=$totalBatchesCount, ledger=$ledgerCount, sales=$saleAllocationCount). Item must be archived or marked inactive, not hard-deleted.")
+            throw IllegalStateException("Cannot hard-delete item ${item.id} (${item.name}): item has physical batch records or historical physical lineage (batches=$totalBatchesCount, ledger=$ledgerCount, sales=$saleAllocationCount). Item must be archived or marked inactive, not hard-deleted.")
         }
         deleteInventoryItem(item)
         insertOutboxRecord(outbox)
