@@ -1914,31 +1914,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 android.util.Log.e("PharmacyViewModel", "Cannot recalculate item $itemId: missing tenant lineage. Failing closed.")
                 return
             }
-            var activeBatches = repository.getActiveBatchesForItemAndBranchDirect(itemId, item.branchId)
+            val activeBatches = repository.getActiveBatchesForItemAndBranchDirect(itemId, item.branchId)
             val now = System.currentTimeMillis()
             if (activeBatches.isEmpty() && item.stockQuantity > 0) {
-                val legacyBatchNumber = if (item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None") {
-                    item.batchNumber
-                } else {
-                    "MIGRATED-LEGACY-${item.id}"
-                }
-                val migrationBatch = com.example.data.InventoryBatch(
-                    inventoryItemId = item.id,
-                    batchNumber = legacyBatchNumber,
-                    stockQuantity = item.stockQuantity,
-                    expiryDate = if (item.expiryDate > 0) item.expiryDate else 0L,
-                    price = item.price,
-                    costPrice = 0.0,
-                    receivedAt = if (item.lastUpdated > 0) item.lastUpdated else now,
-                    branchId = item.branchId,
-                    version = 1L,
-                    updatedAt = now,
-                    originatingUserUid = item.originatingUserUid,
-                    globalId = java.util.UUID.randomUUID().toString(),
-                    status = com.example.data.BatchStatus.ACTIVE
-                )
-                val insertedId = repository.insertInventoryBatch(migrationBatch)
-                activeBatches = listOf(migrationBatch.copy(id = insertedId.toInt()))
+                android.util.Log.e("PharmacyViewModel", "Integrity violation: Item $itemId claims stockQuantity=${item.stockQuantity} but has 0 active batches in branch ${item.branchId}.")
             }
 
             val totalStock = activeBatches.sumOf { it.stockQuantity }
@@ -2110,31 +2089,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val itemBranchId = item.branchId
                 val itemUserUid = item.originatingUserUid
                 val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
-                var batches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
-                if (batches.isEmpty() && item.stockQuantity > 0) {
-                    val legacyBatchNumber = if (item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None") {
-                        item.batchNumber
-                    } else {
-                        "MIGRATED-LEGACY-${item.id}"
-                    }
-                    val migrationBatch = com.example.data.InventoryBatch(
-                        inventoryItemId = item.id,
-                        batchNumber = legacyBatchNumber,
-                        stockQuantity = item.stockQuantity,
-                        expiryDate = if (item.expiryDate > 0) item.expiryDate else 0L,
-                        price = item.price,
-                        costPrice = 0.0,
-                        receivedAt = if (item.lastUpdated > 0) item.lastUpdated else now,
-                        branchId = itemBranchId,
-                        version = 1L,
-                        updatedAt = now,
-                        originatingUserUid = itemUserUid,
-                        globalId = java.util.UUID.randomUUID().toString(),
-                        status = com.example.data.BatchStatus.ACTIVE
-                    )
-                    val insertedId = repository.insertInventoryBatch(migrationBatch)
-                    batches = listOf(migrationBatch.copy(id = insertedId.toInt()))
-                }
+                val batches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
                 val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
 
                 if (targetBatchId != null && targetBatchId > 0 && !targetBatchGlobalId.isNullOrBlank()) {
@@ -2150,20 +2105,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val targetBatch: com.example.data.InventoryBatch? = when {
                     targetBatchId != null && targetBatchId > 0 -> activeBatches.find { it.id == targetBatchId }
                     !targetBatchGlobalId.isNullOrBlank() -> activeBatches.find { it.globalId == targetBatchGlobalId }
-                    item.batchNumber.isNotBlank() -> {
+                    item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None" -> {
                         val matching = activeBatches.filter { it.batchNumber == item.batchNumber }
                         if (matching.size == 1) {
                             matching[0]
                         } else if (matching.size > 1) {
                             android.util.Log.e("PharmacyViewModel", "updateStockLevel failed closed: ambiguous batchNumber (${item.batchNumber}) with multiple active lots.")
                             null
-                        } else if (activeBatches.size == 1 && (item.batchNumber == "N/A" || item.batchNumber == "None")) {
-                            activeBatches[0]
                         } else {
                             null
                         }
                     }
-                    activeBatches.size == 1 -> activeBatches[0]
                     else -> null
                 }
 
@@ -2302,31 +2254,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val userUid = authRepository.getCurrentUser()?.uid ?: itemUserUid
             val branchId = item.branchId
 
-            var batches = repository.getBatchesForItemAndBranchDirect(item.id, branchId)
-            if (batches.isEmpty() && item.stockQuantity > 0) {
-                val legacyBatchNumber = if (item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None") {
-                    item.batchNumber
-                } else {
-                    "MIGRATED-LEGACY-${item.id}"
-                }
-                val migrationBatch = com.example.data.InventoryBatch(
-                    inventoryItemId = item.id,
-                    batchNumber = legacyBatchNumber,
-                    stockQuantity = item.stockQuantity,
-                    expiryDate = if (item.expiryDate > 0) item.expiryDate else 0L,
-                    price = item.price,
-                    costPrice = 0.0,
-                    receivedAt = if (item.lastUpdated > 0) item.lastUpdated else now,
-                    branchId = itemBranchId,
-                    version = 1L,
-                    updatedAt = now,
-                    originatingUserUid = itemUserUid,
-                    globalId = java.util.UUID.randomUUID().toString(),
-                    status = com.example.data.BatchStatus.ACTIVE
-                )
-                val insertedId = repository.insertInventoryBatch(migrationBatch)
-                batches = listOf(migrationBatch.copy(id = insertedId.toInt()))
-            }
+            val batches = repository.getBatchesForItemAndBranchDirect(item.id, branchId)
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
 
             if (delta == 0) {
@@ -2376,20 +2304,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val targetBatch: com.example.data.InventoryBatch? = when {
                 targetBatchId != null && targetBatchId > 0 -> activeBatches.find { it.id == targetBatchId }
                 !targetBatchGlobalId.isNullOrBlank() -> activeBatches.find { it.globalId == targetBatchGlobalId }
-                item.batchNumber.isNotBlank() -> {
+                item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None" -> {
                     val matching = activeBatches.filter { it.batchNumber == item.batchNumber }
                     if (matching.size == 1) {
                         matching[0]
                     } else if (matching.size > 1) {
                         android.util.Log.e("PharmacyViewModel", "reconcileItemStock failed closed: ambiguous batchNumber (${item.batchNumber}) with multiple active lots.")
                         null
-                    } else if (activeBatches.size == 1 && (item.batchNumber == "N/A" || item.batchNumber == "None")) {
-                        activeBatches[0]
                     } else {
                         null
                     }
                 }
-                activeBatches.size == 1 -> activeBatches[0]
                 else -> null
             }
 
@@ -3556,31 +3481,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
         if (countedQuantity != null) {
             val delta = countedQuantity - item.stockQuantity
-            var batches = repository.getBatchesForItemAndBranchDirect(item.id, item.branchId)
-            if (batches.isEmpty() && item.stockQuantity > 0) {
-                val legacyBatchNumber = if (item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None") {
-                    item.batchNumber
-                } else {
-                    "MIGRATED-LEGACY-${item.id}"
-                }
-                val migrationBatch = com.example.data.InventoryBatch(
-                    inventoryItemId = item.id,
-                    batchNumber = legacyBatchNumber,
-                    stockQuantity = item.stockQuantity,
-                    expiryDate = if (item.expiryDate > 0) item.expiryDate else 0L,
-                    price = item.price,
-                    costPrice = 0.0,
-                    receivedAt = if (item.lastUpdated > 0) item.lastUpdated else now,
-                    branchId = item.branchId,
-                    version = 1L,
-                    updatedAt = now,
-                    originatingUserUid = item.originatingUserUid,
-                    globalId = java.util.UUID.randomUUID().toString(),
-                    status = com.example.data.BatchStatus.ACTIVE
-                )
-                val insertedId = repository.insertInventoryBatch(migrationBatch)
-                batches = listOf(migrationBatch.copy(id = insertedId.toInt()))
-            }
+            val batches = repository.getBatchesForItemAndBranchDirect(item.id, item.branchId)
             val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
             val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
             val itemBranchId = item.branchId
@@ -3598,20 +3499,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val targetBatch: com.example.data.InventoryBatch? = when {
                 task.inventoryBatchId != null && task.inventoryBatchId > 0 -> activeBatches.find { it.id == task.inventoryBatchId }
                 !task.inventoryBatchGlobalId.isNullOrBlank() -> activeBatches.find { it.globalId == task.inventoryBatchGlobalId }
-                item.batchNumber.isNotBlank() -> {
+                item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None" -> {
                     val matching = activeBatches.filter { it.batchNumber == item.batchNumber }
                     if (matching.size == 1) {
                         matching[0]
                     } else if (matching.size > 1) {
                         android.util.Log.e("PharmacyViewModel", "resolveDiscrepancy failed closed: ambiguous batchNumber (${item.batchNumber}) with multiple active lots.")
                         null
-                    } else if (activeBatches.size == 1 && (item.batchNumber == "N/A" || item.batchNumber == "None")) {
-                        activeBatches[0]
                     } else {
                         null
                     }
                 }
-                activeBatches.size == 1 -> activeBatches[0]
                 else -> null
             }
 
