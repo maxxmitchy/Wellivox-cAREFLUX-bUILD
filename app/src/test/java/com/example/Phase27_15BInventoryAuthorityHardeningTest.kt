@@ -1818,4 +1818,489 @@ class Phase27_15BInventoryAuthorityHardeningTest {
             assertEquals(0, storedItem!!.stockQuantity)
         }
     }
+
+    @Test
+    fun testInventoryMutation_rollsBackCompletely_whenOutboxPayloadIsMalformed() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val item = InventoryItem(
+                id = 990,
+                name = "Cephalexin",
+                dosage = "500mg",
+                stockQuantity = 50,
+                minRequiredStock = 10,
+                category = "Antibiotic",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryItem(item)
+
+            val batchA = InventoryBatch(
+                id = 99001,
+                inventoryItemId = 990,
+                batchNumber = "CEP-LOT-01",
+                stockQuantity = 50,
+                expiryDate = now + 100000000L,
+                price = 200.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-cep-001",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryBatch(batchA)
+
+            val task = OperationTask(
+                id = 9901,
+                title = "Audit Cephalexin",
+                description = "Task desc",
+                urgency = "MEDIUM",
+                category = "AUDIT",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 990,
+                inventoryBatchId = 99001,
+                isCompleted = false
+            )
+            repository.insertOperationTask(task)
+
+            val ledgerEntry = InventoryLedgerEntry(
+                inventoryItemId = 990,
+                itemName = "Cephalexin",
+                batchNumber = "CEP-LOT-01",
+                transactionType = "ADJUSTMENT",
+                debitAccount = "EXPENSE:Adjustment",
+                creditAccount = "BRANCH:branch-alpha",
+                quantity = 20,
+                unitPrice = 200.0,
+                totalValue = 4000.0,
+                referenceId = "REF_TEST_MALFORMED",
+                actorName = "Tester",
+                notes = "Adjustment note",
+                timestamp = now,
+                branchId = "branch-alpha"
+            )
+
+            // Intentionally malformed JSON in INVENTORY outbox record
+            val malformedOutbox = SyncOutboxRecord(
+                branchId = "branch-alpha",
+                entityType = "INVENTORY",
+                entityId = "990",
+                operationType = "UPSERT",
+                payloadJson = "MALFORMED_INVALID_JSON{{{",
+                originatingUserUid = "user-uid-001"
+            )
+
+            val mutatedBatch = batchA.copy(stockQuantity = 30)
+            val updatedTask = task.copy(isCompleted = true, verifiedBy = "Tester")
+
+            // Transaction MUST throw and fail closed
+            assertThrows(Exception::class.java) {
+                runBlocking {
+                    repository.executeInventoryBatchMutationTransaction(
+                        updatedItem = item,
+                        updatedBatches = listOf(mutatedBatch),
+                        ledgerEntry = ledgerEntry,
+                        outboxRecord = malformedOutbox,
+                        taskToUpdate = updatedTask
+                    )
+                }
+            }
+
+            // Verify COMPLETE ROLLBACK:
+            // 1. Batch remains unchanged (50, not 30)
+            val storedBatch = repository.getBatchById(99001)
+            assertNotNull(storedBatch)
+            assertEquals("Batch stock must remain 50 after rollback", 50, storedBatch!!.stockQuantity)
+
+            // 2. Inventory item stockQuantity remains unchanged (50, not 30)
+            val storedItem = repository.getInventoryItemById(990)
+            assertNotNull(storedItem)
+            assertEquals("Item stock must remain 50 after rollback", 50, storedItem!!.stockQuantity)
+
+            // 3. No ledger entry inserted
+            val ledgers = repository.allInventoryLedgerEntries.first().filter { it.inventoryItemId == 990 }
+            assertTrue("No ledger entries must be persisted after rollback", ledgers.isEmpty())
+
+            // 4. No outbox records inserted
+            val outboxList = database.pharmacyDao().getPendingOutboxRecords().filter { it.entityId == "990" }
+            assertTrue("No outbox records must be persisted after rollback", outboxList.isEmpty())
+
+            // 5. OperationTask remains uncompleted
+            val storedTask = repository.getOperationTaskById(9901)
+            assertNotNull(storedTask)
+            assertFalse("Task must remain uncompleted after rollback", storedTask!!.isCompleted)
+        }
+    }
+
+    @Test
+    fun testAuthoritativeQuarantineAggregateUsesPersistedDatabaseTruthNotSnapshot() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val item = InventoryItem(
+                id = 991,
+                name = "Doxycycline",
+                dosage = "100mg",
+                stockQuantity = 80,
+                minRequiredStock = 10,
+                category = "Antibiotic",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryItem(item)
+
+            val batchA = InventoryBatch(
+                id = 99101,
+                inventoryItemId = 991,
+                batchNumber = "DOX-LOT-A",
+                stockQuantity = 50,
+                expiryDate = now + 200000L,
+                price = 100.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-dox-001",
+                originatingUserUid = "user-uid-001"
+            )
+            val batchB = InventoryBatch(
+                id = 99102,
+                inventoryItemId = 991,
+                batchNumber = "DOX-LOT-B",
+                stockQuantity = 30,
+                expiryDate = now + 90000000L,
+                price = 100.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-dox-002",
+                originatingUserUid = "user-uid-001"
+            )
+            repository.insertInventoryBatch(batchA)
+            repository.insertInventoryBatch(batchB)
+
+            val task = OperationTask(
+                id = 9911,
+                title = "Quarantine Expiring Doxycycline Lot A",
+                description = "Expiring",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 991,
+                inventoryBatchId = 99101,
+                isCompleted = false
+            )
+            repository.insertOperationTask(task)
+
+            // Concurrent or prior mutation changes Batch B to 20
+            val mutatedBatchB = batchB.copy(stockQuantity = 20)
+            repository.updateInventoryBatch(mutatedBatchB)
+
+            // Execute quarantine on Batch A
+            val success = repository.executeQuarantineTaskAuthoritativeTransaction(
+                taskId = 9911,
+                targetItemId = 991,
+                branchId = "branch-alpha",
+                actorName = "Dr. Pharmacist",
+                actorUid = "user-uid-001",
+                targetBatchId = 99101,
+                targetBatchGlobalId = "g-dox-001"
+            )
+            assertTrue("Quarantine must succeed", success)
+
+            val storedA = repository.getBatchById(99101)
+            assertEquals(BatchStatus.QUARANTINED, storedA!!.status)
+
+            val storedB = repository.getBatchById(99102)
+            assertEquals(BatchStatus.ACTIVE, storedB!!.status)
+            assertEquals(20, storedB!!.stockQuantity)
+
+            // Stored parent item must reflect persisted DB state: exactly 20 (not 80 - 50 = 30)
+            val updatedItem = repository.getInventoryItemById(991)
+            assertEquals(20, updatedItem!!.stockQuantity)
+
+            // Outbox record must also contain 20
+            val invOutbox = database.pharmacyDao().getPendingOutboxRecords().firstOrNull { it.entityType == "INVENTORY" && it.entityId == "991" }
+            assertNotNull(invOutbox)
+            val json = JSONObject(invOutbox!!.payloadJson)
+            assertEquals(20, json.getInt("stockQuantity"))
+        }
+    }
+
+    @Test
+    fun testTaskToBatchLineageDeterministicMatrix() {
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val itemA = InventoryItem(
+                id = 992,
+                name = "Paracetamol",
+                dosage = "500mg",
+                stockQuantity = 100,
+                minRequiredStock = 10,
+                category = "Analgesic",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001"
+            )
+            val itemB = InventoryItem(
+                id = 993,
+                name = "Paracetamol",
+                dosage = "500mg",
+                stockQuantity = 50,
+                minRequiredStock = 10,
+                category = "Analgesic",
+                branchId = "branch-beta",
+                originatingUserUid = "user-uid-beta"
+            )
+            repository.insertInventoryItem(itemA)
+            repository.insertInventoryItem(itemB)
+
+            val batch1 = InventoryBatch(
+                id = 99201,
+                inventoryItemId = 992,
+                batchNumber = "PCM-LOT-01",
+                stockQuantity = 40,
+                expiryDate = now + 100000L,
+                price = 50.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-pcm-01",
+                originatingUserUid = "user-uid-001"
+            )
+            val batchSibling = InventoryBatch(
+                id = 99202,
+                inventoryItemId = 992,
+                batchNumber = "PCM-LOT-02",
+                stockQuantity = 60,
+                expiryDate = now + 200000000L,
+                price = 50.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-alpha",
+                globalId = "g-pcm-02",
+                originatingUserUid = "user-uid-001"
+            )
+            val batchInactive = InventoryBatch(
+                id = 99203,
+                inventoryItemId = 992,
+                batchNumber = "PCM-LOT-03",
+                stockQuantity = 10,
+                expiryDate = now + 50000L,
+                price = 50.0,
+                status = BatchStatus.DAMAGED,
+                branchId = "branch-alpha",
+                globalId = "g-pcm-03",
+                originatingUserUid = "user-uid-001"
+            )
+            val batchBeta = InventoryBatch(
+                id = 99301,
+                inventoryItemId = 993,
+                batchNumber = "PCM-LOT-BETA",
+                stockQuantity = 50,
+                expiryDate = now + 100000L,
+                price = 50.0,
+                status = BatchStatus.ACTIVE,
+                branchId = "branch-beta",
+                globalId = "g-pcm-beta-01",
+                originatingUserUid = "user-uid-beta"
+            )
+            repository.insertInventoryBatch(batch1)
+            repository.insertInventoryBatch(batchSibling)
+            repository.insertInventoryBatch(batchInactive)
+            repository.insertInventoryBatch(batchBeta)
+
+            // 1. Wrong Batch ID fails closed
+            val taskWrongId = OperationTask(
+                id = 9921,
+                title = "Wrong Batch ID Task",
+                description = "Desc",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 992,
+                inventoryBatchId = 99999, // Non-existent
+                isCompleted = false
+            )
+            repository.insertOperationTask(taskWrongId)
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    repository.executeQuarantineTaskAuthoritativeTransaction(
+                        taskId = 9921,
+                        targetItemId = 992,
+                        branchId = "branch-alpha",
+                        actorName = "Tester",
+                        actorUid = "user-uid-001",
+                        targetBatchId = 99999
+                    )
+                }
+            }
+
+            // 2. Wrong Global ID fails closed
+            val taskWrongGlobalId = OperationTask(
+                id = 9922,
+                title = "Wrong Global ID Task",
+                description = "Desc",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 992,
+                inventoryBatchId = 99201,
+                inventoryBatchGlobalId = "wrong-global-id",
+                isCompleted = false
+            )
+            repository.insertOperationTask(taskWrongGlobalId)
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    repository.executeQuarantineTaskAuthoritativeTransaction(
+                        taskId = 9922,
+                        targetItemId = 992,
+                        branchId = "branch-alpha",
+                        actorName = "Tester",
+                        actorUid = "user-uid-001",
+                        targetBatchId = 99201,
+                        targetBatchGlobalId = "wrong-global-id"
+                    )
+                }
+            }
+
+            // 3. ID / Global ID conflict between task & call params fails closed
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    repository.executeQuarantineTaskAuthoritativeTransaction(
+                        taskId = 9922,
+                        targetItemId = 992,
+                        branchId = "branch-alpha",
+                        actorName = "Tester",
+                        actorUid = "user-uid-001",
+                        targetBatchId = 99202 // Conflict with task's 99201
+                    )
+                }
+            }
+
+            // 4. Cross-branch target fails closed
+            val taskBeta = OperationTask(
+                id = 9923,
+                title = "Beta Task",
+                description = "Desc",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-beta",
+                originatingUserUid = "user-uid-beta",
+                inventoryItemId = 993,
+                inventoryBatchId = 99301,
+                isCompleted = false
+            )
+            repository.insertOperationTask(taskBeta)
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    repository.executeQuarantineTaskAuthoritativeTransaction(
+                        taskId = 9923,
+                        targetItemId = 993,
+                        branchId = "branch-alpha", // Actor in alpha targeting beta task
+                        actorName = "Tester",
+                        actorUid = "user-uid-001",
+                        targetBatchId = 99301
+                    )
+                }
+            }
+
+            // 5. Inactive target fails closed
+            val taskInactive = OperationTask(
+                id = 9924,
+                title = "Inactive Task",
+                description = "Desc",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 992,
+                inventoryBatchId = 99203,
+                isCompleted = false
+            )
+            repository.insertOperationTask(taskInactive)
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking {
+                    repository.executeQuarantineTaskAuthoritativeTransaction(
+                        taskId = 9924,
+                        targetItemId = 992,
+                        branchId = "branch-alpha",
+                        actorName = "Tester",
+                        actorUid = "user-uid-001",
+                        targetBatchId = 99203
+                    )
+                }
+            }
+
+            // 6. Missing identity (both null) fails closed
+            val taskMissingId = OperationTask(
+                id = 9925,
+                title = "Missing ID Task",
+                description = "Desc",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 992,
+                inventoryBatchId = null,
+                inventoryBatchGlobalId = null,
+                isCompleted = false
+            )
+            repository.insertOperationTask(taskMissingId)
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    repository.executeQuarantineTaskAuthoritativeTransaction(
+                        taskId = 9925,
+                        targetItemId = 992,
+                        branchId = "branch-alpha",
+                        actorName = "Tester",
+                        actorUid = "user-uid-001",
+                        targetBatchId = null,
+                        targetBatchGlobalId = null
+                    )
+                }
+            }
+
+            // 7. Verify zero side effects on sibling batch and database truth
+            val sibling = repository.getBatchById(99202)
+            assertNotNull(sibling)
+            assertEquals("Sibling batch must remain ACTIVE and untouched", BatchStatus.ACTIVE, sibling!!.status)
+            assertEquals(60, sibling.stockQuantity)
+
+            // 8. Correct identity succeeds deterministically and ONLY mutates target batch
+            val taskValid = OperationTask(
+                id = 9926,
+                title = "Valid Task",
+                description = "Desc",
+                urgency = "HIGH",
+                category = "EXPIRY",
+                branchId = "branch-alpha",
+                originatingUserUid = "user-uid-001",
+                inventoryItemId = 992,
+                inventoryBatchId = 99201,
+                inventoryBatchGlobalId = "g-pcm-01",
+                isCompleted = false
+            )
+            repository.insertOperationTask(taskValid)
+
+            val validSuccess = repository.executeQuarantineTaskAuthoritativeTransaction(
+                taskId = 9926,
+                targetItemId = 992,
+                branchId = "branch-alpha",
+                actorName = "Pharmacist",
+                actorUid = "user-uid-001",
+                targetBatchId = 99201,
+                targetBatchGlobalId = "g-pcm-01"
+            )
+            assertTrue("Valid deterministic quarantine must succeed", validSuccess)
+
+            val quarantinedTarget = repository.getBatchById(99201)
+            assertEquals(BatchStatus.QUARANTINED, quarantinedTarget!!.status)
+
+            // Sibling batch STILL active and untouched
+            val siblingAfter = repository.getBatchById(99202)
+            assertEquals(BatchStatus.ACTIVE, siblingAfter!!.status)
+            assertEquals(60, siblingAfter.stockQuantity)
+
+            // Item stock = active sibling sum = 60
+            val itemAfter = repository.getInventoryItemById(992)
+            assertEquals(60, itemAfter!!.stockQuantity)
+        }
+    }
 }

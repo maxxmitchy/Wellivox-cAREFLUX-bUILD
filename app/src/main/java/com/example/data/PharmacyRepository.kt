@@ -95,8 +95,8 @@ class PharmacyRepository(
         branchId: String,
         actorName: String,
         actorUid: String,
-        targetBatchId: Int?,
-        targetBatchGlobalId: String?,
+        targetBatchId: Int? = null,
+        targetBatchGlobalId: String? = null,
         verificationNotes: String? = null,
         verificationChannel: String = "SYSTEM_NOTIFICATION_SHADE"
     ): Boolean {

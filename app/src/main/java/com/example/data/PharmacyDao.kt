@@ -582,7 +582,7 @@ interface PharmacyDao {
                 json.put("lastUpdated", now)
                 outboxRecord.copy(payloadJson = json.toString())
             } catch (e: Exception) {
-                outboxRecord
+                throw IllegalStateException("Failed to construct authoritative INVENTORY outbox record with calculated aggregate $calculatedTotalStock: ${e.message}", e)
             }
         } else {
             outboxRecord
