@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -276,6 +277,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val inventoryLedgerEntries: StateFlow<List<com.example.data.InventoryLedgerEntry>>
     val saleTransactions: StateFlow<List<SaleTransaction>>
     val paymentTransactions: StateFlow<List<com.example.data.PaymentTransaction>>
+    val suppliers: StateFlow<List<Supplier>>
+    val purchaseOrders: StateFlow<List<PurchaseOrder>>
+    val purchaseReceipts: StateFlow<List<PurchaseReceiptRecord>>
     
     private val _lastFailedSmsLog = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.OutboundSmsLog?>(null)
     val lastFailedSmsLog: StateFlow<com.example.data.OutboundSmsLog?> = _lastFailedSmsLog.asStateFlow()
@@ -1062,6 +1066,33 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         paymentTransactions = @OptIn(ExperimentalCoroutinesApi::class) _currentPharmacistBranchId.flatMapLatest { branch ->
             val b = branch ?: ""
             if (b.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.getPaymentsForBranch(b)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+        suppliers = @OptIn(ExperimentalCoroutinesApi::class) _currentPharmacistBranchId.flatMapLatest { branch ->
+            val b = branch ?: ""
+            if (b.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.getSuppliersByBranch(b)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+        purchaseOrders = @OptIn(ExperimentalCoroutinesApi::class) _currentPharmacistBranchId.flatMapLatest { branch ->
+            val b = branch ?: ""
+            if (b.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.getPurchaseOrdersByBranch(b)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+        purchaseReceipts = @OptIn(ExperimentalCoroutinesApi::class) _currentPharmacistBranchId.flatMapLatest { branch ->
+            val b = branch ?: ""
+            if (b.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.getPurchaseReceiptsByBranch(b)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -8576,6 +8607,557 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             } catch (e: Exception) {
                 e.printStackTrace()
                 onFinished(false, "Workspace initialization failed: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    // ==========================================
+    // PHASE 27.16: PROCUREMENT VIEWMODEL OPERATIONS
+    // ==========================================
+
+    fun getPurchaseOrderLinesFlow(poId: Long): Flow<List<PurchaseOrderLine>> =
+        repository.getPurchaseOrderLinesByPoIdFlow(poId)
+
+    fun createSupplier(
+        name: String,
+        contactPerson: String = "",
+        email: String = "",
+        phone: String = "",
+        address: String = "",
+        paymentTerms: String = "Net 30",
+        leadTimeDays: Int = 3,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    onResult(false, "Tenant lineage missing: cannot create supplier without active branch and user.")
+                    return@launch
+                }
+                if (name.trim().isBlank()) {
+                    onResult(false, "Supplier name cannot be blank.")
+                    return@launch
+                }
+
+                val now = System.currentTimeMillis()
+                val globalId = java.util.UUID.randomUUID().toString()
+                val supplier = Supplier(
+                    id = 0,
+                    globalId = globalId,
+                    branchId = branchId,
+                    name = name.trim(),
+                    contactPerson = contactPerson.trim(),
+                    email = email.trim(),
+                    phone = phone.trim(),
+                    address = address.trim(),
+                    paymentTerms = paymentTerms.trim(),
+                    leadTimeDays = if (leadTimeDays > 0) leadTimeDays else 3,
+                    isActive = true,
+                    createdAt = now,
+                    updatedAt = now,
+                    originatingUserUid = userUid,
+                    version = 1L
+                )
+                repository.insertSupplier(supplier)
+
+                val payloadMap = mapOf(
+                    "globalId" to globalId,
+                    "branchId" to branchId,
+                    "name" to supplier.name,
+                    "contactPerson" to supplier.contactPerson,
+                    "email" to supplier.email,
+                    "phone" to supplier.phone,
+                    "address" to supplier.address,
+                    "paymentTerms" to supplier.paymentTerms,
+                    "leadTimeDays" to supplier.leadTimeDays,
+                    "isActive" to supplier.isActive,
+                    "createdAt" to now,
+                    "updatedAt" to now,
+                    "originatingUserUid" to userUid,
+                    "version" to 1L
+                )
+                val outbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "SUPPLIER",
+                    entityId = globalId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(payloadMap).toString(),
+                    originatingUserUid = userUid
+                )
+                repository.insertOutboxRecord(outbox)
+
+                logAuditTrail("SUPPLIER_CREATE", "Registered vendor '${supplier.name}' with terms '${supplier.paymentTerms}'.")
+                onResult(true, "Supplier '${supplier.name}' created successfully.")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onResult(false, "Failed to create supplier: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun createPurchaseOrder(
+        supplierId: Long,
+        supplierName: String,
+        expectedDeliveryDate: Long = 0L,
+        notes: String = "",
+        lineItems: List<Triple<Long, Int, Double>>, // inventoryItemId, quantityOrdered, unitCost
+        onResult: (Boolean, String, Long?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    onResult(false, "Tenant lineage missing: cannot create purchase order.", null)
+                    return@launch
+                }
+                if (lineItems.isEmpty()) {
+                    onResult(false, "A purchase order must have at least one line item.", null)
+                    return@launch
+                }
+
+                val now = System.currentTimeMillis()
+                val poGlobalId = java.util.UUID.randomUUID().toString()
+                val clientTxId = "TX-PO-${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(6)}"
+                val poNumber = "PO-${(System.currentTimeMillis() % 100000).toString().padStart(5, '0')}"
+
+                var totalPoCost = 0.0
+                val poLines = mutableListOf<PurchaseOrderLine>()
+                val outboxRecords = mutableListOf<com.example.data.sync.SyncOutboxRecord>()
+
+                for (triple in lineItems) {
+                    val (itemId, qty, cost) = triple
+                    if (qty <= 0 || cost <= 0.0) {
+                        onResult(false, "Invalid quantity ($qty) or unit cost ($cost) on line item.", null)
+                        return@launch
+                    }
+                    val item = repository.getInventoryItemById(itemId.toInt())
+                        ?: throw IllegalArgumentException("Inventory item $itemId not found")
+                    if (item.branchId != branchId) {
+                        throw IllegalArgumentException("Branch mismatch on inventory item $itemId")
+                    }
+
+                    val lineCost = qty * cost
+                    totalPoCost += lineCost
+                    val lineGlobalId = java.util.UUID.randomUUID().toString()
+
+                    val line = PurchaseOrderLine(
+                        id = 0,
+                        lineGlobalId = lineGlobalId,
+                        poId = 0L,
+                        poGlobalId = poGlobalId,
+                        clientTransactionId = clientTxId,
+                        branchId = branchId,
+                        inventoryItemId = itemId,
+                        productNameSnapshot = item.name,
+                        dosageSnapshot = item.dosage,
+                        quantityOrdered = qty,
+                        quantityReceived = 0,
+                        unitCost = cost,
+                        totalCost = lineCost,
+                        status = PurchaseOrderLine.STATUS_PENDING,
+                        createdAt = now,
+                        updatedAt = now,
+                        originatingUserUid = userUid,
+                        version = 1L
+                    )
+                    poLines.add(line)
+
+                    val linePayload = mapOf(
+                        "lineGlobalId" to lineGlobalId,
+                        "poGlobalId" to poGlobalId,
+                        "clientTransactionId" to clientTxId,
+                        "branchId" to branchId,
+                        "inventoryItemId" to itemId,
+                        "productNameSnapshot" to item.name,
+                        "dosageSnapshot" to item.dosage,
+                        "quantityOrdered" to qty,
+                        "quantityReceived" to 0,
+                        "unitCost" to cost,
+                        "totalCost" to lineCost,
+                        "status" to PurchaseOrderLine.STATUS_PENDING,
+                        "createdAt" to now,
+                        "updatedAt" to now,
+                        "originatingUserUid" to userUid,
+                        "version" to 1L
+                    )
+                    outboxRecords.add(
+                        com.example.data.sync.SyncOutboxRecord(
+                            branchId = branchId,
+                            entityType = "PURCHASE_ORDER_LINE",
+                            entityId = lineGlobalId,
+                            operationType = "UPSERT",
+                            payloadJson = org.json.JSONObject(linePayload).toString(),
+                            clientTransactionId = clientTxId,
+                            originatingUserUid = userUid
+                        )
+                    )
+                }
+
+                val po = PurchaseOrder(
+                    id = 0,
+                    poGlobalId = poGlobalId,
+                    clientTransactionId = clientTxId,
+                    poNumber = poNumber,
+                    branchId = branchId,
+                    supplierId = supplierId,
+                    supplierNameSnapshot = supplierName.trim(),
+                    status = PurchaseOrder.STATUS_DRAFT,
+                    orderDate = now,
+                    expectedDeliveryDate = expectedDeliveryDate,
+                    totalCost = totalPoCost,
+                    notes = notes.trim(),
+                    createdAt = now,
+                    updatedAt = now,
+                    originatingUserUid = userUid,
+                    version = 1L
+                )
+
+                val poPayload = mapOf(
+                    "poGlobalId" to poGlobalId,
+                    "clientTransactionId" to clientTxId,
+                    "poNumber" to poNumber,
+                    "branchId" to branchId,
+                    "supplierId" to supplierId,
+                    "supplierNameSnapshot" to supplierName.trim(),
+                    "status" to PurchaseOrder.STATUS_DRAFT,
+                    "orderDate" to now,
+                    "expectedDeliveryDate" to expectedDeliveryDate,
+                    "totalCost" to totalPoCost,
+                    "notes" to notes.trim(),
+                    "createdAt" to now,
+                    "updatedAt" to now,
+                    "originatingUserUid" to userUid,
+                    "version" to 1L
+                )
+                outboxRecords.add(
+                    com.example.data.sync.SyncOutboxRecord(
+                        branchId = branchId,
+                        entityType = "PURCHASE_ORDER",
+                        entityId = poGlobalId,
+                        operationType = "UPSERT",
+                        payloadJson = org.json.JSONObject(poPayload).toString(),
+                        clientTransactionId = clientTxId,
+                        originatingUserUid = userUid
+                    )
+                )
+
+                val poId = repository.executePurchaseOrderCreationTransaction(po, poLines, outboxRecords)
+                logAuditTrail("PO_CREATE", "Drafted Purchase Order #$poNumber with ${poLines.size} items totaling ₦$totalPoCost for $supplierName.")
+                onResult(true, "Purchase Order #$poNumber created successfully.", poId)
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onResult(false, "Failed to create Purchase Order: ${e.localizedMessage}", null)
+            }
+        }
+    }
+
+    fun approvePurchaseOrder(poId: Long, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    onResult(false, "Tenant lineage missing.")
+                    return@launch
+                }
+
+                val po = repository.getPurchaseOrderById(poId)
+                    ?: throw IllegalArgumentException("Purchase Order $poId not found")
+                if (po.branchId != branchId) {
+                    throw IllegalArgumentException("Branch mismatch on Purchase Order $poId")
+                }
+
+                val now = System.currentTimeMillis()
+                val poPayload = mapOf(
+                    "poGlobalId" to po.poGlobalId,
+                    "status" to PurchaseOrder.STATUS_APPROVED,
+                    "approvedAt" to now,
+                    "approvedByUserUid" to userUid,
+                    "updatedAt" to now,
+                    "version" to po.version + 1L
+                )
+                val outbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "PURCHASE_ORDER",
+                    entityId = po.poGlobalId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(poPayload).toString(),
+                    clientTransactionId = po.clientTransactionId,
+                    originatingUserUid = userUid
+                )
+
+                repository.executePurchaseOrderStatusTransitionTransaction(
+                    poId = poId,
+                    newStatus = PurchaseOrder.STATUS_APPROVED,
+                    branchId = branchId,
+                    userUid = userUid,
+                    outboxRecord = outbox
+                )
+
+                logAuditTrail("PO_APPROVE", "Approved Purchase Order #${po.poNumber} for vendor '${po.supplierNameSnapshot}'.")
+                onResult(true, "Purchase Order #${po.poNumber} approved.")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onResult(false, "Approval failed: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun orderPurchaseOrder(poId: Long, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    onResult(false, "Tenant lineage missing.")
+                    return@launch
+                }
+
+                val po = repository.getPurchaseOrderById(poId)
+                    ?: throw IllegalArgumentException("Purchase Order $poId not found")
+                if (po.branchId != branchId) {
+                    throw IllegalArgumentException("Branch mismatch on Purchase Order $poId")
+                }
+
+                val now = System.currentTimeMillis()
+                val poPayload = mapOf(
+                    "poGlobalId" to po.poGlobalId,
+                    "status" to PurchaseOrder.STATUS_ORDERED,
+                    "updatedAt" to now,
+                    "version" to po.version + 1L
+                )
+                val outbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "PURCHASE_ORDER",
+                    entityId = po.poGlobalId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(poPayload).toString(),
+                    clientTransactionId = po.clientTransactionId,
+                    originatingUserUid = userUid
+                )
+
+                repository.executePurchaseOrderStatusTransitionTransaction(
+                    poId = poId,
+                    newStatus = PurchaseOrder.STATUS_ORDERED,
+                    branchId = branchId,
+                    userUid = userUid,
+                    outboxRecord = outbox
+                )
+
+                logAuditTrail("PO_DISPATCH", "Dispatched Purchase Order #${po.poNumber} to vendor '${po.supplierNameSnapshot}'.")
+                onResult(true, "Purchase Order #${po.poNumber} dispatched to vendor.")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onResult(false, "Dispatch failed: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun cancelPurchaseOrder(poId: Long, reason: String = "", onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    onResult(false, "Tenant lineage missing.")
+                    return@launch
+                }
+
+                val po = repository.getPurchaseOrderById(poId)
+                    ?: throw IllegalArgumentException("Purchase Order $poId not found")
+                if (po.branchId != branchId) {
+                    throw IllegalArgumentException("Branch mismatch on Purchase Order $poId")
+                }
+
+                val now = System.currentTimeMillis()
+                val poPayload = mapOf(
+                    "poGlobalId" to po.poGlobalId,
+                    "status" to PurchaseOrder.STATUS_CANCELLED,
+                    "notes" to (if (reason.isNotBlank()) "${po.notes} [Cancelled: $reason]" else po.notes),
+                    "updatedAt" to now,
+                    "version" to po.version + 1L
+                )
+                val outbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "PURCHASE_ORDER",
+                    entityId = po.poGlobalId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(poPayload).toString(),
+                    clientTransactionId = po.clientTransactionId,
+                    originatingUserUid = userUid
+                )
+
+                repository.executePurchaseOrderStatusTransitionTransaction(
+                    poId = poId,
+                    newStatus = PurchaseOrder.STATUS_CANCELLED,
+                    branchId = branchId,
+                    userUid = userUid,
+                    outboxRecord = outbox
+                )
+
+                logAuditTrail("PO_CANCEL", "Cancelled Purchase Order #${po.poNumber}. Reason: ${reason.ifBlank { "N/A" }}")
+                onResult(true, "Purchase Order #${po.poNumber} cancelled.")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onResult(false, "Cancellation failed: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun receiveGoodsReceipt(
+        poId: Long,
+        poLineId: Long,
+        quantityReceived: Int,
+        batchNumber: String,
+        expiryDate: Long,
+        unitCost: Double,
+        supplierInvoiceNumber: String = "",
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    onResult(false, "Tenant lineage missing: cannot receive goods.")
+                    return@launch
+                }
+                if (quantityReceived <= 0) {
+                    onResult(false, "Received quantity must be greater than zero.")
+                    return@launch
+                }
+                if (batchNumber.trim().isBlank()) {
+                    onResult(false, "A valid batch number is required for receiving goods.")
+                    return@launch
+                }
+                if (expiryDate <= System.currentTimeMillis()) {
+                    onResult(false, "Expiry date must be in the future.")
+                    return@launch
+                }
+
+                val po = repository.getPurchaseOrderById(poId)
+                    ?: throw IllegalArgumentException("Purchase Order $poId not found")
+                val line = repository.getPurchaseOrderLineById(poLineId)
+                    ?: throw IllegalArgumentException("Purchase Order Line $poLineId not found")
+
+                val clientTxId = "TX-RCV-${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(6)}"
+                val receiptGlobalId = java.util.UUID.randomUUID().toString()
+                val now = System.currentTimeMillis()
+
+                val receiptPayload = mapOf(
+                    "receiptGlobalId" to receiptGlobalId,
+                    "clientTransactionId" to clientTxId,
+                    "poId" to poId,
+                    "poLineId" to poLineId,
+                    "branchId" to branchId,
+                    "inventoryItemId" to line.inventoryItemId,
+                    "batchNumber" to batchNumber.trim(),
+                    "expiryDate" to expiryDate,
+                    "quantityReceived" to quantityReceived,
+                    "unitCost" to unitCost,
+                    "totalCost" to (unitCost * quantityReceived),
+                    "supplierInvoiceNumber" to supplierInvoiceNumber.trim(),
+                    "receivedAt" to now,
+                    "originatingUserUid" to userUid,
+                    "version" to 1L
+                )
+                val outboxRecords = listOf(
+                    com.example.data.sync.SyncOutboxRecord(
+                        branchId = branchId,
+                        entityType = "PURCHASE_RECEIPT",
+                        entityId = receiptGlobalId,
+                        operationType = "UPSERT",
+                        payloadJson = org.json.JSONObject(receiptPayload).toString(),
+                        clientTransactionId = clientTxId,
+                        originatingUserUid = userUid
+                    )
+                )
+
+                val receiptId = repository.executeGoodsReceiptTransaction(
+                    poId = poId,
+                    poLineId = poLineId,
+                    branchId = branchId,
+                    quantityReceived = quantityReceived,
+                    batchNumber = batchNumber.trim(),
+                    expiryDate = expiryDate,
+                    unitCost = unitCost,
+                    supplierInvoiceNumber = supplierInvoiceNumber.trim(),
+                    clientTransactionId = clientTxId,
+                    receiptGlobalId = receiptGlobalId,
+                    userUid = userUid,
+                    outboxRecords = outboxRecords
+                )
+
+                logAuditTrail("GOODS_RECEIPT", "Received $quantityReceived units of ${line.productNameSnapshot} (Batch: ${batchNumber.trim()}) against PO #${po.poNumber}.")
+                onResult(true, "Successfully received $quantityReceived units into inventory.")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onResult(false, "Goods receipt failed: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun returnGoodsToSupplier(
+        batchId: Long,
+        returnQuantity: Int,
+        supplierName: String,
+        reason: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    onResult(false, "Tenant lineage missing: cannot process supplier return.")
+                    return@launch
+                }
+                if (returnQuantity <= 0) {
+                    onResult(false, "Return quantity must be greater than zero.")
+                    return@launch
+                }
+
+                val clientTxId = "TX-RET-${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(6)}"
+                val now = System.currentTimeMillis()
+                val returnPayload = mapOf(
+                    "clientTransactionId" to clientTxId,
+                    "batchId" to batchId,
+                    "branchId" to branchId,
+                    "returnQuantity" to returnQuantity,
+                    "supplierName" to supplierName.trim(),
+                    "reason" to reason.trim(),
+                    "timestamp" to now,
+                    "originatingUserUid" to userUid
+                )
+                val outbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "SUPPLIER_RETURN",
+                    entityId = clientTxId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(returnPayload).toString(),
+                    clientTransactionId = clientTxId,
+                    originatingUserUid = userUid
+                )
+
+                repository.executeSupplierReturnTransaction(
+                    batchId = batchId,
+                    branchId = branchId,
+                    returnQuantity = returnQuantity,
+                    supplierName = supplierName.trim(),
+                    reason = reason.trim(),
+                    clientTransactionId = clientTxId,
+                    userUid = userUid,
+                    outboxRecord = outbox
+                )
+
+                logAuditTrail("SUPPLIER_RETURN", "Returned $returnQuantity units to vendor '$supplierName'. Reason: $reason")
+                onResult(true, "Supplier return processed successfully.")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onResult(false, "Supplier return failed: ${e.localizedMessage}")
             }
         }
     }

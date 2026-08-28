@@ -801,6 +801,92 @@ class PharmacyRepository(
     suspend fun getBatchAllocationsByClientTransactionId(clientTxId: String): List<SaleLineBatchAllocation> =
         pharmacyDao.getBatchAllocationsByClientTransactionId(clientTxId)
 
+    // ==========================================
+    // PHASE 27.16: PROCUREMENT REPOSITORY OPERATIONS
+    // ==========================================
+
+    // --- Suppliers ---
+    suspend fun insertSupplier(supplier: Supplier): Long = pharmacyDao.insertSupplier(supplier)
+    suspend fun updateSupplier(supplier: Supplier) = pharmacyDao.updateSupplier(supplier)
+    suspend fun deleteSupplier(supplier: Supplier) = pharmacyDao.deleteSupplier(supplier)
+    suspend fun getSupplierById(id: Long): Supplier? = pharmacyDao.getSupplierById(id)
+    suspend fun getSupplierByGlobalId(globalId: String): Supplier? = pharmacyDao.getSupplierByGlobalId(globalId)
+    fun getSuppliersByBranch(branchId: String): Flow<List<Supplier>> = pharmacyDao.getSuppliersByBranch(branchId)
+    suspend fun getSuppliersByBranchDirect(branchId: String): List<Supplier> = pharmacyDao.getSuppliersByBranchDirect(branchId)
+
+    // --- Purchase Orders ---
+    suspend fun insertPurchaseOrder(po: PurchaseOrder): Long = pharmacyDao.insertPurchaseOrder(po)
+    suspend fun updatePurchaseOrder(po: PurchaseOrder) = pharmacyDao.updatePurchaseOrder(po)
+    suspend fun deletePurchaseOrder(po: PurchaseOrder) = pharmacyDao.deletePurchaseOrder(po)
+    suspend fun getPurchaseOrderById(id: Long): PurchaseOrder? = pharmacyDao.getPurchaseOrderById(id)
+    suspend fun getPurchaseOrderByGlobalId(poGlobalId: String): PurchaseOrder? = pharmacyDao.getPurchaseOrderByGlobalId(poGlobalId)
+    suspend fun getPurchaseOrderByClientTransactionId(clientTransactionId: String): PurchaseOrder? = pharmacyDao.getPurchaseOrderByClientTransactionId(clientTransactionId)
+    fun getPurchaseOrdersByBranch(branchId: String): Flow<List<PurchaseOrder>> = pharmacyDao.getPurchaseOrdersByBranch(branchId)
+    suspend fun getPurchaseOrdersByBranchDirect(branchId: String): List<PurchaseOrder> = pharmacyDao.getPurchaseOrdersByBranchDirect(branchId)
+    fun getPurchaseOrdersByStatus(branchId: String, status: String): Flow<List<PurchaseOrder>> = pharmacyDao.getPurchaseOrdersByStatus(branchId, status)
+
+    // --- Purchase Order Lines ---
+    suspend fun insertPurchaseOrderLine(line: PurchaseOrderLine): Long = pharmacyDao.insertPurchaseOrderLine(line)
+    suspend fun insertPurchaseOrderLines(lines: List<PurchaseOrderLine>): List<Long> = pharmacyDao.insertPurchaseOrderLines(lines)
+    suspend fun updatePurchaseOrderLine(line: PurchaseOrderLine) = pharmacyDao.updatePurchaseOrderLine(line)
+    suspend fun getPurchaseOrderLineById(id: Long): PurchaseOrderLine? = pharmacyDao.getPurchaseOrderLineById(id)
+    suspend fun getPurchaseOrderLineByGlobalId(lineGlobalId: String): PurchaseOrderLine? = pharmacyDao.getPurchaseOrderLineByGlobalId(lineGlobalId)
+    suspend fun getPurchaseOrderLinesByPoId(poId: Long): List<PurchaseOrderLine> = pharmacyDao.getPurchaseOrderLinesByPoId(poId)
+    fun getPurchaseOrderLinesByPoIdFlow(poId: Long): Flow<List<PurchaseOrderLine>> = pharmacyDao.getPurchaseOrderLinesByPoIdFlow(poId)
+    suspend fun getPurchaseOrderLinesByPoGlobalId(poGlobalId: String): List<PurchaseOrderLine> = pharmacyDao.getPurchaseOrderLinesByPoGlobalId(poGlobalId)
+
+    // --- Purchase Receipts ---
+    suspend fun insertPurchaseReceiptRecord(receipt: PurchaseReceiptRecord): Long = pharmacyDao.insertPurchaseReceiptRecord(receipt)
+    suspend fun getPurchaseReceiptById(id: Long): PurchaseReceiptRecord? = pharmacyDao.getPurchaseReceiptById(id)
+    suspend fun getPurchaseReceiptByGlobalId(receiptGlobalId: String): PurchaseReceiptRecord? = pharmacyDao.getPurchaseReceiptByGlobalId(receiptGlobalId)
+    suspend fun getPurchaseReceiptByClientTransactionId(clientTransactionId: String): PurchaseReceiptRecord? = pharmacyDao.getPurchaseReceiptByClientTransactionId(clientTransactionId)
+    suspend fun getPurchaseReceiptsByPoId(poId: Long): List<PurchaseReceiptRecord> = pharmacyDao.getPurchaseReceiptsByPoId(poId)
+    fun getPurchaseReceiptsByPoIdFlow(poId: Long): Flow<List<PurchaseReceiptRecord>> = pharmacyDao.getPurchaseReceiptsByPoIdFlow(poId)
+    fun getPurchaseReceiptsByBranch(branchId: String): Flow<List<PurchaseReceiptRecord>> = pharmacyDao.getPurchaseReceiptsByBranch(branchId)
+
+    // --- Atomic Procurement Transactions ---
+    suspend fun executePurchaseOrderCreationTransaction(
+        po: PurchaseOrder,
+        lines: List<PurchaseOrderLine>,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+    ): Long = pharmacyDao.executePurchaseOrderCreationTransaction(po, lines, outboxRecords)
+
+    suspend fun executePurchaseOrderStatusTransitionTransaction(
+        poId: Long,
+        newStatus: String,
+        branchId: String,
+        userUid: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) = pharmacyDao.executePurchaseOrderStatusTransitionTransaction(poId, newStatus, branchId, userUid, outboxRecord)
+
+    suspend fun executeGoodsReceiptTransaction(
+        poId: Long,
+        poLineId: Long,
+        branchId: String,
+        quantityReceived: Int,
+        batchNumber: String,
+        expiryDate: Long,
+        unitCost: Double,
+        supplierInvoiceNumber: String = "",
+        clientTransactionId: String,
+        receiptGlobalId: String,
+        userUid: String,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+    ): Long = pharmacyDao.executeGoodsReceiptTransaction(
+        poId, poLineId, branchId, quantityReceived, batchNumber, expiryDate, unitCost, supplierInvoiceNumber, clientTransactionId, receiptGlobalId, userUid, outboxRecords
+    )
+
+    suspend fun executeSupplierReturnTransaction(
+        batchId: Long,
+        branchId: String,
+        returnQuantity: Int,
+        supplierName: String,
+        reason: String,
+        clientTransactionId: String,
+        userUid: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) = pharmacyDao.executeSupplierReturnTransaction(batchId, branchId, returnQuantity, supplierName, reason, clientTransactionId, userUid, outboxRecord)
+
     suspend fun clearAllData() {
         pharmacyDao.clearAllData()
     }

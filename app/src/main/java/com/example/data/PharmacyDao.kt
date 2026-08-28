@@ -2055,4 +2055,454 @@ interface PharmacyDao {
             insertOutboxRecord(outbox)
         }
     }
+
+    // ==========================================
+    // PHASE 27.16: PROCUREMENT DAO OPERATIONS
+    // ==========================================
+
+    // --- Suppliers ---
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSupplier(supplier: Supplier): Long
+
+    @Update
+    suspend fun updateSupplier(supplier: Supplier)
+
+    @Delete
+    suspend fun deleteSupplier(supplier: Supplier)
+
+    @Query("SELECT * FROM suppliers WHERE id = :id LIMIT 1")
+    suspend fun getSupplierById(id: Long): Supplier?
+
+    @Query("SELECT * FROM suppliers WHERE globalId = :globalId LIMIT 1")
+    suspend fun getSupplierByGlobalId(globalId: String): Supplier?
+
+    @Query("SELECT * FROM suppliers WHERE branchId = :branchId ORDER BY name ASC")
+    fun getSuppliersByBranch(branchId: String): Flow<List<Supplier>>
+
+    @Query("SELECT * FROM suppliers WHERE branchId = :branchId ORDER BY name ASC")
+    suspend fun getSuppliersByBranchDirect(branchId: String): List<Supplier>
+
+    // --- Purchase Orders ---
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPurchaseOrder(po: PurchaseOrder): Long
+
+    @Update
+    suspend fun updatePurchaseOrder(po: PurchaseOrder)
+
+    @Delete
+    suspend fun deletePurchaseOrder(po: PurchaseOrder)
+
+    @Query("SELECT * FROM purchase_orders WHERE id = :id LIMIT 1")
+    suspend fun getPurchaseOrderById(id: Long): PurchaseOrder?
+
+    @Query("SELECT * FROM purchase_orders WHERE poGlobalId = :poGlobalId LIMIT 1")
+    suspend fun getPurchaseOrderByGlobalId(poGlobalId: String): PurchaseOrder?
+
+    @Query("SELECT * FROM purchase_orders WHERE clientTransactionId = :clientTransactionId LIMIT 1")
+    suspend fun getPurchaseOrderByClientTransactionId(clientTransactionId: String): PurchaseOrder?
+
+    @Query("SELECT * FROM purchase_orders WHERE branchId = :branchId ORDER BY createdAt DESC")
+    fun getPurchaseOrdersByBranch(branchId: String): Flow<List<PurchaseOrder>>
+
+    @Query("SELECT * FROM purchase_orders WHERE branchId = :branchId ORDER BY createdAt DESC")
+    suspend fun getPurchaseOrdersByBranchDirect(branchId: String): List<PurchaseOrder>
+
+    @Query("SELECT * FROM purchase_orders WHERE branchId = :branchId AND status = :status ORDER BY createdAt DESC")
+    fun getPurchaseOrdersByStatus(branchId: String, status: String): Flow<List<PurchaseOrder>>
+
+    // --- Purchase Order Lines ---
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPurchaseOrderLine(line: PurchaseOrderLine): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPurchaseOrderLines(lines: List<PurchaseOrderLine>): List<Long>
+
+    @Update
+    suspend fun updatePurchaseOrderLine(line: PurchaseOrderLine)
+
+    @Query("SELECT * FROM purchase_order_lines WHERE id = :id LIMIT 1")
+    suspend fun getPurchaseOrderLineById(id: Long): PurchaseOrderLine?
+
+    @Query("SELECT * FROM purchase_order_lines WHERE lineGlobalId = :lineGlobalId LIMIT 1")
+    suspend fun getPurchaseOrderLineByGlobalId(lineGlobalId: String): PurchaseOrderLine?
+
+    @Query("SELECT * FROM purchase_order_lines WHERE poId = :poId ORDER BY id ASC")
+    suspend fun getPurchaseOrderLinesByPoId(poId: Long): List<PurchaseOrderLine>
+
+    @Query("SELECT * FROM purchase_order_lines WHERE poId = :poId ORDER BY id ASC")
+    fun getPurchaseOrderLinesByPoIdFlow(poId: Long): Flow<List<PurchaseOrderLine>>
+
+    @Query("SELECT * FROM purchase_order_lines WHERE poGlobalId = :poGlobalId ORDER BY id ASC")
+    suspend fun getPurchaseOrderLinesByPoGlobalId(poGlobalId: String): List<PurchaseOrderLine>
+
+    // --- Purchase Receipts ---
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPurchaseReceiptRecord(receipt: PurchaseReceiptRecord): Long
+
+    @Query("SELECT * FROM purchase_receipts WHERE id = :id LIMIT 1")
+    suspend fun getPurchaseReceiptById(id: Long): PurchaseReceiptRecord?
+
+    @Query("SELECT * FROM purchase_receipts WHERE receiptGlobalId = :receiptGlobalId LIMIT 1")
+    suspend fun getPurchaseReceiptByGlobalId(receiptGlobalId: String): PurchaseReceiptRecord?
+
+    @Query("SELECT * FROM purchase_receipts WHERE clientTransactionId = :clientTransactionId LIMIT 1")
+    suspend fun getPurchaseReceiptByClientTransactionId(clientTransactionId: String): PurchaseReceiptRecord?
+
+    @Query("SELECT * FROM purchase_receipts WHERE poId = :poId ORDER BY receivedAt DESC")
+    suspend fun getPurchaseReceiptsByPoId(poId: Long): List<PurchaseReceiptRecord>
+
+    @Query("SELECT * FROM purchase_receipts WHERE poId = :poId ORDER BY receivedAt DESC")
+    fun getPurchaseReceiptsByPoIdFlow(poId: Long): Flow<List<PurchaseReceiptRecord>>
+
+    @Query("SELECT * FROM purchase_receipts WHERE branchId = :branchId ORDER BY receivedAt DESC")
+    fun getPurchaseReceiptsByBranch(branchId: String): Flow<List<PurchaseReceiptRecord>>
+
+    // --- Procurement Transactions ---
+
+    @Transaction
+    suspend fun executePurchaseOrderCreationTransaction(
+        po: PurchaseOrder,
+        lines: List<PurchaseOrderLine>,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+    ): Long {
+        if (po.branchId.isBlank()) throw IllegalArgumentException("PurchaseOrder branchId cannot be blank")
+        if (po.originatingUserUid.isBlank()) throw IllegalArgumentException("PurchaseOrder originatingUserUid cannot be blank")
+        if (po.poGlobalId.isBlank()) throw IllegalArgumentException("PurchaseOrder poGlobalId cannot be blank")
+        if (po.clientTransactionId.isBlank()) throw IllegalArgumentException("PurchaseOrder clientTransactionId cannot be blank")
+        if (po.status !in PurchaseOrder.VALID_STATUSES) throw IllegalArgumentException("Invalid PO status: ${po.status}")
+        if (lines.isEmpty()) throw IllegalArgumentException("PurchaseOrder must have at least one line item")
+
+        // Idempotency check
+        val existingPo = getPurchaseOrderByClientTransactionId(po.clientTransactionId)
+        if (existingPo != null) {
+            if (existingPo.poGlobalId != po.poGlobalId || existingPo.branchId != po.branchId) {
+                throw IllegalStateException("Conflicting PO with clientTransactionId ${po.clientTransactionId} already exists")
+            }
+            return existingPo.id
+        }
+
+        for (line in lines) {
+            if (line.branchId.isBlank() || line.branchId != po.branchId) {
+                throw IllegalArgumentException("PO Line branchId (${line.branchId}) does not match PO branchId (${po.branchId})")
+            }
+            if (line.lineGlobalId.isBlank()) throw IllegalArgumentException("PO Line lineGlobalId cannot be blank")
+            if (line.quantityOrdered <= 0) throw IllegalArgumentException("PO Line quantityOrdered must be > 0: ${line.quantityOrdered}")
+            if (line.quantityReceived < 0) throw IllegalArgumentException("PO Line quantityReceived cannot be negative")
+            if (line.unitCost <= 0.0) throw IllegalArgumentException("PO Line unitCost must be > 0: ${line.unitCost}")
+            if (line.inventoryItemId <= 0) throw IllegalArgumentException("PO Line inventoryItemId must be > 0: ${line.inventoryItemId}")
+        }
+
+        val poId = insertPurchaseOrder(po)
+        val linesToInsert = lines.map { it.copy(poId = poId, poGlobalId = po.poGlobalId) }
+        insertPurchaseOrderLines(linesToInsert)
+
+        for (outbox in outboxRecords) {
+            if (outbox.branchId.isBlank() || outbox.branchId != po.branchId) {
+                throw IllegalArgumentException("Outbox branchId (${outbox.branchId}) does not match PO branchId (${po.branchId})")
+            }
+            if (outbox.originatingUserUid.isBlank()) {
+                throw IllegalArgumentException("Outbox originatingUserUid cannot be blank")
+            }
+            if (outbox.payloadJson.isBlank()) {
+                throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+            }
+            insertOutboxRecord(outbox)
+        }
+        return poId
+    }
+
+    @Transaction
+    suspend fun executePurchaseOrderStatusTransitionTransaction(
+        poId: Long,
+        newStatus: String,
+        branchId: String,
+        userUid: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) {
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+        if (newStatus !in PurchaseOrder.VALID_STATUSES) throw IllegalArgumentException("Invalid target PO status: $newStatus")
+
+        val po = getPurchaseOrderById(poId)
+            ?: throw IllegalArgumentException("PurchaseOrder $poId does not exist")
+        if (po.branchId != branchId) {
+            throw IllegalArgumentException("Branch mismatch: PO branch '${po.branchId}' vs requested '$branchId'")
+        }
+        if (!PurchaseOrder.canTransition(po.status, newStatus)) {
+            throw IllegalStateException("Illegal PO status transition: '${po.status}' -> '$newStatus'")
+        }
+
+        val now = System.currentTimeMillis()
+        val updatedPo = po.copy(
+            status = newStatus,
+            updatedAt = now,
+            version = po.version + 1L,
+            approvedAt = if (newStatus == PurchaseOrder.STATUS_APPROVED && po.approvedAt == null) now else po.approvedAt,
+            approvedByUserUid = if (newStatus == PurchaseOrder.STATUS_APPROVED && po.approvedByUserUid == null) userUid else po.approvedByUserUid
+        )
+        updatePurchaseOrder(updatedPo)
+
+        if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage mismatch")
+        }
+        insertOutboxRecord(outboxRecord)
+    }
+
+    @Transaction
+    suspend fun executeGoodsReceiptTransaction(
+        poId: Long,
+        poLineId: Long,
+        branchId: String,
+        quantityReceived: Int,
+        batchNumber: String,
+        expiryDate: Long,
+        unitCost: Double,
+        supplierInvoiceNumber: String = "",
+        clientTransactionId: String,
+        receiptGlobalId: String,
+        userUid: String,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+    ): Long {
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+        if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
+        if (receiptGlobalId.isBlank()) throw IllegalArgumentException("receiptGlobalId cannot be blank")
+        if (quantityReceived <= 0) throw IllegalArgumentException("quantityReceived must be > 0: $quantityReceived")
+        if (unitCost <= 0.0) throw IllegalArgumentException("unitCost must be > 0: $unitCost")
+        if (batchNumber.isBlank()) throw IllegalArgumentException("batchNumber cannot be blank")
+        if (batchNumber.startsWith("MIGRATED-LEGACY-") || batchNumber.startsWith("LOT-") || batchNumber.equals("N/A", ignoreCase = true) || batchNumber.equals("None", ignoreCase = true)) {
+            throw IllegalArgumentException("Synthetic or placeholder batch number rejected: $batchNumber")
+        }
+        if (expiryDate <= 0L) throw IllegalArgumentException("expiryDate must be a positive timestamp: $expiryDate")
+
+        // Idempotency check
+        val existingReceipt = getPurchaseReceiptByClientTransactionId(clientTransactionId)
+        if (existingReceipt != null) {
+            if (existingReceipt.receiptGlobalId != receiptGlobalId ||
+                existingReceipt.poId != poId ||
+                existingReceipt.poLineId != poLineId ||
+                existingReceipt.quantityReceived != quantityReceived ||
+                existingReceipt.batchNumber != batchNumber ||
+                existingReceipt.branchId != branchId
+            ) {
+                throw IllegalStateException("Conflicting purchase receipt with clientTransactionId $clientTransactionId already exists")
+            }
+            return existingReceipt.id
+        }
+
+        val po = getPurchaseOrderById(poId)
+            ?: throw IllegalArgumentException("PurchaseOrder $poId does not exist")
+        if (po.branchId != branchId) {
+            throw IllegalArgumentException("Branch mismatch: PO branch '${po.branchId}' vs requested '$branchId'")
+        }
+        if (po.status != PurchaseOrder.STATUS_ORDERED && po.status != PurchaseOrder.STATUS_PARTIALLY_RECEIVED && po.status != PurchaseOrder.STATUS_APPROVED) {
+            throw IllegalStateException("Cannot receive goods for PO in state: ${po.status}")
+        }
+
+        val line = getPurchaseOrderLineById(poLineId)
+            ?: throw IllegalArgumentException("PurchaseOrderLine $poLineId does not exist")
+        if (line.poId != poId || line.branchId != branchId) {
+            throw IllegalArgumentException("Line $poLineId does not belong to PO $poId in branch $branchId")
+        }
+        if (line.quantityReceived + quantityReceived > line.quantityOrdered) {
+            throw IllegalArgumentException("Over-receipt rejected: current received (${line.quantityReceived}) + new ($quantityReceived) > ordered (${line.quantityOrdered})")
+        }
+
+        val inventoryItem = getInventoryItemById(line.inventoryItemId.toInt())
+            ?: throw IllegalArgumentException("InventoryItem ${line.inventoryItemId} does not exist")
+        if (inventoryItem.branchId != branchId) {
+            throw IllegalArgumentException("Branch mismatch on item: item branch '${inventoryItem.branchId}' vs '$branchId'")
+        }
+
+        val now = System.currentTimeMillis()
+        val batchGlobalId = java.util.UUID.randomUUID().toString()
+        val newBatch = InventoryBatch(
+            inventoryItemId = inventoryItem.id,
+            batchNumber = batchNumber,
+            expiryDate = expiryDate,
+            stockQuantity = quantityReceived,
+            costPrice = unitCost,
+            price = if (inventoryItem.price > 0.0) inventoryItem.price else unitCost * 1.3,
+            supplier = if (po.supplierNameSnapshot.isNotBlank()) po.supplierNameSnapshot else inventoryItem.supplier,
+            receivedAt = now,
+            dateReceived = now,
+            branchId = branchId,
+            originatingUserUid = userUid,
+            globalId = batchGlobalId,
+            status = BatchStatus.ACTIVE,
+            version = 1L,
+            updatedAt = now
+        )
+
+        // Insert new physical batch
+        val batchId = insertInventoryBatch(newBatch)
+
+        // Recalculate authoritative active stock
+        val allBatches = getBatchesForItemAndBranchDirect(inventoryItem.id, branchId)
+        val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE }
+        val calculatedStock = activeBatches.sumOf { it.stockQuantity }
+        val updatedItem = inventoryItem.copy(stockQuantity = calculatedStock, lastUpdated = now)
+        updateInventoryItem(updatedItem)
+
+        // Record InventoryLedgerEntry
+        val ledgerEntry = InventoryLedgerEntry(
+            inventoryItemId = inventoryItem.id,
+            itemName = inventoryItem.name,
+            batchNumber = batchNumber,
+            transactionType = "PURCHASE",
+            quantity = quantityReceived,
+            unitPrice = unitCost,
+            totalValue = unitCost * quantityReceived,
+            debitAccount = "INVENTORY:$branchId",
+            creditAccount = if (po.supplierNameSnapshot.isNotBlank()) "SUPPLIER:${po.supplierNameSnapshot}" else "SUPPLIER:Standard",
+            referenceId = clientTransactionId,
+            notes = "PO #${po.poNumber} Line #${line.id} Goods Receipt",
+            branchId = branchId,
+            timestamp = now
+        )
+        insertInventoryLedgerEntry(ledgerEntry)
+
+        // Record PurchaseReceiptRecord
+        val receiptRecord = PurchaseReceiptRecord(
+            receiptGlobalId = receiptGlobalId,
+            clientTransactionId = clientTransactionId,
+            poId = poId,
+            poLineId = poLineId,
+            branchId = branchId,
+            inventoryItemId = inventoryItem.id.toLong(),
+            inventoryBatchId = batchId,
+            inventoryBatchGlobalId = batchGlobalId,
+            batchNumber = batchNumber,
+            expiryDate = expiryDate,
+            quantityReceived = quantityReceived,
+            unitCost = unitCost,
+            totalCost = unitCost * quantityReceived,
+            supplierInvoiceNumber = supplierInvoiceNumber,
+            receivedAt = now,
+            originatingUserUid = userUid,
+            version = 1L
+        )
+        val receiptId = insertPurchaseReceiptRecord(receiptRecord)
+
+        // Update PO Line
+        val newReceivedOnLine = line.quantityReceived + quantityReceived
+        val updatedLineStatus = if (newReceivedOnLine >= line.quantityOrdered) {
+            PurchaseOrderLine.STATUS_RECEIVED
+        } else {
+            PurchaseOrderLine.STATUS_PARTIALLY_RECEIVED
+        }
+        val updatedLine = line.copy(
+            quantityReceived = newReceivedOnLine,
+            status = updatedLineStatus,
+            updatedAt = now,
+            version = line.version + 1L
+        )
+        updatePurchaseOrderLine(updatedLine)
+
+        // Update Parent PO status
+        val allPoLines = getPurchaseOrderLinesByPoId(poId)
+        val allLinesReceived = allPoLines.all {
+            if (it.id == poLineId) updatedLineStatus == PurchaseOrderLine.STATUS_RECEIVED
+            else it.quantityReceived >= it.quantityOrdered
+        }
+        val newPoStatus = if (allLinesReceived) {
+            PurchaseOrder.STATUS_RECEIVED
+        } else {
+            PurchaseOrder.STATUS_PARTIALLY_RECEIVED
+        }
+        val updatedPo = po.copy(
+            status = newPoStatus,
+            updatedAt = now,
+            version = po.version + 1L
+        )
+        updatePurchaseOrder(updatedPo)
+
+        // Write Outbox records
+        for (outbox in outboxRecords) {
+            if (outbox.branchId.isBlank() || outbox.branchId != branchId) {
+                throw IllegalArgumentException("Outbox branchId (${outbox.branchId}) does not match receipt branchId ($branchId)")
+            }
+            if (outbox.originatingUserUid.isBlank()) {
+                throw IllegalArgumentException("Outbox originatingUserUid cannot be blank")
+            }
+            if (outbox.payloadJson.isBlank()) {
+                throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+            }
+            insertOutboxRecord(outbox)
+        }
+
+        return receiptId
+    }
+
+    @Transaction
+    suspend fun executeSupplierReturnTransaction(
+        batchId: Long,
+        branchId: String,
+        returnQuantity: Int,
+        supplierName: String,
+        reason: String,
+        clientTransactionId: String,
+        userUid: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) {
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+        if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
+        if (returnQuantity <= 0) throw IllegalArgumentException("returnQuantity must be > 0: $returnQuantity")
+
+        val batch = getBatchByIdAndBranchDirect(batchId.toInt(), branchId)
+            ?: throw IllegalArgumentException("Batch $batchId does not exist in branch $branchId")
+        if (batch.status != BatchStatus.ACTIVE) {
+            throw IllegalStateException("Cannot return from non-active batch (status: ${batch.status})")
+        }
+        if (batch.stockQuantity < returnQuantity) {
+            throw IllegalArgumentException("Insufficient batch stock for return: available ${batch.stockQuantity}, requested $returnQuantity")
+        }
+
+        val inventoryItem = getInventoryItemById(batch.inventoryItemId)
+            ?: throw IllegalArgumentException("InventoryItem ${batch.inventoryItemId} does not exist")
+        if (inventoryItem.branchId != branchId) {
+            throw IllegalArgumentException("Branch mismatch: item branch '${inventoryItem.branchId}' vs '$branchId'")
+        }
+
+        val now = System.currentTimeMillis()
+        val newBatchStock = batch.stockQuantity - returnQuantity
+        val newBatchStatus = if (newBatchStock == 0) BatchStatus.DEPLETED else batch.status
+        val updatedBatch = batch.copy(
+            stockQuantity = newBatchStock,
+            status = newBatchStatus,
+            updatedAt = now,
+            version = batch.version + 1L
+        )
+        updateInventoryBatch(updatedBatch)
+
+        val allBatches = getBatchesForItemAndBranchDirect(inventoryItem.id, branchId)
+        val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE }
+        val calculatedStock = activeBatches.sumOf { it.stockQuantity }
+        val updatedItem = inventoryItem.copy(stockQuantity = calculatedStock, lastUpdated = now)
+        updateInventoryItem(updatedItem)
+
+        val ledgerEntry = InventoryLedgerEntry(
+            inventoryItemId = inventoryItem.id,
+            itemName = inventoryItem.name,
+            batchNumber = batch.batchNumber,
+            transactionType = "RETURN",
+            quantity = -returnQuantity,
+            unitPrice = batch.costPrice,
+            totalValue = batch.costPrice * returnQuantity,
+            debitAccount = if (supplierName.isNotBlank()) "SUPPLIER:$supplierName" else "SUPPLIER:Standard",
+            creditAccount = "INVENTORY:$branchId",
+            referenceId = clientTransactionId,
+            notes = "Supplier Return: $reason",
+            branchId = branchId,
+            timestamp = now
+        )
+        insertInventoryLedgerEntry(ledgerEntry)
+
+        if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage mismatch")
+        }
+        insertOutboxRecord(outboxRecord)
+    }
 }
+

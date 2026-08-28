@@ -167,16 +167,20 @@ class CloudSyncWorker(
                                 "SALE" -> "medication_sales"
                                 "SALE_TRANSACTION" -> "branch_sale_transactions"
                                 "SALE_LINE_ITEM" -> "branch_sale_line_items"
+                                "SUPPLIER" -> "suppliers"
+                                "PURCHASE_ORDER" -> "branch_purchase_orders"
+                                "PURCHASE_ORDER_LINE" -> "branch_purchase_order_lines"
+                                "PURCHASE_RECEIPT" -> "branch_purchase_receipts"
                                 else -> null
                             }
                             if (targetCollection != null) {
                                 val docId = if ((inProgressRecord.entityType == "SALE" || inProgressRecord.entityType == "SALE_TRANSACTION") && inProgressRecord.clientTransactionId.isNotBlank()) {
                                     inProgressRecord.clientTransactionId
-                                } else if (inProgressRecord.entityType == "PAYMENT" || inProgressRecord.entityType == "PAYMENT_TRANSACTION") {
+                                } else if (inProgressRecord.entityType == "PAYMENT" || inProgressRecord.entityType == "PAYMENT_TRANSACTION" || inProgressRecord.entityType == "PURCHASE_ORDER" || inProgressRecord.entityType == "PURCHASE_RECEIPT") {
                                     inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
                                 } else if (inProgressRecord.entityType == "INVENTORY_BATCH") {
                                     "${inProgressRecord.branchId}_batch_${inProgressRecord.entityId}"
-                                } else if (inProgressRecord.entityType == "SALE_LINE_ITEM") {
+                                } else if (inProgressRecord.entityType == "SALE_LINE_ITEM" || inProgressRecord.entityType == "PURCHASE_ORDER_LINE") {
                                     "${inProgressRecord.branchId}_line_${inProgressRecord.entityId}"
                                 } else {
                                     "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
@@ -185,6 +189,30 @@ class CloudSyncWorker(
                             }
                         } else {
                             when (inProgressRecord.entityType) {
+                                "SUPPLIER" -> {
+                                    val docId = inProgressRecord.entityId.ifBlank { "${inProgressRecord.branchId}_${payloadMap["name"]}" }
+                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("suppliers", docId, payloadMap)
+                                    }
+                                }
+                                "PURCHASE_ORDER" -> {
+                                    val docId = inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
+                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_purchase_orders", docId, payloadMap)
+                                    }
+                                }
+                                "PURCHASE_ORDER_LINE" -> {
+                                    val docId = "${inProgressRecord.branchId}_line_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_purchase_order_lines", docId, payloadMap)
+                                    }
+                                }
+                                "PURCHASE_RECEIPT" -> {
+                                    val docId = inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
+                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_purchase_receipts", docId, payloadMap)
+                                    }
+                                }
                                 "PAYMENT", "PAYMENT_TRANSACTION" -> {
                                     val paymentDocId = inProgressRecord.entityId.ifBlank { "${inProgressRecord.branchId}_${inProgressRecord.clientTransactionId}" }
                                     if (paymentDocId.isNotBlank() && payloadMap.isNotEmpty()) {
@@ -808,6 +836,197 @@ class CloudSyncWorker(
                             if (isConflict) {
                                 android.util.Log.w("CloudSyncWorker", "Conflict detected for paymentGlobalId $paymentGlobalId; skipping overwrite to preserve immutable ledger")
                             }
+                        }
+                    }
+
+                    // Phase 27.16: Ingest suppliers (Tenant Isolation & Fail-Closed Lineage)
+                    val remoteSupplierDocs = repository.getRemoteDocumentsWhereEquals("suppliers", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteSupplierDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        val globalId = doc["globalId"] as? String ?: continue
+                        val name = doc["name"] as? String ?: continue
+                        val originatingUserUid = doc["originatingUserUid"] as? String ?: continue
+                        val version = (doc["version"] as? Number)?.toLong() ?: 1L
+
+                        val existing = dao.getSupplierByGlobalId(globalId)
+                        if (existing == null) {
+                            val newSupplier = com.example.data.Supplier(
+                                id = 0,
+                                globalId = globalId,
+                                branchId = docBranchId,
+                                name = name,
+                                contactPerson = doc["contactPerson"] as? String ?: "",
+                                email = doc["email"] as? String ?: "",
+                                phone = doc["phone"] as? String ?: "",
+                                address = doc["address"] as? String ?: "",
+                                paymentTerms = doc["paymentTerms"] as? String ?: "Net 30",
+                                leadTimeDays = (doc["leadTimeDays"] as? Number)?.toInt() ?: 3,
+                                isActive = (doc["isActive"] as? Boolean) ?: true,
+                                createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime,
+                                updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                                originatingUserUid = originatingUserUid,
+                                version = version
+                            )
+                            dao.insertSupplier(newSupplier)
+                        } else if (version > existing.version) {
+                            dao.updateSupplier(
+                                existing.copy(
+                                    name = name,
+                                    contactPerson = doc["contactPerson"] as? String ?: "",
+                                    email = doc["email"] as? String ?: "",
+                                    phone = doc["phone"] as? String ?: "",
+                                    address = doc["address"] as? String ?: "",
+                                    paymentTerms = doc["paymentTerms"] as? String ?: "Net 30",
+                                    leadTimeDays = (doc["leadTimeDays"] as? Number)?.toInt() ?: 3,
+                                    isActive = (doc["isActive"] as? Boolean) ?: true,
+                                    updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                                    version = version
+                                )
+                            )
+                        }
+                    }
+
+                    // Phase 27.16: Ingest branch_purchase_orders (Strict Non-Inventory Creating)
+                    val remotePoDocs = repository.getRemoteDocumentsWhereEquals("branch_purchase_orders", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remotePoDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        val poGlobalId = doc["poGlobalId"] as? String ?: continue
+                        val clientTxId = doc["clientTransactionId"] as? String ?: continue
+                        val originatingUserUid = doc["originatingUserUid"] as? String ?: continue
+                        val status = doc["status"] as? String ?: com.example.data.PurchaseOrder.STATUS_DRAFT
+                        if (status !in com.example.data.PurchaseOrder.VALID_STATUSES) continue
+                        val version = (doc["version"] as? Number)?.toLong() ?: 1L
+
+                        val existing = dao.getPurchaseOrderByGlobalId(poGlobalId)
+                        if (existing == null) {
+                            val newPo = com.example.data.PurchaseOrder(
+                                id = 0,
+                                poGlobalId = poGlobalId,
+                                clientTransactionId = clientTxId,
+                                poNumber = doc["poNumber"] as? String ?: "PO-${System.currentTimeMillis() % 10000}",
+                                branchId = docBranchId,
+                                supplierId = (doc["supplierId"] as? Number)?.toLong() ?: 0L,
+                                supplierNameSnapshot = doc["supplierNameSnapshot"] as? String ?: "",
+                                status = status,
+                                orderDate = (doc["orderDate"] as? Number)?.toLong() ?: syncTime,
+                                expectedDeliveryDate = (doc["expectedDeliveryDate"] as? Number)?.toLong() ?: 0L,
+                                approvedAt = (doc["approvedAt"] as? Number)?.toLong(),
+                                approvedByUserUid = doc["approvedByUserUid"] as? String,
+                                totalCost = (doc["totalCost"] as? Number)?.toDouble() ?: 0.0,
+                                notes = doc["notes"] as? String ?: "",
+                                createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime,
+                                updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                                originatingUserUid = originatingUserUid,
+                                version = version
+                            )
+                            dao.insertPurchaseOrder(newPo)
+                        } else if (version > existing.version) {
+                            dao.updatePurchaseOrder(
+                                existing.copy(
+                                    status = status,
+                                    totalCost = (doc["totalCost"] as? Number)?.toDouble() ?: existing.totalCost,
+                                    notes = doc["notes"] as? String ?: existing.notes,
+                                    approvedAt = (doc["approvedAt"] as? Number)?.toLong() ?: existing.approvedAt,
+                                    approvedByUserUid = doc["approvedByUserUid"] as? String ?: existing.approvedByUserUid,
+                                    updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                                    version = version
+                                )
+                            )
+                        }
+                    }
+
+                    // Phase 27.16: Ingest branch_purchase_order_lines
+                    val remoteLineDocs = repository.getRemoteDocumentsWhereEquals("branch_purchase_order_lines", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteLineDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        val lineGlobalId = doc["lineGlobalId"] as? String ?: continue
+                        val poGlobalId = doc["poGlobalId"] as? String ?: continue
+                        val clientTxId = doc["clientTransactionId"] as? String ?: continue
+                        val originatingUserUid = doc["originatingUserUid"] as? String ?: continue
+                        val qtyOrdered = (doc["quantityOrdered"] as? Number)?.toInt() ?: 0
+                        val unitCost = (doc["unitCost"] as? Number)?.toDouble() ?: 0.0
+                        if (qtyOrdered <= 0 || unitCost <= 0.0) continue
+                        val version = (doc["version"] as? Number)?.toLong() ?: 1L
+
+                        val parentPo = dao.getPurchaseOrderByGlobalId(poGlobalId)
+                        val parentPoId = parentPo?.id ?: 0L
+
+                        val existing = dao.getPurchaseOrderLineByGlobalId(lineGlobalId)
+                        if (existing == null) {
+                            val newLine = com.example.data.PurchaseOrderLine(
+                                id = 0,
+                                lineGlobalId = lineGlobalId,
+                                poId = parentPoId,
+                                poGlobalId = poGlobalId,
+                                clientTransactionId = clientTxId,
+                                branchId = docBranchId,
+                                inventoryItemId = (doc["inventoryItemId"] as? Number)?.toLong() ?: 0L,
+                                productNameSnapshot = doc["productNameSnapshot"] as? String ?: "",
+                                dosageSnapshot = doc["dosageSnapshot"] as? String ?: "",
+                                quantityOrdered = qtyOrdered,
+                                quantityReceived = (doc["quantityReceived"] as? Number)?.toInt() ?: 0,
+                                unitCost = unitCost,
+                                totalCost = (doc["totalCost"] as? Number)?.toDouble() ?: (qtyOrdered * unitCost),
+                                status = doc["status"] as? String ?: com.example.data.PurchaseOrderLine.STATUS_PENDING,
+                                createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime,
+                                updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                                originatingUserUid = originatingUserUid,
+                                version = version
+                            )
+                            dao.insertPurchaseOrderLine(newLine)
+                        } else if (version > existing.version) {
+                            dao.updatePurchaseOrderLine(
+                                existing.copy(
+                                    poId = if (existing.poId == 0L) parentPoId else existing.poId,
+                                    quantityReceived = (doc["quantityReceived"] as? Number)?.toInt() ?: existing.quantityReceived,
+                                    status = doc["status"] as? String ?: existing.status,
+                                    updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                                    version = version
+                                )
+                            )
+                        }
+                    }
+
+                    // Phase 27.16: Ingest branch_purchase_receipts
+                    val remoteReceiptDocs = repository.getRemoteDocumentsWhereEquals("branch_purchase_receipts", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteReceiptDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        val receiptGlobalId = doc["receiptGlobalId"] as? String ?: continue
+                        val clientTxId = doc["clientTransactionId"] as? String ?: continue
+                        val originatingUserUid = doc["originatingUserUid"] as? String ?: continue
+                        val batchNumber = doc["batchNumber"] as? String ?: continue
+                        val expiryDate = (doc["expiryDate"] as? Number)?.toLong() ?: continue
+                        val qtyReceived = (doc["quantityReceived"] as? Number)?.toInt() ?: 0
+                        val unitCost = (doc["unitCost"] as? Number)?.toDouble() ?: 0.0
+                        if (batchNumber.isBlank() || expiryDate <= 0L || qtyReceived <= 0 || unitCost <= 0.0) continue
+
+                        val existing = dao.getPurchaseReceiptByGlobalId(receiptGlobalId)
+                        if (existing == null) {
+                            val newReceipt = com.example.data.PurchaseReceiptRecord(
+                                id = 0,
+                                receiptGlobalId = receiptGlobalId,
+                                clientTransactionId = clientTxId,
+                                poId = (doc["poId"] as? Number)?.toLong() ?: 0L,
+                                poLineId = (doc["poLineId"] as? Number)?.toLong() ?: 0L,
+                                branchId = docBranchId,
+                                inventoryItemId = (doc["inventoryItemId"] as? Number)?.toLong() ?: 0L,
+                                inventoryBatchId = (doc["inventoryBatchId"] as? Number)?.toLong() ?: 0L,
+                                inventoryBatchGlobalId = doc["inventoryBatchGlobalId"] as? String ?: "",
+                                batchNumber = batchNumber,
+                                expiryDate = expiryDate,
+                                quantityReceived = qtyReceived,
+                                unitCost = unitCost,
+                                totalCost = (doc["totalCost"] as? Number)?.toDouble() ?: (qtyReceived * unitCost),
+                                supplierInvoiceNumber = doc["supplierInvoiceNumber"] as? String ?: "",
+                                receivedAt = (doc["receivedAt"] as? Number)?.toLong() ?: syncTime,
+                                originatingUserUid = originatingUserUid,
+                                version = (doc["version"] as? Number)?.toLong() ?: 1L
+                            )
+                            dao.insertPurchaseReceiptRecord(newReceipt)
                         }
                     }
                 } catch (e: Exception) {

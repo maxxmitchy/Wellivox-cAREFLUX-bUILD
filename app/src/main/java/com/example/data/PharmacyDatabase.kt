@@ -36,9 +36,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SaleLineItem::class,
         SaleLineBatchAllocation::class,
         PaymentTransaction::class,
-        PaymentSequence::class
+        PaymentSequence::class,
+        Supplier::class,
+        PurchaseOrder::class,
+        PurchaseOrderLine::class,
+        PurchaseReceiptRecord::class
     ],
-    version = 42,
+    version = 43,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -414,6 +418,118 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_42_43 = object : Migration(42, 43) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `suppliers` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `globalId` TEXT NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `contactPerson` TEXT NOT NULL DEFAULT '',
+                        `email` TEXT NOT NULL DEFAULT '',
+                        `phone` TEXT NOT NULL DEFAULT '',
+                        `address` TEXT NOT NULL DEFAULT '',
+                        `paymentTerms` TEXT NOT NULL DEFAULT 'Net 30',
+                        `leadTimeDays` INTEGER NOT NULL DEFAULT 3,
+                        `isActive` INTEGER NOT NULL DEFAULT 1,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `originatingUserUid` TEXT NOT NULL,
+                        `version` INTEGER NOT NULL DEFAULT 1
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_suppliers_globalId` ON `suppliers` (`globalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_suppliers_branchId_name` ON `suppliers` (`branchId`, `name`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_suppliers_branchId_isActive` ON `suppliers` (`branchId`, `isActive`)")
+
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `purchase_orders` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `poGlobalId` TEXT NOT NULL,
+                        `clientTransactionId` TEXT NOT NULL,
+                        `poNumber` TEXT NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `supplierId` INTEGER NOT NULL DEFAULT 0,
+                        `supplierNameSnapshot` TEXT NOT NULL,
+                        `status` TEXT NOT NULL DEFAULT 'DRAFT',
+                        `orderDate` INTEGER NOT NULL,
+                        `expectedDeliveryDate` INTEGER NOT NULL DEFAULT 0,
+                        `approvedAt` INTEGER,
+                        `approvedByUserUid` TEXT,
+                        `totalCost` REAL NOT NULL DEFAULT 0.0,
+                        `notes` TEXT NOT NULL DEFAULT '',
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `originatingUserUid` TEXT NOT NULL,
+                        `version` INTEGER NOT NULL DEFAULT 1
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_purchase_orders_poGlobalId` ON `purchase_orders` (`poGlobalId`)")
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_purchase_orders_clientTransactionId` ON `purchase_orders` (`clientTransactionId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_purchase_orders_branchId_status` ON `purchase_orders` (`branchId`, `status`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_purchase_orders_branchId_supplierId` ON `purchase_orders` (`branchId`, `supplierId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_purchase_orders_branchId_createdAt` ON `purchase_orders` (`branchId`, `createdAt`)")
+
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `purchase_order_lines` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `lineGlobalId` TEXT NOT NULL,
+                        `poId` INTEGER NOT NULL,
+                        `poGlobalId` TEXT NOT NULL,
+                        `clientTransactionId` TEXT NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `inventoryItemId` INTEGER NOT NULL,
+                        `productNameSnapshot` TEXT NOT NULL,
+                        `dosageSnapshot` TEXT NOT NULL DEFAULT '',
+                        `quantityOrdered` INTEGER NOT NULL,
+                        `quantityReceived` INTEGER NOT NULL DEFAULT 0,
+                        `unitCost` REAL NOT NULL,
+                        `totalCost` REAL NOT NULL DEFAULT 0.0,
+                        `status` TEXT NOT NULL DEFAULT 'PENDING',
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `originatingUserUid` TEXT NOT NULL,
+                        `version` INTEGER NOT NULL DEFAULT 1
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_purchase_order_lines_lineGlobalId` ON `purchase_order_lines` (`lineGlobalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_purchase_order_lines_poId_branchId` ON `purchase_order_lines` (`poId`, `branchId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_purchase_order_lines_poGlobalId` ON `purchase_order_lines` (`poGlobalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_purchase_order_lines_inventoryItemId` ON `purchase_order_lines` (`inventoryItemId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_purchase_order_lines_branchId_status` ON `purchase_order_lines` (`branchId`, `status`)")
+
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `purchase_receipts` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `receiptGlobalId` TEXT NOT NULL,
+                        `clientTransactionId` TEXT NOT NULL,
+                        `poId` INTEGER NOT NULL,
+                        `poLineId` INTEGER NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `inventoryItemId` INTEGER NOT NULL,
+                        `inventoryBatchId` INTEGER NOT NULL,
+                        `inventoryBatchGlobalId` TEXT NOT NULL DEFAULT '',
+                        `batchNumber` TEXT NOT NULL,
+                        `expiryDate` INTEGER NOT NULL,
+                        `quantityReceived` INTEGER NOT NULL,
+                        `unitCost` REAL NOT NULL,
+                        `totalCost` REAL NOT NULL DEFAULT 0.0,
+                        `supplierInvoiceNumber` TEXT NOT NULL DEFAULT '',
+                        `receivedAt` INTEGER NOT NULL,
+                        `originatingUserUid` TEXT NOT NULL,
+                        `version` INTEGER NOT NULL DEFAULT 1
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_purchase_receipts_receiptGlobalId` ON `purchase_receipts` (`receiptGlobalId`)")
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_purchase_receipts_clientTransactionId` ON `purchase_receipts` (`clientTransactionId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_purchase_receipts_poId_poLineId` ON `purchase_receipts` (`poId`, `poLineId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_purchase_receipts_branchId_receivedAt` ON `purchase_receipts` (`branchId`, `receivedAt`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_purchase_receipts_inventoryItemId` ON `purchase_receipts` (`inventoryItemId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_purchase_receipts_inventoryBatchId` ON `purchase_receipts` (`inventoryBatchId`)")
+            }
+        }
+
         @androidx.annotation.VisibleForTesting
         fun setTestInstance(instance: PharmacyDatabase?) {
             INSTANCE = instance
@@ -426,7 +542,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     PharmacyDatabase::class.java,
                     "pharmacy_database"
                 )
-                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42)
+                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43)
                 .build()
                 INSTANCE = instance
                 instance
