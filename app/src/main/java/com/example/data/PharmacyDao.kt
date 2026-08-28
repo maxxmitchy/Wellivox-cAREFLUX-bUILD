@@ -594,6 +594,191 @@ interface PharmacyDao {
         }
     }
 
+    // --- Authoritative Physical Inventory Intake & Mutation Domain Primitives ---
+
+    @Transaction
+    suspend fun executeAuthoritativeInventoryIntake(
+        inventoryItemId: Int,
+        branchId: String,
+        batchNumber: String,
+        expiryDate: Long,
+        quantityReceived: Int,
+        unitCost: Double,
+        sellingPrice: Double? = null,
+        supplierName: String = "",
+        originatingUserUid: String,
+        referenceId: String,
+        ledgerNotes: String = "",
+        creditAccount: String? = null
+    ): AuthoritativeInventoryIntakeResult {
+        if (inventoryItemId <= 0) throw IllegalArgumentException("inventoryItemId must be a positive integer: $inventoryItemId")
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank for inventory intake")
+        if (originatingUserUid.isBlank()) throw IllegalArgumentException("originatingUserUid cannot be blank for inventory intake")
+        if (quantityReceived <= 0) throw IllegalArgumentException("quantityReceived must be > 0: $quantityReceived")
+        if (unitCost < 0.0) throw IllegalArgumentException("unitCost cannot be negative: $unitCost")
+        if (batchNumber.isBlank()) throw IllegalArgumentException("batchNumber cannot be blank")
+        if (batchNumber.startsWith("MIGRATED-LEGACY-") || batchNumber.startsWith("LOT-") ||
+            batchNumber.equals("N/A", ignoreCase = true) || batchNumber.equals("None", ignoreCase = true)
+        ) {
+            throw IllegalArgumentException("Synthetic or placeholder batch number rejected: $batchNumber")
+        }
+        val now = System.currentTimeMillis()
+        if (expiryDate <= now) {
+            throw IllegalArgumentException("expiryDate must be in the future (expiryDate=$expiryDate, now=$now)")
+        }
+
+        val inventoryItem = getInventoryItemById(inventoryItemId)
+            ?: throw IllegalArgumentException("InventoryItem $inventoryItemId does not exist in local database")
+        if (inventoryItem.branchId.isBlank() || inventoryItem.branchId != branchId) {
+            throw IllegalArgumentException("Branch mismatch: item branch '${inventoryItem.branchId}' vs requested branch '$branchId'")
+        }
+
+        // 1. Authoritative Batch Creation by Inventory Engine
+        val batchGlobalId = java.util.UUID.randomUUID().toString()
+        val effectivePrice = if (sellingPrice != null && sellingPrice > 0.0) {
+            sellingPrice
+        } else if (inventoryItem.price > 0.0) {
+            inventoryItem.price
+        } else {
+            unitCost * 1.3
+        }
+        val effectiveSupplier = if (supplierName.isNotBlank()) supplierName else inventoryItem.supplier
+
+        val newBatch = InventoryBatch(
+            inventoryItemId = inventoryItem.id,
+            batchNumber = batchNumber,
+            expiryDate = expiryDate,
+            stockQuantity = quantityReceived,
+            costPrice = unitCost,
+            price = effectivePrice,
+            supplier = effectiveSupplier,
+            receivedAt = now,
+            dateReceived = now,
+            branchId = branchId,
+            originatingUserUid = originatingUserUid,
+            globalId = batchGlobalId,
+            status = BatchStatus.ACTIVE,
+            version = 1L,
+            updatedAt = now
+        )
+        val batchId = insertInventoryBatch(newBatch)
+
+        // 2. Authoritative Aggregate Calculation strictly by Inventory Engine (status == ACTIVE && expiryDate > now)
+        val allBatches = getBatchesForItemAndBranchDirect(inventoryItem.id, branchId)
+        val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && it.expiryDate > now }
+        val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
+        if (calculatedTotalStock < 0) {
+            throw IllegalArgumentException("Calculated stockQuantity cannot be negative: $calculatedTotalStock")
+        }
+        val updatedItem = inventoryItem.copy(
+            stockQuantity = calculatedTotalStock,
+            lastUpdated = now
+        )
+        updateInventoryItem(updatedItem)
+
+        // 3. Authoritative Inventory Ledger Entry Creation
+        val effectiveCreditAccount = creditAccount ?: if (effectiveSupplier.isNotBlank()) "SUPPLIER:$effectiveSupplier" else "SUPPLIER:Standard"
+        val ledgerEntry = InventoryLedgerEntry(
+            inventoryItemId = inventoryItem.id,
+            itemName = inventoryItem.name,
+            batchNumber = batchNumber,
+            transactionType = "PURCHASE",
+            quantity = quantityReceived,
+            unitPrice = unitCost,
+            totalValue = unitCost * quantityReceived,
+            debitAccount = "INVENTORY:$branchId",
+            creditAccount = effectiveCreditAccount,
+            referenceId = referenceId,
+            notes = if (ledgerNotes.isNotBlank()) ledgerNotes else "Physical Goods Intake: Batch $batchNumber ($quantityReceived units)",
+            branchId = branchId,
+            timestamp = now
+        )
+        val ledgerId = insertInventoryLedgerEntry(ledgerEntry)
+
+        return AuthoritativeInventoryIntakeResult(
+            batchId = batchId,
+            batchGlobalId = batchGlobalId,
+            calculatedAggregateStock = calculatedTotalStock,
+            ledgerEntryId = ledgerId
+        )
+    }
+
+    @Transaction
+    suspend fun executeAuthoritativeInventorySupplierReturn(
+        batchId: Long,
+        branchId: String,
+        returnQuantity: Int,
+        supplierName: String,
+        reason: String,
+        referenceId: String,
+        userUid: String
+    ): AuthoritativeSupplierReturnResult {
+        if (batchId <= 0) throw IllegalArgumentException("batchId must be a positive integer: $batchId")
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+        if (referenceId.isBlank()) throw IllegalArgumentException("referenceId cannot be blank")
+        if (returnQuantity <= 0) throw IllegalArgumentException("returnQuantity must be > 0: $returnQuantity")
+
+        val batch = getBatchByIdAndBranchDirect(batchId.toInt(), branchId)
+            ?: throw IllegalArgumentException("Batch $batchId does not exist in branch $branchId")
+        if (batch.status != BatchStatus.ACTIVE) {
+            throw IllegalStateException("Cannot return from non-active batch (status: ${batch.status})")
+        }
+        if (batch.stockQuantity < returnQuantity) {
+            throw IllegalArgumentException("Insufficient batch stock for return: available ${batch.stockQuantity}, requested $returnQuantity")
+        }
+
+        val inventoryItem = getInventoryItemById(batch.inventoryItemId)
+            ?: throw IllegalArgumentException("InventoryItem ${batch.inventoryItemId} does not exist in local database")
+        if (inventoryItem.branchId.isBlank() || inventoryItem.branchId != branchId) {
+            throw IllegalArgumentException("Branch mismatch: item branch '${inventoryItem.branchId}' vs requested branch '$branchId'")
+        }
+
+        val now = System.currentTimeMillis()
+        val newBatchStock = batch.stockQuantity - returnQuantity
+        val newBatchStatus = if (newBatchStock == 0) BatchStatus.DEPLETED else batch.status
+        val updatedBatch = batch.copy(
+            stockQuantity = newBatchStock,
+            status = newBatchStatus,
+            updatedAt = now,
+            version = batch.version + 1L,
+            originatingUserUid = userUid
+        )
+        updateInventoryBatch(updatedBatch)
+
+        val allBatches = getBatchesForItemAndBranchDirect(inventoryItem.id, branchId)
+        val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && it.expiryDate > now }
+        val calculatedStock = activeBatches.sumOf { it.stockQuantity }
+        if (calculatedStock < 0) {
+            throw IllegalArgumentException("Calculated stockQuantity cannot be negative: $calculatedStock")
+        }
+        val updatedItem = inventoryItem.copy(stockQuantity = calculatedStock, lastUpdated = now)
+        updateInventoryItem(updatedItem)
+
+        val ledgerEntry = InventoryLedgerEntry(
+            inventoryItemId = inventoryItem.id,
+            itemName = inventoryItem.name,
+            batchNumber = batch.batchNumber,
+            transactionType = "RETURN",
+            quantity = -returnQuantity,
+            unitPrice = batch.costPrice,
+            totalValue = batch.costPrice * returnQuantity,
+            debitAccount = if (supplierName.isNotBlank()) "SUPPLIER:$supplierName" else "SUPPLIER:Standard",
+            creditAccount = "INVENTORY:$branchId",
+            referenceId = referenceId,
+            notes = "Supplier Return: $reason",
+            branchId = branchId,
+            timestamp = now
+        )
+        val ledgerId = insertInventoryLedgerEntry(ledgerEntry)
+
+        return AuthoritativeSupplierReturnResult(
+            updatedBatchStock = newBatchStock,
+            calculatedAggregateStock = calculatedStock,
+            ledgerEntryId = ledgerId
+        )
+    }
+
     @Transaction
     suspend fun executeQuarantineTaskAuthoritativeTransaction(
         taskId: Int,
@@ -2270,26 +2455,35 @@ interface PharmacyDao {
         if (quantityReceived <= 0) throw IllegalArgumentException("quantityReceived must be > 0: $quantityReceived")
         if (unitCost <= 0.0) throw IllegalArgumentException("unitCost must be > 0: $unitCost")
         if (batchNumber.isBlank()) throw IllegalArgumentException("batchNumber cannot be blank")
-        if (batchNumber.startsWith("MIGRATED-LEGACY-") || batchNumber.startsWith("LOT-") || batchNumber.equals("N/A", ignoreCase = true) || batchNumber.equals("None", ignoreCase = true)) {
+        if (batchNumber.startsWith("MIGRATED-LEGACY-") || batchNumber.startsWith("LOT-") ||
+            batchNumber.equals("N/A", ignoreCase = true) || batchNumber.equals("None", ignoreCase = true)
+        ) {
             throw IllegalArgumentException("Synthetic or placeholder batch number rejected: $batchNumber")
         }
-        if (expiryDate <= 0L) throw IllegalArgumentException("expiryDate must be a positive timestamp: $expiryDate")
-
-        // Idempotency check
-        val existingReceipt = getPurchaseReceiptByClientTransactionId(clientTransactionId)
-        if (existingReceipt != null) {
-            if (existingReceipt.receiptGlobalId != receiptGlobalId ||
-                existingReceipt.poId != poId ||
-                existingReceipt.poLineId != poLineId ||
-                existingReceipt.quantityReceived != quantityReceived ||
-                existingReceipt.batchNumber != batchNumber ||
-                existingReceipt.branchId != branchId
-            ) {
-                throw IllegalStateException("Conflicting purchase receipt with clientTransactionId $clientTransactionId already exists")
-            }
-            return existingReceipt.id
+        val now = System.currentTimeMillis()
+        if (expiryDate <= now) {
+            throw IllegalArgumentException("expiryDate must be in the future (expiryDate=$expiryDate, now=$now)")
         }
 
+        // 1. Critical Idempotency Check BEFORE any physical inventory mutation
+        val existingReceipt = getPurchaseReceiptByClientTransactionId(clientTransactionId)
+        if (existingReceipt != null) {
+            val isIdentical = existingReceipt.receiptGlobalId == receiptGlobalId &&
+                    existingReceipt.poId == poId &&
+                    existingReceipt.poLineId == poLineId &&
+                    existingReceipt.quantityReceived == quantityReceived &&
+                    existingReceipt.batchNumber == batchNumber &&
+                    existingReceipt.branchId == branchId
+            if (isIdentical) {
+                // Idempotent replay: Return existing receipt with ZERO additional physical inventory mutations, ledger entries, or PO updates
+                return existingReceipt.id
+            } else {
+                // Conflicting replay: Fail closed
+                throw IllegalStateException("Conflicting purchase receipt with clientTransactionId $clientTransactionId already exists")
+            }
+        }
+
+        // 2. Validate Procurement Lineage & Entities
         val po = getPurchaseOrderById(poId)
             ?: throw IllegalArgumentException("PurchaseOrder $poId does not exist")
         if (po.branchId != branchId) {
@@ -2308,70 +2502,31 @@ interface PharmacyDao {
             throw IllegalArgumentException("Over-receipt rejected: current received (${line.quantityReceived}) + new ($quantityReceived) > ordered (${line.quantityOrdered})")
         }
 
-        val inventoryItem = getInventoryItemById(line.inventoryItemId.toInt())
-            ?: throw IllegalArgumentException("InventoryItem ${line.inventoryItemId} does not exist")
-        if (inventoryItem.branchId != branchId) {
-            throw IllegalArgumentException("Branch mismatch on item: item branch '${inventoryItem.branchId}' vs '$branchId'")
-        }
-
-        val now = System.currentTimeMillis()
-        val batchGlobalId = java.util.UUID.randomUUID().toString()
-        val newBatch = InventoryBatch(
-            inventoryItemId = inventoryItem.id,
+        // 3. Delegate Physical Inventory Intake to Authoritative Inventory Layer
+        val intakeResult = executeAuthoritativeInventoryIntake(
+            inventoryItemId = line.inventoryItemId.toInt(),
+            branchId = branchId,
             batchNumber = batchNumber,
             expiryDate = expiryDate,
-            stockQuantity = quantityReceived,
-            costPrice = unitCost,
-            price = if (inventoryItem.price > 0.0) inventoryItem.price else unitCost * 1.3,
-            supplier = if (po.supplierNameSnapshot.isNotBlank()) po.supplierNameSnapshot else inventoryItem.supplier,
-            receivedAt = now,
-            dateReceived = now,
-            branchId = branchId,
+            quantityReceived = quantityReceived,
+            unitCost = unitCost,
+            supplierName = po.supplierNameSnapshot,
             originatingUserUid = userUid,
-            globalId = batchGlobalId,
-            status = BatchStatus.ACTIVE,
-            version = 1L,
-            updatedAt = now
-        )
-
-        // Insert new physical batch
-        val batchId = insertInventoryBatch(newBatch)
-
-        // Recalculate authoritative active stock
-        val allBatches = getBatchesForItemAndBranchDirect(inventoryItem.id, branchId)
-        val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE }
-        val calculatedStock = activeBatches.sumOf { it.stockQuantity }
-        val updatedItem = inventoryItem.copy(stockQuantity = calculatedStock, lastUpdated = now)
-        updateInventoryItem(updatedItem)
-
-        // Record InventoryLedgerEntry
-        val ledgerEntry = InventoryLedgerEntry(
-            inventoryItemId = inventoryItem.id,
-            itemName = inventoryItem.name,
-            batchNumber = batchNumber,
-            transactionType = "PURCHASE",
-            quantity = quantityReceived,
-            unitPrice = unitCost,
-            totalValue = unitCost * quantityReceived,
-            debitAccount = "INVENTORY:$branchId",
-            creditAccount = if (po.supplierNameSnapshot.isNotBlank()) "SUPPLIER:${po.supplierNameSnapshot}" else "SUPPLIER:Standard",
             referenceId = clientTransactionId,
-            notes = "PO #${po.poNumber} Line #${line.id} Goods Receipt",
-            branchId = branchId,
-            timestamp = now
+            ledgerNotes = "PO #${po.poNumber} Line #${line.id} Goods Receipt",
+            creditAccount = if (po.supplierNameSnapshot.isNotBlank()) "SUPPLIER:${po.supplierNameSnapshot}" else null
         )
-        insertInventoryLedgerEntry(ledgerEntry)
 
-        // Record PurchaseReceiptRecord
+        // 4. Persist Procurement-Owned PurchaseReceiptRecord
         val receiptRecord = PurchaseReceiptRecord(
             receiptGlobalId = receiptGlobalId,
             clientTransactionId = clientTransactionId,
             poId = poId,
             poLineId = poLineId,
             branchId = branchId,
-            inventoryItemId = inventoryItem.id.toLong(),
-            inventoryBatchId = batchId,
-            inventoryBatchGlobalId = batchGlobalId,
+            inventoryItemId = line.inventoryItemId,
+            inventoryBatchId = intakeResult.batchId,
+            inventoryBatchGlobalId = intakeResult.batchGlobalId,
             batchNumber = batchNumber,
             expiryDate = expiryDate,
             quantityReceived = quantityReceived,
@@ -2384,7 +2539,7 @@ interface PharmacyDao {
         )
         val receiptId = insertPurchaseReceiptRecord(receiptRecord)
 
-        // Update PO Line
+        // 5. Update Procurement PurchaseOrderLine
         val newReceivedOnLine = line.quantityReceived + quantityReceived
         val updatedLineStatus = if (newReceivedOnLine >= line.quantityOrdered) {
             PurchaseOrderLine.STATUS_RECEIVED
@@ -2399,7 +2554,7 @@ interface PharmacyDao {
         )
         updatePurchaseOrderLine(updatedLine)
 
-        // Update Parent PO status
+        // 6. Update Parent PurchaseOrder Status
         val allPoLines = getPurchaseOrderLinesByPoId(poId)
         val allLinesReceived = allPoLines.all {
             if (it.id == poLineId) updatedLineStatus == PurchaseOrderLine.STATUS_RECEIVED
@@ -2417,7 +2572,7 @@ interface PharmacyDao {
         )
         updatePurchaseOrder(updatedPo)
 
-        // Write Outbox records
+        // 7. Validate and Persist Outbox Records
         for (outbox in outboxRecords) {
             if (outbox.branchId.isBlank() || outbox.branchId != branchId) {
                 throw IllegalArgumentException("Outbox branchId (${outbox.branchId}) does not match receipt branchId ($branchId)")
@@ -2428,6 +2583,7 @@ interface PharmacyDao {
             if (outbox.payloadJson.isBlank()) {
                 throw IllegalArgumentException("Outbox payloadJson cannot be blank")
             }
+            org.json.JSONObject(outbox.payloadJson)
             insertOutboxRecord(outbox)
         }
 
@@ -2450,59 +2606,39 @@ interface PharmacyDao {
         if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
         if (returnQuantity <= 0) throw IllegalArgumentException("returnQuantity must be > 0: $returnQuantity")
 
-        val batch = getBatchByIdAndBranchDirect(batchId.toInt(), branchId)
-            ?: throw IllegalArgumentException("Batch $batchId does not exist in branch $branchId")
-        if (batch.status != BatchStatus.ACTIVE) {
-            throw IllegalStateException("Cannot return from non-active batch (status: ${batch.status})")
-        }
-        if (batch.stockQuantity < returnQuantity) {
-            throw IllegalArgumentException("Insufficient batch stock for return: available ${batch.stockQuantity}, requested $returnQuantity")
-        }
-
-        val inventoryItem = getInventoryItemById(batch.inventoryItemId)
-            ?: throw IllegalArgumentException("InventoryItem ${batch.inventoryItemId} does not exist")
-        if (inventoryItem.branchId != branchId) {
-            throw IllegalArgumentException("Branch mismatch: item branch '${inventoryItem.branchId}' vs '$branchId'")
-        }
-
-        val now = System.currentTimeMillis()
-        val newBatchStock = batch.stockQuantity - returnQuantity
-        val newBatchStatus = if (newBatchStock == 0) BatchStatus.DEPLETED else batch.status
-        val updatedBatch = batch.copy(
-            stockQuantity = newBatchStock,
-            status = newBatchStatus,
-            updatedAt = now,
-            version = batch.version + 1L
-        )
-        updateInventoryBatch(updatedBatch)
-
-        val allBatches = getBatchesForItemAndBranchDirect(inventoryItem.id, branchId)
-        val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE }
-        val calculatedStock = activeBatches.sumOf { it.stockQuantity }
-        val updatedItem = inventoryItem.copy(stockQuantity = calculatedStock, lastUpdated = now)
-        updateInventoryItem(updatedItem)
-
-        val ledgerEntry = InventoryLedgerEntry(
-            inventoryItemId = inventoryItem.id,
-            itemName = inventoryItem.name,
-            batchNumber = batch.batchNumber,
-            transactionType = "RETURN",
-            quantity = -returnQuantity,
-            unitPrice = batch.costPrice,
-            totalValue = batch.costPrice * returnQuantity,
-            debitAccount = if (supplierName.isNotBlank()) "SUPPLIER:$supplierName" else "SUPPLIER:Standard",
-            creditAccount = "INVENTORY:$branchId",
-            referenceId = clientTransactionId,
-            notes = "Supplier Return: $reason",
+        // Delegate physical stock deduction to authoritative inventory layer
+        executeAuthoritativeInventorySupplierReturn(
+            batchId = batchId,
             branchId = branchId,
-            timestamp = now
+            returnQuantity = returnQuantity,
+            supplierName = supplierName,
+            reason = reason,
+            referenceId = clientTransactionId,
+            userUid = userUid
         )
-        insertInventoryLedgerEntry(ledgerEntry)
 
+        // Validate and write Outbox record
         if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid.isBlank()) {
             throw IllegalArgumentException("Outbox lineage mismatch")
         }
+        if (outboxRecord.payloadJson.isBlank()) {
+            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+        }
+        org.json.JSONObject(outboxRecord.payloadJson)
         insertOutboxRecord(outboxRecord)
     }
 }
+
+data class AuthoritativeInventoryIntakeResult(
+    val batchId: Long,
+    val batchGlobalId: String,
+    val calculatedAggregateStock: Int,
+    val ledgerEntryId: Long
+)
+
+data class AuthoritativeSupplierReturnResult(
+    val updatedBatchStock: Int,
+    val calculatedAggregateStock: Int,
+    val ledgerEntryId: Long
+)
 

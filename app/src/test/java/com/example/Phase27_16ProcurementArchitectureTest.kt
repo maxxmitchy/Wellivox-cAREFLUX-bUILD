@@ -735,4 +735,281 @@ class Phase27_16ProcurementArchitectureTest {
         }
         assertTrue("Cross-tenant mutation attempt must throw IllegalArgumentException", failed)
     }
+
+    @Test
+    fun testGoodsReceiptIdempotencyZeroDuplicateMutation() = runBlocking {
+        val now = System.currentTimeMillis()
+        val item = InventoryItem(
+            id = 0,
+            name = "Metformin 500mg",
+            dosage = "500mg",
+            stockQuantity = 0,
+            minRequiredStock = 10,
+            category = "Antidiabetic",
+            price = 600.0,
+            expiryDate = now + 864000000L,
+            batchNumber = "BATCH-MET-01",
+            supplier = "Merck",
+            unitForm = "Tablet",
+            lastSoldDate = 0L,
+            totalSoldQuantity = 0,
+            imageUri = "",
+            brand = "Merck",
+            branchId = branchA,
+            originatingUserUid = testUserUid
+        )
+        val itemId = 601
+        dao.insertInventoryItem(item.copy(id = itemId))
+
+        val po = PurchaseOrder(
+            id = 0,
+            poGlobalId = UUID.randomUUID().toString(),
+            clientTransactionId = "TX-PO-IDEM-01",
+            poNumber = "PO-60001",
+            branchId = branchA,
+            supplierId = 1L,
+            supplierNameSnapshot = "Merck",
+            status = PurchaseOrder.STATUS_ORDERED,
+            orderDate = now,
+            expectedDeliveryDate = now + 86400000L * 2,
+            totalCost = 25000.0,
+            notes = "",
+            createdAt = now,
+            updatedAt = now,
+            originatingUserUid = testUserUid,
+            version = 1L
+        )
+        val poId = dao.insertPurchaseOrder(po)
+
+        val line = PurchaseOrderLine(
+            id = 0,
+            lineGlobalId = UUID.randomUUID().toString(),
+            poId = poId,
+            poGlobalId = po.poGlobalId,
+            clientTransactionId = "TX-PO-IDEM-01",
+            branchId = branchA,
+            inventoryItemId = itemId.toLong(),
+            productNameSnapshot = "Metformin 500mg",
+            dosageSnapshot = "500mg",
+            quantityOrdered = 50,
+            quantityReceived = 0,
+            unitCost = 500.0,
+            totalCost = 25000.0,
+            status = PurchaseOrderLine.STATUS_PENDING,
+            createdAt = now,
+            updatedAt = now,
+            originatingUserUid = testUserUid,
+            version = 1L
+        )
+        val lineId = dao.insertPurchaseOrderLine(line)
+
+        val receiptTx = "TX-RCV-IDEM-01"
+        val receiptGlobalId = UUID.randomUUID().toString()
+        val expiry = now + 86400000L * 365
+        val outboxRecords = listOf(
+            SyncOutboxRecord(
+                branchId = branchA,
+                entityType = "PURCHASE_RECEIPT",
+                entityId = receiptGlobalId,
+                operationType = "UPSERT",
+                payloadJson = "{\"receiptGlobalId\":\"$receiptGlobalId\"}",
+                clientTransactionId = receiptTx,
+                originatingUserUid = testUserUid
+            )
+        )
+
+        // First Execution
+        val receiptId1 = dao.executeGoodsReceiptTransaction(
+            poId = poId,
+            poLineId = lineId,
+            branchId = branchA,
+            quantityReceived = 20,
+            batchNumber = "BATCH-MERCK-2026",
+            expiryDate = expiry,
+            unitCost = 500.0,
+            supplierInvoiceNumber = "INV-MERCK-01",
+            clientTransactionId = receiptTx,
+            receiptGlobalId = receiptGlobalId,
+            userUid = testUserUid,
+            outboxRecords = outboxRecords
+        )
+        assertTrue(receiptId1 > 0)
+
+        val initialBatchesCount = dao.getBatchesForItemAndBranchDirect(itemId, branchA).size
+        val initialLedgerCount = dao.getLedgerEntryCountForItem(itemId)
+        val initialLine = dao.getPurchaseOrderLineById(lineId)!!
+        val initialItem = dao.getInventoryItemById(itemId)!!
+
+        assertEquals(1, initialBatchesCount)
+        assertEquals(1, initialLedgerCount)
+        assertEquals(20, initialLine.quantityReceived)
+        assertEquals(20, initialItem.stockQuantity)
+
+        // Idempotent Replay with identical parameters
+        val receiptId2 = dao.executeGoodsReceiptTransaction(
+            poId = poId,
+            poLineId = lineId,
+            branchId = branchA,
+            quantityReceived = 20,
+            batchNumber = "BATCH-MERCK-2026",
+            expiryDate = expiry,
+            unitCost = 500.0,
+            supplierInvoiceNumber = "INV-MERCK-01",
+            clientTransactionId = receiptTx,
+            receiptGlobalId = receiptGlobalId,
+            userUid = testUserUid,
+            outboxRecords = outboxRecords
+        )
+        assertEquals(receiptId1, receiptId2)
+
+        // Invariant: ZERO extra batches, ZERO extra ledger entries, ZERO line quantity increments
+        val replayBatchesCount = dao.getBatchesForItemAndBranchDirect(itemId, branchA).size
+        val replayLedgerCount = dao.getLedgerEntryCountForItem(itemId)
+        val replayLine = dao.getPurchaseOrderLineById(lineId)!!
+        val replayItem = dao.getInventoryItemById(itemId)!!
+
+        assertEquals(initialBatchesCount, replayBatchesCount)
+        assertEquals(initialLedgerCount, replayLedgerCount)
+        assertEquals(20, replayLine.quantityReceived)
+        assertEquals(20, replayItem.stockQuantity)
+
+        // Conflicting Replay with different quantity -> MUST fail closed
+        var conflictFailed = false
+        try {
+            dao.executeGoodsReceiptTransaction(
+                poId = poId,
+                poLineId = lineId,
+                branchId = branchA,
+                quantityReceived = 30, // Conflicting!
+                batchNumber = "BATCH-MERCK-2026",
+                expiryDate = expiry,
+                unitCost = 500.0,
+                supplierInvoiceNumber = "INV-MERCK-01",
+                clientTransactionId = receiptTx,
+                receiptGlobalId = receiptGlobalId,
+                userUid = testUserUid,
+                outboxRecords = outboxRecords
+            )
+        } catch (e: IllegalStateException) {
+            conflictFailed = true
+        }
+        assertTrue("Conflicting replay must throw IllegalStateException", conflictFailed)
+    }
+
+    @Test
+    fun testGoodsReceiptAtomicRollbackOnMalformedOutbox() = runBlocking {
+        val now = System.currentTimeMillis()
+        val item = InventoryItem(
+            id = 0,
+            name = "Omeprazole 20mg",
+            dosage = "20mg",
+            stockQuantity = 0,
+            minRequiredStock = 5,
+            category = "Gastrointestinal",
+            price = 800.0,
+            expiryDate = now + 864000000L,
+            batchNumber = "BATCH-OMEP-01",
+            supplier = "AstraZeneca",
+            unitForm = "Capsule",
+            lastSoldDate = 0L,
+            totalSoldQuantity = 0,
+            imageUri = "",
+            brand = "AstraZeneca",
+            branchId = branchA,
+            originatingUserUid = testUserUid
+        )
+        val itemId = 701
+        dao.insertInventoryItem(item.copy(id = itemId))
+
+        val po = PurchaseOrder(
+            id = 0,
+            poGlobalId = UUID.randomUUID().toString(),
+            clientTransactionId = "TX-PO-ROLLBACK-01",
+            poNumber = "PO-70001",
+            branchId = branchA,
+            supplierId = 1L,
+            supplierNameSnapshot = "AstraZeneca",
+            status = PurchaseOrder.STATUS_ORDERED,
+            orderDate = now,
+            expectedDeliveryDate = now + 86400000L * 2,
+            totalCost = 8000.0,
+            notes = "",
+            createdAt = now,
+            updatedAt = now,
+            originatingUserUid = testUserUid,
+            version = 1L
+        )
+        val poId = dao.insertPurchaseOrder(po)
+
+        val line = PurchaseOrderLine(
+            id = 0,
+            lineGlobalId = UUID.randomUUID().toString(),
+            poId = poId,
+            poGlobalId = po.poGlobalId,
+            clientTransactionId = "TX-PO-ROLLBACK-01",
+            branchId = branchA,
+            inventoryItemId = itemId.toLong(),
+            productNameSnapshot = "Omeprazole 20mg",
+            dosageSnapshot = "20mg",
+            quantityOrdered = 10,
+            quantityReceived = 0,
+            unitCost = 800.0,
+            totalCost = 8000.0,
+            status = PurchaseOrderLine.STATUS_PENDING,
+            createdAt = now,
+            updatedAt = now,
+            originatingUserUid = testUserUid,
+            version = 1L
+        )
+        val lineId = dao.insertPurchaseOrderLine(line)
+
+        val receiptTx = "TX-RCV-ROLLBACK-01"
+        val receiptGlobalId = UUID.randomUUID().toString()
+        val malformedOutbox = listOf(
+            SyncOutboxRecord(
+                branchId = branchA,
+                entityType = "PURCHASE_RECEIPT",
+                entityId = receiptGlobalId,
+                operationType = "UPSERT",
+                payloadJson = "NOT_A_JSON{",
+                clientTransactionId = receiptTx,
+                originatingUserUid = testUserUid
+            )
+        )
+
+        var rollbackFailed = false
+        try {
+            dao.executeGoodsReceiptTransaction(
+                poId = poId,
+                poLineId = lineId,
+                branchId = branchA,
+                quantityReceived = 10,
+                batchNumber = "BATCH-OMEP-2026",
+                expiryDate = now + 86400000L * 300,
+                unitCost = 800.0,
+                supplierInvoiceNumber = "INV-AZ-01",
+                clientTransactionId = receiptTx,
+                receiptGlobalId = receiptGlobalId,
+                userUid = testUserUid,
+                outboxRecords = malformedOutbox
+            )
+        } catch (e: Exception) {
+            rollbackFailed = true
+        }
+        assertTrue("Malformed outbox must trigger exception and rollback", rollbackFailed)
+
+        // Verify full atomic rollback
+        val itemAfter = dao.getInventoryItemById(itemId)!!
+        assertEquals(0, itemAfter.stockQuantity)
+
+        val batchesAfter = dao.getBatchesForItemAndBranchDirect(itemId, branchA)
+        assertTrue(batchesAfter.isEmpty())
+
+        val receiptsAfter = dao.getPurchaseReceiptsByPoId(poId)
+        assertTrue(receiptsAfter.isEmpty())
+
+        val lineAfter = dao.getPurchaseOrderLineById(lineId)!!
+        assertEquals(0, lineAfter.quantityReceived)
+        assertEquals(PurchaseOrderLine.STATUS_PENDING, lineAfter.status)
+    }
 }
