@@ -478,6 +478,9 @@ interface PharmacyDao {
     @Query("SELECT * FROM users WHERE id = :id LIMIT 1")
     suspend fun getUserById(id: Int): User?
 
+    @Query("SELECT * FROM users WHERE globalId = :globalId LIMIT 1")
+    suspend fun getUserByGlobalId(globalId: String): User?
+
     @Query("SELECT * FROM users WHERE phoneNumber = :phone LIMIT 1")
     suspend fun getUserByPhone(phone: String): User?
 
@@ -489,6 +492,9 @@ interface PharmacyDao {
 
     @Query("SELECT * FROM user_branch_access WHERE userId = :userId")
     fun getUserBranchAccess(userId: Int): Flow<List<UserBranchAccess>>
+
+    @Query("SELECT * FROM user_branch_access WHERE userId = :userId")
+    suspend fun getUserBranchAccessDirect(userId: Int): List<UserBranchAccess>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertUserBranchAccess(access: UserBranchAccess): Long
@@ -3516,50 +3522,86 @@ interface PharmacyDao {
         branchId: String,
         userUid: String,
         userRole: String = "",
-        clientTransactionId: String = ""
+        clientTransactionId: String
     ): Boolean {
+        if (clientTransactionId.isBlank()) {
+            throw IllegalArgumentException("clientTransactionId cannot be blank for markRead transaction")
+        }
         if (branchId.isBlank() || userUid.isBlank() || id <= 0) return false
         val notif = getAppNotificationById(id) ?: return false
         if (notif.branchId != branchId) return false
 
         val isAuthorized = when (notif.recipientScope) {
             "USER" -> notif.recipientUid == userUid
-            "ROLE" -> userRole.isNotBlank() && notif.recipientRole.equals(userRole, ignoreCase = true)
-            "BRANCH" -> true
+            "ROLE" -> {
+                val isRoleMatch = userRole.isNotBlank() && notif.recipientRole.equals(userRole, ignoreCase = true)
+                val isAdmin = userRole.equals("Admin", ignoreCase = true) || userRole.equals("SuperAdmin", ignoreCase = true)
+                isRoleMatch || isAdmin
+            }
+            "BRANCH" -> {
+                val isAdmin = userRole.equals("Admin", ignoreCase = true) || userRole.equals("SuperAdmin", ignoreCase = true)
+                if (isAdmin) {
+                    true
+                } else {
+                    val actorUser = getUserByGlobalId(userUid) ?: getUserByPhone(userUid) ?: getUserById(userUid.toIntOrNull() ?: 0)
+                    if (actorUser != null) {
+                        val accessRecords = getUserBranchAccessDirect(actorUser.id)
+                        accessRecords.any { it.branchId == notif.branchId }
+                    } else {
+                        false
+                    }
+                }
+            }
             else -> false
         }
         if (!isAuthorized) return false
 
-        if (!notif.isRead) {
-            val newVersion = notif.version + 1L
-            val updated = notif.copy(
-                isRead = true,
-                version = newVersion
-            )
-            updateAppNotification(updated)
-
-            val txId = if (clientTransactionId.isNotBlank()) clientTransactionId else "TX_READ_${notif.globalId}_${System.currentTimeMillis()}"
-            val payload = org.json.JSONObject().apply {
-                put("id", notif.id)
-                put("globalId", notif.globalId)
-                put("branchId", notif.branchId)
-                put("isRead", true)
-                put("isAcknowledged", updated.isAcknowledged)
-                put("version", newVersion)
-                put("action", "MARK_READ")
-                put("actorUid", userUid)
-            }.toString()
-            val outbox = com.example.data.sync.SyncOutboxRecord(
-                branchId = branchId,
-                entityType = "APP_NOTIFICATION",
-                entityId = notif.id.toString(),
-                operationType = "UPDATE",
-                payloadJson = payload,
-                originatingUserUid = userUid,
-                clientTransactionId = txId
-            )
-            insertOutboxRecord(outbox)
+        // Idempotency check via clientTransactionId on existing outbox / transaction record
+        val existingOutbox = getOutboxRecordByClientTxId(clientTransactionId)
+        if (existingOutbox != null) {
+            if (existingOutbox.entityType == "APP_NOTIFICATION" &&
+                existingOutbox.entityId == notif.id.toString() &&
+                existingOutbox.branchId == branchId &&
+                existingOutbox.originatingUserUid == userUid
+            ) {
+                val payload = org.json.JSONObject(existingOutbox.payloadJson)
+                if (payload.optString("action") == "MARK_READ" &&
+                    payload.optInt("id") == notif.id &&
+                    payload.optString("globalId") == notif.globalId
+                ) {
+                    return true
+                }
+            }
+            throw IllegalStateException("Conflicting transaction replay for clientTransactionId: $clientTransactionId")
         }
+
+        val newVersion = notif.version + 1L
+        val updated = notif.copy(
+            isRead = true,
+            version = newVersion
+        )
+        updateAppNotification(updated)
+
+        val payload = org.json.JSONObject().apply {
+            put("id", notif.id)
+            put("globalId", notif.globalId)
+            put("branchId", notif.branchId)
+            put("isRead", true)
+            put("isAcknowledged", updated.isAcknowledged)
+            put("version", newVersion)
+            put("action", "MARK_READ")
+            put("actorUid", userUid)
+        }.toString()
+        val outbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "APP_NOTIFICATION",
+            entityId = notif.id.toString(),
+            operationType = "UPDATE",
+            payloadJson = payload,
+            originatingUserUid = userUid,
+            clientTransactionId = clientTransactionId
+        )
+        insertOutboxRecord(outbox)
         return true
     }
 
@@ -3569,51 +3611,87 @@ interface PharmacyDao {
         branchId: String,
         userUid: String,
         userRole: String = "",
-        clientTransactionId: String = ""
+        clientTransactionId: String
     ): Boolean {
+        if (clientTransactionId.isBlank()) {
+            throw IllegalArgumentException("clientTransactionId cannot be blank for markAcknowledged transaction")
+        }
         if (branchId.isBlank() || userUid.isBlank() || id <= 0) return false
         val notif = getAppNotificationById(id) ?: return false
         if (notif.branchId != branchId) return false
 
         val isAuthorized = when (notif.recipientScope) {
             "USER" -> notif.recipientUid == userUid
-            "ROLE" -> userRole.isNotBlank() && notif.recipientRole.equals(userRole, ignoreCase = true)
-            "BRANCH" -> true
+            "ROLE" -> {
+                val isRoleMatch = userRole.isNotBlank() && notif.recipientRole.equals(userRole, ignoreCase = true)
+                val isAdmin = userRole.equals("Admin", ignoreCase = true) || userRole.equals("SuperAdmin", ignoreCase = true)
+                isRoleMatch || isAdmin
+            }
+            "BRANCH" -> {
+                val isAdmin = userRole.equals("Admin", ignoreCase = true) || userRole.equals("SuperAdmin", ignoreCase = true)
+                if (isAdmin) {
+                    true
+                } else {
+                    val actorUser = getUserByGlobalId(userUid) ?: getUserByPhone(userUid) ?: getUserById(userUid.toIntOrNull() ?: 0)
+                    if (actorUser != null) {
+                        val accessRecords = getUserBranchAccessDirect(actorUser.id)
+                        accessRecords.any { it.branchId == notif.branchId }
+                    } else {
+                        false
+                    }
+                }
+            }
             else -> false
         }
         if (!isAuthorized) return false
 
-        if (!notif.isAcknowledged || !notif.isRead) {
-            val newVersion = notif.version + 1L
-            val updated = notif.copy(
-                isAcknowledged = true,
-                isRead = true,
-                version = newVersion
-            )
-            updateAppNotification(updated)
-
-            val txId = if (clientTransactionId.isNotBlank()) clientTransactionId else "TX_ACK_${notif.globalId}_${System.currentTimeMillis()}"
-            val payload = org.json.JSONObject().apply {
-                put("id", notif.id)
-                put("globalId", notif.globalId)
-                put("branchId", notif.branchId)
-                put("isRead", true)
-                put("isAcknowledged", true)
-                put("version", newVersion)
-                put("action", "MARK_ACKNOWLEDGED")
-                put("actorUid", userUid)
-            }.toString()
-            val outbox = com.example.data.sync.SyncOutboxRecord(
-                branchId = branchId,
-                entityType = "APP_NOTIFICATION",
-                entityId = notif.id.toString(),
-                operationType = "UPDATE",
-                payloadJson = payload,
-                originatingUserUid = userUid,
-                clientTransactionId = txId
-            )
-            insertOutboxRecord(outbox)
+        // Idempotency check via clientTransactionId on existing outbox / transaction record
+        val existingOutbox = getOutboxRecordByClientTxId(clientTransactionId)
+        if (existingOutbox != null) {
+            if (existingOutbox.entityType == "APP_NOTIFICATION" &&
+                existingOutbox.entityId == notif.id.toString() &&
+                existingOutbox.branchId == branchId &&
+                existingOutbox.originatingUserUid == userUid
+            ) {
+                val payload = org.json.JSONObject(existingOutbox.payloadJson)
+                if (payload.optString("action") == "MARK_ACKNOWLEDGED" &&
+                    payload.optInt("id") == notif.id &&
+                    payload.optString("globalId") == notif.globalId
+                ) {
+                    return true
+                }
+            }
+            throw IllegalStateException("Conflicting transaction replay for clientTransactionId: $clientTransactionId")
         }
+
+        val newVersion = notif.version + 1L
+        val updated = notif.copy(
+            isAcknowledged = true,
+            isRead = true,
+            version = newVersion
+        )
+        updateAppNotification(updated)
+
+        val payload = org.json.JSONObject().apply {
+            put("id", notif.id)
+            put("globalId", notif.globalId)
+            put("branchId", notif.branchId)
+            put("isRead", true)
+            put("isAcknowledged", true)
+            put("version", newVersion)
+            put("action", "MARK_ACKNOWLEDGED")
+            put("actorUid", userUid)
+        }.toString()
+        val outbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "APP_NOTIFICATION",
+            entityId = notif.id.toString(),
+            operationType = "UPDATE",
+            payloadJson = payload,
+            originatingUserUid = userUid,
+            clientTransactionId = clientTransactionId
+        )
+        insertOutboxRecord(outbox)
         return true
     }
 

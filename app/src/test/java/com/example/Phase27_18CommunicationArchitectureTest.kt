@@ -56,6 +56,41 @@ class Phase27_18CommunicationArchitectureTest {
             dao.clearClinicalInterventions()
             dao.clearCustomerAlerts()
             dao.clearAppNotifications()
+
+            // Seed users and user_branch_access
+            val user1Id = dao.insertUser(
+                User(
+                    id = 1,
+                    fullName = "Lead Pharmacist",
+                    role = "Pharmacist",
+                    phoneNumber = testUserUid,
+                    globalId = testUserUid
+                )
+            )
+            dao.insertUserBranchAccess(
+                UserBranchAccess(
+                    id = 1,
+                    userId = user1Id.toInt(),
+                    branchId = branchA
+                )
+            )
+
+            val user2Id = dao.insertUser(
+                User(
+                    id = 2,
+                    fullName = "Staff Cashier",
+                    role = "Cashier",
+                    phoneNumber = otherUserUid,
+                    globalId = otherUserUid
+                )
+            )
+            dao.insertUserBranchAccess(
+                UserBranchAccess(
+                    id = 2,
+                    userId = user2Id.toInt(),
+                    branchId = branchA
+                )
+            )
         }
         repository = PharmacyRepository(dao)
 
@@ -293,7 +328,8 @@ class Phase27_18CommunicationArchitectureTest {
                 id = notifId.toInt(),
                 branchId = branchA,
                 userUid = otherUserUid,
-                userRole = "Pharmacist"
+                userRole = "Pharmacist",
+                clientTransactionId = "TX_READ_08_OTHER"
             )
             assertFalse(readByOther)
 
@@ -301,7 +337,8 @@ class Phase27_18CommunicationArchitectureTest {
                 id = notifId.toInt(),
                 branchId = branchB,
                 userUid = testUserUid,
-                userRole = "Pharmacist"
+                userRole = "Pharmacist",
+                clientTransactionId = "TX_READ_08_OTHER_BRANCH"
             )
             assertFalse(readOtherBranch)
 
@@ -332,7 +369,8 @@ class Phase27_18CommunicationArchitectureTest {
                 id = notifId.toInt(),
                 branchId = branchA,
                 userUid = otherUserUid,
-                userRole = "Cashier"
+                userRole = "Cashier",
+                clientTransactionId = "TX_ACK_09_CASHIER"
             )
             assertFalse(ackByCashier)
 
@@ -363,7 +401,8 @@ class Phase27_18CommunicationArchitectureTest {
                 id = notifId.toInt(),
                 branchId = branchA,
                 userUid = testUserUid,
-                userRole = "Pharmacist"
+                userRole = "Pharmacist",
+                clientTransactionId = "TX_READ_10_SUCCESS"
             )
             assertTrue(readSuccess)
 
@@ -395,7 +434,8 @@ class Phase27_18CommunicationArchitectureTest {
                 id = notifId.toInt(),
                 branchId = branchA,
                 userUid = testUserUid,
-                userRole = "Pharmacist"
+                userRole = "Pharmacist",
+                clientTransactionId = "TX_ACK_11_SUCCESS"
             )
             assertTrue(ackSuccess)
 
@@ -686,8 +726,8 @@ class Phase27_18CommunicationArchitectureTest {
             val outbox = createDummyOutbox(branchA, testUserUid, "TX_21", "APP_NOTIFICATION", mapOf("title" to notif.title))
             val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_21", outbox)
 
-            dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
-            dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
+            dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist", "TX_READ_21")
+            dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist", "TX_ACK_21")
 
             val itemAfter = dao.getInventoryItemById(itemId.toInt())
             val batchesAfter = dao.getBatchesForItemAndBranchDirect(itemId.toInt(), branchA)
@@ -714,8 +754,8 @@ class Phase27_18CommunicationArchitectureTest {
             val outbox = createDummyOutbox(branchA, testUserUid, "TX_22", "APP_NOTIFICATION", mapOf("title" to notif.title))
             val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_22", outbox)
 
-            dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
-            dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
+            dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist", "TX_READ_22")
+            dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist", "TX_ACK_22")
 
             val salesCountAfter = dao.getSaleTransactionsForBranch(branchA).first().size
             assertEquals(salesCountBefore, salesCountAfter)
@@ -740,8 +780,8 @@ class Phase27_18CommunicationArchitectureTest {
             val outbox = createDummyOutbox(branchA, testUserUid, "TX_23", "APP_NOTIFICATION", mapOf("title" to notif.title))
             val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_23", outbox)
 
-            dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
-            dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
+            dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist", "TX_READ_23")
+            dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist", "TX_ACK_23")
 
             val paymentsAfter = dao.getPaymentsForBranch(branchA).first().size
             assertEquals(paymentsBefore, paymentsAfter)
@@ -766,8 +806,8 @@ class Phase27_18CommunicationArchitectureTest {
             val outbox = createDummyOutbox(branchA, testUserUid, "TX_24", "APP_NOTIFICATION", mapOf("title" to notif.title))
             val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_24", outbox)
 
-            dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
-            dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
+            dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist", "TX_READ_24")
+            dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist", "TX_ACK_24")
 
             val posAfter = dao.getPurchaseOrdersByBranch(branchA).first().size
             assertEquals(posBefore, posAfter)
@@ -792,8 +832,8 @@ class Phase27_18CommunicationArchitectureTest {
             val outbox = createDummyOutbox(branchA, testUserUid, "TX_25", "APP_NOTIFICATION", mapOf("title" to notif.title))
             val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_25", outbox)
 
-            dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
-            dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
+            dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist", "TX_READ_25")
+            dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist", "TX_ACK_25")
 
             val customersAfter = dao.getAllCustomers().first().size
             assertEquals(customersBefore, customersAfter)
@@ -1039,6 +1079,188 @@ class Phase27_18CommunicationArchitectureTest {
             assertEquals(50, dao.getInventoryItemById(itemId.toInt())!!.stockQuantity)
             assertEquals(PurchaseOrder.STATUS_APPROVED, dao.getPurchaseOrderById(poId)!!.status)
             assertEquals("John Doe", dao.getCustomerById(custId.toInt())!!.name)
+        }
+    }
+
+    // 31. Phase 27.18 Defect 1: Blank clientTransactionId throws IllegalArgumentException
+    @Test
+    fun test_31_blank_client_transaction_id_throws_exception() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_31",
+                clientTransactionId = "TX_31",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Defect 1 Test",
+                content = "No transaction manufacture allowed"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_31", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_31", outbox)
+
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    dao.executeAppNotificationMarkReadTransaction(
+                        id = notifId.toInt(),
+                        branchId = branchA,
+                        userUid = testUserUid,
+                        userRole = "Pharmacist",
+                        clientTransactionId = ""
+                    )
+                }
+            }
+
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    dao.executeAppNotificationMarkAcknowledgedTransaction(
+                        id = notifId.toInt(),
+                        branchId = branchA,
+                        userUid = testUserUid,
+                        userRole = "Pharmacist",
+                        clientTransactionId = "   "
+                    )
+                }
+            }
+        }
+    }
+
+    // 32. Phase 27.18 Defect 1: Read and Ack idempotency via clientTransactionId
+    @Test
+    fun test_32_read_and_ack_idempotency_via_client_transaction_id() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_32",
+                clientTransactionId = "TX_32",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Idempotency Test",
+                content = "Exact replay handling"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_32", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_32", outbox)
+
+            val readTxId = "TX_READ_32"
+            val read1 = dao.executeAppNotificationMarkReadTransaction(
+                id = notifId.toInt(),
+                branchId = branchA,
+                userUid = testUserUid,
+                userRole = "Pharmacist",
+                clientTransactionId = readTxId
+            )
+            assertTrue(read1)
+
+            // Exact replay of the same clientTransactionId
+            val read2 = dao.executeAppNotificationMarkReadTransaction(
+                id = notifId.toInt(),
+                branchId = branchA,
+                userUid = testUserUid,
+                userRole = "Pharmacist",
+                clientTransactionId = readTxId
+            )
+            assertTrue(read2)
+
+            // Conflicting replay with same clientTransactionId but different userUid throws IllegalStateException
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking {
+                    dao.executeAppNotificationMarkReadTransaction(
+                        id = notifId.toInt(),
+                        branchId = branchA,
+                        userUid = otherUserUid,
+                        userRole = "Cashier",
+                        clientTransactionId = readTxId
+                    )
+                }
+            }
+
+            val ackTxId = "TX_ACK_32"
+            val ack1 = dao.executeAppNotificationMarkAcknowledgedTransaction(
+                id = notifId.toInt(),
+                branchId = branchA,
+                userUid = testUserUid,
+                userRole = "Pharmacist",
+                clientTransactionId = ackTxId
+            )
+            assertTrue(ack1)
+
+            // Exact replay of ack
+            val ack2 = dao.executeAppNotificationMarkAcknowledgedTransaction(
+                id = notifId.toInt(),
+                branchId = branchA,
+                userUid = testUserUid,
+                userRole = "Pharmacist",
+                clientTransactionId = ackTxId
+            )
+            assertTrue(ack2)
+        }
+    }
+
+    // 33. Phase 27.18 Defect 2: Branch actor authorization verification
+    @Test
+    fun test_33_branch_actor_authorization_verification() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_33",
+                clientTransactionId = "TX_33",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Branch Authorization Test",
+                content = "Verifying actor branch membership"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_33", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_33", outbox)
+
+            // User with no branch access to branchA
+            val unauthUid = "USR_UNAUTHORIZED_03"
+            val unauthUserId = dao.insertUser(
+                User(
+                    id = 3,
+                    fullName = "Outsider",
+                    role = "Cashier",
+                    phoneNumber = unauthUid,
+                    globalId = unauthUid
+                )
+            )
+            // Access only to branchB
+            dao.insertUserBranchAccess(
+                UserBranchAccess(
+                    id = 3,
+                    userId = unauthUserId.toInt(),
+                    branchId = branchB
+                )
+            )
+
+            // Unauthorized actor attempting to mark read on branchA notification fails closed
+            val unauthorizedRead = dao.executeAppNotificationMarkReadTransaction(
+                id = notifId.toInt(),
+                branchId = branchA,
+                userUid = unauthUid,
+                userRole = "Cashier",
+                clientTransactionId = "TX_READ_33_UNAUTH"
+            )
+            assertFalse(unauthorizedRead)
+
+            // Unauthorized actor attempting to mark ack on branchA notification fails closed
+            val unauthorizedAck = dao.executeAppNotificationMarkAcknowledgedTransaction(
+                id = notifId.toInt(),
+                branchId = branchA,
+                userUid = unauthUid,
+                userRole = "Cashier",
+                clientTransactionId = "TX_ACK_33_UNAUTH"
+            )
+            assertFalse(unauthorizedAck)
+
+            // Admin actor (even without specific branch mapping) succeeds
+            val adminUid = "USR_ADMIN_04"
+            val adminRead = dao.executeAppNotificationMarkReadTransaction(
+                id = notifId.toInt(),
+                branchId = branchA,
+                userUid = adminUid,
+                userRole = "SuperAdmin",
+                clientTransactionId = "TX_READ_33_ADMIN"
+            )
+            assertTrue(adminRead)
         }
     }
 }

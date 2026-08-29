@@ -1034,7 +1034,7 @@ class PharmacyRepository(
         branchId: String,
         userUid: String,
         userRole: String = "",
-        clientTransactionId: String = ""
+        clientTransactionId: String
     ): Boolean = pharmacyDao.executeAppNotificationMarkReadTransaction(id, branchId, userUid, userRole, clientTransactionId)
 
     suspend fun executeAppNotificationMarkAcknowledgedTransaction(
@@ -1042,7 +1042,7 @@ class PharmacyRepository(
         branchId: String,
         userUid: String,
         userRole: String = "",
-        clientTransactionId: String = ""
+        clientTransactionId: String
     ): Boolean = pharmacyDao.executeAppNotificationMarkAcknowledgedTransaction(id, branchId, userUid, userRole, clientTransactionId)
 
     suspend fun executeRemoteAppNotificationIngestionTransaction(
