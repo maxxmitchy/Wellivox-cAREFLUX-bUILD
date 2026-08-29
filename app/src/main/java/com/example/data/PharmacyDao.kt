@@ -417,13 +417,29 @@ interface PharmacyDao {
     @Query("SELECT * FROM app_notifications WHERE branchId = :branchId ORDER BY createdAt DESC")
     suspend fun getAppNotificationsForBranchDirect(branchId: String): List<AppNotification>
 
-    @Query("SELECT * FROM app_notifications WHERE branchId = :branchId AND (recipientUid = :userUid OR recipientUid IS NULL OR recipientUid = '') AND (recipientRole = :role OR recipientRole IS NULL OR recipientRole = '') ORDER BY createdAt DESC")
+    @Query("""
+        SELECT * FROM app_notifications 
+        WHERE branchId = :branchId AND (
+            (recipientScope = 'USER' AND recipientUid = :userUid AND recipientUid != '') OR
+            (recipientScope = 'ROLE' AND recipientRole = :role AND recipientRole != '') OR
+            (recipientScope = 'BRANCH')
+        ) 
+        ORDER BY createdAt DESC
+    """)
     fun getAppNotificationsForUser(branchId: String, userUid: String, role: String): Flow<List<AppNotification>>
 
-    @Query("SELECT * FROM app_notifications WHERE branchId = :branchId AND (recipientUid = :userUid OR recipientUid IS NULL OR recipientUid = '') AND (recipientRole = :role OR recipientRole IS NULL OR recipientRole = '') ORDER BY createdAt DESC")
+    @Query("""
+        SELECT * FROM app_notifications 
+        WHERE branchId = :branchId AND (
+            (recipientScope = 'USER' AND recipientUid = :userUid AND recipientUid != '') OR
+            (recipientScope = 'ROLE' AND recipientRole = :role AND recipientRole != '') OR
+            (recipientScope = 'BRANCH')
+        ) 
+        ORDER BY createdAt DESC
+    """)
     suspend fun getAppNotificationsForUserDirect(branchId: String, userUid: String, role: String): List<AppNotification>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAppNotification(notification: AppNotification): Long
 
     @Update
@@ -3381,8 +3397,34 @@ interface PharmacyDao {
         if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
         if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
         if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
+        if (notification.globalId.isBlank()) throw IllegalArgumentException("globalId cannot be blank")
+        if (notification.clientTransactionId.isBlank() || notification.clientTransactionId != clientTransactionId) {
+            throw IllegalArgumentException("notification clientTransactionId (${notification.clientTransactionId}) must match clientTransactionId ($clientTransactionId)")
+        }
+        if (notification.branchId.isBlank() || notification.branchId != branchId) {
+            throw IllegalArgumentException("notification branchId (${notification.branchId}) must match branchId ($branchId)")
+        }
         if (notification.title.isBlank()) throw IllegalArgumentException("title cannot be blank")
         if (notification.content.isBlank()) throw IllegalArgumentException("content cannot be blank")
+
+        when (notification.recipientScope) {
+            "USER" -> {
+                if (notification.recipientUid.isNullOrBlank()) {
+                    throw IllegalArgumentException("USER-targeted notification must have non-blank recipientUid")
+                }
+            }
+            "ROLE" -> {
+                if (notification.recipientRole.isNullOrBlank()) {
+                    throw IllegalArgumentException("ROLE-targeted notification must have non-blank recipientRole")
+                }
+            }
+            "BRANCH" -> {
+                // Explicit branch-wide notification
+            }
+            else -> {
+                throw IllegalArgumentException("Invalid recipientScope: '${notification.recipientScope}'. Must be USER, ROLE, or BRANCH.")
+            }
+        }
 
         if (outboxRecord.branchId.isBlank() || outboxRecord.branchId != branchId) {
             throw IllegalArgumentException("Outbox branchId (${outboxRecord.branchId}) does not match branchId ($branchId)")
@@ -3399,39 +3441,49 @@ interface PharmacyDao {
         org.json.JSONObject(outboxRecord.payloadJson)
 
         val now = System.currentTimeMillis()
-        val notifGlobalId = if (notification.globalId.isBlank()) java.util.UUID.randomUUID().toString() else notification.globalId
 
         // 1. Idempotency Check by clientTransactionId
         val existingByTx = getAppNotificationByClientTransactionId(clientTransactionId)
         if (existingByTx != null) {
-            val isIdentical = existingByTx.title == notification.title &&
+            val isTxIdentical = existingByTx.globalId == notification.globalId &&
+                    existingByTx.branchId == branchId &&
+                    existingByTx.title == notification.title &&
                     existingByTx.content == notification.content &&
-                    existingByTx.branchId == branchId
-            if (isIdentical) {
+                    existingByTx.recipientScope == notification.recipientScope &&
+                    (existingByTx.recipientUid ?: "") == (notification.recipientUid ?: "") &&
+                    (existingByTx.recipientRole ?: "") == (notification.recipientRole ?: "") &&
+                    existingByTx.urgency == notification.urgency &&
+                    existingByTx.targetTaskId == notification.targetTaskId
+            if (isTxIdentical) {
                 return existingByTx.id.toLong()
             } else {
                 throw IllegalStateException("Conflicting app notification replay for clientTransactionId: $clientTransactionId")
             }
         }
 
-        // 2. Check by globalId
-        val existingByGlobal = getAppNotificationByGlobalId(notifGlobalId)
+        // 2. Check by globalId (detect collision / conflicts)
+        val existingByGlobal = getAppNotificationByGlobalId(notification.globalId)
         val notifIdToReturn: Long
         if (existingByGlobal != null) {
-            val updated = notification.copy(
-                id = existingByGlobal.id,
-                globalId = notifGlobalId,
-                clientTransactionId = clientTransactionId,
-                branchId = branchId,
-                originatingUserUid = userUid,
-                version = existingByGlobal.version + 1L
-            )
-            updateAppNotification(updated)
-            notifIdToReturn = existingByGlobal.id.toLong()
+            val isGlobalIdentical = existingByGlobal.clientTransactionId == clientTransactionId &&
+                    existingByGlobal.branchId == branchId &&
+                    existingByGlobal.originatingUserUid == userUid &&
+                    existingByGlobal.title == notification.title &&
+                    existingByGlobal.content == notification.content &&
+                    existingByGlobal.recipientScope == notification.recipientScope &&
+                    (existingByGlobal.recipientUid ?: "") == (notification.recipientUid ?: "") &&
+                    (existingByGlobal.recipientRole ?: "") == (notification.recipientRole ?: "") &&
+                    existingByGlobal.urgency == notification.urgency &&
+                    existingByGlobal.targetTaskId == notification.targetTaskId
+            if (isGlobalIdentical) {
+                return existingByGlobal.id.toLong()
+            } else {
+                throw IllegalStateException("Conflicting app notification payload, branch lineage, or transaction identity for globalId: ${notification.globalId}")
+            }
         } else {
             val toInsert = notification.copy(
                 id = 0,
-                globalId = notifGlobalId,
+                globalId = notification.globalId,
                 clientTransactionId = clientTransactionId,
                 branchId = branchId,
                 originatingUserUid = userUid,
@@ -3444,7 +3496,8 @@ interface PharmacyDao {
         // 3. Validate and write Outbox record
         val outboxJson = org.json.JSONObject(outboxRecord.payloadJson)
         outboxJson.put("notificationId", notifIdToReturn)
-        outboxJson.put("globalId", notifGlobalId)
+        outboxJson.put("globalId", notification.globalId)
+        outboxJson.put("recipientScope", notification.recipientScope)
         val finalOutbox = outboxRecord.copy(
             entityId = notifIdToReturn.toString(),
             clientTransactionId = clientTransactionId,
@@ -3461,17 +3514,51 @@ interface PharmacyDao {
     suspend fun executeAppNotificationMarkReadTransaction(
         id: Int,
         branchId: String,
-        userUid: String
+        userUid: String,
+        userRole: String = "",
+        clientTransactionId: String = ""
     ): Boolean {
         if (branchId.isBlank() || userUid.isBlank() || id <= 0) return false
         val notif = getAppNotificationById(id) ?: return false
         if (notif.branchId != branchId) return false
+
+        val isAuthorized = when (notif.recipientScope) {
+            "USER" -> notif.recipientUid == userUid
+            "ROLE" -> userRole.isNotBlank() && notif.recipientRole.equals(userRole, ignoreCase = true)
+            "BRANCH" -> true
+            else -> false
+        }
+        if (!isAuthorized) return false
+
         if (!notif.isRead) {
+            val newVersion = notif.version + 1L
             val updated = notif.copy(
                 isRead = true,
-                version = notif.version + 1L
+                version = newVersion
             )
             updateAppNotification(updated)
+
+            val txId = if (clientTransactionId.isNotBlank()) clientTransactionId else "TX_READ_${notif.globalId}_${System.currentTimeMillis()}"
+            val payload = org.json.JSONObject().apply {
+                put("id", notif.id)
+                put("globalId", notif.globalId)
+                put("branchId", notif.branchId)
+                put("isRead", true)
+                put("isAcknowledged", updated.isAcknowledged)
+                put("version", newVersion)
+                put("action", "MARK_READ")
+                put("actorUid", userUid)
+            }.toString()
+            val outbox = com.example.data.sync.SyncOutboxRecord(
+                branchId = branchId,
+                entityType = "APP_NOTIFICATION",
+                entityId = notif.id.toString(),
+                operationType = "UPDATE",
+                payloadJson = payload,
+                originatingUserUid = userUid,
+                clientTransactionId = txId
+            )
+            insertOutboxRecord(outbox)
         }
         return true
     }
@@ -3480,18 +3567,52 @@ interface PharmacyDao {
     suspend fun executeAppNotificationMarkAcknowledgedTransaction(
         id: Int,
         branchId: String,
-        userUid: String
+        userUid: String,
+        userRole: String = "",
+        clientTransactionId: String = ""
     ): Boolean {
         if (branchId.isBlank() || userUid.isBlank() || id <= 0) return false
         val notif = getAppNotificationById(id) ?: return false
         if (notif.branchId != branchId) return false
+
+        val isAuthorized = when (notif.recipientScope) {
+            "USER" -> notif.recipientUid == userUid
+            "ROLE" -> userRole.isNotBlank() && notif.recipientRole.equals(userRole, ignoreCase = true)
+            "BRANCH" -> true
+            else -> false
+        }
+        if (!isAuthorized) return false
+
         if (!notif.isAcknowledged || !notif.isRead) {
+            val newVersion = notif.version + 1L
             val updated = notif.copy(
                 isAcknowledged = true,
                 isRead = true,
-                version = notif.version + 1L
+                version = newVersion
             )
             updateAppNotification(updated)
+
+            val txId = if (clientTransactionId.isNotBlank()) clientTransactionId else "TX_ACK_${notif.globalId}_${System.currentTimeMillis()}"
+            val payload = org.json.JSONObject().apply {
+                put("id", notif.id)
+                put("globalId", notif.globalId)
+                put("branchId", notif.branchId)
+                put("isRead", true)
+                put("isAcknowledged", true)
+                put("version", newVersion)
+                put("action", "MARK_ACKNOWLEDGED")
+                put("actorUid", userUid)
+            }.toString()
+            val outbox = com.example.data.sync.SyncOutboxRecord(
+                branchId = branchId,
+                entityType = "APP_NOTIFICATION",
+                entityId = notif.id.toString(),
+                operationType = "UPDATE",
+                payloadJson = payload,
+                originatingUserUid = userUid,
+                clientTransactionId = txId
+            )
+            insertOutboxRecord(outbox)
         }
         return true
     }

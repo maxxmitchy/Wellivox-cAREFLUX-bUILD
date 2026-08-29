@@ -889,4 +889,86 @@ class RealRoomMigrationTest {
         db44.close()
         helperMigrate.close()
     }
+
+    @Test
+    fun testRealMigration45To46ExecutesOnSQLiteDatabase() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "test_migration_45_46.db"
+        context.deleteDatabase(dbName)
+
+        val callback45 = object : SupportSQLiteOpenHelper.Callback(45) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `app_notifications` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `globalId` TEXT NOT NULL,
+                        `clientTransactionId` TEXT NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `originatingUserUid` TEXT NOT NULL,
+                        `recipientRole` TEXT,
+                        `recipientUid` TEXT,
+                        `title` TEXT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `urgency` TEXT NOT NULL,
+                        `targetTab` TEXT NOT NULL,
+                        `targetSubTab` TEXT,
+                        `targetTaskId` INTEGER,
+                        `isRead` INTEGER NOT NULL,
+                        `isAcknowledged` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `expiresAt` INTEGER,
+                        `version` INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("INSERT INTO `app_notifications` (`globalId`, `clientTransactionId`, `branchId`, `originatingUserUid`, `recipientRole`, `recipientUid`, `title`, `content`, `urgency`, `targetTab`, `targetSubTab`, `targetTaskId`, `isRead`, `isAcknowledged`, `createdAt`, `version`) VALUES ('G1', 'TX1', 'B1', 'U1', NULL, 'USER_123', 'T1', 'C1', 'STANDARD', 'tab', NULL, NULL, 0, 0, 1000, 1)")
+                db.execSQL("INSERT INTO `app_notifications` (`globalId`, `clientTransactionId`, `branchId`, `originatingUserUid`, `recipientRole`, `recipientUid`, `title`, `content`, `urgency`, `targetTab`, `targetSubTab`, `targetTaskId`, `isRead`, `isAcknowledged`, `createdAt`, `version`) VALUES ('G2', 'TX2', 'B1', 'U1', 'Pharmacist', NULL, 'T2', 'C2', 'STANDARD', 'tab', NULL, NULL, 0, 0, 1000, 1)")
+                db.execSQL("INSERT INTO `app_notifications` (`globalId`, `clientTransactionId`, `branchId`, `originatingUserUid`, `recipientRole`, `recipientUid`, `title`, `content`, `urgency`, `targetTab`, `targetSubTab`, `targetTaskId`, `isRead`, `isAcknowledged`, `createdAt`, `version`) VALUES ('G3', 'TX3', 'B1', 'U1', NULL, NULL, 'T3', 'C3', 'STANDARD', 'tab', NULL, NULL, 0, 0, 1000, 1)")
+            }
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+        }
+
+        val config45 = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callback45)
+            .build()
+
+        val helper45 = FrameworkSQLiteOpenHelperFactory().create(config45)
+        val db45 = helper45.writableDatabase
+        db45.close()
+        helper45.close()
+
+        val callbackMigrate = object : SupportSQLiteOpenHelper.Callback(46) {
+            override fun onCreate(db: SupportSQLiteDatabase) {}
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                if (oldVersion == 45 && newVersion == 46) {
+                    PharmacyDatabase.MIGRATION_45_46.migrate(db)
+                }
+            }
+        }
+
+        val configMigrate = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callbackMigrate)
+            .build()
+
+        val helperMigrate = FrameworkSQLiteOpenHelperFactory().create(configMigrate)
+        val db46 = helperMigrate.writableDatabase
+
+        val cursor = db46.query("SELECT `globalId`, `recipientScope` FROM `app_notifications` ORDER BY `globalId` ASC")
+        assertTrue(cursor.moveToNext())
+        assertEquals("G1", cursor.getString(0))
+        assertEquals("USER", cursor.getString(1))
+
+        assertTrue(cursor.moveToNext())
+        assertEquals("G2", cursor.getString(0))
+        assertEquals("ROLE", cursor.getString(1))
+
+        assertTrue(cursor.moveToNext())
+        assertEquals("G3", cursor.getString(0))
+        assertEquals("BRANCH", cursor.getString(1))
+
+        cursor.close()
+        db46.close()
+        helperMigrate.close()
+    }
 }

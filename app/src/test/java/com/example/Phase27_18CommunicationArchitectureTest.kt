@@ -29,7 +29,9 @@ class Phase27_18CommunicationArchitectureTest {
     private val branchA = "BRANCH_LAGOS_MAIN"
     private val branchB = "BRANCH_ABUJA_MAIN"
     private val testUserUid = "USR_TEST_PHARMACIST_01"
-    private val testStaffUid = "USR_TEST_STAFF_02"
+    private val otherUserUid = "USR_TEST_STAFF_02"
+    private val testRole = "Pharmacist"
+    private val otherRole = "Cashier"
 
     @Before
     fun setUp() {
@@ -40,6 +42,20 @@ class Phase27_18CommunicationArchitectureTest {
         runBlocking {
             dao.clearAllData()
             dao.clearSyncOutbox()
+            dao.clearSaleTransactions()
+            dao.clearSaleLineItems()
+            dao.clearSaleLineBatchAllocations()
+            dao.clearPaymentTransactions()
+            dao.clearReceipts()
+            dao.clearPurchaseOrders()
+            dao.clearPurchaseOrderLines()
+            dao.clearPurchaseReceiptRecords()
+            dao.clearSuppliers()
+            dao.clearCustomers()
+            dao.clearCustomerMedications()
+            dao.clearClinicalInterventions()
+            dao.clearCustomerAlerts()
+            dao.clearAppNotifications()
         }
         repository = PharmacyRepository(dao)
 
@@ -48,7 +64,7 @@ class Phase27_18CommunicationArchitectureTest {
             .putBoolean("notifications_enabled", true)
             .putString("cached_branch_id", branchA)
             .putString("cached_uid", testUserUid)
-            .putString("cached_role", "Pharmacist")
+            .putString("cached_role", testRole)
             .putString("cached_user_name", "Lead Pharmacist")
             .apply()
     }
@@ -80,776 +96,949 @@ class Phase27_18CommunicationArchitectureTest {
         )
     }
 
+    // 1. USER notification visible to intended UID
     @Test
-    fun test_01_tenant_isolation_branch_a_invisible_to_branch_b() = runBlocking {
-        val notifA = AppNotification(
-            title = "Morning Handoff",
-            content = "Lagos morning shift briefing notes",
-            branchId = branchA,
-            originatingUserUid = testUserUid,
-            urgency = "STANDARD"
-        )
-        val txA = "TX_NOTIF_01_A"
-        val outboxA = createDummyOutbox(branchA, testUserUid, txA, "APP_NOTIFICATION", mapOf("title" to notifA.title))
-        dao.executeAppNotificationUpsertTransaction(notifA, branchA, testUserUid, txA, outboxA)
+    fun test_01_user_notification_visible_to_intended_uid() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_01",
+                clientTransactionId = "TX_01",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "USER",
+                recipientUid = testUserUid,
+                title = "Personal Alert",
+                content = "For user 01 only"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_01", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_01", outbox)
 
-        val notifB = AppNotification(
-            title = "Abuja Briefing",
-            content = "Abuja morning shift briefing notes",
-            branchId = branchB,
-            originatingUserUid = testStaffUid,
-            urgency = "STANDARD"
-        )
-        val txB = "TX_NOTIF_01_B"
-        val outboxB = createDummyOutbox(branchB, testStaffUid, txB, "APP_NOTIFICATION", mapOf("title" to notifB.title))
-        dao.executeAppNotificationUpsertTransaction(notifB, branchB, testStaffUid, txB, outboxB)
-
-        val listA = dao.getAppNotificationsForBranchDirect(branchA)
-        val listB = dao.getAppNotificationsForBranchDirect(branchB)
-
-        assertEquals(1, listA.size)
-        assertEquals("Morning Handoff", listA[0].title)
-
-        assertEquals(1, listB.size)
-        assertEquals("Abuja Briefing", listB[0].title)
-    }
-
-    @Test
-    fun test_02_cross_branch_action_fails_closed() = runBlocking {
-        val taskB = OperationTask(
-            id = 999,
-            title = "Quarantine Batch in Abuja",
-            description = "Abuja batch expired",
-            urgency = "CRITICAL",
-            category = "COMPLIANCE",
-            isCompleted = false,
-            branchId = branchB,
-            originatingUserUid = testStaffUid,
-            inventoryItemId = 101
-        )
-        dao.insertOperationTask(taskB)
-
-        val receiver = NotificationActionReceiver()
-        val intent = Intent(NotificationActionReceiver.ACTION_CLAIM_TASK).apply {
-            putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 999L)
-            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, 999)
+            val visibleForUser = dao.getAppNotificationsForUserDirect(branchA, testUserUid, testRole)
+            assertEquals(1, visibleForUser.size)
+            assertEquals("Personal Alert", visibleForUser[0].title)
         }
-
-        receiver.onReceive(context, intent)
-        kotlinx.coroutines.delay(200)
-
-        val checkTask = dao.getOperationTaskById(999)
-        assertNotNull(checkTask)
-        assertFalse(checkTask!!.isCompleted)
-        assertNull(checkTask.assignedToUid)
     }
 
+    // 2. USER notification invisible to another UID in same branch
     @Test
-    fun test_03_recipient_uid_authorization() = runBlocking {
-        val notifTargeted = AppNotification(
-            title = "Private Task Assignment",
-            content = "Audit inventory shelf 3",
-            branchId = branchA,
-            originatingUserUid = testUserUid,
-            recipientUid = testStaffUid,
-            recipientRole = "Staff"
-        )
-        val tx1 = "TX_NOTIF_RECIP_01"
-        val outbox1 = createDummyOutbox(branchA, testUserUid, tx1, "APP_NOTIFICATION", mapOf("title" to notifTargeted.title))
-        dao.executeAppNotificationUpsertTransaction(notifTargeted, branchA, testUserUid, tx1, outbox1)
+    fun test_02_user_notification_invisible_to_another_uid_same_branch() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_02",
+                clientTransactionId = "TX_02",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "USER",
+                recipientUid = testUserUid,
+                title = "Personal Alert 02",
+                content = "Private to user 01"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_02", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_02", outbox)
 
-        val listForUser01 = dao.getAppNotificationsForUserDirect(branchA, "OTHER_USER_UID", "Pharmacist")
-        val listForUser02 = dao.getAppNotificationsForUserDirect(branchA, testStaffUid, "Staff")
-
-        assertEquals(0, listForUser01.size)
-        assertEquals(1, listForUser02.size)
-        assertEquals("Private Task Assignment", listForUser02[0].title)
-    }
-
-    @Test
-    fun test_04_recipient_role_authorization() = runBlocking {
-        val notifRole = AppNotification(
-            title = "Manager Financial Notice",
-            content = "Approve end of day register balance",
-            branchId = branchA,
-            originatingUserUid = testUserUid,
-            recipientRole = "Manager"
-        )
-        val tx1 = "TX_NOTIF_ROLE_01"
-        val outbox1 = createDummyOutbox(branchA, testUserUid, tx1, "APP_NOTIFICATION", mapOf("title" to notifRole.title))
-        dao.executeAppNotificationUpsertTransaction(notifRole, branchA, testUserUid, tx1, outbox1)
-
-        val listPharmacist = dao.getAppNotificationsForUserDirect(branchA, testUserUid, "Pharmacist")
-        val listManager = dao.getAppNotificationsForUserDirect(branchA, testUserUid, "Manager")
-
-        assertEquals(0, listPharmacist.size)
-        assertEquals(1, listManager.size)
-        assertEquals("Manager Financial Notice", listManager[0].title)
-    }
-
-    @Test
-    fun test_05_duplicate_communication_replay() = runBlocking {
-        val notif = AppNotification(
-            title = "Refill Cutoff Alert",
-            content = "5 patients pending refill dispatch",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val txId = "TX_REPLAY_SAME_01"
-        val outbox1 = createDummyOutbox(branchA, testUserUid, txId, "APP_NOTIFICATION", mapOf("title" to notif.title))
-        val id1 = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, txId, outbox1)
-
-        val outbox2 = createDummyOutbox(branchA, testUserUid, txId, "APP_NOTIFICATION", mapOf("title" to notif.title))
-        val id2 = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, txId, outbox2)
-
-        assertEquals(id1, id2)
-        val all = dao.getAppNotificationsForBranchDirect(branchA)
-        assertEquals(1, all.size)
-    }
-
-    @Test
-    fun test_06_conflicting_communication_replay_fails_closed() = runBlocking {
-        val notif1 = AppNotification(
-            title = "Original Notification",
-            content = "Original payload content",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val txId = "TX_CONFLICT_01"
-        val outbox1 = createDummyOutbox(branchA, testUserUid, txId, "APP_NOTIFICATION", mapOf("title" to notif1.title))
-        dao.executeAppNotificationUpsertTransaction(notif1, branchA, testUserUid, txId, outbox1)
-
-        val notif2 = AppNotification(
-            title = "Conflicting Notification",
-            content = "Different payload with same txId",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val outbox2 = createDummyOutbox(branchA, testUserUid, txId, "APP_NOTIFICATION", mapOf("title" to notif2.title))
-
-        var failedClosed = false
-        try {
-            dao.executeAppNotificationUpsertTransaction(notif2, branchA, testUserUid, txId, outbox2)
-        } catch (e: IllegalStateException) {
-            failedClosed = true
+            val visibleForOther = dao.getAppNotificationsForUserDirect(branchA, otherUserUid, testRole)
+            assertEquals(0, visibleForOther.size)
         }
-        assertTrue(failedClosed)
     }
 
+    // 3. ROLE notification visible to authorized role
     @Test
-    fun test_07_idempotency_check_before_mutation() = runBlocking {
-        val notif = AppNotification(
-            title = "Pre-Mutation Check",
-            content = "Assert lookup occurs before write",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val txId = "TX_PRE_MUTATION"
-        val outbox = createDummyOutbox(branchA, testUserUid, txId, "APP_NOTIFICATION", mapOf("title" to notif.title))
-        dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, txId, outbox)
+    fun test_03_role_notification_visible_to_authorized_role() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_03",
+                clientTransactionId = "TX_03",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "ROLE",
+                recipientRole = "Pharmacist",
+                title = "Clinical Guideline Update",
+                content = "Pharmacists only"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_03", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_03", outbox)
 
-        val existing = dao.getAppNotificationByClientTransactionId(txId)
-        assertNotNull(existing)
-        assertEquals("Pre-Mutation Check", existing!!.title)
-    }
-
-    @Test
-    fun test_08_duplicate_delivery_retry_is_idempotent() = runBlocking {
-        val log = OutboundSmsLog(
-            recipientPhone = "+2348011223344",
-            messageContent = "Your prescription refill is ready for pickup",
-            deliveryStatus = "Queued",
-            twilioSid = "SM_TEST_SID_01"
-        )
-        val logId = dao.insertSmsLog(log)
-
-        dao.updateSmsLog(log.copy(id = logId.toInt(), deliveryStatus = "Failed", errorMessage = "Network timeout"))
-        val failedLog = dao.getAllSmsLogs().first().find { it.id == logId.toInt() }
-        assertEquals("Failed", failedLog?.deliveryStatus)
-
-        dao.updateSmsLog(log.copy(id = logId.toInt(), deliveryStatus = "Delivered", errorMessage = null))
-        val deliveredLog = dao.getAllSmsLogs().first().find { it.id == logId.toInt() }
-        assertEquals("Delivered", deliveredLog?.deliveryStatus)
-
-        val totalLogs = dao.getAllSmsLogs().first()
-        assertEquals(1, totalLogs.size)
-    }
-
-    @Test
-    fun test_09_delivery_failure_does_not_mutate_business_state() = runBlocking {
-        val item = InventoryItem(
-            name = "Paracetamol 500mg",
-            dosage = "500mg",
-            stockQuantity = 50,
-            minRequiredStock = 10,
-            category = "Analgesic",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val itemId = dao.insertInventoryItem(item)
-
-        val smsLog = OutboundSmsLog(
-            recipientPhone = "+2348000000000",
-            messageContent = "Stock intake processed",
-            deliveryStatus = "Failed",
-            errorMessage = "Gateway Unreachable"
-        )
-        dao.insertSmsLog(smsLog)
-
-        val verifyItem = dao.getInventoryItemById(itemId.toInt())
-        assertNotNull(verifyItem)
-        assertEquals(50, verifyItem!!.stockQuantity)
-    }
-
-    @Test
-    fun test_10_read_state_does_not_execute_business_action() = runBlocking {
-        val notif = AppNotification(
-            title = "Quarantine Notice",
-            content = "Amoxicillin batch expired",
-            branchId = branchA,
-            originatingUserUid = testUserUid,
-            targetTaskId = 500L
-        )
-        val txId = "TX_NOTIF_READ_TEST"
-        val outbox = createDummyOutbox(branchA, testUserUid, txId, "APP_NOTIFICATION", mapOf("title" to notif.title))
-        val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, txId, outbox)
-
-        val marked = dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid)
-        assertTrue(marked)
-
-        val updated = dao.getAppNotificationById(notifId.toInt())
-        assertNotNull(updated)
-        assertTrue(updated!!.isRead)
-        assertFalse(updated.isAcknowledged)
-    }
-
-    @Test
-    fun test_11_acknowledged_state_does_not_execute_business_action() = runBlocking {
-        val notif = AppNotification(
-            title = "Low Stock Warning",
-            content = "Ciprofloxacin stock below threshold",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val txId = "TX_NOTIF_ACK_TEST"
-        val outbox = createDummyOutbox(branchA, testUserUid, txId, "APP_NOTIFICATION", mapOf("title" to notif.title))
-        val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, txId, outbox)
-
-        val acked = dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid)
-        assertTrue(acked)
-
-        val updated = dao.getAppNotificationById(notifId.toInt())
-        assertNotNull(updated)
-        assertTrue(updated!!.isAcknowledged)
-        assertTrue(updated.isRead)
-    }
-
-    @Test
-    fun test_12_stale_action_rejection() = runBlocking {
-        val receiver = NotificationActionReceiver()
-        val intent = Intent(NotificationActionReceiver.ACTION_CLAIM_TASK).apply {
-            putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 88888L)
-            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, 88888)
+            val visible = dao.getAppNotificationsForUserDirect(branchA, testUserUid, "Pharmacist")
+            assertEquals(1, visible.size)
+            assertEquals("Clinical Guideline Update", visible[0].title)
         }
-
-        receiver.onReceive(context, intent)
-        kotlinx.coroutines.delay(200)
-
-        val nonExistentTask = dao.getOperationTaskById(88888)
-        assertNull(nonExistentTask)
     }
 
+    // 4. ROLE notification invisible to unauthorized role
     @Test
-    fun test_13_already_completed_task_noop() = runBlocking {
-        val task = OperationTask(
-            id = 701,
-            title = "Already done task",
-            description = "Completed task",
-            urgency = "STANDARD",
-            category = "OPERATIONS",
-            isCompleted = true,
-            branchId = branchA,
-            originatingUserUid = testUserUid,
-            assignedToName = "Original Worker"
-        )
-        dao.insertOperationTask(task)
+    fun test_04_role_notification_invisible_to_unauthorized_role() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_04",
+                clientTransactionId = "TX_04",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "ROLE",
+                recipientRole = "Pharmacist",
+                title = "Clinical Guideline Update",
+                content = "Pharmacists only"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_04", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_04", outbox)
 
-        val receiver = NotificationActionReceiver()
-        val intent = Intent(NotificationActionReceiver.ACTION_CLAIM_TASK).apply {
-            putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 701L)
-            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, 701)
+            val visibleForCashier = dao.getAppNotificationsForUserDirect(branchA, testUserUid, "Cashier")
+            assertEquals(0, visibleForCashier.size)
         }
-
-        receiver.onReceive(context, intent)
-        kotlinx.coroutines.delay(200)
-
-        val taskAfter = dao.getOperationTaskById(701)
-        assertNotNull(taskAfter)
-        assertEquals("Original Worker", taskAfter!!.assignedToName)
     }
 
+    // 5. BRANCH notification visible to authorized branch users
     @Test
-    fun test_14_already_quarantined_batch_noop() = runBlocking {
-        val item = InventoryItem(
-            name = "Expired Syrup",
-            dosage = "100ml",
-            stockQuantity = 0,
-            minRequiredStock = 10,
-            category = "Syrup",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val itemId = dao.insertInventoryItem(item)
+    fun test_05_branch_notification_visible_to_authorized_branch_users() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_05",
+                clientTransactionId = "TX_05",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Branch All-Hands",
+                content = "Staff meeting at 5pm"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_05", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_05", outbox)
 
-        val batch = InventoryBatch(
-            inventoryItemId = itemId.toInt(),
-            batchNumber = "BATCH-EXPIRED-01",
-            stockQuantity = 10,
-            expiryDate = System.currentTimeMillis() - 100000L,
-            status = BatchStatus.QUARANTINED,
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val batchId = dao.insertInventoryBatch(batch)
-
-        val task = OperationTask(
-            id = 801,
-            title = "Quarantine Expired Syrup",
-            description = "Move batch to quarantine",
-            urgency = "CRITICAL",
-            category = "COMPLIANCE",
-            isCompleted = false,
-            branchId = branchA,
-            originatingUserUid = testUserUid,
-            inventoryItemId = itemId.toInt()
-        )
-        dao.insertOperationTask(task)
-
-        val receiver = NotificationActionReceiver()
-        val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
-            putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 801L)
-            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, 801)
-            putExtra(NotificationActionReceiver.EXTRA_BATCH_ID, batchId.toInt())
+            val user1 = dao.getAppNotificationsForUserDirect(branchA, testUserUid, "Pharmacist")
+            val user2 = dao.getAppNotificationsForUserDirect(branchA, otherUserUid, "Cashier")
+            assertEquals(1, user1.size)
+            assertEquals(1, user2.size)
         }
-
-        receiver.onReceive(context, intent)
-        kotlinx.coroutines.delay(300)
-
-        val batchAfter = dao.getBatchById(batchId.toInt())
-        assertNotNull(batchAfter)
-        assertEquals(BatchStatus.QUARANTINED, batchAfter!!.status)
     }
 
+    // 6. Branch A notification invisible to Branch B
     @Test
-    fun test_15_notification_action_receiver_delegates_to_inventory_authority() = runBlocking {
-        val item = InventoryItem(
-            name = "Metformin 500mg",
-            dosage = "500mg",
-            stockQuantity = 20,
-            minRequiredStock = 5,
-            category = "Antidiabetic",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val itemId = dao.insertInventoryItem(item)
+    fun test_06_branch_a_notification_invisible_to_branch_b() {
+        runBlocking {
+            val notifA = AppNotification(
+                globalId = "NOTIF_G_06",
+                clientTransactionId = "TX_06",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Lagos Only",
+                content = "Lagos ops"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_06", "APP_NOTIFICATION", mapOf("title" to notifA.title))
+            dao.executeAppNotificationUpsertTransaction(notifA, branchA, testUserUid, "TX_06", outbox)
 
-        val batch = InventoryBatch(
-            inventoryItemId = itemId.toInt(),
-            batchNumber = "MET-LOT-99",
-            stockQuantity = 20,
-            expiryDate = System.currentTimeMillis() - 10000L,
-            status = BatchStatus.ACTIVE,
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val batchId = dao.insertInventoryBatch(batch)
-
-        val task = OperationTask(
-            id = 901,
-            title = "Quarantine Metformin",
-            description = "Batch expired yesterday",
-            urgency = "CRITICAL",
-            category = "COMPLIANCE",
-            isCompleted = false,
-            branchId = branchA,
-            originatingUserUid = testUserUid,
-            inventoryItemId = itemId.toInt()
-        )
-        dao.insertOperationTask(task)
-
-        val receiver = NotificationActionReceiver()
-        val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
-            putExtra(NotificationActionReceiver.EXTRA_TASK_ID, 901L)
-            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, 901)
-            putExtra(NotificationActionReceiver.EXTRA_BATCH_ID, batchId.toInt())
+            val listB = dao.getAppNotificationsForBranchDirect(branchB)
+            val listBUser = dao.getAppNotificationsForUserDirect(branchB, testUserUid, "Pharmacist")
+            assertEquals(0, listB.size)
+            assertEquals(0, listBUser.size)
         }
-
-        receiver.onReceive(context, intent)
-        kotlinx.coroutines.delay(300)
-
-        val batchAfter = dao.getBatchById(batchId.toInt())
-        assertNotNull(batchAfter)
-        assertEquals(BatchStatus.QUARANTINED, batchAfter!!.status)
-
-        val itemAfter = dao.getInventoryItemById(itemId.toInt())
-        assertNotNull(itemAfter)
-        assertEquals(0, itemAfter!!.stockQuantity)
-
-        val ledgers = dao.getAllInventoryLedgerEntries().first()
-        assertTrue(ledgers.any { it.inventoryItemId == itemId.toInt() && it.transactionType == "QUARANTINE" })
     }
 
+    // 7. Missing recipient identity fails closed unless explicit BRANCH scope
     @Test
-    fun test_16_no_direct_inventory_stock_mutation_from_communication() = runBlocking {
-        val notif = AppNotification(
-            title = "Stock Report",
-            content = "Inventory counted for evening",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val txId = "TX_NO_STOCK_MUTATION"
-        val outbox = createDummyOutbox(branchA, testUserUid, txId, "APP_NOTIFICATION", mapOf("title" to notif.title))
-        dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, txId, outbox)
+    fun test_07_missing_recipient_identity_fails_closed_unless_explicit_branch() {
+        runBlocking {
+            val invalidUserNotif = AppNotification(
+                globalId = "NOTIF_G_07_A",
+                clientTransactionId = "TX_07_A",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "USER",
+                recipientUid = "",
+                title = "Bad User Notif",
+                content = "No recipient"
+            )
+            val outboxA = createDummyOutbox(branchA, testUserUid, "TX_07_A", "APP_NOTIFICATION", mapOf("title" to invalidUserNotif.title))
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    dao.executeAppNotificationUpsertTransaction(invalidUserNotif, branchA, testUserUid, "TX_07_A", outboxA)
+                }
+            }
 
-        val ledgers = dao.getAllInventoryLedgerEntries().first()
-        assertEquals(0, ledgers.size)
-    }
-
-    @Test
-    fun test_17_no_direct_finance_mutation_from_communication() = runBlocking {
-        val notif = AppNotification(
-            title = "Cash Register Notification",
-            content = "End of shift cash balance: NGN 150,000",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val txId = "TX_NO_FINANCE_MUTATION"
-        val outbox = createDummyOutbox(branchA, testUserUid, txId, "APP_NOTIFICATION", mapOf("title" to notif.title))
-        dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, txId, outbox)
-
-        val payments = dao.getPaymentsForBranch(branchA).first()
-        assertEquals(0, payments.size)
-    }
-
-    @Test
-    fun test_18_no_direct_procurement_mutation_from_communication() = runBlocking {
-        val notif = AppNotification(
-            title = "PO Arrival Notification",
-            content = "Supplier delivery arriving at 2 PM",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val txId = "TX_NO_PO_MUTATION"
-        val outbox = createDummyOutbox(branchA, testUserUid, txId, "APP_NOTIFICATION", mapOf("title" to notif.title))
-        dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, txId, outbox)
-
-        val pos = dao.getPurchaseOrdersByBranchDirect(branchA)
-        assertEquals(0, pos.size)
-    }
-
-    @Test
-    fun test_19_customer_branch_authorization_preserved() = runBlocking {
-        val cust = Customer(
-            name = "Chinedu Okeke",
-            phoneNumber = "08012345678",
-            branchId = branchA
-        )
-        val custTx = "TX_CUST_BRANCH_AUTH"
-        val custOutbox = createDummyOutbox(branchA, testUserUid, custTx, "CUSTOMER", mapOf("name" to cust.name))
-        dao.executeCustomerUpsertTransaction(cust, branchA, testUserUid, custTx, custOutbox)
-
-        val branchListA = dao.getCustomersForBranchDirect(branchA)
-        val branchListB = dao.getCustomersForBranchDirect(branchB)
-
-        assertEquals(1, branchListA.size)
-        assertEquals(0, branchListB.size)
-    }
-
-    @Test
-    fun test_20_cloud_sync_idempotency() = runBlocking {
-        val remoteNotif = AppNotification(
-            globalId = "GLOBAL_NOTIF_REMOTE_01",
-            clientTransactionId = "TX_REMOTE_NOTIF_01",
-            branchId = branchA,
-            originatingUserUid = testUserUid,
-            title = "Remote System Broadcast",
-            content = "Scheduled maintenance tonight at midnight",
-            version = 1L
-        )
-
-        val result1 = dao.executeRemoteAppNotificationIngestionTransaction(remoteNotif)
-        assertTrue(result1)
-
-        val result2 = dao.executeRemoteAppNotificationIngestionTransaction(remoteNotif)
-        assertFalse(result2)
-
-        val notifs = dao.getAppNotificationsForBranchDirect(branchA)
-        assertEquals(1, notifs.size)
-        assertEquals("Remote System Broadcast", notifs[0].title)
-    }
-
-    @Test
-    fun test_21_cloud_sync_version_monotonicity() = runBlocking {
-        val remoteNotifV1 = AppNotification(
-            globalId = "GLOBAL_NOTIF_MONOTONIC",
-            clientTransactionId = "TX_REMOTE_MONO_01",
-            branchId = branchA,
-            originatingUserUid = testUserUid,
-            title = "Initial Title",
-            content = "Initial Content",
-            version = 1L
-        )
-        dao.executeRemoteAppNotificationIngestionTransaction(remoteNotifV1)
-
-        val remoteNotifV2 = remoteNotifV1.copy(
-            title = "Updated Title Monotonic",
-            content = "Updated Content Monotonic",
-            version = 2L
-        )
-        val updated = dao.executeRemoteAppNotificationIngestionTransaction(remoteNotifV2)
-        assertTrue(updated)
-
-        val local = dao.getAppNotificationByGlobalId("GLOBAL_NOTIF_MONOTONIC")
-        assertNotNull(local)
-        assertEquals(2L, local!!.version)
-        assertEquals("Updated Title Monotonic", local.title)
-    }
-
-    @Test
-    fun test_22_sync_echo_prevention() = runBlocking {
-        val remoteNotifV1 = AppNotification(
-            globalId = "GLOBAL_NOTIF_ECHO_PREVENT",
-            clientTransactionId = "TX_ECHO_01",
-            branchId = branchA,
-            originatingUserUid = testUserUid,
-            title = "Echo Test",
-            content = "Echo Content",
-            version = 1L
-        )
-        dao.executeRemoteAppNotificationIngestionTransaction(remoteNotifV1)
-
-        val outboxRecords = dao.getPendingOutboxRecords()
-        assertFalse(outboxRecords.any { it.entityId == "GLOBAL_NOTIF_ECHO_PREVENT" })
-    }
-
-    @Test
-    fun test_23_malformed_communication_outbox_rollback() = runBlocking {
-        val notif = AppNotification(
-            title = "Malformed Test",
-            content = "Malformed Outbox Record",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val txId = "TX_MALFORMED_OUTBOX"
-        val malformedOutbox = SyncOutboxRecord(
-            branchId = branchA,
-            entityType = "APP_NOTIFICATION",
-            entityId = txId,
-            operationType = "UPSERT",
-            payloadJson = "{ INVALID JSON !!",
-            originatingUserUid = testUserUid,
-            clientTransactionId = txId
-        )
-
-        var failedClosed = false
-        try {
-            dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, txId, malformedOutbox)
-        } catch (e: Exception) {
-            failedClosed = true
+            val invalidRoleNotif = AppNotification(
+                globalId = "NOTIF_G_07_B",
+                clientTransactionId = "TX_07_B",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "ROLE",
+                recipientRole = null,
+                title = "Bad Role Notif",
+                content = "No role"
+            )
+            val outboxB = createDummyOutbox(branchA, testUserUid, "TX_07_B", "APP_NOTIFICATION", mapOf("title" to invalidRoleNotif.title))
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    dao.executeAppNotificationUpsertTransaction(invalidRoleNotif, branchA, testUserUid, "TX_07_B", outboxB)
+                }
+            }
         }
-        assertTrue(failedClosed)
-
-        val notifs = dao.getAppNotificationsForBranchDirect(branchA)
-        assertEquals(0, notifs.size)
     }
 
+    // 8. markRead rejects unauthorized user
     @Test
-    fun test_24_communication_identity_determinism() = runBlocking {
-        val globalId = "DETERMINISTIC_GLOBAL_UUID_01"
-        val notif = AppNotification(
-            globalId = globalId,
-            title = "Deterministic Test",
-            content = "Deterministic Identity Test",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val txId = "TX_DET_IDENTITY_01"
-        val outbox = createDummyOutbox(branchA, testUserUid, txId, "APP_NOTIFICATION", mapOf("globalId" to globalId))
-        dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, txId, outbox)
+    fun test_08_mark_read_rejects_unauthorized_user() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_08",
+                clientTransactionId = "TX_08",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "USER",
+                recipientUid = testUserUid,
+                title = "Private 08",
+                content = "User 01 target"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_08", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_08", outbox)
 
-        val retrieved = dao.getAppNotificationByGlobalId(globalId)
-        assertNotNull(retrieved)
-        assertEquals(globalId, retrieved!!.globalId)
-        assertEquals(txId, retrieved.clientTransactionId)
+            val readByOther = dao.executeAppNotificationMarkReadTransaction(
+                id = notifId.toInt(),
+                branchId = branchA,
+                userUid = otherUserUid,
+                userRole = "Pharmacist"
+            )
+            assertFalse(readByOther)
+
+            val readOtherBranch = dao.executeAppNotificationMarkReadTransaction(
+                id = notifId.toInt(),
+                branchId = branchB,
+                userUid = testUserUid,
+                userRole = "Pharmacist"
+            )
+            assertFalse(readOtherBranch)
+
+            val notifInDb = dao.getAppNotificationById(notifId.toInt())
+            assertNotNull(notifInDb)
+            assertFalse(notifInDb!!.isRead)
+        }
     }
 
+    // 9. markAcknowledged rejects unauthorized user
     @Test
-    fun test_25_communication_recipient_isolation() = runBlocking {
-        val notifStaff = AppNotification(
-            title = "Staff Instructions",
-            content = "Follow dispensing checklist",
-            branchId = branchA,
-            originatingUserUid = testUserUid,
-            recipientRole = "Staff"
-        )
-        val tx1 = "TX_STAFF_ISOLATION"
-        val outbox1 = createDummyOutbox(branchA, testUserUid, tx1, "APP_NOTIFICATION", mapOf("title" to notifStaff.title))
-        dao.executeAppNotificationUpsertTransaction(notifStaff, branchA, testUserUid, tx1, outbox1)
+    fun test_09_mark_acknowledged_rejects_unauthorized_user() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_09",
+                clientTransactionId = "TX_09",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "ROLE",
+                recipientRole = "Pharmacist",
+                title = "Urgent Recall",
+                content = "Confirm batch"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_09", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_09", outbox)
 
-        val notifAdmin = AppNotification(
-            title = "Admin Instructions",
-            content = "Review branch audit compliance",
-            branchId = branchA,
-            originatingUserUid = testUserUid,
-            recipientRole = "Admin"
-        )
-        val tx2 = "TX_ADMIN_ISOLATION"
-        val outbox2 = createDummyOutbox(branchA, testUserUid, tx2, "APP_NOTIFICATION", mapOf("title" to notifAdmin.title))
-        dao.executeAppNotificationUpsertTransaction(notifAdmin, branchA, testUserUid, tx2, outbox2)
+            val ackByCashier = dao.executeAppNotificationMarkAcknowledgedTransaction(
+                id = notifId.toInt(),
+                branchId = branchA,
+                userUid = otherUserUid,
+                userRole = "Cashier"
+            )
+            assertFalse(ackByCashier)
 
-        val staffVisible = dao.getAppNotificationsForUserDirect(branchA, testStaffUid, "Staff")
-        assertEquals(1, staffVisible.size)
-        assertEquals("Staff Instructions", staffVisible[0].title)
+            val notifInDb = dao.getAppNotificationById(notifId.toInt())
+            assertNotNull(notifInDb)
+            assertFalse(notifInDb!!.isAcknowledged)
+        }
     }
 
+    // 10. markRead succeeds for authorized recipient
     @Test
-    fun test_26_communication_expiration_behavior() = runBlocking {
-        val now = System.currentTimeMillis()
-        val expiredNotif = AppNotification(
-            title = "Flash Announcement",
-            content = "10 minute flash price update",
-            branchId = branchA,
-            originatingUserUid = testUserUid,
-            createdAt = now - 60000L,
-            expiresAt = now - 10000L
-        )
-        val txId = "TX_EXPIRED_NOTIF"
-        val outbox = createDummyOutbox(branchA, testUserUid, txId, "APP_NOTIFICATION", mapOf("title" to expiredNotif.title))
-        val id = dao.executeAppNotificationUpsertTransaction(expiredNotif, branchA, testUserUid, txId, outbox)
+    fun test_10_mark_read_succeeds_for_authorized_recipient() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_10",
+                clientTransactionId = "TX_10",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "USER",
+                recipientUid = testUserUid,
+                title = "Personal Message",
+                content = "Hello"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_10", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_10", outbox)
 
-        val retrieved = dao.getAppNotificationById(id.toInt())
-        assertNotNull(retrieved)
-        assertTrue(retrieved!!.expiresAt != null && retrieved.expiresAt!! < now)
+            val readSuccess = dao.executeAppNotificationMarkReadTransaction(
+                id = notifId.toInt(),
+                branchId = branchA,
+                userUid = testUserUid,
+                userRole = "Pharmacist"
+            )
+            assertTrue(readSuccess)
+
+            val notifInDb = dao.getAppNotificationById(notifId.toInt())
+            assertNotNull(notifInDb)
+            assertTrue(notifInDb!!.isRead)
+            assertEquals(2L, notifInDb.version)
+        }
     }
 
+    // 11. markAcknowledged succeeds for authorized recipient
     @Test
-    fun test_27_retry_does_not_generate_new_business_event() = runBlocking {
-        val alert = CustomerAlert(
-            customerName = "Amaka Obi",
-            phoneNumber = "+2348033333333",
-            medicationName = "Amlodipine 5mg",
-            alertType = "Refill Due",
-            status = "Pending",
-            scheduledTime = "08:00 AM",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val txId = "TX_REFILL_ALERT_RETRY"
-        val outbox = createDummyOutbox(branchA, testUserUid, txId, "CUSTOMER_ALERT", mapOf("customerName" to alert.customerName))
-        dao.executeCustomerAlertTransaction(alert, branchA, testUserUid, txId, outbox)
+    fun test_11_mark_acknowledged_succeeds_for_authorized_recipient() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_11",
+                clientTransactionId = "TX_11",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "ROLE",
+                recipientRole = "Pharmacist",
+                title = "Protocol Acknowledgment",
+                content = "Review protocol"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_11", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_11", outbox)
 
-        val smsLog = OutboundSmsLog(
-            recipientPhone = alert.phoneNumber,
-            messageContent = "Refill reminder for ${alert.medicationName}",
-            deliveryStatus = "Failed",
-            errorMessage = "Carrier Timeout"
-        )
-        val logId = dao.insertSmsLog(smsLog)
+            val ackSuccess = dao.executeAppNotificationMarkAcknowledgedTransaction(
+                id = notifId.toInt(),
+                branchId = branchA,
+                userUid = testUserUid,
+                userRole = "Pharmacist"
+            )
+            assertTrue(ackSuccess)
 
-        dao.updateSmsLog(smsLog.copy(id = logId.toInt(), deliveryStatus = "Delivered", errorMessage = null))
-
-        val alerts = dao.getCustomerAlertsByBranchDirect(branchA)
-        assertEquals(1, alerts.size)
+            val notifInDb = dao.getAppNotificationById(notifId.toInt())
+            assertNotNull(notifInDb)
+            assertTrue(notifInDb!!.isAcknowledged)
+            assertTrue(notifInDb.isRead)
+            assertEquals(2L, notifInDb.version)
+        }
     }
 
+    // 12. Existing globalId + identical logical identity is idempotent
     @Test
-    fun test_28_operation_task_remains_authoritative() = runBlocking {
-        val task = OperationTask(
-            id = 950,
-            title = "Temperature Check",
-            description = "Fridge 2 temperature log",
-            urgency = "STANDARD",
-            category = "COMPLIANCE",
-            isCompleted = false,
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        dao.insertOperationTask(task)
+    fun test_12_existing_global_id_identical_is_idempotent() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_12",
+                clientTransactionId = "TX_12",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Broadcast",
+                content = "Broadcast content"
+            )
+            val outbox1 = createDummyOutbox(branchA, testUserUid, "TX_12", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            val id1 = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_12", outbox1)
 
-        val notif = AppNotification(
-            title = "Task Reminder",
-            content = "Complete Temperature Check",
-            branchId = branchA,
-            originatingUserUid = testUserUid,
-            targetTaskId = 950L
-        )
-        val txId = "TX_TASK_REMINDER"
-        val outbox = createDummyOutbox(branchA, testUserUid, txId, "APP_NOTIFICATION", mapOf("title" to notif.title))
-        dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, txId, outbox)
+            val outbox2 = createDummyOutbox(branchA, testUserUid, "TX_12", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            val id2 = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_12", outbox2)
 
-        val retrievedTask = dao.getOperationTaskById(950)
-        assertNotNull(retrievedTask)
-        assertFalse(retrievedTask!!.isCompleted)
+            assertEquals(id1, id2)
+            val allNotifs = dao.getAppNotificationsForBranchDirect(branchA)
+            assertEquals(1, allNotifs.size)
+        }
     }
 
+    // 13. Existing globalId + conflicting branch fails closed
     @Test
-    fun test_29_customer_alert_remains_clinical_authority() = runBlocking {
-        val alert = CustomerAlert(
-            customerName = "Emeka Kalu",
-            phoneNumber = "+2348055555555",
-            medicationName = "Metformin 1000mg",
-            alertType = "Daily Remind",
-            status = "Pending",
-            scheduledTime = "08:00 AM",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val txId = "TX_CLINICAL_ALERT_AUTH"
-        val outbox = createDummyOutbox(branchA, testUserUid, txId, "CUSTOMER_ALERT", mapOf("customerName" to alert.customerName))
-        dao.executeCustomerAlertTransaction(alert, branchA, testUserUid, txId, outbox)
+    fun test_13_existing_global_id_conflicting_branch_fails_closed() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_13",
+                clientTransactionId = "TX_13_A",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Broadcast",
+                content = "Broadcast content"
+            )
+            val outbox1 = createDummyOutbox(branchA, testUserUid, "TX_13_A", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_13_A", outbox1)
 
-        val savedAlert = dao.getCustomerAlertByClientTxId(txId)
-        assertNotNull(savedAlert)
-        assertEquals("Daily Remind", savedAlert!!.alertType)
-        assertEquals("Metformin 1000mg", savedAlert.medicationName)
+            val conflictingBranchNotif = notif.copy(branchId = branchB, clientTransactionId = "TX_13_B")
+            val outbox2 = createDummyOutbox(branchB, testUserUid, "TX_13_B", "APP_NOTIFICATION", mapOf("title" to notif.title))
+
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking {
+                    dao.executeAppNotificationUpsertTransaction(conflictingBranchNotif, branchB, testUserUid, "TX_13_B", outbox2)
+                }
+            }
+        }
     }
 
+    // 14. Existing globalId + conflicting transaction fails closed
     @Test
-    fun test_30_closed_domain_regression_protection() = runBlocking {
-        val org = Organization(name = "Careflux Pharmacy Ltd", code = "CARE-01")
-        dao.insertOrganization(org)
+    fun test_14_existing_global_id_conflicting_transaction_fails_closed() {
+        runBlocking {
+            val notif1 = AppNotification(
+                globalId = "NOTIF_G_14",
+                clientTransactionId = "TX_14_A",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Broadcast 14",
+                content = "Content A"
+            )
+            val outbox1 = createDummyOutbox(branchA, testUserUid, "TX_14_A", "APP_NOTIFICATION", mapOf("title" to notif1.title))
+            dao.executeAppNotificationUpsertTransaction(notif1, branchA, testUserUid, "TX_14_A", outbox1)
 
-        val user = User(
-            fullName = "Dr. Regression Tester",
-            phoneNumber = "+2348000000000",
-            role = "PHARMACIST"
-        )
-        val userId = dao.insertUser(user)
+            val notif2 = notif1.copy(clientTransactionId = "TX_14_B", content = "Changed Content")
+            val outbox2 = createDummyOutbox(branchA, testUserUid, "TX_14_B", "APP_NOTIFICATION", mapOf("title" to notif2.title))
 
-        val item = InventoryItem(
-            name = "Amoxicillin 500mg",
-            dosage = "500mg",
-            stockQuantity = 100,
-            minRequiredStock = 20,
-            category = "Antibiotic",
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val itemId = dao.insertInventoryItem(item)
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking {
+                    dao.executeAppNotificationUpsertTransaction(notif2, branchA, testUserUid, "TX_14_B", outbox2)
+                }
+            }
+        }
+    }
 
-        val batch = InventoryBatch(
-            inventoryItemId = itemId.toInt(),
-            batchNumber = "AMX-BATCH-01",
-            stockQuantity = 100,
-            expiryDate = System.currentTimeMillis() + 10000000L,
-            status = BatchStatus.ACTIVE,
-            branchId = branchA,
-            originatingUserUid = testUserUid
-        )
-        val batchId = dao.insertInventoryBatch(batch)
+    // 15. Existing globalId + conflicting payload fails closed
+    @Test
+    fun test_15_existing_global_id_conflicting_payload_fails_closed() {
+        runBlocking {
+            val notif1 = AppNotification(
+                globalId = "NOTIF_G_15",
+                clientTransactionId = "TX_15",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "USER",
+                recipientUid = testUserUid,
+                title = "Original Title",
+                content = "Original Content"
+            )
+            val outbox1 = createDummyOutbox(branchA, testUserUid, "TX_15", "APP_NOTIFICATION", mapOf("title" to notif1.title))
+            dao.executeAppNotificationUpsertTransaction(notif1, branchA, testUserUid, "TX_15", outbox1)
 
-        assertNotNull(dao.getUserById(userId.toInt()))
-        assertNotNull(dao.getInventoryItemById(itemId.toInt()))
-        assertNotNull(dao.getBatchById(batchId.toInt()))
+            val notifConflict = notif1.copy(title = "Conflicting Title")
+            val outbox2 = createDummyOutbox(branchA, testUserUid, "TX_15", "APP_NOTIFICATION", mapOf("title" to notifConflict.title))
+
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking {
+                    dao.executeAppNotificationUpsertTransaction(notifConflict, branchA, testUserUid, "TX_15", outbox2)
+                }
+            }
+        }
+    }
+
+    // 16. Blank globalId fails closed in authoritative mutation
+    @Test
+    fun test_16_blank_global_id_fails_closed() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "",
+                clientTransactionId = "TX_16",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "No Global ID",
+                content = "Missing ID"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_16", "APP_NOTIFICATION", mapOf("title" to notif.title))
+
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_16", outbox)
+                }
+            }
+        }
+    }
+
+    // 17. Blank clientTransactionId fails closed
+    @Test
+    fun test_17_blank_client_transaction_id_fails_closed() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_17",
+                clientTransactionId = "",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "No Client TX ID",
+                content = "Missing TX"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_17", "APP_NOTIFICATION", mapOf("title" to notif.title))
+
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "", outbox)
+                }
+            }
+        }
+    }
+
+    // 18. No UUID synthesis occurs inside authoritative AppNotification mutation
+    @Test
+    fun test_18_no_uuid_synthesis_inside_authoritative_transaction() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "   ",
+                clientTransactionId = "TX_18",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Whitespace ID",
+                content = "Should fail without generating random UUID"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_18", "APP_NOTIFICATION", mapOf("title" to notif.title))
+
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_18", outbox)
+                }
+            }
+            val count = dao.getAppNotificationsForBranchDirect(branchA).size
+            assertEquals(0, count)
+        }
+    }
+
+    // 19. Direct REPLACE insertion path is unavailable to production callers
+    @Test
+    fun test_19_insert_app_notification_aborts_on_duplicate_conflict() {
+        runBlocking {
+            val notif1 = AppNotification(
+                id = 100,
+                globalId = "NOTIF_G_19",
+                clientTransactionId = "TX_19_1",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "First Record",
+                content = "Content"
+            )
+            dao.insertAppNotification(notif1)
+
+            val notifDuplicate = AppNotification(
+                id = 100,
+                globalId = "NOTIF_G_19_DIFF",
+                clientTransactionId = "TX_19_2",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Duplicate PK",
+                content = "Content"
+            )
+            assertThrows(Exception::class.java) {
+                runBlocking {
+                    dao.insertAppNotification(notifDuplicate)
+                }
+            }
+        }
+    }
+
+    // 20. READ/ACK state follows the explicitly chosen distribution model
+    @Test
+    fun test_20_read_ack_state_generates_outbox_record_and_version() {
+        runBlocking {
+            val notif = AppNotification(
+                globalId = "NOTIF_G_20",
+                clientTransactionId = "TX_20",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Sync State Test",
+                content = "Testing outbox"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_20", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_20", outbox)
+
+            dao.clearSyncOutbox()
+
+            val marked = dao.executeAppNotificationMarkReadTransaction(
+                id = notifId.toInt(),
+                branchId = branchA,
+                userUid = testUserUid,
+                userRole = "Pharmacist",
+                clientTransactionId = "TX_READ_20"
+            )
+            assertTrue(marked)
+
+            val outboxRecords = dao.getOutboxRecordsForBranch(branchA).first()
+            assertEquals(1, outboxRecords.size)
+            val readOutbox = outboxRecords[0]
+            assertEquals("APP_NOTIFICATION", readOutbox.entityType)
+            assertEquals("UPDATE", readOutbox.operationType)
+            val payload = org.json.JSONObject(readOutbox.payloadJson)
+            assertTrue(payload.getBoolean("isRead"))
+            assertEquals("MARK_READ", payload.getString("action"))
+        }
+    }
+
+    // 21. READ/ACK cannot mutate Inventory
+    @Test
+    fun test_21_read_ack_cannot_mutate_inventory() {
+        runBlocking {
+            val item = InventoryItem(
+                name = "Paracetamol 500mg",
+                dosage = "500mg",
+                stockQuantity = 50,
+                minRequiredStock = 10,
+                category = "Analgesic",
+                price = 500.0,
+                branchId = branchA,
+                originatingUserUid = testUserUid
+            )
+            val itemId = dao.insertInventoryItem(item)
+            val batchesBefore = dao.getBatchesForItemAndBranchDirect(itemId.toInt(), branchA)
+
+            val notif = AppNotification(
+                globalId = "NOTIF_G_21",
+                clientTransactionId = "TX_21",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Inv Test",
+                content = "Content"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_21", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_21", outbox)
+
+            dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
+            dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
+
+            val itemAfter = dao.getInventoryItemById(itemId.toInt())
+            val batchesAfter = dao.getBatchesForItemAndBranchDirect(itemId.toInt(), branchA)
+            assertEquals(50, itemAfter!!.stockQuantity)
+            assertEquals(batchesBefore.size, batchesAfter.size)
+        }
+    }
+
+    // 22. READ/ACK cannot mutate Commerce
+    @Test
+    fun test_22_read_ack_cannot_mutate_commerce() {
+        runBlocking {
+            val salesCountBefore = dao.getSaleTransactionsForBranch(branchA).first().size
+
+            val notif = AppNotification(
+                globalId = "NOTIF_G_22",
+                clientTransactionId = "TX_22",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Commerce Check",
+                content = "No sale side-effect"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_22", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_22", outbox)
+
+            dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
+            dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
+
+            val salesCountAfter = dao.getSaleTransactionsForBranch(branchA).first().size
+            assertEquals(salesCountBefore, salesCountAfter)
+        }
+    }
+
+    // 23. READ/ACK cannot mutate Finance
+    @Test
+    fun test_23_read_ack_cannot_mutate_finance() {
+        runBlocking {
+            val paymentsBefore = dao.getPaymentsForBranch(branchA).first().size
+
+            val notif = AppNotification(
+                globalId = "NOTIF_G_23",
+                clientTransactionId = "TX_23",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Finance Check",
+                content = "No payment side-effect"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_23", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_23", outbox)
+
+            dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
+            dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
+
+            val paymentsAfter = dao.getPaymentsForBranch(branchA).first().size
+            assertEquals(paymentsBefore, paymentsAfter)
+        }
+    }
+
+    // 24. READ/ACK cannot mutate Procurement
+    @Test
+    fun test_24_read_ack_cannot_mutate_procurement() {
+        runBlocking {
+            val posBefore = dao.getPurchaseOrdersByBranch(branchA).first().size
+
+            val notif = AppNotification(
+                globalId = "NOTIF_G_24",
+                clientTransactionId = "TX_24",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Procurement Check",
+                content = "No PO side-effect"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_24", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_24", outbox)
+
+            dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
+            dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
+
+            val posAfter = dao.getPurchaseOrdersByBranch(branchA).first().size
+            assertEquals(posBefore, posAfter)
+        }
+    }
+
+    // 25. READ/ACK cannot mutate Customer/Clinical
+    @Test
+    fun test_25_read_ack_cannot_mutate_customer_clinical() {
+        runBlocking {
+            val customersBefore = dao.getAllCustomers().first().size
+
+            val notif = AppNotification(
+                globalId = "NOTIF_G_25",
+                clientTransactionId = "TX_25",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Clinical Check",
+                content = "No customer side-effect"
+            )
+            val outbox = createDummyOutbox(branchA, testUserUid, "TX_25", "APP_NOTIFICATION", mapOf("title" to notif.title))
+            val notifId = dao.executeAppNotificationUpsertTransaction(notif, branchA, testUserUid, "TX_25", outbox)
+
+            dao.executeAppNotificationMarkReadTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
+            dao.executeAppNotificationMarkAcknowledgedTransaction(notifId.toInt(), branchA, testUserUid, "Pharmacist")
+
+            val customersAfter = dao.getAllCustomers().first().size
+            assertEquals(customersBefore, customersAfter)
+        }
+    }
+
+    private suspend fun waitUntil(timeoutMs: Long = 2000, condition: suspend () -> Boolean): Boolean {
+        val start = System.currentTimeMillis()
+        while (System.currentTimeMillis() - start < timeoutMs) {
+            if (condition()) return true
+            kotlinx.coroutines.delay(25)
+        }
+        return condition()
+    }
+
+    // 26. Notification actions still delegate to authoritative domain transactions
+    @Test
+    fun test_26_notification_action_delegates_to_authoritative_quarantine_transaction() {
+        runBlocking {
+            val itemId = dao.insertInventoryItem(
+                InventoryItem(
+                    name = "Expired Amoxicillin",
+                    dosage = "500mg",
+                    stockQuantity = 20,
+                    minRequiredStock = 5,
+                    category = "Antibiotic",
+                    price = 1200.0,
+                    branchId = branchA,
+                    originatingUserUid = testUserUid
+                )
+            )
+            val batchId = dao.insertInventoryBatch(
+                InventoryBatch(
+                    inventoryItemId = itemId.toInt(),
+                    batchNumber = "BATCH_26",
+                    stockQuantity = 20,
+                    costPrice = 800.0,
+                    price = 1200.0,
+                    expiryDate = System.currentTimeMillis() - 100000L,
+                    receivedAt = System.currentTimeMillis() - 200000L,
+                    branchId = branchA,
+                    globalId = "G_BATCH_26",
+                    originatingUserUid = testUserUid,
+                    status = BatchStatus.ACTIVE
+                )
+            )
+            val taskId = 101
+            dao.insertOperationTask(
+                OperationTask(
+                    id = taskId,
+                    title = "Quarantine Expired Amox",
+                    description = "Quarantine task",
+                    urgency = "HIGH",
+                    category = "Clinical Intelligence",
+                    branchId = branchA,
+                    originatingUserUid = testUserUid,
+                    inventoryItemId = itemId.toInt(),
+                    inventoryBatchId = batchId.toInt()
+                )
+            )
+
+            val intent = Intent(NotificationActionReceiver.ACTION_QUARANTINE_TASK).apply {
+                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, taskId.toLong())
+                putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, 101)
+                putExtra(NotificationActionReceiver.EXTRA_ITEM_NAME, "Expired Amoxicillin")
+                putExtra(NotificationActionReceiver.EXTRA_BATCH_ID, batchId.toInt())
+            }
+
+            NotificationActionReceiver().onReceive(context, intent)
+
+            val completed = waitUntil {
+                val t = dao.getOperationTaskById(taskId)
+                t?.isCompleted == true
+            }
+            assertTrue("Task should be completed by receiver", completed)
+
+            // Verify batch was transitioned to QUARANTINED authoritatively
+            val batchAfter = dao.getBatchById(batchId.toInt())
+            assertNotNull(batchAfter)
+            assertEquals(BatchStatus.QUARANTINED, batchAfter!!.status)
+            assertEquals(20, batchAfter.stockQuantity)
+
+            val itemAfter = dao.getInventoryItemById(itemId.toInt())
+            assertEquals(0, itemAfter!!.stockQuantity)
+
+            val ledgers = dao.getAllInventoryLedgerEntries().first()
+            assertTrue(ledgers.any { it.inventoryItemId == itemId.toInt() && it.transactionType == "QUARANTINE" })
+        }
+    }
+
+    // 27. Existing NotificationActionReceiver security remains intact
+    @Test
+    fun test_27_notification_action_receiver_cross_branch_fails_closed() {
+        runBlocking {
+            val taskId = 102
+            dao.insertOperationTask(
+                OperationTask(
+                    id = taskId,
+                    title = "Abuja Task",
+                    description = "Should not be claimed by Lagos",
+                    urgency = "HIGH",
+                    category = "Clinical Intelligence",
+                    branchId = branchB,
+                    originatingUserUid = otherUserUid
+                )
+            )
+
+            val intent = Intent(NotificationActionReceiver.ACTION_CLAIM_TASK).apply {
+                putExtra(NotificationActionReceiver.EXTRA_TASK_ID, taskId.toLong())
+                putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, 102)
+            }
+
+            val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            prefs.edit().putString("cached_role", "Staff").apply()
+
+            NotificationActionReceiver().onReceive(context, intent)
+
+            kotlinx.coroutines.delay(100)
+            val taskAfter = dao.getOperationTaskById(taskId)
+            assertNotNull(taskAfter)
+            assertNull(taskAfter!!.assignedToUid)
+        }
+    }
+
+    // 28. Remote notification ingestion preserves monotonic versioning
+    @Test
+    fun test_28_remote_notification_ingestion_preserves_monotonic_versioning() {
+        runBlocking {
+            val remoteNotifV1 = AppNotification(
+                globalId = "NOTIF_REMOTE_28",
+                clientTransactionId = "TX_REMOTE_28",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Remote Version 1",
+                content = "Initial remote content",
+                version = 1L
+            )
+            val ingestedV1 = dao.executeRemoteAppNotificationIngestionTransaction(remoteNotifV1)
+            assertTrue(ingestedV1)
+
+            // Attempting to ingest older or equal version fails
+            val remoteNotifV1Stale = remoteNotifV1.copy(title = "Stale Title", version = 1L)
+            val staleRejected = dao.executeRemoteAppNotificationIngestionTransaction(remoteNotifV1Stale)
+            assertFalse(staleRejected)
+
+            // Ingesting newer version succeeds
+            val remoteNotifV2 = remoteNotifV1.copy(title = "Updated Title V2", version = 2L)
+            val ingestedV2 = dao.executeRemoteAppNotificationIngestionTransaction(remoteNotifV2)
+            assertTrue(ingestedV2)
+
+            val currentInDb = dao.getAppNotificationByGlobalId("NOTIF_REMOTE_28")
+            assertNotNull(currentInDb)
+            assertEquals("Updated Title V2", currentInDb!!.title)
+            assertEquals(2L, currentInDb.version)
+        }
+    }
+
+    // 29. Duplicate remote notification does not create another entity
+    @Test
+    fun test_29_duplicate_remote_notification_does_not_create_new_entity() {
+        runBlocking {
+            val remoteNotif = AppNotification(
+                globalId = "NOTIF_REMOTE_29",
+                clientTransactionId = "TX_REMOTE_29",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                recipientScope = "BRANCH",
+                title = "Single Remote Notif",
+                content = "Content",
+                version = 1L
+            )
+            dao.executeRemoteAppNotificationIngestionTransaction(remoteNotif)
+            dao.executeRemoteAppNotificationIngestionTransaction(remoteNotif)
+
+            val list = dao.getAppNotificationsForBranchDirect(branchA)
+            assertEquals(1, list.size)
+            assertEquals("NOTIF_REMOTE_29", list[0].globalId)
+        }
+    }
+
+    // 30. Closed-domain regression suite remains green
+    @Test
+    fun test_30_closed_domain_preservation_verification() {
+        runBlocking {
+            val itemId = dao.insertInventoryItem(
+                InventoryItem(
+                    name = "Ciprofloxacin 500mg",
+                    dosage = "500mg",
+                    stockQuantity = 50,
+                    minRequiredStock = 10,
+                    category = "Antibiotic",
+                    price = 1500.0,
+                    branchId = branchA,
+                    originatingUserUid = testUserUid
+                )
+            )
+            val supplier = Supplier(
+                id = 0,
+                globalId = "SUPP_30",
+                name = "Medix Pharma",
+                contactPerson = "Contact",
+                email = "medix@pharma.com",
+                phone = "+234800000000",
+                address = "Lagos",
+                paymentTerms = "Net 30",
+                leadTimeDays = 3,
+                isActive = true,
+                createdAt = System.currentTimeMillis(),
+                updatedAt = System.currentTimeMillis(),
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                version = 1L
+            )
+            val suppId = dao.insertSupplier(supplier)
+            assertTrue(suppId > 0)
+
+            val po = PurchaseOrder(
+                id = 0,
+                poGlobalId = "PO_30",
+                clientTransactionId = "TX_PO_30",
+                poNumber = "PO-2026-001",
+                supplierId = suppId,
+                supplierNameSnapshot = "Medix Pharma",
+                branchId = branchA,
+                originatingUserUid = testUserUid,
+                status = PurchaseOrder.STATUS_APPROVED
+            )
+            val poId = dao.insertPurchaseOrder(po)
+            assertTrue(poId > 0)
+
+            val customer = Customer(
+                id = 0,
+                globalId = "CUST_30",
+                name = "John Doe",
+                phoneNumber = "+2348011223344",
+                branchId = branchA,
+                originatingUserUid = testUserUid
+            )
+            val custId = dao.insertCustomer(customer)
+            assertTrue(custId > 0)
+
+            assertEquals(50, dao.getInventoryItemById(itemId.toInt())!!.stockQuantity)
+            assertEquals(PurchaseOrder.STATUS_APPROVED, dao.getPurchaseOrderById(poId)!!.status)
+            assertEquals("John Doe", dao.getCustomerById(custId.toInt())!!.name)
+        }
     }
 }

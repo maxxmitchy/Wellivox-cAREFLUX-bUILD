@@ -1032,14 +1032,18 @@ class PharmacyRepository(
     suspend fun executeAppNotificationMarkReadTransaction(
         id: Int,
         branchId: String,
-        userUid: String
-    ): Boolean = pharmacyDao.executeAppNotificationMarkReadTransaction(id, branchId, userUid)
+        userUid: String,
+        userRole: String = "",
+        clientTransactionId: String = ""
+    ): Boolean = pharmacyDao.executeAppNotificationMarkReadTransaction(id, branchId, userUid, userRole, clientTransactionId)
 
     suspend fun executeAppNotificationMarkAcknowledgedTransaction(
         id: Int,
         branchId: String,
-        userUid: String
-    ): Boolean = pharmacyDao.executeAppNotificationMarkAcknowledgedTransaction(id, branchId, userUid)
+        userUid: String,
+        userRole: String = "",
+        clientTransactionId: String = ""
+    ): Boolean = pharmacyDao.executeAppNotificationMarkAcknowledgedTransaction(id, branchId, userUid, userRole, clientTransactionId)
 
     suspend fun executeRemoteAppNotificationIngestionTransaction(
         incomingNotification: AppNotification,

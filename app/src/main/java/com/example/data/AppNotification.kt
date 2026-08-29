@@ -3,7 +3,6 @@ package com.example.data
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import java.util.UUID
 
 @Entity(
     tableName = "app_notifications",
@@ -12,19 +11,22 @@ import java.util.UUID
         Index(value = ["clientTransactionId"]),
         Index(value = ["branchId"]),
         Index(value = ["recipientUid"]),
+        Index(value = ["recipientRole"]),
+        Index(value = ["recipientScope"]),
         Index(value = ["isRead"])
     ]
 )
 data class AppNotification(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val globalId: String = UUID.randomUUID().toString(),
+    val globalId: String = "",
     val clientTransactionId: String = "",
     val branchId: String = "",
     val originatingUserUid: String = "",
+    val recipientScope: String = "BRANCH", // USER, ROLE, BRANCH
     val recipientRole: String? = null,
     val recipientUid: String? = null,
-    val title: String,
-    val content: String,
+    val title: String = "",
+    val content: String = "",
     val urgency: String = "STANDARD", // CRITICAL, STANDARD, DIGEST
     val targetTab: String = "branch_team",
     val targetSubTab: String? = "ops_task_board",
@@ -35,3 +37,4 @@ data class AppNotification(
     val expiresAt: Long? = null,
     val version: Long = 1L
 )
+
