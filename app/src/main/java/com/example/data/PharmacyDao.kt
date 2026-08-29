@@ -401,6 +401,40 @@ interface PharmacyDao {
     @Query("DELETE FROM outbound_sms_logs")
     suspend fun clearSmsLogs()
 
+    // --- App Notifications Opers ---
+    @Query("SELECT * FROM app_notifications WHERE id = :id LIMIT 1")
+    suspend fun getAppNotificationById(id: Int): AppNotification?
+
+    @Query("SELECT * FROM app_notifications WHERE globalId = :globalId LIMIT 1")
+    suspend fun getAppNotificationByGlobalId(globalId: String): AppNotification?
+
+    @Query("SELECT * FROM app_notifications WHERE clientTransactionId = :clientTransactionId LIMIT 1")
+    suspend fun getAppNotificationByClientTransactionId(clientTransactionId: String): AppNotification?
+
+    @Query("SELECT * FROM app_notifications WHERE branchId = :branchId ORDER BY createdAt DESC")
+    fun getAppNotificationsForBranch(branchId: String): Flow<List<AppNotification>>
+
+    @Query("SELECT * FROM app_notifications WHERE branchId = :branchId ORDER BY createdAt DESC")
+    suspend fun getAppNotificationsForBranchDirect(branchId: String): List<AppNotification>
+
+    @Query("SELECT * FROM app_notifications WHERE branchId = :branchId AND (recipientUid = :userUid OR recipientUid IS NULL OR recipientUid = '') AND (recipientRole = :role OR recipientRole IS NULL OR recipientRole = '') ORDER BY createdAt DESC")
+    fun getAppNotificationsForUser(branchId: String, userUid: String, role: String): Flow<List<AppNotification>>
+
+    @Query("SELECT * FROM app_notifications WHERE branchId = :branchId AND (recipientUid = :userUid OR recipientUid IS NULL OR recipientUid = '') AND (recipientRole = :role OR recipientRole IS NULL OR recipientRole = '') ORDER BY createdAt DESC")
+    suspend fun getAppNotificationsForUserDirect(branchId: String, userUid: String, role: String): List<AppNotification>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAppNotification(notification: AppNotification): Long
+
+    @Update
+    suspend fun updateAppNotification(notification: AppNotification)
+
+    @Delete
+    suspend fun deleteAppNotification(notification: AppNotification)
+
+    @Query("DELETE FROM app_notifications")
+    suspend fun clearAppNotifications()
+
     // --- Expiry Alert Claims Opers ---
     @Query("SELECT * FROM expiry_alert_claims")
     fun getAllExpiryAlertClaims(): Flow<List<ExpiryAlertClaim>>
@@ -1529,6 +1563,13 @@ interface PharmacyDao {
         clearSaleTransactions()
         clearSaleLineItems()
         clearSaleLineBatchAllocations()
+        clearPaymentTransactions()
+        clearPaymentSequences()
+        clearPurchaseOrders()
+        clearPurchaseOrderLines()
+        clearPurchaseReceiptRecords()
+        clearSuppliers()
+        clearAppNotifications()
     }
 
     // --- Phase 27.12: Authoritative Commerce Domain Queries & Operations ---
@@ -2438,6 +2479,18 @@ interface PharmacyDao {
     @Query("SELECT * FROM purchase_receipts WHERE branchId = :branchId ORDER BY receivedAt DESC")
     fun getPurchaseReceiptsByBranch(branchId: String): Flow<List<PurchaseReceiptRecord>>
 
+    @Query("DELETE FROM purchase_orders")
+    suspend fun clearPurchaseOrders()
+
+    @Query("DELETE FROM purchase_order_lines")
+    suspend fun clearPurchaseOrderLines()
+
+    @Query("DELETE FROM purchase_receipts")
+    suspend fun clearPurchaseReceiptRecords()
+
+    @Query("DELETE FROM suppliers")
+    suspend fun clearSuppliers()
+
     // --- Procurement Transactions ---
 
     @Transaction
@@ -3310,6 +3363,158 @@ interface PharmacyDao {
             if (incomingAlert.version > localAlert.version) {
                 val toUpdate = incomingAlert.copy(id = localAlert.id)
                 updateCustomerAlert(toUpdate)
+            } else {
+                return false
+            }
+        }
+        return true
+    }
+
+    @Transaction
+    suspend fun executeAppNotificationUpsertTransaction(
+        notification: AppNotification,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+        if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
+        if (notification.title.isBlank()) throw IllegalArgumentException("title cannot be blank")
+        if (notification.content.isBlank()) throw IllegalArgumentException("content cannot be blank")
+
+        if (outboxRecord.branchId.isBlank() || outboxRecord.branchId != branchId) {
+            throw IllegalArgumentException("Outbox branchId (${outboxRecord.branchId}) does not match branchId ($branchId)")
+        }
+        if (outboxRecord.originatingUserUid.isBlank() || outboxRecord.originatingUserUid != userUid) {
+            throw IllegalArgumentException("Outbox originatingUserUid (${outboxRecord.originatingUserUid}) does not match userUid ($userUid)")
+        }
+        if (outboxRecord.clientTransactionId.isNotBlank() && outboxRecord.clientTransactionId != clientTransactionId) {
+            throw IllegalArgumentException("Outbox clientTransactionId (${outboxRecord.clientTransactionId}) does not match clientTransactionId ($clientTransactionId)")
+        }
+        if (outboxRecord.payloadJson.isBlank()) {
+            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+        }
+        org.json.JSONObject(outboxRecord.payloadJson)
+
+        val now = System.currentTimeMillis()
+        val notifGlobalId = if (notification.globalId.isBlank()) java.util.UUID.randomUUID().toString() else notification.globalId
+
+        // 1. Idempotency Check by clientTransactionId
+        val existingByTx = getAppNotificationByClientTransactionId(clientTransactionId)
+        if (existingByTx != null) {
+            val isIdentical = existingByTx.title == notification.title &&
+                    existingByTx.content == notification.content &&
+                    existingByTx.branchId == branchId
+            if (isIdentical) {
+                return existingByTx.id.toLong()
+            } else {
+                throw IllegalStateException("Conflicting app notification replay for clientTransactionId: $clientTransactionId")
+            }
+        }
+
+        // 2. Check by globalId
+        val existingByGlobal = getAppNotificationByGlobalId(notifGlobalId)
+        val notifIdToReturn: Long
+        if (existingByGlobal != null) {
+            val updated = notification.copy(
+                id = existingByGlobal.id,
+                globalId = notifGlobalId,
+                clientTransactionId = clientTransactionId,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                version = existingByGlobal.version + 1L
+            )
+            updateAppNotification(updated)
+            notifIdToReturn = existingByGlobal.id.toLong()
+        } else {
+            val toInsert = notification.copy(
+                id = 0,
+                globalId = notifGlobalId,
+                clientTransactionId = clientTransactionId,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                createdAt = if (notification.createdAt > 0) notification.createdAt else now,
+                version = 1L
+            )
+            notifIdToReturn = insertAppNotification(toInsert)
+        }
+
+        // 3. Validate and write Outbox record
+        val outboxJson = org.json.JSONObject(outboxRecord.payloadJson)
+        outboxJson.put("notificationId", notifIdToReturn)
+        outboxJson.put("globalId", notifGlobalId)
+        val finalOutbox = outboxRecord.copy(
+            entityId = notifIdToReturn.toString(),
+            clientTransactionId = clientTransactionId,
+            branchId = branchId,
+            originatingUserUid = userUid,
+            payloadJson = outboxJson.toString()
+        )
+        insertOutboxRecord(finalOutbox)
+
+        return notifIdToReturn
+    }
+
+    @Transaction
+    suspend fun executeAppNotificationMarkReadTransaction(
+        id: Int,
+        branchId: String,
+        userUid: String
+    ): Boolean {
+        if (branchId.isBlank() || userUid.isBlank() || id <= 0) return false
+        val notif = getAppNotificationById(id) ?: return false
+        if (notif.branchId != branchId) return false
+        if (!notif.isRead) {
+            val updated = notif.copy(
+                isRead = true,
+                version = notif.version + 1L
+            )
+            updateAppNotification(updated)
+        }
+        return true
+    }
+
+    @Transaction
+    suspend fun executeAppNotificationMarkAcknowledgedTransaction(
+        id: Int,
+        branchId: String,
+        userUid: String
+    ): Boolean {
+        if (branchId.isBlank() || userUid.isBlank() || id <= 0) return false
+        val notif = getAppNotificationById(id) ?: return false
+        if (notif.branchId != branchId) return false
+        if (!notif.isAcknowledged || !notif.isRead) {
+            val updated = notif.copy(
+                isAcknowledged = true,
+                isRead = true,
+                version = notif.version + 1L
+            )
+            updateAppNotification(updated)
+        }
+        return true
+    }
+
+    @Transaction
+    suspend fun executeRemoteAppNotificationIngestionTransaction(
+        incomingNotification: AppNotification,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (incomingNotification.globalId.isBlank()) throw IllegalArgumentException("Remote notification globalId cannot be blank")
+        if (incomingNotification.branchId.isBlank()) throw IllegalArgumentException("Remote notification branchId cannot be blank")
+
+        val localNotif = getAppNotificationByGlobalId(incomingNotification.globalId)
+        if (localNotif == null) {
+            val toInsert = incomingNotification.copy(
+                id = 0,
+                version = if (incomingNotification.version <= 0L) 1L else incomingNotification.version
+            )
+            insertAppNotification(toInsert)
+        } else {
+            if (incomingNotification.version > localNotif.version) {
+                val toUpdate = incomingNotification.copy(id = localNotif.id)
+                updateAppNotification(toUpdate)
             } else {
                 return false
             }

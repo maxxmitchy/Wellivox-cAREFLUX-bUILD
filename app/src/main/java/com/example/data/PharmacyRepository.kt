@@ -1002,6 +1002,50 @@ class PharmacyRepository(
         syncTime: Long = System.currentTimeMillis()
     ): Boolean = pharmacyDao.executeRemoteCustomerAlertIngestionTransaction(incomingAlert, syncTime)
 
+    // --- App Notification Opers ---
+    fun getAppNotificationsForBranch(branchId: String): Flow<List<AppNotification>> =
+        pharmacyDao.getAppNotificationsForBranch(branchId)
+
+    suspend fun getAppNotificationsForBranchDirect(branchId: String): List<AppNotification> =
+        pharmacyDao.getAppNotificationsForBranchDirect(branchId)
+
+    fun getAppNotificationsForUser(branchId: String, userUid: String, role: String): Flow<List<AppNotification>> =
+        pharmacyDao.getAppNotificationsForUser(branchId, userUid, role)
+
+    suspend fun getAppNotificationsForUserDirect(branchId: String, userUid: String, role: String): List<AppNotification> =
+        pharmacyDao.getAppNotificationsForUserDirect(branchId, userUid, role)
+
+    suspend fun getAppNotificationById(id: Int): AppNotification? =
+        pharmacyDao.getAppNotificationById(id)
+
+    suspend fun getAppNotificationByGlobalId(globalId: String): AppNotification? =
+        pharmacyDao.getAppNotificationByGlobalId(globalId)
+
+    suspend fun executeAppNotificationUpsertTransaction(
+        notification: AppNotification,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long = pharmacyDao.executeAppNotificationUpsertTransaction(notification, branchId, userUid, clientTransactionId, outboxRecord)
+
+    suspend fun executeAppNotificationMarkReadTransaction(
+        id: Int,
+        branchId: String,
+        userUid: String
+    ): Boolean = pharmacyDao.executeAppNotificationMarkReadTransaction(id, branchId, userUid)
+
+    suspend fun executeAppNotificationMarkAcknowledgedTransaction(
+        id: Int,
+        branchId: String,
+        userUid: String
+    ): Boolean = pharmacyDao.executeAppNotificationMarkAcknowledgedTransaction(id, branchId, userUid)
+
+    suspend fun executeRemoteAppNotificationIngestionTransaction(
+        incomingNotification: AppNotification,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean = pharmacyDao.executeRemoteAppNotificationIngestionTransaction(incomingNotification, syncTime)
+
     suspend fun clearAllData() {
         pharmacyDao.clearAllData()
     }

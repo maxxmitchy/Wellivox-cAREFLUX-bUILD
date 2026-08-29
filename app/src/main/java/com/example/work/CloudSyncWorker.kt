@@ -171,6 +171,7 @@ class CloudSyncWorker(
                                 "PURCHASE_ORDER" -> "branch_purchase_orders"
                                 "PURCHASE_ORDER_LINE" -> "branch_purchase_order_lines"
                                 "PURCHASE_RECEIPT" -> "branch_purchase_receipts"
+                                "APP_NOTIFICATION" -> "branch_app_notifications"
                                 else -> null
                             }
                             if (targetCollection != null) {
@@ -280,6 +281,12 @@ class CloudSyncWorker(
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
                                     if (payloadMap.isNotEmpty()) {
                                         uploadResult = repository.upsertRemoteDocument("branch_receipts", docId, payloadMap)
+                                    }
+                                }
+                                "APP_NOTIFICATION" -> {
+                                    val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_app_notifications", docId, payloadMap)
                                     }
                                 }
                             }
