@@ -1,20 +1,35 @@
 package com.example.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "outbound_sms_logs")
+@Entity(
+    tableName = "outbound_sms_logs",
+    indices = [
+        Index(value = ["globalId"], unique = false),
+        Index(value = ["clientTransactionId"]),
+        Index(value = ["branchId"]),
+        Index(value = ["deliveryStatus"])
+    ]
+)
 data class OutboundSmsLog(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val globalId: String = "",
+    val clientTransactionId: String = "",
+    val branchId: String = "",
+    val originatingUserUid: String = "",
     val recipientPhone: String,
     val messageContent: String,
-    val deliveryStatus: String, // "Queued", "Sent", "Failed", "Delivered"
+    val deliveryStatus: String, // "QUEUED", "SENT", "FAILED", "DELIVERED", "TRANSIENT_FAILED"
     val timestamp: Long = System.currentTimeMillis(),
     val gatewayUsed: String = "Twilio Multi-Channel Gateway",
     val errorMessage: String? = null,
     val channel: String = "SMS", // "SMS" or "WhatsApp"
     val messageType: String = "General", // "Refill Reminder", "Dispense Receipt", "Promo", "Welfare Check"
     val twilioSid: String? = null,
-    val costEstimate: String = "$0.0075"
+    val costEstimate: String = "$0.0075",
+    val retryCount: Int = 0,
+    val lastAttemptAt: Long = 0L,
+    val version: Long = 1L
 )
-

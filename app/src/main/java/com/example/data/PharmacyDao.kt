@@ -388,11 +388,26 @@ interface PharmacyDao {
     @Query("DELETE FROM inventory_batches")
     suspend fun clearInventoryBatches()
 
-    // --- Outbound SMS Logs Opers ---
+    // --- Outbound SMS / Messaging Logs Opers ---
     @Query("SELECT * FROM outbound_sms_logs ORDER BY timestamp DESC")
     fun getAllSmsLogs(): Flow<List<OutboundSmsLog>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Query("SELECT * FROM outbound_sms_logs WHERE branchId = :branchId ORDER BY timestamp DESC")
+    fun getSmsLogsForBranch(branchId: String): Flow<List<OutboundSmsLog>>
+
+    @Query("SELECT * FROM outbound_sms_logs WHERE id = :id LIMIT 1")
+    suspend fun getSmsLogById(id: Int): OutboundSmsLog?
+
+    @Query("SELECT * FROM outbound_sms_logs WHERE globalId = :globalId LIMIT 1")
+    suspend fun getSmsLogByGlobalId(globalId: String): OutboundSmsLog?
+
+    @Query("SELECT * FROM outbound_sms_logs WHERE clientTransactionId = :clientTransactionId LIMIT 1")
+    suspend fun getSmsLogByClientTransactionId(clientTransactionId: String): OutboundSmsLog?
+
+    @Query("SELECT * FROM outbound_sms_logs WHERE twilioSid = :providerMessageId LIMIT 1")
+    suspend fun getSmsLogByProviderMessageId(providerMessageId: String): OutboundSmsLog?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertSmsLog(log: OutboundSmsLog): Long
 
     @Update
@@ -3718,6 +3733,170 @@ interface PharmacyDao {
                 return false
             }
         }
+        return true
+    }
+
+    // =========================================================================
+    // Phase 27.19 Messaging Transport Authoritative Transactions
+    // =========================================================================
+
+    @Transaction
+    suspend fun executeOutboundMessageInitiateTransaction(
+        messageLog: OutboundSmsLog,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        if (messageLog.globalId.isBlank()) throw IllegalArgumentException("Outbound message globalId cannot be blank")
+        if (clientTransactionId.isBlank()) throw IllegalArgumentException("Outbound message clientTransactionId cannot be blank")
+        if (branchId.isBlank()) throw IllegalArgumentException("Outbound message branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("Outbound message originatingUserUid cannot be blank")
+        if (messageLog.recipientPhone.isBlank()) throw IllegalArgumentException("Outbound message recipientPhone cannot be blank")
+
+        if (messageLog.branchId != branchId) {
+            throw IllegalArgumentException("Outbound message branchId (${messageLog.branchId}) does not match transaction branchId ($branchId)")
+        }
+        if (messageLog.originatingUserUid != userUid) {
+            throw IllegalArgumentException("Outbound message originatingUserUid (${messageLog.originatingUserUid}) does not match transaction userUid ($userUid)")
+        }
+        if (messageLog.clientTransactionId != clientTransactionId) {
+            throw IllegalArgumentException("Outbound message clientTransactionId (${messageLog.clientTransactionId}) does not match transaction clientTransactionId ($clientTransactionId)")
+        }
+
+        // Check for existing by clientTransactionId
+        val existingLog = getSmsLogByClientTransactionId(clientTransactionId)
+        if (existingLog != null) {
+            if (existingLog.globalId == messageLog.globalId &&
+                existingLog.branchId == branchId &&
+                existingLog.originatingUserUid == userUid &&
+                existingLog.recipientPhone == messageLog.recipientPhone &&
+                existingLog.messageContent == messageLog.messageContent &&
+                existingLog.channel == messageLog.channel
+            ) {
+                return existingLog.id.toLong()
+            }
+            throw IllegalStateException("Conflicting transaction replay for clientTransactionId: $clientTransactionId")
+        }
+
+        val existingGlobal = getSmsLogByGlobalId(messageLog.globalId)
+        if (existingGlobal != null) {
+            if (existingGlobal.clientTransactionId == clientTransactionId) {
+                return existingGlobal.id.toLong()
+            }
+            throw IllegalStateException("Conflicting record exists for globalId: ${messageLog.globalId}")
+        }
+
+        val insertedId = insertSmsLog(
+            messageLog.copy(
+                id = 0,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                clientTransactionId = clientTransactionId,
+                version = if (messageLog.version <= 0L) 1L else messageLog.version
+            )
+        )
+
+        insertOutboxRecord(
+            outboxRecord.copy(
+                branchId = branchId,
+                entityType = "OUTBOUND_MESSAGE",
+                entityId = insertedId.toString(),
+                originatingUserUid = userUid,
+                clientTransactionId = clientTransactionId
+            )
+        )
+
+        return insertedId
+    }
+
+    @Transaction
+    suspend fun executeOutboundMessageStatusUpdateTransaction(
+        id: Int,
+        newStatus: String,
+        providerMessageId: String?,
+        errorMessage: String?,
+        isRetryAttempt: Boolean,
+        clientTransactionId: String,
+        branchId: String,
+        userUid: String
+    ): Boolean {
+        if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+
+        val currentLog = getSmsLogById(id) ?: return false
+        if (currentLog.branchId != branchId) {
+            throw IllegalArgumentException("Branch mismatch: record branchId (${currentLog.branchId}) vs actor branchId ($branchId)")
+        }
+
+        // Monotonic terminal state check
+        val currentStatus = currentLog.deliveryStatus.uppercase()
+        if (currentStatus == "DELIVERED" || currentStatus == "FAILED") {
+            // Cannot transition out of terminal state
+            val incomingStatusUpper = newStatus.uppercase()
+            if (incomingStatusUpper != currentStatus) {
+                return true // Safe no-op, preserve terminal state
+            }
+        }
+
+        // Idempotency check for status updates
+        val existingOutbox = getOutboxRecordByClientTxId(clientTransactionId)
+        if (existingOutbox != null) {
+            if (existingOutbox.entityType == "OUTBOUND_MESSAGE" &&
+                existingOutbox.entityId == id.toString() &&
+                existingOutbox.branchId == branchId &&
+                existingOutbox.originatingUserUid == userUid
+            ) {
+                val payload = org.json.JSONObject(existingOutbox.payloadJson)
+                val recordedStatus = if (payload.has("deliveryStatus")) payload.optString("deliveryStatus") else payload.optString("newStatus")
+                if (payload.optString("action") == "STATUS_UPDATE" &&
+                    recordedStatus.uppercase() == newStatus.uppercase()
+                ) {
+                    return true
+                }
+            }
+            throw IllegalStateException("Conflicting transaction replay for clientTransactionId: $clientTransactionId")
+        }
+
+        val newVersion = currentLog.version + 1L
+        val updatedRetryCount = if (isRetryAttempt) currentLog.retryCount + 1 else currentLog.retryCount
+        val updatedLastAttemptAt = if (isRetryAttempt || newStatus.uppercase() == "SENT") System.currentTimeMillis() else currentLog.lastAttemptAt
+        val updatedSid = if (!providerMessageId.isNullOrBlank()) providerMessageId else currentLog.twilioSid
+
+        val updatedLog = currentLog.copy(
+            deliveryStatus = newStatus,
+            twilioSid = updatedSid,
+            errorMessage = errorMessage ?: currentLog.errorMessage,
+            retryCount = updatedRetryCount,
+            lastAttemptAt = updatedLastAttemptAt,
+            version = newVersion
+        )
+        updateSmsLog(updatedLog)
+
+        val payload = org.json.JSONObject().apply {
+            put("id", currentLog.id)
+            put("globalId", currentLog.globalId)
+            put("branchId", currentLog.branchId)
+            put("deliveryStatus", newStatus)
+            put("providerMessageId", updatedSid)
+            put("errorMessage", errorMessage)
+            put("retryCount", updatedRetryCount)
+            put("version", newVersion)
+            put("action", "STATUS_UPDATE")
+            put("actorUid", userUid)
+        }.toString()
+
+        val outbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "OUTBOUND_MESSAGE",
+            entityId = currentLog.id.toString(),
+            operationType = "UPDATE",
+            payloadJson = payload,
+            originatingUserUid = userUid,
+            clientTransactionId = clientTransactionId
+        )
+        insertOutboxRecord(outbox)
         return true
     }
 }
