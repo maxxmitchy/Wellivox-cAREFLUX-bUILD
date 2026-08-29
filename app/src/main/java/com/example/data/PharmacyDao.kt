@@ -3531,25 +3531,25 @@ interface PharmacyDao {
         val notif = getAppNotificationById(id) ?: return false
         if (notif.branchId != branchId) return false
 
+        val actorUser = getUserByGlobalId(userUid) ?: return false
+        val persistedRole = actorUser.role
+        val isPersistedAdmin = persistedRole.equals("Admin", ignoreCase = true) ||
+            persistedRole.equals("SuperAdmin", ignoreCase = true) ||
+            persistedRole.equals("SUPER_ADMIN", ignoreCase = true) ||
+            persistedRole.equals("ADMIN", ignoreCase = true)
+
         val isAuthorized = when (notif.recipientScope) {
             "USER" -> notif.recipientUid == userUid
             "ROLE" -> {
-                val isRoleMatch = userRole.isNotBlank() && notif.recipientRole.equals(userRole, ignoreCase = true)
-                val isAdmin = userRole.equals("Admin", ignoreCase = true) || userRole.equals("SuperAdmin", ignoreCase = true)
-                isRoleMatch || isAdmin
+                val isRoleMatch = notif.recipientRole?.equals(persistedRole, ignoreCase = true) == true
+                isRoleMatch || isPersistedAdmin
             }
             "BRANCH" -> {
-                val isAdmin = userRole.equals("Admin", ignoreCase = true) || userRole.equals("SuperAdmin", ignoreCase = true)
-                if (isAdmin) {
+                if (isPersistedAdmin) {
                     true
                 } else {
-                    val actorUser = getUserByGlobalId(userUid) ?: getUserByPhone(userUid) ?: getUserById(userUid.toIntOrNull() ?: 0)
-                    if (actorUser != null) {
-                        val accessRecords = getUserBranchAccessDirect(actorUser.id)
-                        accessRecords.any { it.branchId == notif.branchId }
-                    } else {
-                        false
-                    }
+                    val accessRecords = getUserBranchAccessDirect(actorUser.id)
+                    accessRecords.any { it.branchId == notif.branchId }
                 }
             }
             else -> false
@@ -3620,25 +3620,25 @@ interface PharmacyDao {
         val notif = getAppNotificationById(id) ?: return false
         if (notif.branchId != branchId) return false
 
+        val actorUser = getUserByGlobalId(userUid) ?: return false
+        val persistedRole = actorUser.role
+        val isPersistedAdmin = persistedRole.equals("Admin", ignoreCase = true) ||
+            persistedRole.equals("SuperAdmin", ignoreCase = true) ||
+            persistedRole.equals("SUPER_ADMIN", ignoreCase = true) ||
+            persistedRole.equals("ADMIN", ignoreCase = true)
+
         val isAuthorized = when (notif.recipientScope) {
             "USER" -> notif.recipientUid == userUid
             "ROLE" -> {
-                val isRoleMatch = userRole.isNotBlank() && notif.recipientRole.equals(userRole, ignoreCase = true)
-                val isAdmin = userRole.equals("Admin", ignoreCase = true) || userRole.equals("SuperAdmin", ignoreCase = true)
-                isRoleMatch || isAdmin
+                val isRoleMatch = notif.recipientRole?.equals(persistedRole, ignoreCase = true) == true
+                isRoleMatch || isPersistedAdmin
             }
             "BRANCH" -> {
-                val isAdmin = userRole.equals("Admin", ignoreCase = true) || userRole.equals("SuperAdmin", ignoreCase = true)
-                if (isAdmin) {
+                if (isPersistedAdmin) {
                     true
                 } else {
-                    val actorUser = getUserByGlobalId(userUid) ?: getUserByPhone(userUid) ?: getUserById(userUid.toIntOrNull() ?: 0)
-                    if (actorUser != null) {
-                        val accessRecords = getUserBranchAccessDirect(actorUser.id)
-                        accessRecords.any { it.branchId == notif.branchId }
-                    } else {
-                        false
-                    }
+                    val accessRecords = getUserBranchAccessDirect(actorUser.id)
+                    accessRecords.any { it.branchId == notif.branchId }
                 }
             }
             else -> false
