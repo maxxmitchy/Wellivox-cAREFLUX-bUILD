@@ -887,6 +887,121 @@ class PharmacyRepository(
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ) = pharmacyDao.executeSupplierReturnTransaction(batchId, branchId, returnQuantity, supplierName, reason, clientTransactionId, userUid, outboxRecord)
 
+    // ==========================================
+    // PHASE 27.17: CUSTOMER & CLINICAL CONTINUITY
+    // ==========================================
+
+    suspend fun getCustomersForBranchDirect(branchId: String): List<Customer> =
+        pharmacyDao.getCustomersForBranchDirect(branchId)
+
+    suspend fun getCustomerByGlobalId(globalId: String): Customer? =
+        pharmacyDao.getCustomerByGlobalId(globalId)
+
+    suspend fun getCustomerByClientTransactionId(clientTxId: String): Customer? =
+        pharmacyDao.getCustomerByClientTransactionId(clientTxId)
+
+    suspend fun getCustomerBranchesDirect(customerId: Int): List<CustomerBranch> =
+        pharmacyDao.getCustomerBranchesDirect(customerId)
+
+    fun getCustomerBranchesForBranch(branchId: String): Flow<List<CustomerBranch>> =
+        pharmacyDao.getCustomerBranchesForBranch(branchId)
+
+    suspend fun getCustomerBranchesForBranchDirect(branchId: String): List<CustomerBranch> =
+        pharmacyDao.getCustomerBranchesForBranchDirect(branchId)
+
+    fun getCustomerMedicationsByBranch(branchId: String): Flow<List<CustomerMedication>> =
+        pharmacyDao.getCustomerMedicationsByBranch(branchId)
+
+    suspend fun getCustomerMedicationsByBranchDirect(branchId: String): List<CustomerMedication> =
+        pharmacyDao.getCustomerMedicationsByBranchDirect(branchId)
+
+    fun getCustomerMedicationsForCustomerAndBranch(customerId: Int, branchId: String): Flow<List<CustomerMedication>> =
+        pharmacyDao.getCustomerMedicationsForCustomerAndBranch(customerId, branchId)
+
+    suspend fun getCustomerMedicationByGlobalId(globalId: String): CustomerMedication? =
+        pharmacyDao.getCustomerMedicationByGlobalId(globalId)
+
+    fun getClinicalInterventionsByBranch(branchId: String): Flow<List<ClinicalIntervention>> =
+        pharmacyDao.getClinicalInterventionsByBranch(branchId)
+
+    suspend fun getClinicalInterventionsByBranchDirect(branchId: String): List<ClinicalIntervention> =
+        pharmacyDao.getClinicalInterventionsByBranchDirect(branchId)
+
+    fun getClinicalInterventionsForCustomerAndBranch(customerId: Int, branchId: String): Flow<List<ClinicalIntervention>> =
+        pharmacyDao.getClinicalInterventionsForCustomerAndBranch(customerId, branchId)
+
+    suspend fun getClinicalInterventionByGlobalId(globalId: String): ClinicalIntervention? =
+        pharmacyDao.getClinicalInterventionByGlobalId(globalId)
+
+    fun getCustomerAlertsByBranch(branchId: String): Flow<List<CustomerAlert>> =
+        pharmacyDao.getCustomerAlertsByBranch(branchId)
+
+    suspend fun getCustomerAlertsByBranchDirect(branchId: String): List<CustomerAlert> =
+        pharmacyDao.getCustomerAlertsByBranchDirect(branchId)
+
+    suspend fun getCustomerAlertByGlobalId(globalId: String): CustomerAlert? =
+        pharmacyDao.getCustomerAlertByGlobalId(globalId)
+
+    suspend fun executeCustomerUpsertTransaction(
+        customer: Customer,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long = pharmacyDao.executeCustomerUpsertTransaction(customer, branchId, userUid, clientTransactionId, outboxRecord)
+
+    suspend fun executeCustomerMedicationUpsertTransaction(
+        medication: CustomerMedication,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long = pharmacyDao.executeCustomerMedicationUpsertTransaction(medication, branchId, userUid, clientTransactionId, outboxRecord)
+
+    suspend fun executeClinicalInterventionTransaction(
+        intervention: ClinicalIntervention,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long = pharmacyDao.executeClinicalInterventionTransaction(intervention, branchId, userUid, clientTransactionId, outboxRecord)
+
+    suspend fun executeCustomerAlertTransaction(
+        alert: CustomerAlert,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long = pharmacyDao.executeCustomerAlertTransaction(alert, branchId, userUid, clientTransactionId, outboxRecord)
+
+    suspend fun executeCustomerDeleteTransaction(
+        customerId: Int,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) = pharmacyDao.executeCustomerDeleteTransaction(customerId, branchId, userUid, clientTransactionId, outboxRecord)
+
+    suspend fun executeRemoteCustomerIngestionTransaction(
+        incomingCustomer: Customer,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean = pharmacyDao.executeRemoteCustomerIngestionTransaction(incomingCustomer, syncTime)
+
+    suspend fun executeRemoteCustomerMedicationIngestionTransaction(
+        incomingMedication: CustomerMedication,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean = pharmacyDao.executeRemoteCustomerMedicationIngestionTransaction(incomingMedication, syncTime)
+
+    suspend fun executeRemoteClinicalInterventionIngestionTransaction(
+        incomingIntervention: ClinicalIntervention,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean = pharmacyDao.executeRemoteClinicalInterventionIngestionTransaction(incomingIntervention, syncTime)
+
+    suspend fun executeRemoteCustomerAlertIngestionTransaction(
+        incomingAlert: CustomerAlert,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean = pharmacyDao.executeRemoteCustomerAlertIngestionTransaction(incomingAlert, syncTime)
+
     suspend fun clearAllData() {
         pharmacyDao.clearAllData()
     }

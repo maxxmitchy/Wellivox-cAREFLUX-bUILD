@@ -720,4 +720,173 @@ class RealRoomMigrationTest {
         db39.close()
         helperMigrate.close()
     }
+
+    @Test
+    fun testRealMigration43To44ExecutesOnSQLiteDatabase() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "test_migration_43_44.db"
+        context.deleteDatabase(dbName)
+
+        val callback43 = object : SupportSQLiteOpenHelper.Callback(43) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `customers` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `globalId` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `phoneNumber` TEXT NOT NULL,
+                        `email` TEXT NOT NULL DEFAULT '',
+                        `allergies` TEXT NOT NULL DEFAULT '',
+                        `notes` TEXT NOT NULL DEFAULT '',
+                        `loyaltyPoints` INTEGER NOT NULL DEFAULT 0,
+                        `refillStreak` INTEGER NOT NULL DEFAULT 0,
+                        `dateAdded` INTEGER NOT NULL DEFAULT 0,
+                        `updatedAt` INTEGER NOT NULL DEFAULT 0,
+                        `lastInteractionAt` INTEGER NOT NULL DEFAULT 0,
+                        `age` INTEGER NOT NULL DEFAULT 30,
+                        `gender` TEXT NOT NULL DEFAULT 'Male',
+                        `state` TEXT NOT NULL DEFAULT 'Lagos',
+                        `lga` TEXT NOT NULL DEFAULT 'Ikeja',
+                        `city` TEXT NOT NULL DEFAULT 'Ikeja',
+                        `consentPrescriptionTracking` INTEGER NOT NULL DEFAULT 1,
+                        `consentSmsRefills` INTEGER NOT NULL DEFAULT 0,
+                        `consentCloudSync` INTEGER NOT NULL DEFAULT 0,
+                        `consentLastUpdated` INTEGER NOT NULL DEFAULT 0,
+                        `consentChannel` TEXT NOT NULL DEFAULT 'Verbal Consent',
+                        `branchId` TEXT NOT NULL DEFAULT '',
+                        `originatingUserUid` TEXT NOT NULL DEFAULT ''
+                    )
+                """.trimIndent())
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `customer_branches` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `customerId` INTEGER NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `firstSeenAt` INTEGER NOT NULL DEFAULT 0,
+                        `lastInteractionAt` INTEGER NOT NULL DEFAULT 0
+                    )
+                """.trimIndent())
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `customer_medications` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `customerId` INTEGER NOT NULL,
+                        `inventoryItemId` INTEGER NOT NULL DEFAULT 0,
+                        `medicationName` TEXT NOT NULL,
+                        `dosage` TEXT NOT NULL DEFAULT '',
+                        `frequency` TEXT NOT NULL DEFAULT '',
+                        `prescribingDoctor` TEXT NOT NULL DEFAULT '',
+                        `dateAdded` INTEGER NOT NULL DEFAULT 0,
+                        `branchId` TEXT NOT NULL DEFAULT '',
+                        `originatingUserUid` TEXT NOT NULL DEFAULT ''
+                    )
+                """.trimIndent())
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `clinical_interventions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `customerId` INTEGER NOT NULL,
+                        `pharmacistName` TEXT NOT NULL,
+                        `dateAdded` INTEGER NOT NULL DEFAULT 0,
+                        `presentation` TEXT NOT NULL DEFAULT '',
+                        `recommendation` TEXT NOT NULL DEFAULT '',
+                        `branchId` TEXT NOT NULL DEFAULT '',
+                        `originatingUserUid` TEXT NOT NULL DEFAULT ''
+                    )
+                """.trimIndent())
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `customer_alerts` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `customerId` INTEGER NOT NULL,
+                        `customerName` TEXT NOT NULL,
+                        `phoneNumber` TEXT NOT NULL,
+                        `alertType` TEXT NOT NULL,
+                        `productName` TEXT NOT NULL DEFAULT '',
+                        `dueDate` TEXT NOT NULL DEFAULT '',
+                        `status` TEXT NOT NULL DEFAULT 'PENDING',
+                        `timestamp` INTEGER NOT NULL DEFAULT 0
+                    )
+                """.trimIndent())
+            }
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+        }
+
+        val config43 = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callback43)
+            .build()
+
+        val helper43 = FrameworkSQLiteOpenHelperFactory().create(config43)
+        val db43 = helper43.writableDatabase
+        db43.close()
+        helper43.close()
+
+        // Apply MIGRATION_43_44
+        val callbackMigrate = object : SupportSQLiteOpenHelper.Callback(44) {
+            override fun onCreate(db: SupportSQLiteDatabase) {}
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                if (oldVersion == 43 && newVersion == 44) {
+                    PharmacyDatabase.MIGRATION_43_44.migrate(db)
+                }
+            }
+        }
+
+        val configMigrate = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callbackMigrate)
+            .build()
+
+        val helperMigrate = FrameworkSQLiteOpenHelperFactory().create(configMigrate)
+        val db44 = helperMigrate.writableDatabase
+
+        // Verify customers columns
+        val custCursor = db44.query("SELECT * FROM customers LIMIT 0")
+        val custCols = custCursor.columnNames.toSet()
+        assertTrue(custCols.contains("clientTransactionId"))
+        assertTrue(custCols.contains("version"))
+        custCursor.close()
+
+        // Verify customer_branches columns
+        val cbCursor = db44.query("SELECT * FROM customer_branches LIMIT 0")
+        val cbCols = cbCursor.columnNames.toSet()
+        assertTrue(cbCols.contains("globalId"))
+        assertTrue(cbCols.contains("clientTransactionId"))
+        assertTrue(cbCols.contains("originatingUserUid"))
+        assertTrue(cbCols.contains("version"))
+        cbCursor.close()
+
+        // Verify customer_medications columns
+        val cmCursor = db44.query("SELECT * FROM customer_medications LIMIT 0")
+        val cmCols = cmCursor.columnNames.toSet()
+        assertTrue(cmCols.contains("globalId"))
+        assertTrue(cmCols.contains("clientTransactionId"))
+        assertTrue(cmCols.contains("version"))
+        cmCursor.close()
+
+        // Verify clinical_interventions columns
+        val ciCursor = db44.query("SELECT * FROM clinical_interventions LIMIT 0")
+        val ciCols = ciCursor.columnNames.toSet()
+        assertTrue(ciCols.contains("globalId"))
+        assertTrue(ciCols.contains("clientTransactionId"))
+        assertTrue(ciCols.contains("interventionType"))
+        assertTrue(ciCols.contains("actionTaken"))
+        assertTrue(ciCols.contains("outcome"))
+        assertTrue(ciCols.contains("version"))
+        ciCursor.close()
+
+        // Verify customer_alerts columns
+        val caCursor = db44.query("SELECT * FROM customer_alerts LIMIT 0")
+        val caCols = caCursor.columnNames.toSet()
+        assertTrue(caCols.contains("globalId"))
+        assertTrue(caCols.contains("clientTransactionId"))
+        assertTrue(caCols.contains("branchId"))
+        assertTrue(caCols.contains("originatingUserUid"))
+        assertTrue(caCols.contains("version"))
+        caCursor.close()
+
+        db44.close()
+        helperMigrate.close()
+    }
 }

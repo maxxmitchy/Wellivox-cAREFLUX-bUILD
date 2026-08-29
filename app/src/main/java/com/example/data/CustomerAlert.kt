@@ -1,18 +1,32 @@
 package com.example.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
+import java.util.UUID
 
-@Entity(tableName = "customer_alerts")
+@Entity(
+    tableName = "customer_alerts",
+    indices = [
+        Index(value = ["globalId"]),
+        Index(value = ["clientTransactionId"]),
+        Index(value = ["branchId"])
+    ]
+)
 data class CustomerAlert(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val globalId: String = UUID.randomUUID().toString(),
+    val clientTransactionId: String = "",
+    val branchId: String = "",
+    val originatingUserUid: String = "",
     val customerName: String,
     val phoneNumber: String, // E.g., "+1234567890" or "0901234567"
     val medicationName: String,
     val alertType: String, // "Daily Remind", "Refill Due", "Ready for Pickup"
     val status: String, // "Pending", "Sent"
     val scheduledTime: String, // "08:00 AM", "Morning", "Immediate"
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val version: Long = 1L
 ) {
     // Generates pre-filled, highly professional pharmacy reminder messages for WhatsApp
     fun generateMessage(pharmacyName: String = "Community Pharmacy"): String {

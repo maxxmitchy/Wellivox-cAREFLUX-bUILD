@@ -1,10 +1,18 @@
 package com.example.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.util.UUID
 
-@Entity(tableName = "customers")
+@Entity(
+    tableName = "customers",
+    indices = [
+        Index(value = ["globalId"]),
+        Index(value = ["clientTransactionId"]),
+        Index(value = ["branchId"])
+    ]
+)
 data class Customer(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val globalId: String = UUID.randomUUID().toString(),
@@ -33,5 +41,7 @@ data class Customer(
 
     // Branch and Sync Context Fields
     val branchId: String = "",
-    val originatingUserUid: String = ""
+    val originatingUserUid: String = "",
+    val clientTransactionId: String = "",
+    val version: Long = 1L
 )

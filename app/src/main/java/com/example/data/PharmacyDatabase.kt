@@ -42,7 +42,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PurchaseOrderLine::class,
         PurchaseReceiptRecord::class
     ],
-    version = 43,
+    version = 44,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -530,6 +530,57 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_43_44 = object : Migration(43, 44) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // 1. Hardening customers table
+                database.execSQL("ALTER TABLE `customers` ADD COLUMN `clientTransactionId` TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE `customers` ADD COLUMN `version` INTEGER NOT NULL DEFAULT 1")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_customers_globalId` ON `customers` (`globalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_customers_clientTransactionId` ON `customers` (`clientTransactionId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_customers_branchId` ON `customers` (`branchId`)")
+
+                // 2. Hardening customer_branches table
+                database.execSQL("ALTER TABLE `customer_branches` ADD COLUMN `globalId` TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE `customer_branches` ADD COLUMN `clientTransactionId` TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE `customer_branches` ADD COLUMN `originatingUserUid` TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE `customer_branches` ADD COLUMN `version` INTEGER NOT NULL DEFAULT 1")
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_customer_branches_customerId_branchId` ON `customer_branches` (`customerId`, `branchId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_customer_branches_branchId` ON `customer_branches` (`branchId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_customer_branches_globalId` ON `customer_branches` (`globalId`)")
+
+                // 3. Hardening customer_medications table
+                database.execSQL("ALTER TABLE `customer_medications` ADD COLUMN `globalId` TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE `customer_medications` ADD COLUMN `clientTransactionId` TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE `customer_medications` ADD COLUMN `version` INTEGER NOT NULL DEFAULT 1")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_customer_medications_globalId` ON `customer_medications` (`globalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_customer_medications_clientTransactionId` ON `customer_medications` (`clientTransactionId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_customer_medications_customerId` ON `customer_medications` (`customerId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_customer_medications_branchId` ON `customer_medications` (`branchId`)")
+
+                // 4. Hardening clinical_interventions table
+                database.execSQL("ALTER TABLE `clinical_interventions` ADD COLUMN `globalId` TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE `clinical_interventions` ADD COLUMN `clientTransactionId` TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE `clinical_interventions` ADD COLUMN `interventionType` TEXT NOT NULL DEFAULT 'CONSULTATION'")
+                database.execSQL("ALTER TABLE `clinical_interventions` ADD COLUMN `actionTaken` TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE `clinical_interventions` ADD COLUMN `outcome` TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE `clinical_interventions` ADD COLUMN `version` INTEGER NOT NULL DEFAULT 1")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_clinical_interventions_globalId` ON `clinical_interventions` (`globalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_clinical_interventions_clientTransactionId` ON `clinical_interventions` (`clientTransactionId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_clinical_interventions_customerId` ON `clinical_interventions` (`customerId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_clinical_interventions_branchId` ON `clinical_interventions` (`branchId`)")
+
+                // 5. Hardening customer_alerts table
+                database.execSQL("ALTER TABLE `customer_alerts` ADD COLUMN `globalId` TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE `customer_alerts` ADD COLUMN `clientTransactionId` TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE `customer_alerts` ADD COLUMN `branchId` TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE `customer_alerts` ADD COLUMN `originatingUserUid` TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE `customer_alerts` ADD COLUMN `version` INTEGER NOT NULL DEFAULT 1")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_customer_alerts_globalId` ON `customer_alerts` (`globalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_customer_alerts_clientTransactionId` ON `customer_alerts` (`clientTransactionId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_customer_alerts_branchId` ON `customer_alerts` (`branchId`)")
+            }
+        }
+
         @androidx.annotation.VisibleForTesting
         fun setTestInstance(instance: PharmacyDatabase?) {
             INSTANCE = instance
@@ -542,7 +593,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     PharmacyDatabase::class.java,
                     "pharmacy_database"
                 )
-                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43)
+                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44)
                 .build()
                 INSTANCE = instance
                 instance

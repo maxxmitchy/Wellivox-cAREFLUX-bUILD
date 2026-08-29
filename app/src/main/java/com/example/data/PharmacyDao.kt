@@ -74,9 +74,24 @@ interface PharmacyDao {
     suspend fun deletePrescriptionVolume(volume: DailyPrescriptionVolume)
 
 
-    // --- Customer Alerts Opers (Legacy, can keep or remove, let's keep for simple alerts if needed) ---
+    // --- Customer Alerts Opers ---
     @Query("SELECT * FROM customer_alerts ORDER BY status DESC, timestamp DESC")
     fun getAllCustomerAlerts(): Flow<List<CustomerAlert>>
+
+    @Query("SELECT * FROM customer_alerts WHERE id = :id LIMIT 1")
+    suspend fun getCustomerAlertById(id: Int): CustomerAlert?
+
+    @Query("SELECT * FROM customer_alerts WHERE globalId = :globalId LIMIT 1")
+    suspend fun getCustomerAlertByGlobalId(globalId: String): CustomerAlert?
+
+    @Query("SELECT * FROM customer_alerts WHERE clientTransactionId = :clientTxId LIMIT 1")
+    suspend fun getCustomerAlertByClientTxId(clientTxId: String): CustomerAlert?
+
+    @Query("SELECT * FROM customer_alerts WHERE branchId = :branchId ORDER BY status DESC, timestamp DESC")
+    fun getCustomerAlertsByBranch(branchId: String): Flow<List<CustomerAlert>>
+
+    @Query("SELECT * FROM customer_alerts WHERE branchId = :branchId ORDER BY status DESC, timestamp DESC")
+    suspend fun getCustomerAlertsByBranchDirect(branchId: String): List<CustomerAlert>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCustomerAlert(alert: CustomerAlert)
@@ -96,6 +111,18 @@ interface PharmacyDao {
 
     @Query("SELECT * FROM customers WHERE id = :id LIMIT 1")
     suspend fun getCustomerById(id: Int): Customer?
+
+    @Query("SELECT * FROM customers WHERE globalId = :globalId LIMIT 1")
+    suspend fun getCustomerByGlobalId(globalId: String): Customer?
+
+    @Query("SELECT * FROM customers WHERE clientTransactionId = :clientTransactionId LIMIT 1")
+    suspend fun getCustomerByClientTransactionId(clientTransactionId: String): Customer?
+
+    @Query("SELECT c.* FROM customers c INNER JOIN customer_branches cb ON c.id = cb.customerId WHERE cb.branchId = :branchId ORDER BY c.name ASC")
+    fun getCustomersForBranch(branchId: String): Flow<List<Customer>>
+
+    @Query("SELECT c.* FROM customers c INNER JOIN customer_branches cb ON c.id = cb.customerId WHERE cb.branchId = :branchId ORDER BY c.name ASC")
+    suspend fun getCustomersForBranchDirect(branchId: String): List<Customer>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCustomer(customer: Customer): Long
@@ -123,8 +150,29 @@ interface PharmacyDao {
     @Query("SELECT * FROM customer_medications")
     fun getAllCustomerMedications(): Flow<List<CustomerMedication>>
 
+    @Query("SELECT * FROM customer_medications WHERE id = :id LIMIT 1")
+    suspend fun getCustomerMedicationById(id: Int): CustomerMedication?
+
+    @Query("SELECT * FROM customer_medications WHERE globalId = :globalId LIMIT 1")
+    suspend fun getCustomerMedicationByGlobalId(globalId: String): CustomerMedication?
+
+    @Query("SELECT * FROM customer_medications WHERE clientTransactionId = :clientTxId LIMIT 1")
+    suspend fun getCustomerMedicationByClientTxId(clientTxId: String): CustomerMedication?
+
     @Query("SELECT * FROM customer_medications WHERE customerId = :customerId")
     fun getMedicationsForCustomer(customerId: Int): Flow<List<CustomerMedication>>
+
+    @Query("SELECT * FROM customer_medications WHERE branchId = :branchId ORDER BY dateAdded DESC")
+    fun getCustomerMedicationsByBranch(branchId: String): Flow<List<CustomerMedication>>
+
+    @Query("SELECT * FROM customer_medications WHERE branchId = :branchId ORDER BY dateAdded DESC")
+    suspend fun getCustomerMedicationsByBranchDirect(branchId: String): List<CustomerMedication>
+
+    @Query("SELECT * FROM customer_medications WHERE customerId = :customerId AND branchId = :branchId ORDER BY dateAdded DESC")
+    fun getCustomerMedicationsForCustomerAndBranch(customerId: Int, branchId: String): Flow<List<CustomerMedication>>
+
+    @Query("SELECT * FROM customer_medications WHERE customerId = :customerId AND branchId = :branchId ORDER BY dateAdded DESC")
+    suspend fun getCustomerMedicationsForCustomerAndBranchDirect(customerId: Int, branchId: String): List<CustomerMedication>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCustomerMedication(medication: CustomerMedication): Long
@@ -139,11 +187,29 @@ interface PharmacyDao {
     @Query("SELECT * FROM clinical_interventions ORDER BY dateAdded DESC")
     fun getAllClinicalInterventions(): Flow<List<ClinicalIntervention>>
 
-    @Query("SELECT * FROM clinical_interventions WHERE id = :id")
+    @Query("SELECT * FROM clinical_interventions WHERE id = :id LIMIT 1")
     suspend fun getClinicalInterventionById(id: Int): ClinicalIntervention?
+
+    @Query("SELECT * FROM clinical_interventions WHERE globalId = :globalId LIMIT 1")
+    suspend fun getClinicalInterventionByGlobalId(globalId: String): ClinicalIntervention?
+
+    @Query("SELECT * FROM clinical_interventions WHERE clientTransactionId = :clientTxId LIMIT 1")
+    suspend fun getClinicalInterventionByClientTxId(clientTxId: String): ClinicalIntervention?
+
+    @Query("SELECT * FROM clinical_interventions WHERE branchId = :branchId ORDER BY dateAdded DESC")
+    fun getClinicalInterventionsByBranch(branchId: String): Flow<List<ClinicalIntervention>>
+
+    @Query("SELECT * FROM clinical_interventions WHERE branchId = :branchId ORDER BY dateAdded DESC")
+    suspend fun getClinicalInterventionsByBranchDirect(branchId: String): List<ClinicalIntervention>
 
     @Query("SELECT * FROM clinical_interventions WHERE customerId = :customerId ORDER BY dateAdded DESC")
     fun getClinicalInterventionsForCustomer(customerId: Int): Flow<List<ClinicalIntervention>>
+
+    @Query("SELECT * FROM clinical_interventions WHERE customerId = :customerId AND branchId = :branchId ORDER BY dateAdded DESC")
+    fun getClinicalInterventionsForCustomerAndBranch(customerId: Int, branchId: String): Flow<List<ClinicalIntervention>>
+
+    @Query("SELECT * FROM clinical_interventions WHERE customerId = :customerId AND branchId = :branchId ORDER BY dateAdded DESC")
+    suspend fun getClinicalInterventionsForCustomerAndBranchDirect(customerId: Int, branchId: String): List<ClinicalIntervention>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertClinicalIntervention(intervention: ClinicalIntervention): Long
@@ -381,8 +447,41 @@ interface PharmacyDao {
     @Query("SELECT * FROM customer_branches WHERE customerId = :customerId")
     fun getCustomerBranches(customerId: Int): Flow<List<CustomerBranch>>
 
+    @Query("SELECT * FROM customer_branches WHERE customerId = :customerId")
+    suspend fun getCustomerBranchesDirect(customerId: Int): List<CustomerBranch>
+
+    @Query("SELECT * FROM customer_branches WHERE branchId = :branchId")
+    fun getCustomerBranchesForBranch(branchId: String): Flow<List<CustomerBranch>>
+
+    @Query("SELECT * FROM customer_branches WHERE branchId = :branchId")
+    suspend fun getCustomerBranchesForBranchDirect(branchId: String): List<CustomerBranch>
+
+    @Query("SELECT * FROM customer_branches WHERE customerId = :customerId AND branchId = :branchId LIMIT 1")
+    fun getCustomerBranch(customerId: Int, branchId: String): Flow<CustomerBranch?>
+
+    @Query("SELECT * FROM customer_branches WHERE customerId = :customerId AND branchId = :branchId LIMIT 1")
+    suspend fun getCustomerBranchDirect(customerId: Int, branchId: String): CustomerBranch?
+
+    @Query("SELECT * FROM customer_branches WHERE globalId = :globalId LIMIT 1")
+    suspend fun getCustomerBranchByGlobalId(globalId: String): CustomerBranch?
+
+    @Query("SELECT * FROM customer_branches WHERE clientTransactionId = :clientTxId LIMIT 1")
+    suspend fun getCustomerBranchByClientTransactionId(clientTxId: String): CustomerBranch?
+
+    @Query("SELECT COUNT(*) FROM customer_branches WHERE customerId = :customerId")
+    suspend fun getCustomerBranchesCountForCustomer(customerId: Int): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCustomerBranch(cb: CustomerBranch): Long
+
+    @Update
+    suspend fun updateCustomerBranch(cb: CustomerBranch)
+
+    @Delete
+    suspend fun deleteCustomerBranch(cb: CustomerBranch)
+
+    @Query("DELETE FROM customer_branches WHERE customerId = :customerId AND branchId = :branchId")
+    suspend fun deleteCustomerBranchDirect(customerId: Int, branchId: String)
 
     // --- Double-Entry Inventory Ledger Opers ---
     @Query("SELECT * FROM inventory_ledger_entries ORDER BY timestamp DESC")
@@ -1381,9 +1480,6 @@ interface PharmacyDao {
     suspend fun clearSyncOutbox()
 
     // --- Branch-Scoped Queries ---
-    @Query("SELECT * FROM customers WHERE branchId = :branchId ORDER BY name ASC")
-    fun getCustomersForBranch(branchId: String): Flow<List<Customer>>
-
     @Query("SELECT * FROM inventory_items WHERE branchId = :branchId ORDER BY name ASC")
     fun getInventoryForBranch(branchId: String): Flow<List<InventoryItem>>
 
@@ -2626,6 +2722,599 @@ interface PharmacyDao {
         }
         org.json.JSONObject(outboxRecord.payloadJson)
         insertOutboxRecord(outboxRecord)
+    }
+
+    // ==========================================
+    // PHASE 27.17: CUSTOMER & CLINICAL CONTINUITY TRANSACTIONS
+    // ==========================================
+
+    @Transaction
+    suspend fun executeCustomerUpsertTransaction(
+        customer: Customer,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+        if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
+        if (customer.name.isBlank()) throw IllegalArgumentException("customer name cannot be blank")
+        if (customer.phoneNumber.isBlank()) throw IllegalArgumentException("customer phoneNumber cannot be blank")
+
+        if (outboxRecord.branchId.isBlank() || outboxRecord.branchId != branchId) {
+            throw IllegalArgumentException("Outbox branchId (${outboxRecord.branchId}) does not match branchId ($branchId)")
+        }
+        if (outboxRecord.originatingUserUid.isBlank() || outboxRecord.originatingUserUid != userUid) {
+            throw IllegalArgumentException("Outbox originatingUserUid (${outboxRecord.originatingUserUid}) does not match userUid ($userUid)")
+        }
+        if (outboxRecord.clientTransactionId.isNotBlank() && outboxRecord.clientTransactionId != clientTransactionId) {
+            throw IllegalArgumentException("Outbox clientTransactionId (${outboxRecord.clientTransactionId}) does not match clientTransactionId ($clientTransactionId)")
+        }
+        if (outboxRecord.payloadJson.isBlank()) {
+            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+        }
+        org.json.JSONObject(outboxRecord.payloadJson)
+
+        val now = System.currentTimeMillis()
+        val customerGlobalId = if (customer.globalId.isBlank()) java.util.UUID.randomUUID().toString() else customer.globalId
+
+        // 1. Idempotency Check by clientTransactionId
+        val existingByTx = getCustomerByClientTransactionId(clientTransactionId)
+        if (existingByTx != null) {
+            val isIdentical = existingByTx.name == customer.name &&
+                    existingByTx.phoneNumber == customer.phoneNumber &&
+                    (existingByTx.globalId == customerGlobalId || customer.globalId.isBlank())
+            if (isIdentical) {
+                val existingBranchLink = getCustomerBranchDirect(existingByTx.id, branchId)
+                if (existingBranchLink == null) {
+                    val branchLink = CustomerBranch(
+                        customerId = existingByTx.id,
+                        branchId = branchId,
+                        firstSeenAt = now,
+                        lastInteractionAt = now,
+                        originatingUserUid = userUid,
+                        clientTransactionId = clientTransactionId,
+                        version = 1L
+                    )
+                    insertCustomerBranch(branchLink)
+                }
+                return existingByTx.id.toLong()
+            } else {
+                throw IllegalStateException("Conflicting customer replay for clientTransactionId: $clientTransactionId")
+            }
+        }
+
+        // 2. Check by globalId
+        val existingByGlobal = getCustomerByGlobalId(customerGlobalId)
+        val customerIdToReturn: Long
+        if (existingByGlobal != null) {
+            val updated = customer.copy(
+                id = existingByGlobal.id,
+                globalId = customerGlobalId,
+                clientTransactionId = clientTransactionId,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                updatedAt = now,
+                lastInteractionAt = now,
+                version = existingByGlobal.version + 1L
+            )
+            updateCustomer(updated)
+            customerIdToReturn = existingByGlobal.id.toLong()
+        } else {
+            val toInsert = customer.copy(
+                id = 0,
+                globalId = customerGlobalId,
+                clientTransactionId = clientTransactionId,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                dateAdded = if (customer.dateAdded > 0) customer.dateAdded else now,
+                updatedAt = now,
+                lastInteractionAt = now,
+                version = 1L
+            )
+            val insertedId = insertCustomer(toInsert)
+            customerIdToReturn = insertedId
+        }
+
+        // 3. Ensure CustomerBranch link
+        val existingBranchLink = getCustomerBranchDirect(customerIdToReturn.toInt(), branchId)
+        if (existingBranchLink == null) {
+            val branchLink = CustomerBranch(
+                customerId = customerIdToReturn.toInt(),
+                branchId = branchId,
+                firstSeenAt = now,
+                lastInteractionAt = now,
+                originatingUserUid = userUid,
+                clientTransactionId = clientTransactionId,
+                version = 1L
+            )
+            insertCustomerBranch(branchLink)
+        } else {
+            val updatedBranchLink = existingBranchLink.copy(
+                lastInteractionAt = now,
+                version = existingBranchLink.version + 1L
+            )
+            updateCustomerBranch(updatedBranchLink)
+        }
+
+        // 4. Validate and write Outbox record
+        val outboxJson = org.json.JSONObject(outboxRecord.payloadJson)
+        outboxJson.put("customerId", customerIdToReturn)
+        outboxJson.put("globalId", customerGlobalId)
+        val finalOutbox = outboxRecord.copy(
+            entityId = customerIdToReturn.toString(),
+            clientTransactionId = clientTransactionId,
+            branchId = branchId,
+            originatingUserUid = userUid,
+            payloadJson = outboxJson.toString()
+        )
+        insertOutboxRecord(finalOutbox)
+
+        return customerIdToReturn
+    }
+
+    @Transaction
+    suspend fun executeCustomerMedicationUpsertTransaction(
+        medication: CustomerMedication,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+        if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
+        if (medication.customerId <= 0) throw IllegalArgumentException("medication must reference a valid customerId: ${medication.customerId}")
+        if (medication.medicationName.isBlank()) throw IllegalArgumentException("medicationName cannot be blank")
+
+        val parentCustomer = getCustomerById(medication.customerId)
+            ?: throw IllegalArgumentException("Customer ${medication.customerId} does not exist in local database")
+        getCustomerBranchDirect(medication.customerId, branchId)
+            ?: throw IllegalArgumentException("Customer ${medication.customerId} has no active care relationship with branch $branchId")
+
+        if (outboxRecord.branchId.isBlank() || outboxRecord.branchId != branchId) {
+            throw IllegalArgumentException("Outbox branchId (${outboxRecord.branchId}) does not match branchId ($branchId)")
+        }
+        if (outboxRecord.originatingUserUid.isBlank() || outboxRecord.originatingUserUid != userUid) {
+            throw IllegalArgumentException("Outbox originatingUserUid (${outboxRecord.originatingUserUid}) does not match userUid ($userUid)")
+        }
+        if (outboxRecord.clientTransactionId.isNotBlank() && outboxRecord.clientTransactionId != clientTransactionId) {
+            throw IllegalArgumentException("Outbox clientTransactionId (${outboxRecord.clientTransactionId}) does not match clientTransactionId ($clientTransactionId)")
+        }
+        if (outboxRecord.payloadJson.isBlank()) {
+            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+        }
+        org.json.JSONObject(outboxRecord.payloadJson)
+
+        val now = System.currentTimeMillis()
+        val medGlobalId = if (medication.globalId.isBlank()) java.util.UUID.randomUUID().toString() else medication.globalId
+
+        // 1. Idempotency Check by clientTransactionId
+        val existingByTx = getCustomerMedicationByClientTxId(clientTransactionId)
+        if (existingByTx != null) {
+            val isIdentical = existingByTx.customerId == medication.customerId &&
+                    existingByTx.medicationName == medication.medicationName &&
+                    existingByTx.inventoryItemId == medication.inventoryItemId &&
+                    existingByTx.branchId == branchId
+            if (isIdentical) {
+                return existingByTx.id.toLong()
+            } else {
+                throw IllegalStateException("Conflicting customer medication replay for clientTransactionId: $clientTransactionId")
+            }
+        }
+
+        // 2. Check by globalId
+        val existingByGlobal = getCustomerMedicationByGlobalId(medGlobalId)
+        val medIdToReturn: Long
+        if (existingByGlobal != null) {
+            if (existingByGlobal.customerId != medication.customerId) {
+                throw IllegalStateException("Cannot change customerId for existing medication globalId $medGlobalId")
+            }
+            val updated = medication.copy(
+                id = existingByGlobal.id,
+                globalId = medGlobalId,
+                clientTransactionId = clientTransactionId,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                version = existingByGlobal.version + 1L
+            )
+            updateCustomerMedication(updated)
+            medIdToReturn = existingByGlobal.id.toLong()
+        } else {
+            val toInsert = medication.copy(
+                id = 0,
+                globalId = medGlobalId,
+                clientTransactionId = clientTransactionId,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                dateAdded = if (medication.dateAdded > 0) medication.dateAdded else now,
+                version = 1L
+            )
+            medIdToReturn = insertCustomerMedication(toInsert)
+        }
+
+        // 3. Update customer last interaction
+        val updatedCustomer = parentCustomer.copy(
+            lastInteractionAt = now,
+            version = parentCustomer.version + 1L
+        )
+        updateCustomer(updatedCustomer)
+
+        // 4. Validate and write Outbox record
+        val outboxJson = org.json.JSONObject(outboxRecord.payloadJson)
+        outboxJson.put("medicationId", medIdToReturn)
+        outboxJson.put("globalId", medGlobalId)
+        val finalOutbox = outboxRecord.copy(
+            entityId = medIdToReturn.toString(),
+            clientTransactionId = clientTransactionId,
+            branchId = branchId,
+            originatingUserUid = userUid,
+            payloadJson = outboxJson.toString()
+        )
+        insertOutboxRecord(finalOutbox)
+
+        return medIdToReturn
+    }
+
+    @Transaction
+    suspend fun executeClinicalInterventionTransaction(
+        intervention: ClinicalIntervention,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+        if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
+        if (intervention.customerId <= 0) throw IllegalArgumentException("intervention must reference a valid customerId: ${intervention.customerId}")
+        if (intervention.presentation.isBlank()) throw IllegalArgumentException("presentation cannot be blank")
+        if (intervention.recommendation.isBlank()) throw IllegalArgumentException("recommendation cannot be blank")
+
+        val parentCustomer = getCustomerById(intervention.customerId)
+            ?: throw IllegalArgumentException("Customer ${intervention.customerId} does not exist in local database")
+        getCustomerBranchDirect(intervention.customerId, branchId)
+            ?: throw IllegalArgumentException("Customer ${intervention.customerId} has no active care relationship with branch $branchId")
+
+        if (outboxRecord.branchId.isBlank() || outboxRecord.branchId != branchId) {
+            throw IllegalArgumentException("Outbox branchId (${outboxRecord.branchId}) does not match branchId ($branchId)")
+        }
+        if (outboxRecord.originatingUserUid.isBlank() || outboxRecord.originatingUserUid != userUid) {
+            throw IllegalArgumentException("Outbox originatingUserUid (${outboxRecord.originatingUserUid}) does not match userUid ($userUid)")
+        }
+        if (outboxRecord.clientTransactionId.isNotBlank() && outboxRecord.clientTransactionId != clientTransactionId) {
+            throw IllegalArgumentException("Outbox clientTransactionId (${outboxRecord.clientTransactionId}) does not match clientTransactionId ($clientTransactionId)")
+        }
+        if (outboxRecord.payloadJson.isBlank()) {
+            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+        }
+        org.json.JSONObject(outboxRecord.payloadJson)
+
+        val now = System.currentTimeMillis()
+        val interventionGlobalId = if (intervention.globalId.isBlank()) java.util.UUID.randomUUID().toString() else intervention.globalId
+
+        // 1. Idempotency Check by clientTransactionId
+        val existingByTx = getClinicalInterventionByClientTxId(clientTransactionId)
+        if (existingByTx != null) {
+            val isIdentical = existingByTx.customerId == intervention.customerId &&
+                    existingByTx.presentation == intervention.presentation &&
+                    existingByTx.recommendation == intervention.recommendation &&
+                    existingByTx.branchId == branchId
+            if (isIdentical) {
+                return existingByTx.id.toLong()
+            } else {
+                throw IllegalStateException("Conflicting clinical intervention replay for clientTransactionId: $clientTransactionId")
+            }
+        }
+
+        // 2. Check by globalId
+        val existingByGlobal = getClinicalInterventionByGlobalId(interventionGlobalId)
+        val interventionIdToReturn: Long
+        if (existingByGlobal != null) {
+            if (existingByGlobal.customerId != intervention.customerId) {
+                throw IllegalStateException("Cannot change customerId for existing intervention globalId $interventionGlobalId")
+            }
+            val updated = intervention.copy(
+                id = existingByGlobal.id,
+                globalId = interventionGlobalId,
+                clientTransactionId = clientTransactionId,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                version = existingByGlobal.version + 1L
+            )
+            updateClinicalIntervention(updated)
+            interventionIdToReturn = existingByGlobal.id.toLong()
+        } else {
+            val toInsert = intervention.copy(
+                id = 0,
+                globalId = interventionGlobalId,
+                clientTransactionId = clientTransactionId,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                dateAdded = if (intervention.dateAdded > 0) intervention.dateAdded else now,
+                version = 1L
+            )
+            interventionIdToReturn = insertClinicalIntervention(toInsert)
+        }
+
+        // 3. Update customer last interaction
+        val updatedCustomer = parentCustomer.copy(
+            lastInteractionAt = now,
+            version = parentCustomer.version + 1L
+        )
+        updateCustomer(updatedCustomer)
+
+        // 4. Validate and write Outbox record
+        val outboxJson = org.json.JSONObject(outboxRecord.payloadJson)
+        outboxJson.put("interventionId", interventionIdToReturn)
+        outboxJson.put("globalId", interventionGlobalId)
+        val finalOutbox = outboxRecord.copy(
+            entityId = interventionIdToReturn.toString(),
+            clientTransactionId = clientTransactionId,
+            branchId = branchId,
+            originatingUserUid = userUid,
+            payloadJson = outboxJson.toString()
+        )
+        insertOutboxRecord(finalOutbox)
+
+        return interventionIdToReturn
+    }
+
+    @Transaction
+    suspend fun executeCustomerAlertTransaction(
+        alert: CustomerAlert,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+        if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
+        if (alert.customerName.isBlank()) throw IllegalArgumentException("customerName cannot be blank")
+        if (alert.phoneNumber.isBlank()) throw IllegalArgumentException("phoneNumber cannot be blank")
+        if (alert.alertType.isBlank()) throw IllegalArgumentException("alertType cannot be blank")
+
+        if (outboxRecord.branchId.isBlank() || outboxRecord.branchId != branchId) {
+            throw IllegalArgumentException("Outbox branchId (${outboxRecord.branchId}) does not match branchId ($branchId)")
+        }
+        if (outboxRecord.originatingUserUid.isBlank() || outboxRecord.originatingUserUid != userUid) {
+            throw IllegalArgumentException("Outbox originatingUserUid (${outboxRecord.originatingUserUid}) does not match userUid ($userUid)")
+        }
+        if (outboxRecord.clientTransactionId.isNotBlank() && outboxRecord.clientTransactionId != clientTransactionId) {
+            throw IllegalArgumentException("Outbox clientTransactionId (${outboxRecord.clientTransactionId}) does not match clientTransactionId ($clientTransactionId)")
+        }
+        if (outboxRecord.payloadJson.isBlank()) {
+            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+        }
+        org.json.JSONObject(outboxRecord.payloadJson)
+
+        val now = System.currentTimeMillis()
+        val alertGlobalId = if (alert.globalId.isBlank()) java.util.UUID.randomUUID().toString() else alert.globalId
+
+        // 1. Idempotency Check by clientTransactionId
+        val existingByTx = getCustomerAlertByClientTxId(clientTransactionId)
+        if (existingByTx != null) {
+            val isIdentical = existingByTx.customerName == alert.customerName &&
+                    existingByTx.phoneNumber == alert.phoneNumber &&
+                    existingByTx.alertType == alert.alertType &&
+                    existingByTx.branchId == branchId
+            if (isIdentical) {
+                return existingByTx.id.toLong()
+            } else {
+                throw IllegalStateException("Conflicting customer alert replay for clientTransactionId: $clientTransactionId")
+            }
+        }
+
+        // 2. Check by globalId
+        val existingByGlobal = getCustomerAlertByGlobalId(alertGlobalId)
+        val alertIdToReturn: Long
+        if (existingByGlobal != null) {
+            val updated = alert.copy(
+                id = existingByGlobal.id,
+                globalId = alertGlobalId,
+                clientTransactionId = clientTransactionId,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                version = existingByGlobal.version + 1L
+            )
+            updateCustomerAlert(updated)
+            alertIdToReturn = existingByGlobal.id.toLong()
+        } else {
+            val toInsert = alert.copy(
+                id = 0,
+                globalId = alertGlobalId,
+                clientTransactionId = clientTransactionId,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                timestamp = if (alert.timestamp > 0) alert.timestamp else now,
+                version = 1L
+            )
+            insertCustomerAlert(toInsert)
+            val inserted = getCustomerAlertByGlobalId(alertGlobalId)
+            alertIdToReturn = (inserted?.id ?: 0).toLong()
+        }
+
+        // 3. Validate and write Outbox record
+        val outboxJson = org.json.JSONObject(outboxRecord.payloadJson)
+        outboxJson.put("alertId", alertIdToReturn)
+        outboxJson.put("globalId", alertGlobalId)
+        val finalOutbox = outboxRecord.copy(
+            entityId = alertIdToReturn.toString(),
+            clientTransactionId = clientTransactionId,
+            branchId = branchId,
+            originatingUserUid = userUid,
+            payloadJson = outboxJson.toString()
+        )
+        insertOutboxRecord(finalOutbox)
+
+        return alertIdToReturn
+    }
+
+    @Transaction
+    suspend fun executeCustomerDeleteTransaction(
+        customerId: Int,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) {
+        if (customerId <= 0) throw IllegalArgumentException("customerId must be positive: $customerId")
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+        if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
+
+        val customer = getCustomerById(customerId)
+            ?: throw IllegalArgumentException("Customer $customerId does not exist in local database")
+        getCustomerBranchDirect(customerId, branchId)
+            ?: throw IllegalArgumentException("Customer $customerId has no active care relationship with branch $branchId")
+
+        if (outboxRecord.branchId.isBlank() || outboxRecord.branchId != branchId) {
+            throw IllegalArgumentException("Outbox branchId (${outboxRecord.branchId}) does not match branchId ($branchId)")
+        }
+        if (outboxRecord.originatingUserUid.isBlank() || outboxRecord.originatingUserUid != userUid) {
+            throw IllegalArgumentException("Outbox originatingUserUid (${outboxRecord.originatingUserUid}) does not match userUid ($userUid)")
+        }
+        if (outboxRecord.payloadJson.isBlank()) {
+            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+        }
+        org.json.JSONObject(outboxRecord.payloadJson)
+
+        // Remove branch access
+        deleteCustomerBranchDirect(customerId, branchId)
+
+        // Check if other branch links exist for this customer
+        val remainingBranchesCount = getCustomerBranchesCountForCustomer(customerId)
+        if (remainingBranchesCount == 0) {
+            deleteMedicationsForCustomer(customerId)
+            deleteInterventionsForCustomer(customerId)
+            deleteCustomerInternal(customer)
+        }
+
+        insertOutboxRecord(outboxRecord)
+    }
+
+    @Transaction
+    suspend fun executeRemoteCustomerIngestionTransaction(
+        incomingCustomer: Customer,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (incomingCustomer.globalId.isBlank()) throw IllegalArgumentException("Remote customer globalId cannot be blank")
+        if (incomingCustomer.branchId.isBlank()) throw IllegalArgumentException("Remote customer branchId cannot be blank")
+        if (incomingCustomer.name.isBlank()) throw IllegalArgumentException("Remote customer name cannot be blank")
+
+        val localCustomer = getCustomerByGlobalId(incomingCustomer.globalId)
+        val customerId: Int
+        if (localCustomer == null) {
+            val toInsert = incomingCustomer.copy(
+                id = 0,
+                version = if (incomingCustomer.version <= 0L) 1L else incomingCustomer.version,
+                updatedAt = if (incomingCustomer.updatedAt <= 0L) syncTime else incomingCustomer.updatedAt
+            )
+            customerId = insertCustomer(toInsert).toInt()
+        } else {
+            customerId = localCustomer.id
+            if (incomingCustomer.version > localCustomer.version ||
+                (incomingCustomer.version == localCustomer.version && incomingCustomer.updatedAt > localCustomer.updatedAt)
+            ) {
+                val toUpdate = incomingCustomer.copy(id = localCustomer.id)
+                updateCustomer(toUpdate)
+            }
+        }
+
+        val branchLink = getCustomerBranchDirect(customerId, incomingCustomer.branchId)
+        if (branchLink == null) {
+            val newLink = CustomerBranch(
+                customerId = customerId,
+                branchId = incomingCustomer.branchId,
+                firstSeenAt = syncTime,
+                lastInteractionAt = syncTime,
+                originatingUserUid = incomingCustomer.originatingUserUid,
+                version = 1L
+            )
+            insertCustomerBranch(newLink)
+        }
+        return true
+    }
+
+    @Transaction
+    suspend fun executeRemoteCustomerMedicationIngestionTransaction(
+        incomingMedication: CustomerMedication,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (incomingMedication.globalId.isBlank()) throw IllegalArgumentException("Remote medication globalId cannot be blank")
+        if (incomingMedication.branchId.isBlank()) throw IllegalArgumentException("Remote medication branchId cannot be blank")
+        if (incomingMedication.medicationName.isBlank()) throw IllegalArgumentException("Remote medication medicationName cannot be blank")
+
+        val localMed = getCustomerMedicationByGlobalId(incomingMedication.globalId)
+        if (localMed == null) {
+            val toInsert = incomingMedication.copy(
+                id = 0,
+                version = if (incomingMedication.version <= 0L) 1L else incomingMedication.version
+            )
+            insertCustomerMedication(toInsert)
+        } else {
+            if (incomingMedication.version > localMed.version) {
+                val toUpdate = incomingMedication.copy(id = localMed.id)
+                updateCustomerMedication(toUpdate)
+            } else {
+                return false
+            }
+        }
+        return true
+    }
+
+    @Transaction
+    suspend fun executeRemoteClinicalInterventionIngestionTransaction(
+        incomingIntervention: ClinicalIntervention,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (incomingIntervention.globalId.isBlank()) throw IllegalArgumentException("Remote intervention globalId cannot be blank")
+        if (incomingIntervention.branchId.isBlank()) throw IllegalArgumentException("Remote intervention branchId cannot be blank")
+
+        val localIntervention = getClinicalInterventionByGlobalId(incomingIntervention.globalId)
+        if (localIntervention == null) {
+            val toInsert = incomingIntervention.copy(
+                id = 0,
+                version = if (incomingIntervention.version <= 0L) 1L else incomingIntervention.version
+            )
+            insertClinicalIntervention(toInsert)
+        } else {
+            if (incomingIntervention.version > localIntervention.version) {
+                val toUpdate = incomingIntervention.copy(id = localIntervention.id)
+                updateClinicalIntervention(toUpdate)
+            } else {
+                return false
+            }
+        }
+        return true
+    }
+
+    @Transaction
+    suspend fun executeRemoteCustomerAlertIngestionTransaction(
+        incomingAlert: CustomerAlert,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (incomingAlert.globalId.isBlank()) throw IllegalArgumentException("Remote alert globalId cannot be blank")
+        if (incomingAlert.branchId.isBlank()) throw IllegalArgumentException("Remote alert branchId cannot be blank")
+
+        val localAlert = getCustomerAlertByGlobalId(incomingAlert.globalId)
+        if (localAlert == null) {
+            val toInsert = incomingAlert.copy(
+                id = 0,
+                version = if (incomingAlert.version <= 0L) 1L else incomingAlert.version
+            )
+            insertCustomerAlert(toInsert)
+        } else {
+            if (incomingAlert.version > localAlert.version) {
+                val toUpdate = incomingAlert.copy(id = localAlert.id)
+                updateCustomerAlert(toUpdate)
+            } else {
+                return false
+            }
+        }
+        return true
     }
 }
 
