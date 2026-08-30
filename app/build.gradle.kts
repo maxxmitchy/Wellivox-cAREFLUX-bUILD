@@ -48,12 +48,13 @@ android {
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       val releaseKeystore = file(keystorePath)
+      val releaseTaskRequested = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
       if (releaseKeystore.exists()) {
         signingConfig = signingConfigs.getByName("release")
-      } else if (System.getenv("STRICT_RELEASE_BUILD") == "true" || System.getenv("CI") == "true") {
+      } else if (releaseTaskRequested && (System.getenv("STRICT_RELEASE_BUILD") == "true" || System.getenv("CI") == "true")) {
         throw GradleException("FATAL: Release keystore $keystorePath not found. Production release build failed closed.")
       } else {
-        logger.warn("Release keystore $keystorePath not found. Production release signing key unavailable in this build container. Falling back to debug signing for build configuration verification.")
+        logger.warn("Release keystore $keystorePath not found. Production release signing key unavailable in this build container. Falling back to debug signing for non-release task configuration.")
         signingConfig = signingConfigs.findByName("debugConfig") ?: signingConfigs.getByName("debug")
       }
     }
