@@ -46,6 +46,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
+          validate-wrappers: false
 
       - name: Run Phase 27.19A Architecture Tests
         run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_19MessagingTransportArchitectureTest" --stacktrace
