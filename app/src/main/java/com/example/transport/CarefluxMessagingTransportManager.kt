@@ -27,7 +27,12 @@ class CarefluxMessagingTransportManager(
         val userUid = request.originatingUserUid
         val clientTransactionId = request.clientTransactionId
 
-        // 1. Check existing log for durable idempotency
+        // 1. Validate recipient authority
+        if (!isRecipientAuthorizedForBranch(request.recipientPhone, branchId)) {
+            throw SecurityException("Recipient ${request.recipientPhone} is not authorized for branch $branchId")
+        }
+
+        // 2. Check existing log for durable idempotency
         val existingLog = dao.getSmsLogByClientTransactionId(clientTransactionId)
         if (existingLog != null) {
             // Verify identical replay
@@ -63,7 +68,7 @@ class CarefluxMessagingTransportManager(
             throw IllegalStateException("Conflicting transaction replay for clientTransactionId: $clientTransactionId")
         }
 
-        // 2. Initiate durable QUEUED state in Room + Outbox atomically
+        // 3. Initiate durable QUEUED state in Room + Outbox atomically
         val outboxPayload = JSONObject().apply {
             put("globalId", request.globalId)
             put("branchId", branchId)
@@ -78,7 +83,7 @@ class CarefluxMessagingTransportManager(
         val outboxRecord = SyncOutboxRecord(
             branchId = branchId,
             entityType = "OUTBOUND_MESSAGE",
-            entityId = "",
+            entityId = request.globalId,
             operationType = "INSERT",
             payloadJson = outboxPayload,
             originatingUserUid = userUid,
@@ -108,17 +113,21 @@ class CarefluxMessagingTransportManager(
             outboxRecord = outboxRecord
         ).toInt()
 
-        // 3. Dispatch through transport gateway
+        // 4. Dispatch through transport gateway
         val dispatchResult = if (request.channel.equals("WHATSAPP", ignoreCase = true)) {
             transportGateway.dispatchWhatsApp(request)
         } else {
             transportGateway.dispatchSms(request)
         }
 
-        // 4. Update status atomically in Room + Outbox based on result
+        // 5. Update status atomically in Room + Outbox based on result
         when (dispatchResult) {
             is TransportDispatchResult.Success -> {
-                val statusTxId = "${clientTransactionId}_STATUS_SENT"
+                val statusTxId = TransportIdentityDerivation.deriveStatusTransactionId(
+                    originalClientTransactionId = clientTransactionId,
+                    status = "SENT",
+                    targetVersion = 2L
+                )
                 dao.executeOutboundMessageStatusUpdateTransaction(
                     id = insertedId,
                     newStatus = "SENT",
@@ -131,8 +140,12 @@ class CarefluxMessagingTransportManager(
                 )
             }
             is TransportDispatchResult.Failed -> {
-                val statusTxId = "${clientTransactionId}_STATUS_FAILED"
                 val newStatus = if (dispatchResult.isRetryable) "TRANSIENT_FAILED" else "FAILED"
+                val statusTxId = TransportIdentityDerivation.deriveStatusTransactionId(
+                    originalClientTransactionId = clientTransactionId,
+                    status = newStatus,
+                    targetVersion = 2L
+                )
                 dao.executeOutboundMessageStatusUpdateTransaction(
                     id = insertedId,
                     newStatus = newStatus,
@@ -145,7 +158,11 @@ class CarefluxMessagingTransportManager(
                 )
             }
             is TransportDispatchResult.Blocked -> {
-                val statusTxId = "${clientTransactionId}_STATUS_BLOCKED"
+                val statusTxId = TransportIdentityDerivation.deriveStatusTransactionId(
+                    originalClientTransactionId = clientTransactionId,
+                    status = "FAILED",
+                    targetVersion = 2L
+                )
                 dao.executeOutboundMessageStatusUpdateTransaction(
                     id = insertedId,
                     newStatus = "FAILED",
@@ -160,5 +177,29 @@ class CarefluxMessagingTransportManager(
         }
 
         return@withContext dispatchResult
+    }
+
+    private suspend fun isRecipientAuthorizedForBranch(recipientPhone: String, branchId: String): Boolean {
+        if (recipientPhone.isBlank() || branchId.isBlank()) return false
+        val customers = dao.getCustomersForBranchDirect(branchId)
+        if (customers.any { it.phoneNumber == recipientPhone }) {
+            return true
+        }
+        val user = dao.getUserByPhone(recipientPhone)
+        if (user != null) {
+            val role = user.role
+            if (role.equals("Admin", ignoreCase = true) ||
+                role.equals("SuperAdmin", ignoreCase = true) ||
+                role.equals("SUPER_ADMIN", ignoreCase = true) ||
+                role.equals("ADMIN", ignoreCase = true)
+            ) {
+                return true
+            }
+            val accessList = dao.getUserBranchAccessDirect(user.id)
+            if (accessList.any { it.branchId == branchId }) {
+                return true
+            }
+        }
+        return false
     }
 }

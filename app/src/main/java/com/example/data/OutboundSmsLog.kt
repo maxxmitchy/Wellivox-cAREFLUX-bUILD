@@ -7,7 +7,7 @@ import androidx.room.PrimaryKey
 @Entity(
     tableName = "outbound_sms_logs",
     indices = [
-        Index(value = ["globalId"], unique = false),
+        Index(value = ["globalId"], unique = true),
         Index(value = ["clientTransactionId"]),
         Index(value = ["branchId"]),
         Index(value = ["deliveryStatus"])

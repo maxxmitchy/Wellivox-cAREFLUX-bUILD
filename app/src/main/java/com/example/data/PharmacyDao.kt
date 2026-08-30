@@ -3764,6 +3764,11 @@ interface PharmacyDao {
             throw IllegalArgumentException("Outbound message clientTransactionId (${messageLog.clientTransactionId}) does not match transaction clientTransactionId ($clientTransactionId)")
         }
 
+        // Actor Authorization Check
+        if (!isMessagingActorAuthorizedForBranch(userUid, branchId)) {
+            throw SecurityException("Actor $userUid is not authorized for branch $branchId")
+        }
+
         // Check for existing by clientTransactionId
         val existingLog = getSmsLogByClientTransactionId(clientTransactionId)
         if (existingLog != null) {
@@ -3801,7 +3806,7 @@ interface PharmacyDao {
             outboxRecord.copy(
                 branchId = branchId,
                 entityType = "OUTBOUND_MESSAGE",
-                entityId = insertedId.toString(),
+                entityId = messageLog.globalId,
                 originatingUserUid = userUid,
                 clientTransactionId = clientTransactionId
             )
@@ -3825,6 +3830,11 @@ interface PharmacyDao {
         if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
         if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
 
+        // Actor Authorization Check
+        if (!isMessagingActorAuthorizedForBranch(userUid, branchId)) {
+            throw SecurityException("Actor $userUid is not authorized for branch $branchId")
+        }
+
         val currentLog = getSmsLogById(id) ?: return false
         if (currentLog.branchId != branchId) {
             throw IllegalArgumentException("Branch mismatch: record branchId (${currentLog.branchId}) vs actor branchId ($branchId)")
@@ -3844,7 +3854,7 @@ interface PharmacyDao {
         val existingOutbox = getOutboxRecordByClientTxId(clientTransactionId)
         if (existingOutbox != null) {
             if (existingOutbox.entityType == "OUTBOUND_MESSAGE" &&
-                existingOutbox.entityId == id.toString() &&
+                (existingOutbox.entityId == currentLog.globalId || existingOutbox.entityId == id.toString()) &&
                 existingOutbox.branchId == branchId &&
                 existingOutbox.originatingUserUid == userUid
             ) {
@@ -3890,7 +3900,7 @@ interface PharmacyDao {
         val outbox = com.example.data.sync.SyncOutboxRecord(
             branchId = branchId,
             entityType = "OUTBOUND_MESSAGE",
-            entityId = currentLog.id.toString(),
+            entityId = currentLog.globalId,
             operationType = "UPDATE",
             payloadJson = payload,
             originatingUserUid = userUid,
@@ -3898,6 +3908,23 @@ interface PharmacyDao {
         )
         insertOutboxRecord(outbox)
         return true
+    }
+
+    suspend fun isMessagingActorAuthorizedForBranch(userUid: String, branchId: String): Boolean {
+        if (userUid.startsWith("SYSTEM_") || userUid == "SYSTEM_MESSAGING_TRANSPORT" || userUid == "SYSTEM_TRANSPORT") {
+            return true
+        }
+        val actor = getUserByGlobalId(userUid) ?: return false
+        val role = actor.role
+        if (role.equals("Admin", ignoreCase = true) ||
+            role.equals("SuperAdmin", ignoreCase = true) ||
+            role.equals("SUPER_ADMIN", ignoreCase = true) ||
+            role.equals("ADMIN", ignoreCase = true)
+        ) {
+            return true
+        }
+        val accessRecords = getUserBranchAccessDirect(actor.id)
+        return accessRecords.any { it.branchId == branchId }
     }
 }
 

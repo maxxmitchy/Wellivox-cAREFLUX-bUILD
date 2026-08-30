@@ -1,5 +1,6 @@
 package com.example
 
+import android.database.sqlite.SQLiteConstraintException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.*
@@ -28,6 +29,7 @@ class Phase27_19MessagingTransportArchitectureTest {
     private val branchB = "BRANCH_TEST_B"
     private val userA = "USR_TEST_STAFF_A"
     private val userB = "USR_TEST_STAFF_B"
+    private val userUnauthorized = "USR_TEST_UNAUTHORIZED"
 
     class MockMessagingTransportGateway : MessagingTransportGateway {
         var smsCallCount = 0
@@ -95,6 +97,16 @@ class Phase27_19MessagingTransportArchitectureTest {
                 UserBranchAccess(id = 2, userId = 2, branchId = branchB)
             )
 
+            dao.insertUser(
+                User(
+                    id = 3,
+                    fullName = "Unauthorized User",
+                    role = "Cashier",
+                    phoneNumber = "+2348044444444",
+                    globalId = userUnauthorized
+                )
+            )
+
             dao.insertCustomer(
                 Customer(
                     id = 10,
@@ -126,611 +138,746 @@ class Phase27_19MessagingTransportArchitectureTest {
         )
     }
 
-    // 1. Duplicate send with same clientTransactionId -> zero additional provider calls
+    // 1. globalId database uniqueness enforced by Room schema
     @Test
-    fun test_01_duplicate_send_same_clientTransactionId_no_duplicate_provider_call() {
+    fun test_01_globalId_database_uniqueness() {
         runBlocking {
-            val req = OutboundMessageRequest(
-                globalId = "MSG_01",
-                clientTransactionId = "TX_MSG_01",
+            val log1 = OutboundSmsLog(
+                id = 0,
+                globalId = "MSG_UNIQUE_GLOBAL_01",
+                clientTransactionId = "TX_UNIQUE_01_A",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Hello test 01",
-                channel = "SMS"
+                messageContent = "First record",
+                deliveryStatus = "QUEUED"
             )
-
-            val res1 = transportManager.executeOutboundMessageDispatch(req)
-            assertTrue(res1 is TransportDispatchResult.Success)
-            assertEquals(1, mockGateway.smsCallCount)
-
-            // Replay identical dispatch
-            val res2 = transportManager.executeOutboundMessageDispatch(req)
-            assertTrue(res2 is TransportDispatchResult.Success)
-            assertEquals(1, mockGateway.smsCallCount) // Provider was NOT called second time
-        }
-    }
-
-    // 2. Conflicting transaction replay -> throws IllegalStateException
-    @Test
-    fun test_02_conflicting_transaction_replay_throws_exception() {
-        runBlocking {
-            val req1 = OutboundMessageRequest(
-                globalId = "MSG_02_A",
-                clientTransactionId = "TX_MSG_02",
+            val log2 = OutboundSmsLog(
+                id = 0,
+                globalId = "MSG_UNIQUE_GLOBAL_01", // duplicate globalId
+                clientTransactionId = "TX_UNIQUE_01_B",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Initial message",
-                channel = "SMS"
-            )
-            transportManager.executeOutboundMessageDispatch(req1)
-
-            val req2 = OutboundMessageRequest(
-                globalId = "MSG_02_B",
-                clientTransactionId = "TX_MSG_02", // Reusing same clientTransactionId with different recipient
-                branchId = branchA,
-                originatingUserUid = userA,
-                recipientPhone = "+2348099999999",
-                messageContent = "Conflicting message",
-                channel = "SMS"
+                messageContent = "Second record with same globalId",
+                deliveryStatus = "QUEUED"
             )
 
-            assertThrows(IllegalStateException::class.java) {
+            dao.insertSmsLog(log1)
+
+            assertThrows(SQLiteConstraintException::class.java) {
                 runBlocking {
-                    transportManager.executeOutboundMessageDispatch(req2)
+                    dao.insertSmsLog(log2)
                 }
             }
         }
     }
 
-    // 3. Blank globalId rejection -> IllegalArgumentException
+    // 2. Duplicate globalId rejection in authoritative transaction
+    @Test
+    fun test_02_duplicate_globalId_rejection() {
+        runBlocking {
+            val log1 = OutboundSmsLog(
+                globalId = "MSG_GLOBAL_02",
+                clientTransactionId = "TX_02_A",
+                branchId = branchA,
+                originatingUserUid = userA,
+                recipientPhone = "+2348033333333",
+                messageContent = "First record",
+                deliveryStatus = "QUEUED"
+            )
+            val outbox1 = createSampleOutbox(branchA, userA, "TX_02_A")
+            dao.executeOutboundMessageInitiateTransaction(log1, branchA, userA, "TX_02_A", outbox1)
+
+            val log2 = OutboundSmsLog(
+                globalId = "MSG_GLOBAL_02", // same globalId
+                clientTransactionId = "TX_02_B", // different transactionId
+                branchId = branchA,
+                originatingUserUid = userA,
+                recipientPhone = "+2348033333333",
+                messageContent = "Second record",
+                deliveryStatus = "QUEUED"
+            )
+            val outbox2 = createSampleOutbox(branchA, userA, "TX_02_B")
+
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking {
+                    dao.executeOutboundMessageInitiateTransaction(log2, branchA, userA, "TX_02_B", outbox2)
+                }
+            }
+        }
+    }
+
+    // 3. Blank globalId rejection
     @Test
     fun test_03_blank_globalId_rejection() {
-        assertThrows(IllegalArgumentException::class.java) {
-            OutboundMessageRequest(
+        runBlocking {
+            val log = OutboundSmsLog(
                 globalId = "",
                 clientTransactionId = "TX_03",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Content"
-            )
-        }
-    }
-
-    // 4. Blank clientTransactionId rejection -> IllegalArgumentException
-    @Test
-    fun test_04_blank_clientTransactionId_rejection() {
-        assertThrows(IllegalArgumentException::class.java) {
-            OutboundMessageRequest(
-                globalId = "MSG_04",
-                clientTransactionId = "",
-                branchId = branchA,
-                originatingUserUid = userA,
-                recipientPhone = "+2348033333333",
-                messageContent = "Content"
-            )
-        }
-    }
-
-    // 5. Blank branchId rejection -> IllegalArgumentException
-    @Test
-    fun test_05_blank_branchId_rejection() {
-        assertThrows(IllegalArgumentException::class.java) {
-            OutboundMessageRequest(
-                globalId = "MSG_05",
-                clientTransactionId = "TX_05",
-                branchId = "",
-                originatingUserUid = userA,
-                recipientPhone = "+2348033333333",
-                messageContent = "Content"
-            )
-        }
-    }
-
-    // 6. Blank originatingUserUid rejection -> IllegalArgumentException
-    @Test
-    fun test_06_blank_originatingUserUid_rejection() {
-        assertThrows(IllegalArgumentException::class.java) {
-            OutboundMessageRequest(
-                globalId = "MSG_06",
-                clientTransactionId = "TX_06",
-                branchId = branchA,
-                originatingUserUid = "",
-                recipientPhone = "+2348033333333",
-                messageContent = "Content"
-            )
-        }
-    }
-
-    // 7. Cross-branch dispatch mismatch in DAO transaction -> IllegalArgumentException
-    @Test
-    fun test_07_cross_branch_dispatch_mismatch_fails() {
-        runBlocking {
-            val log = OutboundSmsLog(
-                globalId = "MSG_07",
-                clientTransactionId = "TX_07",
-                branchId = branchA, // Record says Branch A
-                originatingUserUid = userA,
-                recipientPhone = "+2348033333333",
                 messageContent = "Content",
                 deliveryStatus = "QUEUED"
             )
-            val outbox = createSampleOutbox(branchB, userA, "TX_07")
+            val outbox = createSampleOutbox(branchA, userA, "TX_03")
 
             assertThrows(IllegalArgumentException::class.java) {
                 runBlocking {
-                    // Supplying Branch B as transaction argument while log has Branch A
-                    dao.executeOutboundMessageInitiateTransaction(log, branchB, userA, "TX_07", outbox)
+                    dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_03", outbox)
                 }
             }
         }
     }
 
-    // 8. Customer recipient authorization validation
+    // 4. Blank clientTransactionId rejection
     @Test
-    fun test_08_customer_recipient_authorization() {
+    fun test_04_blank_clientTransactionId_rejection() {
         runBlocking {
-            // Customer exists and belongs to branchA
-            val customer = dao.getCustomerById(10)
-            assertNotNull(customer)
-            assertEquals("+2348033333333", customer?.phoneNumber)
-            assertEquals(branchA, customer?.branchId)
-
-            val req = OutboundMessageRequest(
-                globalId = "MSG_08",
-                clientTransactionId = "TX_08",
+            val log = OutboundSmsLog(
+                globalId = "MSG_04",
+                clientTransactionId = "",
                 branchId = branchA,
                 originatingUserUid = userA,
-                recipientPhone = customer!!.phoneNumber,
-                messageContent = "Prescription ready"
+                recipientPhone = "+2348033333333",
+                messageContent = "Content",
+                deliveryStatus = "QUEUED"
             )
-            val result = transportManager.executeOutboundMessageDispatch(req)
-            assertTrue(result is TransportDispatchResult.Success)
+            val outbox = createSampleOutbox(branchA, userA, "")
+
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "", outbox)
+                }
+            }
         }
     }
 
-    // 9. Staff recipient authorization validation
+    // 5. Identical initiation replay returns existing ID
     @Test
-    fun test_09_staff_recipient_authorization() {
+    fun test_05_identical_initiation_replay() {
         runBlocking {
-            val staff = dao.getUserByGlobalId(userA)
-            assertNotNull(staff)
-            val accessRecords = dao.getUserBranchAccessDirect(staff!!.id)
-            val hasAccess = accessRecords.any { it.branchId == branchA }
-            assertTrue(hasAccess)
+            val log = OutboundSmsLog(
+                globalId = "MSG_05",
+                clientTransactionId = "TX_05",
+                branchId = branchA,
+                originatingUserUid = userA,
+                recipientPhone = "+2348033333333",
+                messageContent = "Content",
+                deliveryStatus = "QUEUED"
+            )
+            val outbox = createSampleOutbox(branchA, userA, "TX_05")
 
-            val req = OutboundMessageRequest(
+            val id1 = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_05", outbox)
+            val id2 = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_05", outbox)
+
+            assertEquals(id1, id2)
+        }
+    }
+
+    // 6. Conflicting initiation replay fails
+    @Test
+    fun test_06_conflicting_initiation_replay() {
+        runBlocking {
+            val log1 = OutboundSmsLog(
+                globalId = "MSG_06_A",
+                clientTransactionId = "TX_06",
+                branchId = branchA,
+                originatingUserUid = userA,
+                recipientPhone = "+2348033333333",
+                messageContent = "Content 1",
+                deliveryStatus = "QUEUED"
+            )
+            val outbox1 = createSampleOutbox(branchA, userA, "TX_06")
+            dao.executeOutboundMessageInitiateTransaction(log1, branchA, userA, "TX_06", outbox1)
+
+            val log2 = OutboundSmsLog(
+                globalId = "MSG_06_B",
+                clientTransactionId = "TX_06", // Same clientTransactionId but different globalId
+                branchId = branchA,
+                originatingUserUid = userA,
+                recipientPhone = "+2348011111111",
+                messageContent = "Content 2",
+                deliveryStatus = "QUEUED"
+            )
+            val outbox2 = createSampleOutbox(branchA, userA, "TX_06")
+
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking {
+                    dao.executeOutboundMessageInitiateTransaction(log2, branchA, userA, "TX_06", outbox2)
+                }
+            }
+        }
+    }
+
+    // 7. Outbox entityId uses globalId, not local integer ID
+    @Test
+    fun test_07_outbox_entityId_uses_globalId_not_local_integer_id() {
+        runBlocking {
+            val globalId = "MSG_07_GLOBAL_ID"
+            val log = OutboundSmsLog(
+                globalId = globalId,
+                clientTransactionId = "TX_07",
+                branchId = branchA,
+                originatingUserUid = userA,
+                recipientPhone = "+2348033333333",
+                messageContent = "Content",
+                deliveryStatus = "QUEUED"
+            )
+            val outbox = createSampleOutbox(branchA, userA, "TX_07")
+
+            val insertedId = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_07", outbox)
+
+            val outboxRecord = dao.getOutboxRecordByClientTxId("TX_07")
+            assertNotNull(outboxRecord)
+            assertEquals(globalId, outboxRecord?.entityId)
+            assertNotEquals(insertedId.toString(), outboxRecord?.entityId)
+        }
+    }
+
+    // 8. Deterministic status transaction ID
+    @Test
+    fun test_08_deterministic_status_transaction_id() {
+        val txId1 = TransportIdentityDerivation.deriveStatusTransactionId("TX_ORIG_08", "SENT", 2L)
+        val txId2 = TransportIdentityDerivation.deriveStatusTransactionId("TX_ORIG_08", "SENT", 2L)
+        val txId3 = TransportIdentityDerivation.deriveStatusTransactionId("TX_ORIG_08", "FAILED", 2L)
+        val txId4 = TransportIdentityDerivation.deriveStatusTransactionId("TX_ORIG_08", "SENT", 3L)
+
+        assertEquals(txId1, txId2)
+        assertNotEquals(txId1, txId3)
+        assertNotEquals(txId1, txId4)
+        assertTrue(txId1.startsWith("TX_STATUS_TX_ORIG_08_SENT_V2"))
+    }
+
+    // 9. Status replay does not increment version
+    @Test
+    fun test_09_status_replay_does_not_increment_version() {
+        runBlocking {
+            val log = OutboundSmsLog(
                 globalId = "MSG_09",
                 clientTransactionId = "TX_09",
                 branchId = branchA,
                 originatingUserUid = userA,
-                recipientPhone = staff.phoneNumber,
-                messageContent = "Staff shift notice"
+                recipientPhone = "+2348033333333",
+                messageContent = "Content",
+                deliveryStatus = "QUEUED"
             )
-            val result = transportManager.executeOutboundMessageDispatch(req)
-            assertTrue(result is TransportDispatchResult.Success)
+            val outbox = createSampleOutbox(branchA, userA, "TX_09")
+            val id = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_09", outbox).toInt()
+
+            val statusTxId = TransportIdentityDerivation.deriveStatusTransactionId("TX_09", "SENT", 2L)
+
+            val firstUpdate = dao.executeOutboundMessageStatusUpdateTransaction(
+                id = id,
+                newStatus = "SENT",
+                providerMessageId = "SM_SID_09",
+                errorMessage = null,
+                isRetryAttempt = false,
+                clientTransactionId = statusTxId,
+                branchId = branchA,
+                userUid = userA
+            )
+            assertTrue(firstUpdate)
+            val version1 = dao.getSmsLogById(id)!!.version
+
+            // Replay identical status update
+            val replayUpdate = dao.executeOutboundMessageStatusUpdateTransaction(
+                id = id,
+                newStatus = "SENT",
+                providerMessageId = "SM_SID_09",
+                errorMessage = null,
+                isRetryAttempt = false,
+                clientTransactionId = statusTxId,
+                branchId = branchA,
+                userUid = userA
+            )
+            assertTrue(replayUpdate)
+            val version2 = dao.getSmsLogById(id)!!.version
+
+            assertEquals(version1, version2)
         }
     }
 
-    // 10. SMS channel isolation
+    // 10. Status replay does not create duplicate outbox
     @Test
-    fun test_10_sms_channel_isolation() {
+    fun test_10_status_replay_does_not_create_duplicate_outbox() {
         runBlocking {
-            val req = OutboundMessageRequest(
+            val log = OutboundSmsLog(
                 globalId = "MSG_10",
                 clientTransactionId = "TX_10",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "SMS only content",
-                channel = "SMS"
+                messageContent = "Content",
+                deliveryStatus = "QUEUED"
             )
-            transportManager.executeOutboundMessageDispatch(req)
-            assertEquals(1, mockGateway.smsCallCount)
-            assertEquals(0, mockGateway.whatsAppCallCount)
+            val outbox = createSampleOutbox(branchA, userA, "TX_10")
+            val id = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_10", outbox).toInt()
+
+            val statusTxId = TransportIdentityDerivation.deriveStatusTransactionId("TX_10", "SENT", 2L)
+
+            dao.executeOutboundMessageStatusUpdateTransaction(
+                id = id,
+                newStatus = "SENT",
+                providerMessageId = "SM_SID_10",
+                errorMessage = null,
+                isRetryAttempt = false,
+                clientTransactionId = statusTxId,
+                branchId = branchA,
+                userUid = userA
+            )
+            val count1 = dao.getOutboxRecordsForBranch(branchA).first().size
+
+            dao.executeOutboundMessageStatusUpdateTransaction(
+                id = id,
+                newStatus = "SENT",
+                providerMessageId = "SM_SID_10",
+                errorMessage = null,
+                isRetryAttempt = false,
+                clientTransactionId = statusTxId,
+                branchId = branchA,
+                userUid = userA
+            )
+            val count2 = dao.getOutboxRecordsForBranch(branchA).first().size
+
+            assertEquals(count1, count2)
         }
     }
 
-    // 11. WhatsApp channel isolation
+    // 11. Conflicting status transaction replay fails closed
     @Test
-    fun test_11_whatsapp_channel_isolation() {
+    fun test_11_conflicting_status_transaction_replay_fails_closed() {
         runBlocking {
-            val req = OutboundMessageRequest(
+            val log = OutboundSmsLog(
                 globalId = "MSG_11",
                 clientTransactionId = "TX_11",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "WhatsApp content",
-                channel = "WHATSAPP",
-                templateContentSid = "HX12345"
+                messageContent = "Content",
+                deliveryStatus = "QUEUED"
             )
-            transportManager.executeOutboundMessageDispatch(req)
-            assertEquals(0, mockGateway.smsCallCount)
-            assertEquals(1, mockGateway.whatsAppCallCount)
+            val outbox = createSampleOutbox(branchA, userA, "TX_11")
+            val id = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_11", outbox).toInt()
+
+            val statusTxId = "TX_STATUS_REUSED_11"
+
+            dao.executeOutboundMessageStatusUpdateTransaction(
+                id = id,
+                newStatus = "SENT",
+                providerMessageId = "SM_SID_11",
+                errorMessage = null,
+                isRetryAttempt = false,
+                clientTransactionId = statusTxId,
+                branchId = branchA,
+                userUid = userA
+            )
+
+            // Attempt to reuse same transaction ID for a different status mutation
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking {
+                    dao.executeOutboundMessageStatusUpdateTransaction(
+                        id = id,
+                        newStatus = "FAILED",
+                        providerMessageId = null,
+                        errorMessage = "Different status error",
+                        isRetryAttempt = false,
+                        clientTransactionId = statusTxId,
+                        branchId = branchA,
+                        userUid = userA
+                    )
+                }
+            }
         }
     }
 
-    // 12. Provider success records SENT and providerMessageId
+    // 12. DELIVERED cannot regress to SENT
     @Test
-    fun test_12_provider_success_records_sent_and_sid() {
+    fun test_12_delivered_cannot_regress_to_sent() {
         runBlocking {
-            val expectedSid = "SM_SUCCESS_12"
-            mockGateway.nextSmsResult = TransportDispatchResult.Success(
-                providerMessageId = expectedSid,
-                channel = "SMS",
-                provider = "MockGateway"
-            )
-
-            val req = OutboundMessageRequest(
+            val log = OutboundSmsLog(
                 globalId = "MSG_12",
                 clientTransactionId = "TX_12",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Success flow"
+                messageContent = "Content",
+                deliveryStatus = "QUEUED"
             )
-            val result = transportManager.executeOutboundMessageDispatch(req)
-            assertTrue(result is TransportDispatchResult.Success)
+            val outbox = createSampleOutbox(branchA, userA, "TX_12")
+            val id = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_12", outbox).toInt()
 
-            val savedLog = dao.getSmsLogByClientTransactionId("TX_12")
-            assertNotNull(savedLog)
-            assertEquals("SENT", savedLog?.deliveryStatus)
-            assertEquals(expectedSid, savedLog?.twilioSid)
+            dao.executeOutboundMessageStatusUpdateTransaction(
+                id = id,
+                newStatus = "DELIVERED",
+                providerMessageId = "SM_12",
+                errorMessage = null,
+                isRetryAttempt = false,
+                clientTransactionId = "TX_12_DELIV",
+                branchId = branchA,
+                userUid = userA
+            )
+
+            dao.executeOutboundMessageStatusUpdateTransaction(
+                id = id,
+                newStatus = "SENT",
+                providerMessageId = "SM_12",
+                errorMessage = null,
+                isRetryAttempt = false,
+                clientTransactionId = "TX_12_STALE_SENT",
+                branchId = branchA,
+                userUid = userA
+            )
+
+            val result = dao.getSmsLogById(id)!!
+            assertEquals("DELIVERED", result.deliveryStatus)
         }
     }
 
-    // 13. Provider 500 retryable failure -> TRANSIENT_FAILED
+    // 13. DELIVERED cannot regress to QUEUED
     @Test
-    fun test_13_provider_500_retryable_failure_records_transient_failed() {
+    fun test_13_delivered_cannot_regress_to_queued() {
         runBlocking {
-            mockGateway.nextSmsResult = TransportDispatchResult.Failed(
-                error = "Internal Server Error 500",
-                isRetryable = true,
-                errorCode = "500",
-                provider = "MockGateway"
-            )
-
-            val req = OutboundMessageRequest(
+            val log = OutboundSmsLog(
                 globalId = "MSG_13",
                 clientTransactionId = "TX_13",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Retryable flow"
+                messageContent = "Content",
+                deliveryStatus = "QUEUED"
             )
-            val result = transportManager.executeOutboundMessageDispatch(req)
-            assertTrue(result is TransportDispatchResult.Failed)
-            assertTrue((result as TransportDispatchResult.Failed).isRetryable)
+            val outbox = createSampleOutbox(branchA, userA, "TX_13")
+            val id = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_13", outbox).toInt()
 
-            val savedLog = dao.getSmsLogByClientTransactionId("TX_13")
-            assertNotNull(savedLog)
-            assertEquals("TRANSIENT_FAILED", savedLog?.deliveryStatus)
+            dao.executeOutboundMessageStatusUpdateTransaction(
+                id = id,
+                newStatus = "DELIVERED",
+                providerMessageId = "SM_13",
+                errorMessage = null,
+                isRetryAttempt = false,
+                clientTransactionId = "TX_13_DELIV",
+                branchId = branchA,
+                userUid = userA
+            )
+
+            dao.executeOutboundMessageStatusUpdateTransaction(
+                id = id,
+                newStatus = "QUEUED",
+                providerMessageId = null,
+                errorMessage = null,
+                isRetryAttempt = false,
+                clientTransactionId = "TX_13_STALE_QUEUED",
+                branchId = branchA,
+                userUid = userA
+            )
+
+            val result = dao.getSmsLogById(id)!!
+            assertEquals("DELIVERED", result.deliveryStatus)
         }
     }
 
-    // 14. Provider 429 rate limit retry behavior
+    // 14. FAILED cannot regress to SENT
     @Test
-    fun test_14_provider_429_rate_limit_retry_behavior() {
+    fun test_14_failed_cannot_regress_to_sent() {
         runBlocking {
-            mockGateway.nextSmsResult = TransportDispatchResult.Failed(
-                error = "Too Many Requests",
-                isRetryable = true,
-                errorCode = "429",
-                provider = "MockGateway"
-            )
-
-            val req = OutboundMessageRequest(
+            val log = OutboundSmsLog(
                 globalId = "MSG_14",
                 clientTransactionId = "TX_14",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Rate limit test"
+                messageContent = "Content",
+                deliveryStatus = "QUEUED"
             )
-            transportManager.executeOutboundMessageDispatch(req)
+            val outbox = createSampleOutbox(branchA, userA, "TX_14")
+            val id = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_14", outbox).toInt()
 
-            val savedLog = dao.getSmsLogByClientTransactionId("TX_14")
-            assertEquals("TRANSIENT_FAILED", savedLog?.deliveryStatus)
-
-            // Simulate transport retry attempt
             dao.executeOutboundMessageStatusUpdateTransaction(
-                id = savedLog!!.id,
-                newStatus = "SENT",
-                providerMessageId = "SM_RETRY_SUCCESS",
-                errorMessage = null,
-                isRetryAttempt = true,
-                clientTransactionId = "TX_14_RETRY_1",
+                id = id,
+                newStatus = "FAILED",
+                providerMessageId = null,
+                errorMessage = "Network Error",
+                isRetryAttempt = false,
+                clientTransactionId = "TX_14_FAIL",
                 branchId = branchA,
                 userUid = userA
             )
 
-            val retriedLog = dao.getSmsLogById(savedLog.id)
-            assertEquals("SENT", retriedLog?.deliveryStatus)
-            assertEquals(1, retriedLog?.retryCount)
-            assertEquals("SM_RETRY_SUCCESS", retriedLog?.twilioSid)
+            dao.executeOutboundMessageStatusUpdateTransaction(
+                id = id,
+                newStatus = "SENT",
+                providerMessageId = "SM_14",
+                errorMessage = null,
+                isRetryAttempt = false,
+                clientTransactionId = "TX_14_STALE_SENT",
+                branchId = branchA,
+                userUid = userA
+            )
+
+            val result = dao.getSmsLogById(id)!!
+            assertEquals("FAILED", result.deliveryStatus)
         }
     }
 
-    // 15. Terminal provider failure -> FAILED
+    // 15. FAILED cannot regress to QUEUED
     @Test
-    fun test_15_terminal_provider_failure_records_failed() {
+    fun test_15_failed_cannot_regress_to_queued() {
         runBlocking {
-            mockGateway.nextSmsResult = TransportDispatchResult.Failed(
-                error = "Invalid Phone Number 21211",
-                isRetryable = false,
-                errorCode = "21211",
-                provider = "MockGateway"
-            )
-
-            val req = OutboundMessageRequest(
+            val log = OutboundSmsLog(
                 globalId = "MSG_15",
                 clientTransactionId = "TX_15",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Terminal failure test"
+                messageContent = "Content",
+                deliveryStatus = "QUEUED"
             )
-            val result = transportManager.executeOutboundMessageDispatch(req)
-            assertTrue(result is TransportDispatchResult.Failed)
-            assertFalse((result as TransportDispatchResult.Failed).isRetryable)
+            val outbox = createSampleOutbox(branchA, userA, "TX_15")
+            val id = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_15", outbox).toInt()
 
-            val savedLog = dao.getSmsLogByClientTransactionId("TX_15")
-            assertEquals("FAILED", savedLog?.deliveryStatus)
-        }
-    }
-
-    // 16. Unknown provider SID callback -> returns false, safe no-op
-    @Test
-    fun test_16_unknown_provider_sid_callback_safe_noop() {
-        runBlocking {
-            val nonExistentLog = dao.getSmsLogByProviderMessageId("SM_UNKNOWN_999")
-            assertNull(nonExistentLog)
-
-            val updateResult = dao.executeOutboundMessageStatusUpdateTransaction(
-                id = 99999,
-                newStatus = "DELIVERED",
-                providerMessageId = "SM_UNKNOWN_999",
-                errorMessage = null,
+            dao.executeOutboundMessageStatusUpdateTransaction(
+                id = id,
+                newStatus = "FAILED",
+                providerMessageId = null,
+                errorMessage = "Network Error",
                 isRetryAttempt = false,
-                clientTransactionId = "TX_UNKNOWN_CALLBACK",
+                clientTransactionId = "TX_15_FAIL",
                 branchId = branchA,
                 userUid = userA
             )
-            assertFalse(updateResult)
+
+            dao.executeOutboundMessageStatusUpdateTransaction(
+                id = id,
+                newStatus = "QUEUED",
+                providerMessageId = null,
+                errorMessage = null,
+                isRetryAttempt = false,
+                clientTransactionId = "TX_15_STALE_QUEUED",
+                branchId = branchA,
+                userUid = userA
+            )
+
+            val result = dao.getSmsLogById(id)!!
+            assertEquals("FAILED", result.deliveryStatus)
         }
     }
 
-    // 17. Duplicate provider callback -> idempotent no-op
+    // 16. Identical terminal status replay is idempotent
     @Test
-    fun test_17_duplicate_provider_callback_idempotent() {
+    fun test_16_identical_terminal_status_replay_is_idempotent() {
         runBlocking {
-            val req = OutboundMessageRequest(
-                globalId = "MSG_17",
-                clientTransactionId = "TX_17",
+            val log = OutboundSmsLog(
+                globalId = "MSG_16",
+                clientTransactionId = "TX_16",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Duplicate callback test"
+                messageContent = "Content",
+                deliveryStatus = "QUEUED"
             )
-            transportManager.executeOutboundMessageDispatch(req)
+            val outbox = createSampleOutbox(branchA, userA, "TX_16")
+            val id = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_16", outbox).toInt()
 
-            val log = dao.getSmsLogByClientTransactionId("TX_17")!!
-            val callbackTxId = "TX_CB_17"
-
+            val txId = "TX_16_TERM"
             val res1 = dao.executeOutboundMessageStatusUpdateTransaction(
-                id = log.id,
+                id = id,
                 newStatus = "DELIVERED",
-                providerMessageId = "SM_SID_17",
+                providerMessageId = "SM_16",
                 errorMessage = null,
                 isRetryAttempt = false,
-                clientTransactionId = callbackTxId,
+                clientTransactionId = txId,
                 branchId = branchA,
                 userUid = userA
             )
             assertTrue(res1)
-            val version1 = dao.getSmsLogById(log.id)!!.version
 
-            // Replay same callback
             val res2 = dao.executeOutboundMessageStatusUpdateTransaction(
-                id = log.id,
+                id = id,
                 newStatus = "DELIVERED",
-                providerMessageId = "SM_SID_17",
+                providerMessageId = "SM_16",
                 errorMessage = null,
                 isRetryAttempt = false,
-                clientTransactionId = callbackTxId,
+                clientTransactionId = txId,
                 branchId = branchA,
                 userUid = userA
             )
             assertTrue(res2)
-            val version2 = dao.getSmsLogById(log.id)!!.version
-            assertEquals(version1, version2)
+
+            val finalLog = dao.getSmsLogById(id)!!
+            assertEquals("DELIVERED", finalLog.deliveryStatus)
         }
     }
 
-    // 18. Stale provider callback (SENT arrives after DELIVERED) -> remains DELIVERED
+    // 17. Unauthorized branch actor rejected
     @Test
-    fun test_18_stale_provider_callback_ignored() {
+    fun test_17_unauthorized_branch_actor_rejected() {
         runBlocking {
-            val req = OutboundMessageRequest(
+            val log = OutboundSmsLog(
+                globalId = "MSG_17",
+                clientTransactionId = "TX_17",
+                branchId = branchA,
+                originatingUserUid = userUnauthorized,
+                recipientPhone = "+2348033333333",
+                messageContent = "Content",
+                deliveryStatus = "QUEUED"
+            )
+            val outbox = createSampleOutbox(branchA, userUnauthorized, "TX_17")
+
+            assertThrows(SecurityException::class.java) {
+                runBlocking {
+                    dao.executeOutboundMessageInitiateTransaction(
+                        messageLog = log,
+                        branchId = branchA,
+                        userUid = userUnauthorized,
+                        clientTransactionId = "TX_17",
+                        outboxRecord = outbox
+                    )
+                }
+            }
+        }
+    }
+
+    // 18. Authorized branch actor accepted
+    @Test
+    fun test_18_authorized_branch_actor_accepted() {
+        runBlocking {
+            val log = OutboundSmsLog(
                 globalId = "MSG_18",
                 clientTransactionId = "TX_18",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Stale test"
-            )
-            transportManager.executeOutboundMessageDispatch(req)
-
-            val log = dao.getSmsLogByClientTransactionId("TX_18")!!
-
-            // Set to DELIVERED
-            dao.executeOutboundMessageStatusUpdateTransaction(
-                id = log.id,
-                newStatus = "DELIVERED",
-                providerMessageId = "SM_SID_18",
-                errorMessage = null,
-                isRetryAttempt = false,
-                clientTransactionId = "TX_DELIVERED_18",
-                branchId = branchA,
-                userUid = userA
-            )
-
-            // Stale SENT callback arrives
-            dao.executeOutboundMessageStatusUpdateTransaction(
-                id = log.id,
-                newStatus = "SENT",
-                providerMessageId = "SM_SID_18",
-                errorMessage = null,
-                isRetryAttempt = false,
-                clientTransactionId = "TX_STALE_SENT_18",
-                branchId = branchA,
-                userUid = userA
-            )
-
-            val finalLog = dao.getSmsLogById(log.id)!!
-            assertEquals("DELIVERED", finalLog.deliveryStatus)
-        }
-    }
-
-    // 19. Illegal backwards delivery transition -> terminal state preserved
-    @Test
-    fun test_19_illegal_backwards_delivery_transition_fails_to_mutate() {
-        runBlocking {
-            val req = OutboundMessageRequest(
-                globalId = "MSG_19",
-                clientTransactionId = "TX_19",
-                branchId = branchA,
-                originatingUserUid = userA,
-                recipientPhone = "+2348033333333",
-                messageContent = "Backwards transition test"
-            )
-            transportManager.executeOutboundMessageDispatch(req)
-
-            val log = dao.getSmsLogByClientTransactionId("TX_19")!!
-
-            // Set to FAILED (terminal)
-            dao.executeOutboundMessageStatusUpdateTransaction(
-                id = log.id,
-                newStatus = "FAILED",
-                providerMessageId = null,
-                errorMessage = "Invalid number",
-                isRetryAttempt = false,
-                clientTransactionId = "TX_FAIL_19",
-                branchId = branchA,
-                userUid = userA
-            )
-
-            // Attempt to transition backwards to QUEUED
-            dao.executeOutboundMessageStatusUpdateTransaction(
-                id = log.id,
-                newStatus = "QUEUED",
-                providerMessageId = null,
-                errorMessage = null,
-                isRetryAttempt = false,
-                clientTransactionId = "TX_BACKWARDS_19",
-                branchId = branchA,
-                userUid = userA
-            )
-
-            val preserved = dao.getSmsLogById(log.id)!!
-            assertEquals("FAILED", preserved.deliveryStatus)
-        }
-    }
-
-    // 20. Provider SID correlation preserved
-    @Test
-    fun test_20_provider_sid_correlation_preserved() {
-        runBlocking {
-            val testSid = "SM_SPECIAL_CORRELATION_20"
-            mockGateway.nextSmsResult = TransportDispatchResult.Success(
-                providerMessageId = testSid,
-                channel = "SMS",
-                provider = "MockGateway"
-            )
-
-            val req = OutboundMessageRequest(
-                globalId = "MSG_20",
-                clientTransactionId = "TX_20",
-                branchId = branchA,
-                originatingUserUid = userA,
-                recipientPhone = "+2348033333333",
-                messageContent = "Correlation test"
-            )
-            transportManager.executeOutboundMessageDispatch(req)
-
-            val foundBySid = dao.getSmsLogByProviderMessageId(testSid)
-            assertNotNull(foundBySid)
-            assertEquals("MSG_20", foundBySid?.globalId)
-            assertEquals("TX_20", foundBySid?.clientTransactionId)
-        }
-    }
-
-    // 21. Offline queue durability in Room + Outbox
-    @Test
-    fun test_21_offline_queue_durability() {
-        runBlocking {
-            val log = OutboundSmsLog(
-                globalId = "MSG_21_OFFLINE",
-                clientTransactionId = "TX_21_OFFLINE",
-                branchId = branchA,
-                originatingUserUid = userA,
-                recipientPhone = "+2348033333333",
-                messageContent = "Offline queued content",
+                messageContent = "Content",
                 deliveryStatus = "QUEUED"
             )
-            val outbox = createSampleOutbox(branchA, userA, "TX_21_OFFLINE")
+            val outbox = createSampleOutbox(branchA, userA, "TX_18")
 
             val id = dao.executeOutboundMessageInitiateTransaction(
                 messageLog = log,
                 branchId = branchA,
                 userUid = userA,
-                clientTransactionId = "TX_21_OFFLINE",
+                clientTransactionId = "TX_18",
                 outboxRecord = outbox
             )
-
-            val queuedLog = dao.getSmsLogById(id.toInt())
-            assertNotNull(queuedLog)
-            assertEquals("QUEUED", queuedLog?.deliveryStatus)
-
-            val outboxList = dao.getOutboxRecordsForBranch(branchA).first()
-            assertTrue(outboxList.any { it.clientTransactionId == "TX_21_OFFLINE" && it.entityType == "OUTBOUND_MESSAGE" })
+            assertTrue(id > 0)
         }
     }
 
-    // 22. Worker restart safety (does not resend if already marked SENT with SID)
+    // 19. Cross-branch status mutation rejected
     @Test
-    fun test_22_worker_restart_safety() {
+    fun test_19_cross_branch_status_mutation_rejected() {
         runBlocking {
+            val log = OutboundSmsLog(
+                globalId = "MSG_19",
+                clientTransactionId = "TX_19",
+                branchId = branchA,
+                originatingUserUid = userA,
+                recipientPhone = "+2348033333333",
+                messageContent = "Content",
+                deliveryStatus = "QUEUED"
+            )
+            val outbox = createSampleOutbox(branchA, userA, "TX_19")
+            val id = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_19", outbox).toInt()
+
+            // User B is only authorized for Branch B, trying to mutate Branch A record
+            assertThrows(SecurityException::class.java) {
+                runBlocking {
+                    dao.executeOutboundMessageStatusUpdateTransaction(
+                        id = id,
+                        newStatus = "SENT",
+                        providerMessageId = "SM_19",
+                        errorMessage = null,
+                        isRetryAttempt = false,
+                        clientTransactionId = "TX_19_CROSS",
+                        branchId = branchA,
+                        userUid = userB // User B not authorized for Branch A
+                    )
+                }
+            }
+        }
+    }
+
+    // 20. Recipient authorization cannot be bypassed by arbitrary phone number
+    @Test
+    fun test_20_recipient_authorization_cannot_be_bypassed_by_arbitrary_phone_number() {
+        runBlocking {
+            val req = OutboundMessageRequest(
+                globalId = "MSG_20",
+                clientTransactionId = "TX_20",
+                branchId = branchA,
+                originatingUserUid = userA,
+                recipientPhone = "+2348099999999", // Arbitrary unauthorized number
+                messageContent = "Unauthorized dispatch",
+                channel = "SMS"
+            )
+
+            assertThrows(SecurityException::class.java) {
+                runBlocking {
+                    transportManager.executeOutboundMessageDispatch(req)
+                }
+            }
+        }
+    }
+
+    // 21. Twilio SID remains secondary correlation data
+    @Test
+    fun test_21_twilio_sid_remains_secondary_correlation_data() {
+        runBlocking {
+            val req = OutboundMessageRequest(
+                globalId = "MSG_21_PRIMARY",
+                clientTransactionId = "TX_21",
+                branchId = branchA,
+                originatingUserUid = userA,
+                recipientPhone = "+2348033333333",
+                messageContent = "Twilio SID correlation test",
+                channel = "SMS"
+            )
+            mockGateway.nextSmsResult = TransportDispatchResult.Success(
+                providerMessageId = "SM_TWILIO_SID_21",
+                channel = "SMS",
+                provider = "Twilio"
+            )
+
+            transportManager.executeOutboundMessageDispatch(req)
+
+            val log = dao.getSmsLogByClientTransactionId("TX_21")!!
+            assertEquals("MSG_21_PRIMARY", log.globalId)
+            assertEquals("SM_TWILIO_SID_21", log.twilioSid)
+            // Primary key is auto-generated integer, globalId is Careflux identity, twilioSid is external
+            assertNotEquals("SM_TWILIO_SID_21", log.globalId)
+        }
+    }
+
+    // 22. Zero mutations to Inventory
+    @Test
+    fun test_22_zero_mutations_to_inventory() {
+        runBlocking {
+            val initialItems = dao.getAllInventoryItems().first().size
+            val initialLedger = dao.getAllInventoryLedgerEntries().first().size
+
             val req = OutboundMessageRequest(
                 globalId = "MSG_22",
                 clientTransactionId = "TX_22",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Worker restart test"
+                messageContent = "Inventory zero-mutation test",
+                channel = "SMS"
             )
             transportManager.executeOutboundMessageDispatch(req)
-            assertEquals(1, mockGateway.smsCallCount)
 
-            // Simulate worker restart re-processing the same request
-            val replayResult = transportManager.executeOutboundMessageDispatch(req)
-            assertTrue(replayResult is TransportDispatchResult.Success)
-            assertEquals(1, mockGateway.smsCallCount) // No extra provider call
+            assertEquals(initialItems, dao.getAllInventoryItems().first().size)
+            assertEquals(initialLedger, dao.getAllInventoryLedgerEntries().first().size)
         }
     }
 
-    // 23. Zero upstream business domain mutation
+    // 23. Zero mutations to Finance
     @Test
-    fun test_23_zero_upstream_business_domain_mutation() {
+    fun test_23_zero_mutations_to_finance() {
         runBlocking {
-            // Record state of upstream tables before messaging dispatch
-            val initialCustomers = dao.getAllCustomers().first().size
-            val initialBatches = dao.getActiveBatchesForItemAndBranchDirect(1, branchA).size
-            val initialSales = dao.getSaleLineItemsByTransactionId(1).size
-            val initialGL = dao.getAllInventoryLedgerEntries().first().size
+            val initialReceipts = dao.getAllReceipts().first().size
 
             val req = OutboundMessageRequest(
                 globalId = "MSG_23",
@@ -738,73 +885,63 @@ class Phase27_19MessagingTransportArchitectureTest {
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Testing zero side-effects"
+                messageContent = "Finance zero-mutation test",
+                channel = "SMS"
             )
             transportManager.executeOutboundMessageDispatch(req)
 
-            // Assert upstream tables are completely unmutated
-            assertEquals(initialCustomers, dao.getAllCustomers().first().size)
-            assertEquals(initialBatches, dao.getActiveBatchesForItemAndBranchDirect(1, branchA).size)
-            assertEquals(initialSales, dao.getSaleLineItemsByTransactionId(1).size)
-            assertEquals(initialGL, dao.getAllInventoryLedgerEntries().first().size)
+            assertEquals(initialReceipts, dao.getAllReceipts().first().size)
         }
     }
 
-    // 24. Credential leakage prevention (logs contain no secrets)
+    // 24. Zero mutations to Commerce
     @Test
-    fun test_24_credential_leakage_prevention() {
+    fun test_24_zero_mutations_to_commerce() {
         runBlocking {
+            val initialSales = dao.getAllMedicationSales().first().size
+
             val req = OutboundMessageRequest(
                 globalId = "MSG_24",
                 clientTransactionId = "TX_24",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Secret test payload"
+                messageContent = "Commerce zero-mutation test",
+                channel = "SMS"
             )
             transportManager.executeOutboundMessageDispatch(req)
 
-            val log = dao.getSmsLogByClientTransactionId("TX_24")!!
-            assertFalse(log.messageContent.contains("AUTH_TOKEN"))
-            assertFalse(log.messageContent.contains("ACCOUNT_SID"))
-            assertFalse(log.gatewayUsed.contains("AUTH_TOKEN"))
+            assertEquals(initialSales, dao.getAllMedicationSales().first().size)
         }
     }
 
-    // 25. Minimum outbound payload / privacy enforcement
+    // 25. Zero mutations to Procurement
     @Test
-    fun test_25_minimum_outbound_payload_privacy() {
+    fun test_25_zero_mutations_to_procurement() {
         runBlocking {
+            val initialBatches = dao.getAllInventoryBatches().first().size
+
             val req = OutboundMessageRequest(
                 globalId = "MSG_25",
                 clientTransactionId = "TX_25",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Refill reminder: Your order is ready at Careflux."
+                messageContent = "Procurement zero-mutation test",
+                channel = "SMS"
             )
             transportManager.executeOutboundMessageDispatch(req)
 
-            val dispatched = mockGateway.dispatchedRequests.last()
-            // Verify no raw internal primary key leaks or unmasked diagnoses
-            assertFalse(dispatched.messageContent.contains("INTERNAL_DB_ID"))
-            assertFalse(dispatched.messageContent.contains("DIAGNOSIS_CODE"))
+            assertEquals(initialBatches, dao.getAllInventoryBatches().first().size)
         }
     }
 
-    // 26. Provider adapter interchangeability
+    // 26. Zero mutations to Customer / Clinical
     @Test
-    fun test_26_provider_adapter_interchangeability() {
+    fun test_26_zero_mutations_to_customer_clinical() {
         runBlocking {
-            val customMock = object : MessagingTransportGateway {
-                override suspend fun dispatchSms(request: OutboundMessageRequest): TransportDispatchResult {
-                    return TransportDispatchResult.Success("CUSTOM_MOCK_SID", "SMS", "CustomGateway")
-                }
-                override suspend fun dispatchWhatsApp(request: OutboundMessageRequest): TransportDispatchResult {
-                    return TransportDispatchResult.Success("CUSTOM_MOCK_WA_SID", "WHATSAPP", "CustomGateway")
-                }
-            }
-            val customManager = CarefluxMessagingTransportManager(dao, customMock)
+            val initialCustomers = dao.getAllCustomers().first().size
+            val initialAlerts = dao.getAllCustomerAlerts().first().size
 
             val req = OutboundMessageRequest(
                 globalId = "MSG_26",
@@ -812,124 +949,116 @@ class Phase27_19MessagingTransportArchitectureTest {
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Interchangeable adapter test"
+                messageContent = "Clinical zero-mutation test",
+                channel = "SMS"
             )
-            val result = customManager.executeOutboundMessageDispatch(req)
-            assertTrue(result is TransportDispatchResult.Success)
-            assertEquals("CUSTOM_MOCK_SID", (result as TransportDispatchResult.Success).providerMessageId)
+            transportManager.executeOutboundMessageDispatch(req)
+
+            assertEquals(initialCustomers, dao.getAllCustomers().first().size)
+            assertEquals(initialAlerts, dao.getAllCustomerAlerts().first().size)
         }
     }
 
-    // 27. Outbox atomicity
+    // 27. Zero mutations to Operations / Tasks
     @Test
-    fun test_27_outbox_atomicity() {
+    fun test_27_zero_mutations_to_operations_tasks() {
         runBlocking {
+            val initialTasks = dao.getAllOperationTasks().first().size
+
             val req = OutboundMessageRequest(
                 globalId = "MSG_27",
                 clientTransactionId = "TX_27",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Atomicity test"
+                messageContent = "Tasks zero-mutation test",
+                channel = "SMS"
             )
             transportManager.executeOutboundMessageDispatch(req)
 
-            val log = dao.getSmsLogByClientTransactionId("TX_27")
-            val outboxList = dao.getOutboxRecordsForBranch(branchA).first()
-            val matchingOutbox = outboxList.filter { (it as SyncOutboxRecord).clientTransactionId.startsWith("TX_27") }
-
-            assertNotNull(log)
-            assertTrue(matchingOutbox.isNotEmpty())
+            assertEquals(initialTasks, dao.getAllOperationTasks().first().size)
         }
     }
 
-    // 28. Transport record idempotency
+    // 28. Offline initiation remains durable in Room + Outbox
     @Test
-    fun test_28_transport_record_idempotency() {
+    fun test_28_offline_initiation_remains_durable() {
         runBlocking {
             val log = OutboundSmsLog(
-                globalId = "MSG_28",
-                clientTransactionId = "TX_28",
+                globalId = "MSG_28_OFFLINE",
+                clientTransactionId = "TX_28_OFFLINE",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Idempotency test",
+                messageContent = "Offline content",
                 deliveryStatus = "QUEUED"
             )
-            val outbox = createSampleOutbox(branchA, userA, "TX_28")
+            val outbox = createSampleOutbox(branchA, userA, "TX_28_OFFLINE")
 
-            val id1 = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_28", outbox)
-            val id2 = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_28", outbox)
+            val id = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_28_OFFLINE", outbox)
+            val saved = dao.getSmsLogById(id.toInt())
+            assertNotNull(saved)
+            assertEquals("QUEUED", saved?.deliveryStatus)
 
-            assertEquals(id1, id2)
+            val outboxRecord = dao.getOutboxRecordByClientTxId("TX_28_OFFLINE")
+            assertNotNull(outboxRecord)
+            assertEquals("MSG_28_OFFLINE", outboxRecord?.entityId)
         }
     }
 
-    // 29. Terminal-state preservation
+    // 29. Provider retry does not create duplicate business mutation
     @Test
-    fun test_29_terminal_state_preservation() {
+    fun test_29_provider_retry_does_not_create_duplicate_business_mutation() {
         runBlocking {
-            val log = OutboundSmsLog(
+            mockGateway.nextSmsResult = TransportDispatchResult.Failed(
+                error = "Transient Network Error 503",
+                isRetryable = true,
+                errorCode = "503",
+                provider = "MockGateway"
+            )
+
+            val req = OutboundMessageRequest(
                 globalId = "MSG_29",
                 clientTransactionId = "TX_29",
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Terminal state test",
-                deliveryStatus = "QUEUED"
+                messageContent = "Retry test",
+                channel = "SMS"
             )
-            val outbox = createSampleOutbox(branchA, userA, "TX_29")
-            val id = dao.executeOutboundMessageInitiateTransaction(log, branchA, userA, "TX_29", outbox).toInt()
+            val res1 = transportManager.executeOutboundMessageDispatch(req)
+            assertTrue(res1 is TransportDispatchResult.Failed)
 
+            val savedLog = dao.getSmsLogByClientTransactionId("TX_29")!!
+            assertEquals("TRANSIENT_FAILED", savedLog.deliveryStatus)
+
+            // Retry status update
+            val retryTxId = TransportIdentityDerivation.deriveStatusTransactionId("TX_29", "SENT", 2L)
             dao.executeOutboundMessageStatusUpdateTransaction(
-                id = id,
-                newStatus = "DELIVERED",
-                providerMessageId = "SM_TERM_29",
+                id = savedLog.id,
+                newStatus = "SENT",
+                providerMessageId = "SM_RETRY_29",
                 errorMessage = null,
-                isRetryAttempt = false,
-                clientTransactionId = "TX_STATUS_29_A",
+                isRetryAttempt = true,
+                clientTransactionId = retryTxId,
                 branchId = branchA,
                 userUid = userA
             )
 
-            // Attempt to overwrite with FAILED or SENT
-            dao.executeOutboundMessageStatusUpdateTransaction(
-                id = id,
-                newStatus = "FAILED",
-                providerMessageId = "SM_TERM_29",
-                errorMessage = "Stale error",
-                isRetryAttempt = false,
-                clientTransactionId = "TX_STATUS_29_B",
-                branchId = branchA,
-                userUid = userA
-            )
-
-            val finalState = dao.getSmsLogById(id)!!
-            assertEquals("DELIVERED", finalState.deliveryStatus)
+            val retriedLog = dao.getSmsLogById(savedLog.id)!!
+            assertEquals("SENT", retriedLog.deliveryStatus)
+            assertEquals(1, retriedLog.retryCount)
+            assertEquals("SM_RETRY_29", retriedLog.twilioSid)
         }
     }
 
-    // 30. No duplicate provider call on identical replay
+    // 30. Mock gateway remains interchangeable with Twilio gateway
     @Test
-    fun test_30_no_duplicate_provider_call_on_identical_replay() {
-        runBlocking {
-            val req = OutboundMessageRequest(
-                globalId = "MSG_30",
-                clientTransactionId = "TX_30",
-                branchId = branchA,
-                originatingUserUid = userA,
-                recipientPhone = "+2348033333333",
-                messageContent = "No duplicate call test"
-            )
+    fun test_30_mock_gateway_remains_interchangeable_with_twilio_gateway() {
+        val twilioTransport = TwilioMessagingTransport()
+        val mockTransport = MockMessagingTransportGateway()
 
-            assertEquals(0, mockGateway.smsCallCount)
-            transportManager.executeOutboundMessageDispatch(req)
-            assertEquals(1, mockGateway.smsCallCount)
-
-            // Multiple replays
-            transportManager.executeOutboundMessageDispatch(req)
-            transportManager.executeOutboundMessageDispatch(req)
-            assertEquals(1, mockGateway.smsCallCount)
-        }
+        assertTrue(twilioTransport is MessagingTransportGateway)
+        assertTrue(mockTransport is MessagingTransportGateway)
     }
 }

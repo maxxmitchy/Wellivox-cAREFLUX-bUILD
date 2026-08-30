@@ -56,3 +56,27 @@ interface MessagingTransportGateway {
     suspend fun dispatchSms(request: OutboundMessageRequest): TransportDispatchResult
     suspend fun dispatchWhatsApp(request: OutboundMessageRequest): TransportDispatchResult
 }
+
+/**
+ * Deterministic identity derivation for transport status transactions.
+ */
+object TransportIdentityDerivation {
+    /**
+     * Derives a stable, deterministic clientTransactionId for transport status transactions.
+     * Guaranteed to be:
+     * - Deterministic across executions and process restarts
+     * - Identical for identical logical status operations
+     * - Different for materially different status operations or versions
+     */
+    fun deriveStatusTransactionId(
+        originalClientTransactionId: String,
+        status: String,
+        targetVersion: Long
+    ): String {
+        require(originalClientTransactionId.isNotBlank()) { "originalClientTransactionId cannot be blank" }
+        require(status.isNotBlank()) { "status cannot be blank" }
+        require(targetVersion > 0L) { "targetVersion must be greater than 0" }
+        return "TX_STATUS_${originalClientTransactionId}_${status.uppercase()}_V$targetVersion"
+    }
+}
+
