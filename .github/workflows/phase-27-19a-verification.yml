@@ -41,8 +41,12 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
+      - name: Ensure Gradle wrapper is executable
+        shell: bash
+        run: chmod +x ./gradlew
+
       - name: Run Phase 27.19A Architecture Tests
-        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_19MessagingTransportArchitectureTest" --stacktrace
+        run: bash ./gradlew --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_19MessagingTransportArchitectureTest" --stacktrace
 
       - name: Verify Phase 27.19A Test Count
         shell: python
@@ -72,10 +76,10 @@ jobs:
               sys.exit(1)
 
       - name: Run Complete Debug Unit Test Suite
-        run: ./gradlew --no-daemon :app:testDebugUnitTest --stacktrace
+        run: bash ./gradlew --no-daemon :app:testDebugUnitTest --stacktrace
 
       - name: Build Debug APK
-        run: ./gradlew --no-daemon :app:assembleDebug --stacktrace
+        run: bash ./gradlew --no-daemon :app:assembleDebug --stacktrace
 
       - name: Upload Test Reports
         if: always()
