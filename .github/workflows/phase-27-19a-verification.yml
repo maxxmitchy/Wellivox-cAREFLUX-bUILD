@@ -1,3 +1,4 @@
+# Fresh CI verification trigger for Phase 27.19A
 name: Phase 27.19A Independent Verification
 
 on:
