@@ -1,6 +1,7 @@
 package com.example.data.ai
 
 import com.squareup.moshi.JsonClass
+import java.util.UUID
 
 /**
  * Task types supported by the Careflux AI / Assistance domain.
@@ -23,7 +24,7 @@ enum class AIValidationStatus {
 
 /**
  * Human review status of an AI proposal.
- * AI output is non-authoritative and requires human acceptance for clinical or operational actions.
+ * AI output is strictly non-authoritative and requires human acceptance for clinical or operational actions.
  */
 enum class AIReviewStatus {
     PENDING_REVIEW,
@@ -33,8 +34,59 @@ enum class AIReviewStatus {
 }
 
 /**
+ * Evidence completeness assessment.
+ */
+enum class EvidenceCompleteness {
+    COMPLETE,
+    PARTIAL,
+    INSUFFICIENT_EVIDENCE
+}
+
+/**
+ * Deterministic evidence reference resolving against local authorized data sources.
+ */
+@JsonClass(generateAdapter = true)
+data class EvidenceReference(
+    val evidenceId: String,
+    val sourceType: String, // e.g. "LOCAL_INVENTORY", "LOCAL_REFILL", "CLINICAL_DDI_ENGINE", "LOCAL_BRANCH_CONTEXT"
+    val sourceRecordId: String, // e.g. "ITEM_001", "PT_001", "BRANCH_1"
+    val contentHash: String,
+    val branchId: Int
+)
+
+/**
+ * Structured clinical interaction claim emitted by AI or deterministic engine.
+ */
+@JsonClass(generateAdapter = true)
+data class ClinicalInteractionClaim(
+    val interactingDrugOrClass: String,
+    val severity: String = "Severe Warning",
+    val description: String,
+    val isSafeToCombine: Boolean = false
+)
+
+/**
+ * Structured machine-readable clinical briefing proposal.
+ * Completely eliminates free-form prose as the authoritative clinical object.
+ */
+@JsonClass(generateAdapter = true)
+data class ClinicalBriefingProposalData(
+    val productName: String,
+    val brandName: String = "",
+    val activeIngredients: List<String> = emptyList(),
+    val drugClasses: List<String> = emptyList(),
+    val mainClinicalUses: List<String> = emptyList(),
+    val contraindicatedConditions: List<String> = emptyList(),
+    val contraindicatedDrugsOrClasses: List<String> = emptyList(),
+    val interactionClaims: List<ClinicalInteractionClaim> = emptyList(),
+    val counsellingPoints: List<String> = emptyList(),
+    val markdownPresentation: String = "",
+    val evidenceReferences: List<String> = emptyList()
+)
+
+/**
  * Strongly-typed proposal envelope for all AI generated outputs.
- * Enforces auditability, provenance, model/prompt version tracking, and branch isolation.
+ * Enforces immutability of approved/rejected revisions, provenance, version tracking, and branch isolation.
  */
 @JsonClass(generateAdapter = true)
 data class AIProposal<T>(
@@ -45,15 +97,63 @@ data class AIProposal<T>(
     val promptVersion: String,
     val branchId: Int,
     val createdAt: Long,
-    val evidenceReferences: List<String>,
+    val contextFingerprint: String,
+    val evidenceReferences: List<EvidenceReference>,
     val payload: T,
-    val confidence: Float,
+    val confidence: Float? = null, // DEFECT 6: Nullable, not hardcoded/fabricated
     val validationStatus: AIValidationStatus,
+    val evidenceCompleteness: EvidenceCompleteness = EvidenceCompleteness.COMPLETE,
     val rejectionReason: String? = null,
     val reviewStatus: AIReviewStatus = AIReviewStatus.PENDING_REVIEW,
     val reviewedByUid: String? = null,
-    val reviewedAt: Long? = null
-)
+    val reviewedAt: Long? = null,
+    val revisionNumber: Int = 1,
+    val parentProposalId: String? = null
+) {
+    /**
+     * Enforces deterministic lifecycle transitions.
+     * Approved or Rejected proposals are immutable.
+     */
+    fun approve(reviewerUid: String, timestamp: Long = System.currentTimeMillis()): AIProposal<T> {
+        require(reviewStatus == AIReviewStatus.PENDING_REVIEW || reviewStatus == AIReviewStatus.EDITED) {
+            "Illegal lifecycle transition: Cannot approve proposal in state $reviewStatus"
+        }
+        require(reviewerUid.isNotBlank()) { "Reviewer UID is required for approval." }
+        return this.copy(
+            reviewStatus = AIReviewStatus.APPROVED,
+            reviewedByUid = reviewerUid,
+            reviewedAt = timestamp
+        )
+    }
+
+    fun reject(reviewerUid: String, reason: String, timestamp: Long = System.currentTimeMillis()): AIProposal<T> {
+        require(reviewStatus == AIReviewStatus.PENDING_REVIEW || reviewStatus == AIReviewStatus.EDITED) {
+            "Illegal lifecycle transition: Cannot reject proposal in state $reviewStatus"
+        }
+        require(reviewerUid.isNotBlank()) { "Reviewer UID is required for rejection." }
+        return this.copy(
+            reviewStatus = AIReviewStatus.REJECTED,
+            reviewedByUid = reviewerUid,
+            reviewedAt = timestamp,
+            rejectionReason = reason
+        )
+    }
+
+    fun createRevision(editedPayload: T, editorUid: String, timestamp: Long = System.currentTimeMillis()): AIProposal<T> {
+        require(reviewStatus != AIReviewStatus.APPROVED) {
+            "Approved proposal is immutable. Create a new independent proposal revision rather than mutating approved state."
+        }
+        return this.copy(
+            proposalId = "PROP_REV_${revisionNumber + 1}_${UUID.randomUUID()}",
+            payload = editedPayload,
+            reviewStatus = AIReviewStatus.EDITED,
+            reviewedByUid = editorUid,
+            reviewedAt = timestamp,
+            revisionNumber = revisionNumber + 1,
+            parentProposalId = this.proposalId
+        )
+    }
+}
 
 /**
  * Result wrapper from AI providers.
@@ -82,10 +182,11 @@ sealed class AIProviderResult<out T> {
 
 /**
  * Minimal typed context for Operational Insights generation.
- * Avoids serializing entire Room database entities.
+ * Avoids serializing entire Room database entities or database primary keys.
  */
 data class AIOperationalContext(
     val branchId: Int,
+    val contextFingerprint: String,
     val totalInventoryCount: Int,
     val lowStockItems: List<MinimalInventoryFact>,
     val customerCount: Int,
@@ -100,8 +201,8 @@ data class AIOperationalContext(
  */
 data class AIExpiryBriefingContext(
     val branchId: Int,
-    val itemId: Int,
-    val itemGlobalId: String,
+    val opaqueItemId: String,
+    val contextFingerprint: String,
     val name: String,
     val brand: String,
     val category: String,
@@ -114,10 +215,10 @@ data class AIExpiryBriefingContext(
 )
 
 /**
- * Minimal inventory fact with zero sensitive credentials.
+ * Minimal inventory fact with zero sensitive credentials or direct database PKs.
  */
 data class MinimalInventoryFact(
-    val id: Int,
+    val opaqueId: String, // e.g. "ITEM_001"
     val name: String,
     val dosage: String,
     val unitForm: String,
@@ -128,10 +229,10 @@ data class MinimalInventoryFact(
 
 /**
  * Pseudonymized customer refill fact.
- * Strips real customer names, phone numbers, addresses, and NIN/BVN identifiers.
+ * Strict field allowlist: strips real customer names, phone numbers, email addresses, and NIN/BVN identifiers.
  */
 data class PseudonymizedRefillFact(
-    val pseudonymId: String, // e.g. "PT_01"
+    val pseudonymId: String, // e.g. "PT_001"
     val medicationName: String,
     val refillDueDateFormatted: String,
     val daysUntilRefill: Int
@@ -141,6 +242,14 @@ data class PseudonymizedRefillFact(
  * In-memory bidirectional pseudonym mapping to prevent PII transmission to external LLMs.
  */
 data class PatientPseudonymMap(
-    val forward: Map<Int, String>, // customerId -> "PT_01"
-    val reverse: Map<String, Int>  // "PT_01" -> customerId
+    val forward: Map<Int, String>, // customerId -> "PT_001"
+    val reverse: Map<String, Int>  // "PT_001" -> customerId
+)
+
+/**
+ * Local mapping for opaque inventory references.
+ */
+data class InventoryOpaqueMap(
+    val forward: Map<Int, String>, // itemId -> "ITEM_001"
+    val reverse: Map<String, Int>  // "ITEM_001" -> itemId
 )

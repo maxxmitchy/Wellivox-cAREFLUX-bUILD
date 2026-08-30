@@ -11,6 +11,8 @@ import com.example.data.ai.AIProviderResult
 import com.example.data.ai.AIReviewStatus
 import com.example.data.ai.AITaskType
 import com.example.data.ai.AIValidationStatus
+import com.example.data.ai.ClinicalBriefingProposalData
+import com.example.data.ai.EvidenceCompleteness
 import com.example.data.ai.GeminiAIProvider
 import com.example.data.ai.ValidationResult
 import kotlinx.coroutines.Dispatchers
@@ -28,13 +30,19 @@ object CarefluxAIEngine {
     // Pluggable provider (defaults to Gemini in production; injectable MockAIProvider in tests)
     var currentProvider: AIProvider = GeminiAIProvider()
 
-    // Multi-tenant branch-isolated cache
+    // Multi-tenant branch-isolated cache with fingerprint verification
+    data class AICacheKey(
+        val branchId: Int,
+        val taskType: AITaskType,
+        val contextFingerprint: String
+    )
+
     private data class CachedInsights(
         val timestamp: Long,
         val response: AIResponse
     )
 
-    private val branchInsightsCache = ConcurrentHashMap<Int, CachedInsights>()
+    private val branchInsightsCache = ConcurrentHashMap<AICacheKey, CachedInsights>()
     private const val CACHE_TTL_MS = 120_000L // 2 minutes
 
     /**
@@ -48,7 +56,8 @@ object CarefluxAIEngine {
      * Clears cache for a specific branch.
      */
     fun clearBranchCache(branchId: Int) {
-        branchInsightsCache.remove(branchId)
+        val keysToRemove = branchInsightsCache.keys().toList().filter { it.branchId == branchId }
+        keysToRemove.forEach { branchInsightsCache.remove(it) }
     }
 
     /**
@@ -65,17 +74,16 @@ object CarefluxAIEngine {
     ): AIResponse? = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
 
-        // 1. Check branch-isolated cache
-        if (!forceRefresh) {
-            val cached = branchInsightsCache[branchId]
-            if (cached != null && (now - cached.timestamp) < CACHE_TTL_MS) {
-                Log.d("CarefluxAIEngine", "Returning branch $branchId cached insights.")
-                return@withContext cached.response
-            }
+        // 1. Enforce branch isolation at context boundary
+        val branchValidation = AIDeterministicValidator.validateBranchIsolation(branchId, inventory, customers)
+        if (branchValidation is ValidationResult.Invalid) {
+            Log.w("CarefluxAIEngine", "Branch isolation check failed: ${branchValidation.reason}")
+            return@withContext getFallbackHeuristicResponse(inventory, customers)
         }
 
-        // 2. Build Privacy Boundary (Pseudonym Map)
+        // 2. Build Privacy Boundaries (Pseudonym Map & Opaque Item Map)
         val pseudonymMap = AIPrivacyBoundary.createPseudonymMap(customers)
+        val itemOpaqueMap = AIPrivacyBoundary.createInventoryOpaqueMap(inventory)
 
         // 3. Build Minimal Typed Context (Local computations performed first)
         val context = AIContextBuilder.buildOperationalContext(
@@ -85,10 +93,21 @@ object CarefluxAIEngine {
             medications = medications,
             prescriptions = prescriptions,
             pseudonymMap = pseudonymMap,
+            itemOpaqueMap = itemOpaqueMap,
             nowMs = now
         )
 
-        // 4. Invoke Provider Gateway
+        // 4. Check branch-isolated, fingerprint-aware cache
+        val cacheKey = AICacheKey(branchId, AITaskType.OPERATIONAL_INSIGHTS, context.contextFingerprint)
+        if (!forceRefresh) {
+            val cached = branchInsightsCache[cacheKey]
+            if (cached != null && (now - cached.timestamp) < CACHE_TTL_MS) {
+                Log.d("CarefluxAIEngine", "Returning branch $branchId cached insights matching context fingerprint.")
+                return@withContext cached.response
+            }
+        }
+
+        // 5. Invoke Provider Gateway
         val providerResult = currentProvider.generateOperationalInsights(context, apiKey)
 
         val rawResponse = when (providerResult) {
@@ -100,7 +119,7 @@ object CarefluxAIEngine {
             }
         }
 
-        // 5. Deterministic Validation
+        // 6. Deterministic Validation
         val validationResult = AIDeterministicValidator.validateOperationalInsights(
             rawResponse = rawResponse,
             branchId = branchId,
@@ -117,7 +136,7 @@ object CarefluxAIEngine {
             }
         }
 
-        // 6. Local Re-hydration of Pseudonyms (Strictly on device)
+        // 7. Local Re-hydration of Pseudonyms (Strictly on device, only for registered PT_XXX tokens)
         val rehydratedMessages = validatedResponse.suggestedWhatsAppMessages.map { msg ->
             val rehydratedTo = AIPrivacyBoundary.rehydrateText(msg.to, customers, pseudonymMap)
             val rehydratedBody = AIPrivacyBoundary.rehydrateText(msg.message, customers, pseudonymMap)
@@ -135,8 +154,8 @@ object CarefluxAIEngine {
             patientFollowUps = rehydratedFollowUps
         )
 
-        // Cache final response per branch
-        branchInsightsCache[branchId] = CachedInsights(timestamp = now, response = finalResponse)
+        // Cache final response per branch and fingerprint
+        branchInsightsCache[cacheKey] = CachedInsights(timestamp = now, response = finalResponse)
         return@withContext finalResponse
     }
 
@@ -153,6 +172,8 @@ object CarefluxAIEngine {
     ): AIProposal<AIResponse> = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val pseudonymMap = AIPrivacyBoundary.createPseudonymMap(customers)
+        val itemOpaqueMap = AIPrivacyBoundary.createInventoryOpaqueMap(inventory)
+
         val context = AIContextBuilder.buildOperationalContext(
             branchId = branchId,
             inventory = inventory,
@@ -160,7 +181,15 @@ object CarefluxAIEngine {
             medications = medications,
             prescriptions = prescriptions,
             pseudonymMap = pseudonymMap,
+            itemOpaqueMap = itemOpaqueMap,
             nowMs = now
+        )
+
+        val verifiedEvidence = AIEvidenceContext.buildOperationalEvidence(
+            branchId = branchId,
+            inventory = inventory,
+            pseudonymMap = pseudonymMap,
+            itemOpaqueMap = itemOpaqueMap
         )
 
         val result = currentProvider.generateOperationalInsights(context, apiKey)
@@ -184,10 +213,12 @@ object CarefluxAIEngine {
                     promptVersion = result.promptVersion,
                     branchId = branchId,
                     createdAt = now,
-                    evidenceReferences = result.evidenceReferences,
+                    contextFingerprint = context.contextFingerprint,
+                    evidenceReferences = verifiedEvidence,
                     payload = if (validation is ValidationResult.Valid) validation.validatedData else result.data,
-                    confidence = 0.95f,
+                    confidence = null, // DEFECT 6: Nullable, not hardcoded
                     validationStatus = if (validation is ValidationResult.Valid) AIValidationStatus.VALIDATED else AIValidationStatus.REJECTED,
+                    evidenceCompleteness = EvidenceCompleteness.COMPLETE,
                     rejectionReason = if (validation is ValidationResult.Invalid) validation.reason else null,
                     reviewStatus = AIReviewStatus.PENDING_REVIEW
                 )
@@ -201,10 +232,12 @@ object CarefluxAIEngine {
                     promptVersion = "HEURISTIC_V1",
                     branchId = branchId,
                     createdAt = now,
-                    evidenceReferences = listOf("LOCAL_INVENTORY_COUNT_${inventory.size}"),
+                    contextFingerprint = context.contextFingerprint,
+                    evidenceReferences = verifiedEvidence,
                     payload = result.data,
-                    confidence = 1.0f,
+                    confidence = null,
                     validationStatus = AIValidationStatus.VALIDATED,
+                    evidenceCompleteness = EvidenceCompleteness.COMPLETE,
                     reviewStatus = AIReviewStatus.PENDING_REVIEW
                 )
             }
@@ -218,10 +251,12 @@ object CarefluxAIEngine {
                     promptVersion = "HEURISTIC_V1",
                     branchId = branchId,
                     createdAt = now,
-                    evidenceReferences = listOf("ERROR_FALLBACK_${result.code}"),
+                    contextFingerprint = context.contextFingerprint,
+                    evidenceReferences = verifiedEvidence,
                     payload = fallbackData,
-                    confidence = 0.5f,
+                    confidence = null,
                     validationStatus = AIValidationStatus.VALIDATED,
+                    evidenceCompleteness = EvidenceCompleteness.PARTIAL,
                     rejectionReason = result.message,
                     reviewStatus = AIReviewStatus.PENDING_REVIEW
                 )
@@ -237,14 +272,17 @@ object CarefluxAIEngine {
         item: InventoryItem,
         branchId: Int = 1
     ): String = withContext(Dispatchers.IO) {
+        val itemOpaqueMap = AIPrivacyBoundary.createInventoryOpaqueMap(listOf(item))
+
         // 1. Build context
         val context = AIContextBuilder.buildExpiryBriefingContext(
             branchId = branchId,
-            item = item
+            item = item,
+            itemOpaqueMap = itemOpaqueMap
         )
 
         // 2. Check evidence sufficiency
-        val evidenceEval = AIEvidenceContext.evaluateBriefingEvidence(context)
+        val evidenceEval = AIEvidenceContext.evaluateBriefingEvidence(context, item)
         if (!evidenceEval.isSufficient) {
             Log.w("CarefluxAIEngine", "Insufficient evidence for item ${item.name}. Missing: ${evidenceEval.missingEvidence}")
             return@withContext getFallbackExpiryStrategy(item)
@@ -269,6 +307,90 @@ object CarefluxAIEngine {
             is ValidationResult.Invalid -> {
                 Log.w("CarefluxAIEngine", "Briefing failed clinical validation: ${validation.reason}")
                 getFallbackExpiryStrategy(item)
+            }
+        }
+    }
+
+    /**
+     * Generates a strongly typed clinical briefing proposal envelope.
+     */
+    suspend fun generateClinicalBriefingProposal(
+        apiKey: String,
+        item: InventoryItem,
+        branchId: Int = 1
+    ): AIProposal<ClinicalBriefingProposalData> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val itemOpaqueMap = AIPrivacyBoundary.createInventoryOpaqueMap(listOf(item))
+        val context = AIContextBuilder.buildExpiryBriefingContext(branchId, item, itemOpaqueMap, now)
+        val evidenceEval = AIEvidenceContext.evaluateBriefingEvidence(context, item)
+        val proposalId = "PROP_CLIN_${UUID.randomUUID()}"
+        val verifiedEvidence = listOfNotNull(evidenceEval.evidenceReference)
+
+        val providerResult = currentProvider.generateStructuredClinicalBriefing(context, apiKey)
+
+        when (providerResult) {
+            is AIProviderResult.Success -> {
+                val validation = AIDeterministicValidator.validateClinicalBriefingClaims(providerResult.data, item)
+                AIProposal(
+                    proposalId = proposalId,
+                    taskType = AITaskType.PHARMACIST_BRIEFING,
+                    modelProvider = currentProvider.providerName,
+                    modelVersion = providerResult.model,
+                    promptVersion = providerResult.promptVersion,
+                    branchId = branchId,
+                    createdAt = now,
+                    contextFingerprint = context.contextFingerprint,
+                    evidenceReferences = verifiedEvidence,
+                    payload = if (validation is ValidationResult.Valid) validation.validatedData else providerResult.data,
+                    confidence = null,
+                    validationStatus = if (validation is ValidationResult.Valid) AIValidationStatus.VALIDATED else AIValidationStatus.REJECTED,
+                    evidenceCompleteness = if (evidenceEval.isSufficient) EvidenceCompleteness.COMPLETE else EvidenceCompleteness.INSUFFICIENT_EVIDENCE,
+                    rejectionReason = if (validation is ValidationResult.Invalid) validation.reason else null,
+                    reviewStatus = AIReviewStatus.PENDING_REVIEW
+                )
+            }
+            is AIProviderResult.Fallback -> {
+                AIProposal(
+                    proposalId = proposalId,
+                    taskType = AITaskType.PHARMACIST_BRIEFING,
+                    modelProvider = "OfflineHeuristic",
+                    modelVersion = providerResult.model,
+                    promptVersion = "HEURISTIC_V1",
+                    branchId = branchId,
+                    createdAt = now,
+                    contextFingerprint = context.contextFingerprint,
+                    evidenceReferences = verifiedEvidence,
+                    payload = providerResult.data,
+                    confidence = null,
+                    validationStatus = AIValidationStatus.VALIDATED,
+                    evidenceCompleteness = EvidenceCompleteness.COMPLETE,
+                    reviewStatus = AIReviewStatus.PENDING_REVIEW
+                )
+            }
+            is AIProviderResult.Error -> {
+                val fallbackData = ClinicalBriefingProposalData(
+                    productName = item.name,
+                    brandName = item.brand,
+                    markdownPresentation = getFallbackExpiryStrategy(item),
+                    evidenceReferences = verifiedEvidence.map { it.evidenceId }
+                )
+                AIProposal(
+                    proposalId = proposalId,
+                    taskType = AITaskType.PHARMACIST_BRIEFING,
+                    modelProvider = "OfflineHeuristic",
+                    modelVersion = "fallback",
+                    promptVersion = "HEURISTIC_V1",
+                    branchId = branchId,
+                    createdAt = now,
+                    contextFingerprint = context.contextFingerprint,
+                    evidenceReferences = verifiedEvidence,
+                    payload = fallbackData,
+                    confidence = null,
+                    validationStatus = AIValidationStatus.VALIDATED,
+                    evidenceCompleteness = EvidenceCompleteness.PARTIAL,
+                    rejectionReason = providerResult.message,
+                    reviewStatus = AIReviewStatus.PENDING_REVIEW
+                )
             }
         }
     }

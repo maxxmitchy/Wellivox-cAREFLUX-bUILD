@@ -10,11 +10,13 @@ import com.example.util.RefillNotificationSchedule
  * Deterministic Context Builder.
  * Precomputes operational metrics locally (low-stock counts, refill dates, time windows)
  * and constructs minimal, type-safe, redacted context structures.
+ * Enforces branch boundary isolation and opaque reference translation.
  */
 object AIContextBuilder {
 
     /**
      * Builds minimal operational context for the active branch.
+     * Enforces branch-level data validation before provider invocation.
      */
     fun buildOperationalContext(
         branchId: Int,
@@ -23,14 +25,16 @@ object AIContextBuilder {
         medications: List<CustomerMedication>,
         prescriptions: List<DailyPrescriptionVolume>,
         pseudonymMap: PatientPseudonymMap,
+        itemOpaqueMap: InventoryOpaqueMap,
         nowMs: Long = System.currentTimeMillis()
     ): AIOperationalContext {
-        // Perform deterministic calculations locally
+        // Deterministic local pre-computation
         val lowStockItems = inventory
             .filter { it.isLowStock || it.stockQuantity <= 5 }
             .map {
+                val opaqueId = itemOpaqueMap.forward[it.id] ?: "ITEM_000"
                 MinimalInventoryFact(
-                    id = it.id,
+                    opaqueId = opaqueId,
                     name = AIPrivacyBoundary.sanitizeText(it.name),
                     dosage = AIPrivacyBoundary.sanitizeText(it.dosage),
                     unitForm = AIPrivacyBoundary.sanitizeText(it.unitForm),
@@ -46,15 +50,31 @@ object AIContextBuilder {
             nowMs = nowMs
         )
 
+        val isMorning = RefillNotificationSchedule.isMorningRefillWindow()
+        val isEvening = RefillNotificationSchedule.isEveningRefillWindow()
+        val isAfternoonRestock = RefillNotificationSchedule.isAfternoonRestockWindow()
+
+        // Construct deterministic context fingerprint
+        val fingerprintInput = buildString {
+            append("B:$branchId;")
+            append("INV:${inventory.size};")
+            lowStockItems.forEach { append("${it.opaqueId}:${it.stockQuantity};") }
+            append("CUST:${customers.size};")
+            pseudonymizedRefills.forEach { append("${it.pseudonymId}:${it.daysUntilRefill};") }
+            append("W:$isMorning-$isEvening-$isAfternoonRestock")
+        }
+        val contextFingerprint = AIEvidenceContext.computeSha256(fingerprintInput)
+
         return AIOperationalContext(
             branchId = branchId,
+            contextFingerprint = contextFingerprint,
             totalInventoryCount = inventory.size,
             lowStockItems = lowStockItems,
             customerCount = customers.size,
             pseudonymizedRefills = pseudonymizedRefills,
-            isMorningWindow = RefillNotificationSchedule.isMorningRefillWindow(),
-            isEveningWindow = RefillNotificationSchedule.isEveningRefillWindow(),
-            isAfternoonRestockWindow = RefillNotificationSchedule.isAfternoonRestockWindow()
+            isMorningWindow = isMorning,
+            isEveningWindow = isEvening,
+            isAfternoonRestockWindow = isAfternoonRestock
         )
     }
 
@@ -64,6 +84,7 @@ object AIContextBuilder {
     fun buildExpiryBriefingContext(
         branchId: Int,
         item: InventoryItem,
+        itemOpaqueMap: InventoryOpaqueMap,
         nowMs: Long = System.currentTimeMillis()
     ): AIExpiryBriefingContext {
         val daysUntilExpiry = if (item.expiryDate > 0L) {
@@ -72,10 +93,14 @@ object AIContextBuilder {
             -1L
         }
 
+        val opaqueId = itemOpaqueMap.forward[item.id] ?: "ITEM_001"
+        val fingerprintInput = "EXP_BRIEF:B:$branchId;ID:$opaqueId;NAME:${item.name};EXP:$daysUntilExpiry;QTY:${item.stockQuantity}"
+        val contextFingerprint = AIEvidenceContext.computeSha256(fingerprintInput)
+
         return AIExpiryBriefingContext(
             branchId = branchId,
-            itemId = item.id,
-            itemGlobalId = item.globalId,
+            opaqueItemId = opaqueId,
+            contextFingerprint = contextFingerprint,
             name = AIPrivacyBoundary.sanitizeText(item.name),
             brand = AIPrivacyBoundary.sanitizeText(item.brand),
             category = AIPrivacyBoundary.sanitizeText(item.category),

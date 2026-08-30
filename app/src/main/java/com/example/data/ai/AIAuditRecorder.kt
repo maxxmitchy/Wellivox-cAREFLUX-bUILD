@@ -5,6 +5,8 @@ import com.example.data.PharmacyDao
 
 /**
  * Records AI proposal lifecycle events and human review decisions in the immutable audit log.
+ * DEFECT 16: Includes comprehensive metadata (provider, model, prompt version, branch, fingerprint)
+ * while strictly omitting raw patient PII.
  */
 object AIAuditRecorder {
 
@@ -18,7 +20,7 @@ object AIAuditRecorder {
             actionPerformed = "AI_PROPOSAL_GENERATED",
             affectedNodeId = proposal.proposalId,
             affectedNodeModel = "AI_PROPOSAL_${proposal.taskType}",
-            reason = "Model: ${proposal.modelVersion}, PromptVer: ${proposal.promptVersion}, Conf: ${proposal.confidence}",
+            reason = "Model: ${proposal.modelVersion}, PromptVer: ${proposal.promptVersion}, Validation: ${proposal.validationStatus}, EvidCount: ${proposal.evidenceReferences.size}, Fingerprint: ${proposal.contextFingerprint.take(12)}",
             timestamp = proposal.createdAt
         )
         try {

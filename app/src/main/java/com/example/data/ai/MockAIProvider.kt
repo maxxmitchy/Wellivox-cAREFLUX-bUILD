@@ -21,7 +21,8 @@ class MockAIProvider(
     var failureMessage: String = "Simulated mock provider failure",
     var isRetryable: Boolean = false,
     var customInsightsResponse: AIResponse? = null,
-    var customBriefingResponse: String? = null
+    var customBriefingResponse: String? = null,
+    var customStructuredBriefingResponse: ClinicalBriefingProposalData? = null
 ) : AIProvider {
 
     override val providerName: String = "MockAIProvider"
@@ -82,7 +83,7 @@ class MockAIProvider(
             model = simulatedModel,
             promptVersion = "MOCK_OPS_V1",
             latencyMs = simulatedLatencyMs,
-            evidenceReferences = listOf("MOCK_BRANCH_${context.branchId}")
+            evidenceReferences = listOf("EVID_BRANCH_${context.branchId}")
         )
     }
 
@@ -119,7 +120,42 @@ class MockAIProvider(
             model = simulatedModel,
             promptVersion = "MOCK_EXPIRY_V1",
             latencyMs = simulatedLatencyMs,
-            evidenceReferences = listOf(context.itemGlobalId)
+            evidenceReferences = listOf(context.opaqueItemId)
+        )
+    }
+
+    override suspend fun generateStructuredClinicalBriefing(
+        context: AIExpiryBriefingContext,
+        apiKey: String
+    ): AIProviderResult<ClinicalBriefingProposalData> {
+        if (shouldFail) {
+            return AIProviderResult.Error(
+                code = failureCode,
+                message = failureMessage,
+                isRetryable = isRetryable
+            )
+        }
+
+        val data = customStructuredBriefingResponse ?: ClinicalBriefingProposalData(
+            productName = context.name,
+            brandName = context.brand,
+            activeIngredients = listOf(context.name),
+            drugClasses = listOf(context.category),
+            mainClinicalUses = listOf("Treatment of ${context.category} conditions"),
+            contraindicatedConditions = listOf("Known hypersensitivity"),
+            counsellingPoints = listOf("Take after meals", "Complete full course"),
+            markdownPresentation = customBriefingResponse ?: generateExpiryBriefing(context, apiKey).let {
+                if (it is AIProviderResult.Success) it.data else ""
+            },
+            evidenceReferences = listOf(context.opaqueItemId)
+        )
+
+        return AIProviderResult.Success(
+            data = data,
+            model = simulatedModel,
+            promptVersion = "MOCK_CLINICAL_STRUCT_V1",
+            latencyMs = simulatedLatencyMs,
+            evidenceReferences = listOf(context.opaqueItemId)
         )
     }
 
