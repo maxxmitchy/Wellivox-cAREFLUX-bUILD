@@ -35,10 +35,10 @@ jobs:
           git merge-base --is-ancestor 2614e25552bfd222c310a3817a6730b9d53cf70c HEAD
           git diff --check
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: 'temurin'
           cache: gradle
 
