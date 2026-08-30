@@ -3911,7 +3911,14 @@ interface PharmacyDao {
     }
 
     suspend fun isMessagingActorAuthorizedForBranch(userUid: String, branchId: String): Boolean {
-        if (userUid.startsWith("SYSTEM_") || userUid == "SYSTEM_MESSAGING_TRANSPORT" || userUid == "SYSTEM_TRANSPORT") {
+        val recognizedSystemActors = setOf(
+            "SYSTEM_MESSAGING_TRANSPORT",
+            "SYSTEM_TRANSPORT",
+            "SYSTEM_SYNC_ENGINE",
+            "SYSTEM_MIGRATION",
+            "SYSTEM_NOTIFICATION_SHADE"
+        )
+        if (userUid in recognizedSystemActors) {
             return true
         }
         val actor = getUserByGlobalId(userUid) ?: return false

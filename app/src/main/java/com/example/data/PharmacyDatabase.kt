@@ -649,6 +649,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
 
         val MIGRATION_47_48 = object : Migration(47, 48) {
             override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("UPDATE `outbound_sms_logs` SET `globalId` = 'SMS_MIGRATED_' || `id` WHERE `globalId` = '' OR `globalId` IS NULL")
                 database.execSQL("DROP INDEX IF EXISTS `index_outbound_sms_logs_globalId`")
                 database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_outbound_sms_logs_globalId` ON `outbound_sms_logs` (`globalId`)")
             }

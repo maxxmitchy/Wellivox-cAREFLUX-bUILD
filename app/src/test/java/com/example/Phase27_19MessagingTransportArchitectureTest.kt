@@ -1061,4 +1061,80 @@ class Phase27_19MessagingTransportArchitectureTest {
         assertTrue(twilioTransport is MessagingTransportGateway)
         assertTrue(mockTransport is MessagingTransportGateway)
     }
+
+    // 31. Arbitrary SYSTEM_* prefix cannot bypass actor authorization
+    @Test
+    fun test_31_arbitrary_system_prefix_cannot_bypass_actor_authorization() {
+        runBlocking {
+            val fakeSystemActor = "SYSTEM_UNAUTHORIZED_CALLER"
+            val log = OutboundSmsLog(
+                globalId = "MSG_31_FAKE_SYS",
+                clientTransactionId = "TX_31_SYS",
+                branchId = branchA,
+                originatingUserUid = fakeSystemActor,
+                recipientPhone = "+2348033333333",
+                messageContent = "Fake system dispatch attempt",
+                deliveryStatus = "QUEUED"
+            )
+            val outbox = createSampleOutbox(branchA, fakeSystemActor, "TX_31_SYS")
+
+            assertThrows(SecurityException::class.java) {
+                runBlocking {
+                    dao.executeOutboundMessageInitiateTransaction(
+                        messageLog = log,
+                        branchId = branchA,
+                        userUid = fakeSystemActor,
+                        clientTransactionId = "TX_31_SYS",
+                        outboxRecord = outbox
+                    )
+                }
+            }
+        }
+    }
+
+    // 32. Explicitly recognized system actors are authorized for transport
+    @Test
+    fun test_32_recognized_system_actors_authorized_for_transport() {
+        runBlocking {
+            val legitimateSystemActor = "SYSTEM_MESSAGING_TRANSPORT"
+            val isAuth = dao.isMessagingActorAuthorizedForBranch(legitimateSystemActor, branchA)
+            assertTrue(isAuth)
+        }
+    }
+
+    // 33. Cross-branch recipient isolation
+    @Test
+    fun test_33_cross_branch_recipient_isolation() {
+        runBlocking {
+            // Customer is on branch B only
+            dao.insertCustomer(
+                Customer(
+                    id = 20,
+                    name = "Branch B Customer Only",
+                    phoneNumber = "+2348077777777",
+                    branchId = branchB
+                )
+            )
+            dao.insertCustomerBranch(
+                CustomerBranch(id = 20, customerId = 20, branchId = branchB)
+            )
+
+            // Attempt to dispatch to Branch B customer from Branch A
+            val req = OutboundMessageRequest(
+                globalId = "MSG_33_CROSS",
+                clientTransactionId = "TX_33_CROSS",
+                branchId = branchA, // Branch A
+                originatingUserUid = userA,
+                recipientPhone = "+2348077777777", // Branch B customer
+                messageContent = "Cross branch recipient attempt",
+                channel = "SMS"
+            )
+
+            assertThrows(SecurityException::class.java) {
+                runBlocking {
+                    transportManager.executeOutboundMessageDispatch(req)
+                }
+            }
+        }
+    }
 }
