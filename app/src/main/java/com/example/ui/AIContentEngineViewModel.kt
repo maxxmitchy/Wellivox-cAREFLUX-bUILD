@@ -887,29 +887,44 @@ class AIContentEngineViewModel(private val repository: PharmacyRepository) : Vie
                     NOTE: For recommendedProducts, only list actual inventory items, and only do this on the last slide if relevant.
                 """.trimIndent()
 
-                val request = GenerateContentRequest(
-                    contents = listOf(Content(parts = listOf(Part(text = prompt)))),
-                    generationConfig = GenerationConfig(responseMimeType = "application/json")
+                val providerResult = CarefluxAIEngine.currentProvider.generateCarousel(
+                    prompt = prompt,
+                    theme = theme,
+                    apiKey = BuildConfig.GEMINI_API_KEY
                 )
-                val response = RetrofitClient.service.generateContent(BuildConfig.GEMINI_API_KEY, request)
-                
-                var responseText = response.candidates.firstOrNull()?.content?.parts?.firstOrNull()?.text ?: ""
-                responseText = responseText.replace("```json", "").replace("```", "").trim()
-                
-                val carouselResponse = carouselAdapter.fromJson(responseText)
-                
-                if (carouselResponse != null) {
-                    val slidesJson = slidesAdapter.toJson(carouselResponse.slides)
-                    val newCarousel = AICarousel(
-                        topicTitle = carouselResponse.topicTitle,
-                        caption = carouselResponse.caption,
-                        slidesJson = slidesJson,
-                        visualTheme = theme
-                    )
-                    val insertedId = repository.insertAICarousel(newCarousel).toInt()
-                    _uiState.value = ContentEngineState.Success(carouselResponse, theme, insertedId)
-                } else {
-                    _uiState.value = ContentEngineState.Error("Failed to parse AI response.")
+
+                when (providerResult) {
+                    is com.example.data.ai.AIProviderResult.Success -> {
+                        val carouselResponse = providerResult.data
+                        val slidesJson = slidesAdapter.toJson(carouselResponse.slides)
+                        val newCarousel = AICarousel(
+                            topicTitle = carouselResponse.topicTitle,
+                            caption = carouselResponse.caption,
+                            slidesJson = slidesJson,
+                            visualTheme = theme
+                        )
+                        val insertedId = repository.insertAICarousel(newCarousel).toInt()
+                        _uiState.value = ContentEngineState.Success(carouselResponse, theme, insertedId)
+                    }
+                    is com.example.data.ai.AIProviderResult.Fallback -> {
+                        val carouselResponse = providerResult.data
+                        val slidesJson = slidesAdapter.toJson(carouselResponse.slides)
+                        val newCarousel = AICarousel(
+                            topicTitle = carouselResponse.topicTitle,
+                            caption = carouselResponse.caption,
+                            slidesJson = slidesJson,
+                            visualTheme = theme
+                        )
+                        val insertedId = repository.insertAICarousel(newCarousel).toInt()
+                        _uiState.value = ContentEngineState.Success(carouselResponse, theme, insertedId)
+                    }
+                    is com.example.data.ai.AIProviderResult.Error -> {
+                        if (providerResult.code == "RATE_LIMITED_429" || providerResult.code.contains("429")) {
+                            _uiState.value = ContentEngineState.Error("GEMINI_429_RATE_LIMIT")
+                        } else {
+                            _uiState.value = ContentEngineState.Error(providerResult.message)
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 val is429 = e.message?.contains("429") == true || (e is retrofit2.HttpException && e.code() == 429)
