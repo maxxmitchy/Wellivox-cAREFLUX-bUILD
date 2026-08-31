@@ -66,6 +66,44 @@ data class ClinicalInteractionClaim(
 )
 
 /**
+ * Structured pseudonymized refill candidate fact.
+ */
+@JsonClass(generateAdapter = true)
+data class PseudonymizedRefillCandidate(
+    val pseudonymId: String, // e.g. "PT_001"
+    val medicationName: String,
+    val daysUntilRefill: Int,
+    val refillDueDateFormatted: String
+)
+
+/**
+ * Structured typed payload for Near-Expiry Pharmacist Clinical Briefing & Refill Draft Assistant.
+ * Combines clinical context, FEFO stock metrics, matched refill candidates, and patient-friendly draft.
+ */
+@JsonClass(generateAdapter = true)
+data class NearExpiryBriefingPayload(
+    val productName: String,
+    val brandName: String = "",
+    val batchNumber: String = "",
+    val daysUntilExpiry: Long = 0L,
+    val expiryDateFormatted: String = "",
+    val stockQuantity: Int = 0,
+    val estimatedLossValue: Double = 0.0,
+    val refillCandidateCount: Int = 0,
+    val refillCandidates: List<PseudonymizedRefillCandidate> = emptyList(),
+    val ddiStatus: String = "CLEAR", // "CLEAR", "WARNING", "MONITOR"
+    val contraindications: List<String> = emptyList(),
+    val interactionClaims: List<ClinicalInteractionClaim> = emptyList(),
+    val counsellingPoints: List<String> = emptyList(),
+    val followUpQuestions: List<String> = emptyList(),
+    val evidenceReferences: List<String> = emptyList(),
+    val evidenceGaps: List<String> = emptyList(),
+    val patientMessageDraft: String = "",
+    val markdownPresentation: String = "",
+    val isAiGenerated: Boolean = true
+)
+
+/**
  * Structured machine-readable clinical briefing proposal.
  * Completely eliminates free-form prose as the authoritative clinical object.
  */
@@ -212,6 +250,29 @@ data class AIExpiryBriefingContext(
     val price: Double,
     val isNearExpiry: Boolean,
     val daysUntilExpiry: Long
+)
+
+/**
+ * Minimal typed context for Near-Expiry Pharmacist Clinical Briefing & Refill Draft Assistant.
+ * Preserves batch precision, FEFO metrics, matched customer refill context, and authoritative DDI results.
+ */
+data class AINearExpiryBriefingContext(
+    val branchId: Int,
+    val opaqueItemId: String,
+    val contextFingerprint: String,
+    val productName: String,
+    val brandName: String,
+    val category: String,
+    val dosage: String,
+    val unitForm: String,
+    val batchNumber: String,
+    val stockQuantity: Int,
+    val price: Double,
+    val daysUntilExpiry: Long,
+    val expiryDateFormatted: String,
+    val refillCandidates: List<PseudonymizedRefillCandidate>,
+    val ddiStatus: String, // "CLEAR", "WARNING", "NONE"
+    val knownContraindications: List<String>
 )
 
 /**

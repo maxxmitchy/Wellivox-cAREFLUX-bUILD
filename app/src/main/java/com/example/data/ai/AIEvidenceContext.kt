@@ -116,6 +116,86 @@ object AIEvidenceContext {
     }
 
     /**
+     * Builds verified evidence references for Near-Expiry Pharmacist Clinical Briefing & Refill Draft Assistant.
+     * Reconciles inventory, batch expiry, matched customer refills, and deterministic DDI facts.
+     */
+    fun buildNearExpiryEvidence(
+        context: AINearExpiryBriefingContext,
+        item: InventoryItem
+    ): Pair<List<EvidenceReference>, List<String>> {
+        val references = mutableListOf<EvidenceReference>()
+        val evidenceGaps = mutableListOf<String>()
+
+        // 1. Local inventory fact
+        val invContent = "INV|${context.branchId}|${context.opaqueItemId}|${context.productName}|${context.dosage}|${context.stockQuantity}"
+        val invHash = computeSha256(invContent)
+        references.add(
+            EvidenceReference(
+                evidenceId = "EVID_INV_${context.opaqueItemId}_${invHash.take(8)}",
+                sourceType = "LOCAL_INVENTORY",
+                sourceRecordId = context.opaqueItemId,
+                contentHash = invHash,
+                branchId = context.branchId
+            )
+        )
+
+        // 2. Batch & Expiry Fact
+        val batchStr = context.batchNumber.ifBlank { "NO_BATCH" }
+        val batchContent = "BATCH|${context.branchId}|${context.opaqueItemId}|$batchStr|${context.daysUntilExpiry}|${context.expiryDateFormatted}"
+        val batchHash = computeSha256(batchContent)
+        references.add(
+            EvidenceReference(
+                evidenceId = "EVID_BATCH_${batchStr.take(12)}_${batchHash.take(8)}",
+                sourceType = "LOCAL_BATCH_EXPIRY",
+                sourceRecordId = batchStr,
+                contentHash = batchHash,
+                branchId = context.branchId
+            )
+        )
+
+        // 3. Customer Refill Facts
+        context.refillCandidates.forEach { candidate ->
+            val refillContent = "REFILL|${candidate.pseudonymId}|${candidate.medicationName}|${candidate.daysUntilRefill}|${candidate.refillDueDateFormatted}"
+            val refillHash = computeSha256(refillContent)
+            references.add(
+                EvidenceReference(
+                    evidenceId = "EVID_REFILL_${candidate.pseudonymId}_${refillHash.take(8)}",
+                    sourceType = "LOCAL_REFILL_RECORD",
+                    sourceRecordId = candidate.pseudonymId,
+                    contentHash = refillHash,
+                    branchId = context.branchId
+                )
+            )
+        }
+
+        // 4. Clinical DDI Engine Screening Fact
+        val ddiContent = "DDI|${context.productName}|${context.ddiStatus}|${context.knownContraindications.joinToString(",")}"
+        val ddiHash = computeSha256(ddiContent)
+        references.add(
+            EvidenceReference(
+                evidenceId = "EVID_DDI_${context.opaqueItemId}_${ddiHash.take(8)}",
+                sourceType = "CLINICAL_DDI_ENGINE",
+                sourceRecordId = "DDI_${context.opaqueItemId}",
+                contentHash = ddiHash,
+                branchId = context.branchId
+            )
+        )
+
+        // Explicit Evidence Gaps Analysis
+        if (context.dosage.isBlank() || context.dosage.equals("dosage", ignoreCase = true)) {
+            evidenceGaps.add("Authoritative clinical dosing protocol not established locally for ${context.productName}.")
+        }
+        if (context.batchNumber.isBlank() || context.batchNumber.startsWith("BATCH_DEFAULT")) {
+            evidenceGaps.add("Batch identity missing or unverified on physical packaging.")
+        }
+        if (context.refillCandidates.isEmpty()) {
+            evidenceGaps.add("No active customer refill records matched to this medication in active branch.")
+        }
+
+        return Pair(references, evidenceGaps)
+    }
+
+    /**
      * Verifies that emitted evidence reference IDs resolve against known local evidence for this branch.
      * Rejects unknown, fabricated, cross-branch, or hash-mismatched evidence references.
      */

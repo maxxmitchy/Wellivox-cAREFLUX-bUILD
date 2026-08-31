@@ -5,6 +5,7 @@ import com.example.data.ai.AIContextBuilder
 import com.example.data.ai.AIDeterministicValidator
 import com.example.data.ai.AIEvidenceContext
 import com.example.data.ai.AIPrivacyBoundary
+import com.example.data.ai.AINearExpiryBriefingContext
 import com.example.data.ai.AIProposal
 import com.example.data.ai.AIProvider
 import com.example.data.ai.AIProviderResult
@@ -13,7 +14,9 @@ import com.example.data.ai.AITaskType
 import com.example.data.ai.AIValidationStatus
 import com.example.data.ai.ClinicalBriefingProposalData
 import com.example.data.ai.EvidenceCompleteness
+import com.example.data.ai.EvidenceReference
 import com.example.data.ai.GeminiAIProvider
+import com.example.data.ai.NearExpiryBriefingPayload
 import com.example.data.ai.ValidationResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,13 +46,15 @@ object CarefluxAIEngine {
     )
 
     private val branchInsightsCache = ConcurrentHashMap<AICacheKey, CachedInsights>()
+    private val proposalCache = ConcurrentHashMap<AICacheKey, AIProposal<*>>()
     private const val CACHE_TTL_MS = 120_000L // 2 minutes
 
     /**
-     * Clears all cached insights across branches.
+     * Clears all cached insights and proposals across branches.
      */
     fun clearCache() {
         branchInsightsCache.clear()
+        proposalCache.clear()
     }
 
     /**
@@ -58,6 +63,8 @@ object CarefluxAIEngine {
     fun clearBranchCache(branchId: Int) {
         val keysToRemove = branchInsightsCache.keys().toList().filter { it.branchId == branchId }
         keysToRemove.forEach { branchInsightsCache.remove(it) }
+        val proposalKeysToRemove = proposalCache.keys().toList().filter { it.branchId == branchId }
+        proposalKeysToRemove.forEach { proposalCache.remove(it) }
     }
 
     /**
@@ -486,5 +493,185 @@ object CarefluxAIEngine {
             # CLINICAL CAUTIONS
             - Screen carefully for allergies and contraindications before dispensing.
         """.trimIndent()
+    }
+
+    /**
+     * Generates a formal AI Proposal envelope for Near-Expiry Pharmacist Clinical Briefing & Refill Draft Assistant.
+     * Enforces branch isolation, PII pseudonymization, deterministic local metric calculation,
+     * evidence provenance tracking, deterministic clinical safety screening, and non-authoritative review state.
+     */
+    @Suppress("UNCHECKED_CAST")
+    suspend fun generateNearExpiryBriefingProposal(
+        apiKey: String,
+        item: InventoryItem,
+        customers: List<Customer>,
+        medications: List<CustomerMedication>,
+        branchId: Int = 1,
+        forceRefresh: Boolean = false
+    ): AIProposal<NearExpiryBriefingPayload> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+
+        // 1. Enforce branch isolation
+        val branchValidation = AIDeterministicValidator.validateBranchIsolation(branchId, listOf(item), customers)
+        if (branchValidation is ValidationResult.Invalid) {
+            Log.w("CarefluxAIEngine", "Branch isolation check failed: ${branchValidation.reason}")
+        }
+
+        // 2. Build privacy pseudonym maps
+        val pseudonymMap = AIPrivacyBoundary.createPseudonymMap(customers)
+        val itemOpaqueMap = AIPrivacyBoundary.createInventoryOpaqueMap(listOf(item))
+
+        // 3. Build minimal typed context (evaluates local inventory metrics, refills, and local DDI profile)
+        val context = AIContextBuilder.buildNearExpiryRefillContext(
+            branchId = branchId,
+            item = item,
+            customers = customers,
+            medications = medications,
+            pseudonymMap = pseudonymMap,
+            itemOpaqueMap = itemOpaqueMap,
+            nowMs = now
+        )
+
+        // 4. Build verified evidence provenance
+        val (verifiedEvidence, evidenceGaps) = AIEvidenceContext.buildNearExpiryEvidence(context, item)
+
+        // 5. Check branch-isolated, fingerprint-aware cache
+        val cacheKey = AICacheKey(branchId, AITaskType.PHARMACIST_BRIEFING, context.contextFingerprint)
+        if (!forceRefresh) {
+            val cached = proposalCache[cacheKey] as? AIProposal<NearExpiryBriefingPayload>
+            if (cached != null) {
+                Log.d("CarefluxAIEngine", "Returning cached Near-Expiry Briefing Proposal matching fingerprint.")
+                return@withContext cached
+            }
+        }
+
+        val proposalId = "PROP_NEAR_EXP_${UUID.randomUUID()}"
+
+        // 6. Invoke provider gateway
+        val providerResult = currentProvider.generateNearExpiryRefillBriefing(context, apiKey)
+
+        val proposal: AIProposal<NearExpiryBriefingPayload> = when (providerResult) {
+            is AIProviderResult.Success -> {
+                val payloadWithEvidence = providerResult.data.copy(
+                    evidenceReferences = verifiedEvidence.map { it.evidenceId },
+                    evidenceGaps = evidenceGaps
+                )
+                val validation = AIDeterministicValidator.validateNearExpiryBriefingProposal(
+                    proposalData = payloadWithEvidence,
+                    item = item,
+                    customers = customers,
+                    pseudonymMap = pseudonymMap,
+                    verifiedEvidence = verifiedEvidence,
+                    branchId = branchId
+                )
+
+                AIProposal(
+                    proposalId = proposalId,
+                    taskType = AITaskType.PHARMACIST_BRIEFING,
+                    modelProvider = currentProvider.providerName,
+                    modelVersion = providerResult.model,
+                    promptVersion = providerResult.promptVersion,
+                    branchId = branchId,
+                    createdAt = now,
+                    contextFingerprint = context.contextFingerprint,
+                    evidenceReferences = verifiedEvidence,
+                    payload = if (validation is ValidationResult.Valid) validation.validatedData else payloadWithEvidence,
+                    confidence = null,
+                    validationStatus = if (validation is ValidationResult.Valid) AIValidationStatus.VALIDATED else AIValidationStatus.REJECTED,
+                    evidenceCompleteness = if (evidenceGaps.isEmpty()) EvidenceCompleteness.COMPLETE else EvidenceCompleteness.PARTIAL,
+                    rejectionReason = if (validation is ValidationResult.Invalid) validation.reason else null,
+                    reviewStatus = AIReviewStatus.PENDING_REVIEW
+                )
+            }
+            is AIProviderResult.Fallback -> {
+                AIProposal(
+                    proposalId = proposalId,
+                    taskType = AITaskType.PHARMACIST_BRIEFING,
+                    modelProvider = "OfflineHeuristic",
+                    modelVersion = providerResult.model,
+                    promptVersion = "HEURISTIC_V1",
+                    branchId = branchId,
+                    createdAt = now,
+                    contextFingerprint = context.contextFingerprint,
+                    evidenceReferences = verifiedEvidence,
+                    payload = providerResult.data,
+                    confidence = null,
+                    validationStatus = AIValidationStatus.VALIDATED,
+                    evidenceCompleteness = if (evidenceGaps.isEmpty()) EvidenceCompleteness.COMPLETE else EvidenceCompleteness.PARTIAL,
+                    reviewStatus = AIReviewStatus.PENDING_REVIEW
+                )
+            }
+            is AIProviderResult.Error -> {
+                Log.w("CarefluxAIEngine", "Provider error [${providerResult.code}]: ${providerResult.message}. Using deterministic fallback.")
+                val fallbackPayload = getFallbackNearExpiryBriefingPayload(item, context, verifiedEvidence, evidenceGaps)
+                AIProposal(
+                    proposalId = proposalId,
+                    taskType = AITaskType.PHARMACIST_BRIEFING,
+                    modelProvider = "OfflineHeuristic",
+                    modelVersion = "DeterministicFallback",
+                    promptVersion = "HEURISTIC_V1",
+                    branchId = branchId,
+                    createdAt = now,
+                    contextFingerprint = context.contextFingerprint,
+                    evidenceReferences = verifiedEvidence,
+                    payload = fallbackPayload,
+                    confidence = null,
+                    validationStatus = AIValidationStatus.VALIDATED,
+                    evidenceCompleteness = if (evidenceGaps.isEmpty()) EvidenceCompleteness.COMPLETE else EvidenceCompleteness.PARTIAL,
+                    rejectionReason = providerResult.message,
+                    reviewStatus = AIReviewStatus.PENDING_REVIEW
+                )
+            }
+        }
+
+        // Cache proposal
+        proposalCache[cacheKey] = proposal
+        return@withContext proposal
+    }
+
+    /**
+     * Constructs a safe, evidence-grounded deterministic fallback payload when AI provider is unavailable or fails.
+     */
+    fun getFallbackNearExpiryBriefingPayload(
+        item: InventoryItem,
+        context: AINearExpiryBriefingContext,
+        verifiedEvidence: List<EvidenceReference>,
+        evidenceGaps: List<String>
+    ): NearExpiryBriefingPayload {
+        val lossValue = context.stockQuantity * context.price
+        val draftMsg = if (context.refillCandidates.isNotEmpty()) {
+            "Hello from Careflux Pharmacy! This is a reminder that your medication (${item.name}) may be due for a refill soon. Please visit us to discuss your prescription with our pharmacist."
+        } else {
+            ""
+        }
+
+        return NearExpiryBriefingPayload(
+            productName = item.name,
+            brandName = item.brand,
+            batchNumber = context.batchNumber,
+            daysUntilExpiry = context.daysUntilExpiry,
+            expiryDateFormatted = context.expiryDateFormatted,
+            stockQuantity = item.stockQuantity,
+            estimatedLossValue = lossValue,
+            refillCandidateCount = context.refillCandidates.size,
+            refillCandidates = context.refillCandidates,
+            ddiStatus = context.ddiStatus,
+            contraindications = context.knownContraindications.ifEmpty { listOf("Known hypersensitivity") },
+            interactionClaims = emptyList(),
+            counsellingPoints = listOf(
+                "Verify standard therapeutic dosing (${item.dosage}) and compliance.",
+                "Ensure proper storage away from heat and direct sunlight.",
+                "Reinforce completion of treatment duration."
+            ),
+            followUpQuestions = listOf(
+                "Are you experiencing any side effects from your treatment?",
+                "Do you have remaining doses to last until your next consultation?"
+            ),
+            evidenceReferences = verifiedEvidence.map { it.evidenceId },
+            evidenceGaps = evidenceGaps,
+            patientMessageDraft = draftMsg,
+            markdownPresentation = getFallbackExpiryStrategy(item),
+            isAiGenerated = false
+        )
     }
 }

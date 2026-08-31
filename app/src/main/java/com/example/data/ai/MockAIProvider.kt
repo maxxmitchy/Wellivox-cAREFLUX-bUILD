@@ -22,7 +22,8 @@ class MockAIProvider(
     var isRetryable: Boolean = false,
     var customInsightsResponse: AIResponse? = null,
     var customBriefingResponse: String? = null,
-    var customStructuredBriefingResponse: ClinicalBriefingProposalData? = null
+    var customStructuredBriefingResponse: ClinicalBriefingProposalData? = null,
+    var customNearExpiryBriefingResponse: NearExpiryBriefingPayload? = null
 ) : AIProvider {
 
     override val providerName: String = "MockAIProvider"
@@ -191,6 +192,71 @@ class MockAIProvider(
             model = simulatedModel,
             promptVersion = "MOCK_CAROUSEL_V1",
             latencyMs = simulatedLatencyMs
+        )
+    }
+
+    override suspend fun generateNearExpiryRefillBriefing(
+        context: AINearExpiryBriefingContext,
+        apiKey: String
+    ): AIProviderResult<NearExpiryBriefingPayload> {
+        if (shouldFail) {
+            return AIProviderResult.Error(
+                code = failureCode,
+                message = failureMessage,
+                isRetryable = isRetryable
+            )
+        }
+
+        val lossValue = context.stockQuantity * context.price
+        val data = customNearExpiryBriefingResponse ?: NearExpiryBriefingPayload(
+            productName = context.productName,
+            brandName = context.brandName,
+            batchNumber = context.batchNumber,
+            daysUntilExpiry = context.daysUntilExpiry,
+            expiryDateFormatted = context.expiryDateFormatted,
+            stockQuantity = context.stockQuantity,
+            estimatedLossValue = lossValue,
+            refillCandidateCount = context.refillCandidates.size,
+            refillCandidates = context.refillCandidates,
+            ddiStatus = context.ddiStatus,
+            contraindications = context.knownContraindications.ifEmpty { listOf("Known hypersensitivity") },
+            interactionClaims = emptyList(),
+            counsellingPoints = listOf(
+                "Verify correct dosage (${context.dosage}) and adherence schedule.",
+                "Ensure patient stores medication appropriately away from heat and moisture.",
+                "Reinforce completion of the full prescribed course."
+            ),
+            followUpQuestions = listOf(
+                "Are you experiencing any unexpected side effects or dizziness?",
+                "Do you have sufficient supply until your next scheduled clinic visit?"
+            ),
+            evidenceReferences = listOf(
+                "EVID_INV_${context.opaqueItemId}_mock",
+                "EVID_BATCH_${context.batchNumber.take(8)}_mock",
+                "EVID_DDI_${context.opaqueItemId}_mock"
+            ) + context.refillCandidates.map { "EVID_REFILL_${it.pseudonymId}_mock" },
+            evidenceGaps = emptyList(),
+            patientMessageDraft = if (context.refillCandidates.isNotEmpty()) {
+                "Hello from Careflux Pharmacy! This is a friendly reminder that your prescription for ${context.productName} may be due for a refill soon. Please visit or contact us to arrange your convenient refill."
+            } else {
+                ""
+            },
+            markdownPresentation = """
+                # CLINICAL BRIEFING: ${context.productName} (${context.brandName.ifEmpty { "Generic" }})
+                - **Batch Identity**: ${context.batchNumber} | **Expiry**: ${context.expiryDateFormatted} (${context.daysUntilExpiry} days remaining)
+                - **Current Branch Stock**: ${context.stockQuantity} ${context.unitForm}s (Estimated Loss Exposure: ₦${"%,.2f".format(lossValue)})
+                - **Clinical DDI Screening**: ${context.ddiStatus} (${context.knownContraindications.joinToString().ifEmpty { "None detected" }})
+                - **Identified Refill Opportunities**: ${context.refillCandidates.size} active patient(s) in branch
+            """.trimIndent(),
+            isAiGenerated = true
+        )
+
+        return AIProviderResult.Success(
+            data = data,
+            model = simulatedModel,
+            promptVersion = "MOCK_NEAR_EXPIRY_V1",
+            latencyMs = simulatedLatencyMs,
+            evidenceReferences = data.evidenceReferences
         )
     }
 }

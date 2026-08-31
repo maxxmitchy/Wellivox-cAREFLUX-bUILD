@@ -75,4 +75,12 @@ interface AIProvider {
         theme: String,
         apiKey: String
     ): AIProviderResult<CarouselResponse>
+
+    /**
+     * Generates Near-Expiry Pharmacist Clinical Briefing & Refill Draft Assistant payload.
+     */
+    suspend fun generateNearExpiryRefillBriefing(
+        context: AINearExpiryBriefingContext,
+        apiKey: String
+    ): AIProviderResult<NearExpiryBriefingPayload>
 }

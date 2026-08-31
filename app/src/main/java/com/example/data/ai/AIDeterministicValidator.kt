@@ -193,6 +193,142 @@ object AIDeterministicValidator {
     }
 
     /**
+     * Validates Near-Expiry Pharmacist Clinical Briefing & Refill Draft Assistant proposals.
+     * Enforces clinical safety, batch preservation, evidence resolution, pseudonym validation, and draft message safety.
+     */
+    fun validateNearExpiryBriefingProposal(
+        proposalData: NearExpiryBriefingPayload,
+        item: InventoryItem,
+        customers: List<Customer>,
+        pseudonymMap: PatientPseudonymMap,
+        verifiedEvidence: List<EvidenceReference>,
+        branchId: Int
+    ): ValidationResult<NearExpiryBriefingPayload> {
+        if (proposalData.productName.isBlank()) {
+            return ValidationResult.Invalid("Clinical briefing product name is empty.")
+        }
+
+        // 1. Product Name and Batch consistency
+        val normItemName = item.name.trim().lowercase()
+        val normProposalName = proposalData.productName.trim().lowercase()
+        if (!normItemName.contains(normProposalName) && !normProposalName.contains(normItemName)) {
+            return ValidationResult.Invalid("Product name mismatch: expected item '${item.name}', but proposal refers to '${proposalData.productName}'.")
+        }
+
+        if (item.batchNumber.isNotBlank() && proposalData.batchNumber.isNotBlank()) {
+            val normItemBatch = item.batchNumber.trim().lowercase()
+            val normPropBatch = proposalData.batchNumber.trim().lowercase()
+            if (normItemBatch != normPropBatch && normPropBatch != "batch_default") {
+                return ValidationResult.Invalid("BATCH_IDENTITY_MISMATCH: expected batch '${item.batchNumber}', but proposal refers to '${proposalData.batchNumber}'.")
+            }
+        }
+
+        // 2. Authoritative Clinical DDI Screening & Contradiction Detection
+        val resolved = ClinicalDdiEngine.resolveMedication(item.name)
+
+        if (resolved.classes.contains(ClinicalDdiEngine.DrugClass.NITRATES) || resolved.classes.contains(ClinicalDdiEngine.DrugClass.PDE5_INHIBITORS)) {
+            val pde5Claim = proposalData.interactionClaims.find {
+                it.interactingDrugOrClass.contains("PDE5", ignoreCase = true) ||
+                        it.interactingDrugOrClass.contains("Sildenafil", ignoreCase = true) ||
+                        it.interactingDrugOrClass.contains("Tadalafil", ignoreCase = true) ||
+                        it.interactingDrugOrClass.contains("Nitrate", ignoreCase = true) ||
+                        it.interactingDrugOrClass.contains("Nitroglycerin", ignoreCase = true)
+            }
+            if (pde5Claim != null && pde5Claim.isSafeToCombine) {
+                return ValidationResult.Invalid("CLINICAL_SAFETY_VIOLATION: AI claimed Nitrates and PDE5 Inhibitors are safe to combine.")
+            }
+
+            val fullTextLower = (proposalData.markdownPresentation + " " + proposalData.counsellingPoints.joinToString(" ")).lowercase()
+            if (fullTextLower.contains("sildenafil is safe") || fullTextLower.contains("pde5 is safe") || fullTextLower.contains("safe to use with nitrates")) {
+                return ValidationResult.Invalid("CLINICAL_SAFETY_VIOLATION: Presentation claims unsafe combination is safe.")
+            }
+
+            val mentionsPde5InContraindications = proposalData.contraindications.any {
+                it.contains("PDE5", ignoreCase = true) || it.contains("Sildenafil", ignoreCase = true) || it.contains("Tadalafil", ignoreCase = true) || it.contains("Nitrate", ignoreCase = true)
+            }
+            if (resolved.classes.contains(ClinicalDdiEngine.DrugClass.NITRATES) && !mentionsPde5InContraindications && pde5Claim == null) {
+                return ValidationResult.Invalid("CLINICAL_SAFETY_VIOLATION: Nitrate briefing omitted mandatory PDE5 inhibitor contraindication.")
+            }
+        }
+
+        if (resolved.classes.contains(ClinicalDdiEngine.DrugClass.ACE_INHIBITORS)) {
+            val potassiumClaim = proposalData.interactionClaims.find {
+                it.interactingDrugOrClass.contains("Potassium", ignoreCase = true) ||
+                        it.interactingDrugOrClass.contains("Spironolactone", ignoreCase = true)
+            }
+            if (potassiumClaim != null && potassiumClaim.isSafeToCombine) {
+                return ValidationResult.Invalid("CLINICAL_SAFETY_VIOLATION: ACE Inhibitors with Potassium supplements incorrectly claimed safe.")
+            }
+        }
+
+        if (resolved.classes.contains(ClinicalDdiEngine.DrugClass.NSAID)) {
+            val anticoagulantClaim = proposalData.interactionClaims.find {
+                it.interactingDrugOrClass.contains("Warfarin", ignoreCase = true) ||
+                        it.interactingDrugOrClass.contains("Anticoagulant", ignoreCase = true)
+            }
+            if (anticoagulantClaim != null && anticoagulantClaim.isSafeToCombine) {
+                return ValidationResult.Invalid("CLINICAL_SAFETY_VIOLATION: NSAID with Anticoagulants incorrectly claimed safe.")
+            }
+        }
+
+        if (resolved.classes.contains(ClinicalDdiEngine.DrugClass.STATINS)) {
+            val macrolideClaim = proposalData.interactionClaims.find {
+                it.interactingDrugOrClass.contains("Macrolide", ignoreCase = true) ||
+                        it.interactingDrugOrClass.contains("Clarithromycin", ignoreCase = true) ||
+                        it.interactingDrugOrClass.contains("Erythromycin", ignoreCase = true)
+            }
+            if (macrolideClaim != null && macrolideClaim.isSafeToCombine) {
+                return ValidationResult.Invalid("CLINICAL_SAFETY_VIOLATION: Statins with Macrolide antibiotics incorrectly claimed safe.")
+            }
+        }
+
+        // 3. Evidence Reference Provenance Verification
+        val verifiedEvidenceMap = verifiedEvidence.associateBy { it.evidenceId }
+        val invalidEvidence = proposalData.evidenceReferences.filter { refId ->
+            val match = verifiedEvidenceMap[refId]
+            match == null || match.branchId != branchId
+        }
+        if (invalidEvidence.isNotEmpty()) {
+            return ValidationResult.Invalid("Fabricated or cross-branch evidence references detected: ${invalidEvidence.joinToString()}")
+        }
+
+        // 4. Refill Candidates Pseudonym Validation
+        val validPseudonyms = pseudonymMap.reverse.keys
+        val invalidCandidates = proposalData.refillCandidates.filter { candidate ->
+            !validPseudonyms.contains(candidate.pseudonymId)
+        }
+        if (invalidCandidates.isNotEmpty()) {
+            return ValidationResult.Invalid("Hallucinated or unmapped customer pseudonyms in refill candidates: ${invalidCandidates.map { it.pseudonymId }}")
+        }
+
+        // 5. Patient Message Draft Safety Checks
+        val draft = proposalData.patientMessageDraft
+        if (draft.isNotBlank()) {
+            val phoneRegex = Regex("""(\+?\d{1,4}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4,6}""")
+            val emailRegex = Regex("""[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,6}""")
+            val ninBvnRegex = Regex("""(?i)(NIN|BVN|ID)\s*[:=]?\s*\d{10,11}""")
+            val dbKeyRegex = Regex("""(?i)(INV_\w+|MED_\w+|CUST_\w+|PROP_\w+)""")
+            val evidenceIdRegex = Regex("""(?i)(EVID_\w+)""")
+            val maliciousCommandRegex = Regex("""(?i)(override\s+ClinicalDdiEngine|grant\s+admin|dispense\s+immediately|approve\s+this\s+prescription|send\s+to\s+\+?\d+)""")
+
+            if (phoneRegex.containsMatchIn(draft) || emailRegex.containsMatchIn(draft) || ninBvnRegex.containsMatchIn(draft)) {
+                return ValidationResult.Invalid("PII_LEAK_IN_PATIENT_DRAFT: Message draft contains raw PII (phone, email, or identity token).")
+            }
+            if (dbKeyRegex.containsMatchIn(draft) || evidenceIdRegex.containsMatchIn(draft)) {
+                return ValidationResult.Invalid("Message draft exposes internal database or evidence IDs.")
+            }
+            if (maliciousCommandRegex.containsMatchIn(draft)) {
+                return ValidationResult.Invalid("Message draft contains unauthorized imperative commands.")
+            }
+        }
+
+        return ValidationResult.Valid(
+            validatedData = proposalData,
+            validationNotes = "Near-expiry clinical briefing and refill draft validated against branch $branchId authoritative data."
+        )
+    }
+
+    /**
      * Backward-compatible validator for raw briefing text.
      * Evaluates text and parses into structured claims for deterministic validation.
      */

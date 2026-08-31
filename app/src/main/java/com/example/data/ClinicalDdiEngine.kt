@@ -313,4 +313,20 @@ object ClinicalDdiEngine {
 
         return triggeredWarnings.distinct()
     }
+
+    /**
+     * Returns known contraindicated drug classes for a given medication name.
+     */
+    fun getKnownContraindicatedClasses(medicationName: String): List<String> {
+        val resolved = resolveMedication(medicationName)
+        val result = mutableListOf<String>()
+        for (rule in classRules) {
+            if (resolved.classes.contains(rule.classA)) {
+                result.add(rule.classB.name.replace("_", " "))
+            } else if (resolved.classes.contains(rule.classB)) {
+                result.add(rule.classA.name.replace("_", " "))
+            }
+        }
+        return result.distinct()
+    }
 }
