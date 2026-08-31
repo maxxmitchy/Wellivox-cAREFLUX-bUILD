@@ -6,6 +6,8 @@ import com.example.data.TwilioRetrofitClient
 
 /**
  * Twilio implementation of MessagingTransportGateway.
+ * Provides authenticated, fail-safe SMS and WhatsApp dispatch,
+ * robust error classification, and remote delivery status reconciliation.
  */
 class TwilioMessagingTransport : MessagingTransportGateway {
 
@@ -16,8 +18,20 @@ class TwilioMessagingTransport : MessagingTransportGateway {
 
     override suspend fun dispatchSms(request: OutboundMessageRequest): TransportDispatchResult {
         return try {
-            val authHeader = TwilioConstants.getBasicAuthHeader()
             val accountSid = TwilioConstants.ACCOUNT_SID
+            val authToken = TwilioConstants.AUTH_TOKEN
+
+            if (accountSid.isBlank() || authToken.isBlank()) {
+                return TransportDispatchResult.Failed(
+                    error = "Twilio credentials unavailable. Configure TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.",
+                    isRetryable = false,
+                    errorCode = "CREDENTIALS_MISSING",
+                    provider = PROVIDER_NAME,
+                    errorCategory = MessagingErrorCategory.AUTHENTICATION_FAILURE
+                )
+            }
+
+            val authHeader = TwilioConstants.getBasicAuthHeader()
 
             val response = TwilioRetrofitClient.service.sendSms(
                 accountSid = accountSid,
@@ -37,29 +51,45 @@ class TwilioMessagingTransport : MessagingTransportGateway {
             } else {
                 val errorCode = response.errorCode?.toString()
                 val isRetryable = isRetryableTwilioError(response.errorCode)
+                val category = classifyTwilioError(response.errorCode, response.errorMessage)
                 TransportDispatchResult.Failed(
                     error = response.errorMessage ?: "Unknown Twilio SMS Error",
                     isRetryable = isRetryable,
                     errorCode = errorCode,
-                    provider = PROVIDER_NAME
+                    provider = PROVIDER_NAME,
+                    errorCategory = category
                 )
             }
         } catch (e: Exception) {
             Log.e(TAG, "Twilio SMS dispatch exception", e)
             val isRetryable = isRetryableException(e)
+            val category = classifyException(e)
             TransportDispatchResult.Failed(
                 error = e.localizedMessage ?: "Twilio SMS Network Exception",
                 isRetryable = isRetryable,
                 errorCode = "EXCEPTION",
-                provider = PROVIDER_NAME
+                provider = PROVIDER_NAME,
+                errorCategory = category
             )
         }
     }
 
     override suspend fun dispatchWhatsApp(request: OutboundMessageRequest): TransportDispatchResult {
         return try {
-            val authHeader = TwilioConstants.getBasicAuthHeader()
             val accountSid = TwilioConstants.ACCOUNT_SID
+            val authToken = TwilioConstants.AUTH_TOKEN
+
+            if (accountSid.isBlank() || authToken.isBlank()) {
+                return TransportDispatchResult.Failed(
+                    error = "Twilio credentials unavailable. Configure TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.",
+                    isRetryable = false,
+                    errorCode = "CREDENTIALS_MISSING",
+                    provider = PROVIDER_NAME,
+                    errorCategory = MessagingErrorCategory.AUTHENTICATION_FAILURE
+                )
+            }
+
+            val authHeader = TwilioConstants.getBasicAuthHeader()
             val waTo = if (request.recipientPhone.startsWith("whatsapp:")) request.recipientPhone else "whatsapp:${request.recipientPhone}"
             val waFrom = TwilioConstants.WHATSAPP_SENDER
 
@@ -91,32 +121,96 @@ class TwilioMessagingTransport : MessagingTransportGateway {
             } else {
                 val errorCode = response.errorCode?.toString()
                 val isRetryable = isRetryableTwilioError(response.errorCode)
+                val category = classifyTwilioError(response.errorCode, response.errorMessage)
                 TransportDispatchResult.Failed(
                     error = response.errorMessage ?: "Unknown Twilio WhatsApp Error",
                     isRetryable = isRetryable,
                     errorCode = errorCode,
-                    provider = PROVIDER_NAME
+                    provider = PROVIDER_NAME,
+                    errorCategory = category
                 )
             }
         } catch (e: Exception) {
             Log.e(TAG, "Twilio WhatsApp dispatch exception", e)
             val isRetryable = isRetryableException(e)
+            val category = classifyException(e)
             TransportDispatchResult.Failed(
                 error = e.localizedMessage ?: "Twilio WhatsApp Network Exception",
                 isRetryable = isRetryable,
                 errorCode = "EXCEPTION",
-                provider = PROVIDER_NAME
+                provider = PROVIDER_NAME,
+                errorCategory = category
             )
         }
     }
 
-    private fun isRetryableTwilioError(errorCode: Int?): Boolean {
+    override suspend fun queryDeliveryStatus(providerMessageId: String): DeliveryStatusResult {
+        return try {
+            val accountSid = TwilioConstants.ACCOUNT_SID
+            val authToken = TwilioConstants.AUTH_TOKEN
+
+            if (accountSid.isBlank() || authToken.isBlank()) {
+                return DeliveryStatusResult.StatusUnknown(
+                    providerMessageId = providerMessageId,
+                    reason = "Twilio credentials missing"
+                )
+            }
+
+            val authHeader = TwilioConstants.getBasicAuthHeader()
+            val response = TwilioRetrofitClient.service.getMessageStatus(
+                accountSid = accountSid,
+                messageSid = providerMessageId,
+                authHeader = authHeader
+            )
+
+            val rawStatus = response.status?.lowercase()
+            val normalizedStatus = when (rawStatus) {
+                "queued", "accepted" -> "QUEUED"
+                "sending" -> "SENDING"
+                "sent" -> "SENT"
+                "delivered" -> "DELIVERED"
+                "undelivered" -> "UNDELIVERED"
+                "failed" -> "FAILED"
+                else -> "UNKNOWN"
+            }
+            val isTerminal = normalizedStatus == "DELIVERED" || normalizedStatus == "FAILED" || normalizedStatus == "UNDELIVERED"
+
+            DeliveryStatusResult.StatusKnown(
+                providerMessageId = providerMessageId,
+                status = normalizedStatus,
+                rawStatus = response.status,
+                errorCode = response.errorCode?.toString(),
+                errorMessage = response.errorMessage,
+                isTerminal = isTerminal
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Twilio delivery status query exception", e)
+            DeliveryStatusResult.StatusUnknown(
+                providerMessageId = providerMessageId,
+                reason = e.localizedMessage ?: "Status query failed"
+            )
+        }
+    }
+
+    fun isRetryableTwilioError(errorCode: Int?): Boolean {
         if (errorCode == null) return true
         return when (errorCode) {
             429, 20429 -> true // Rate limit
             500, 503, 504 -> true // Server error / gateway timeout
             20003, 20005 -> true // Temporary degradation
-            else -> false // 21211 (invalid number), 21614 (not mobile), 63001 (channel not approved), etc.
+            else -> false // 21211 (invalid number), 21614 (not mobile), 63001 (channel not approved), 20001, 20002, etc.
+        }
+    }
+
+    fun classifyTwilioError(errorCode: Int?, errorMessage: String?): MessagingErrorCategory {
+        if (errorCode == null) return MessagingErrorCategory.UNKNOWN_PROVIDER_ERROR
+        return when (errorCode) {
+            20001, 20002, 20003, 401, 403 -> MessagingErrorCategory.AUTHENTICATION_FAILURE
+            21211, 21614, 21408 -> MessagingErrorCategory.INVALID_RECIPIENT
+            429, 20429 -> MessagingErrorCategory.RATE_LIMITED
+            500, 503, 504, 20005 -> MessagingErrorCategory.TEMPORARY_PROVIDER_FAILURE
+            63001, 63003, 63016, 21610 -> MessagingErrorCategory.POLICY_REJECTED
+            else -> MessagingErrorCategory.PERMANENT_PROVIDER_FAILURE
         }
     }
 
@@ -127,6 +221,21 @@ class TwilioMessagingTransport : MessagingTransportGateway {
                msg.contains("host") ||
                msg.contains("502") ||
                msg.contains("503") ||
-               msg.contains("504")
+               msg.contains("504") ||
+               msg.contains("429")
+    }
+
+    private fun classifyException(e: Exception): MessagingErrorCategory {
+        val msg = e.message?.lowercase() ?: ""
+        return when {
+            msg.contains("auth") || msg.contains("credential") || msg.contains("401") || msg.contains("403") ->
+                MessagingErrorCategory.AUTHENTICATION_FAILURE
+            msg.contains("429") || msg.contains("rate") ->
+                MessagingErrorCategory.RATE_LIMITED
+            msg.contains("timeout") || msg.contains("connection") || msg.contains("host") ->
+                MessagingErrorCategory.NETWORK_FAILURE
+            else ->
+                MessagingErrorCategory.TEMPORARY_PROVIDER_FAILURE
+        }
     }
 }

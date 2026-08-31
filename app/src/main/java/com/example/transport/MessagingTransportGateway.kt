@@ -1,6 +1,38 @@
 package com.example.transport
 
 /**
+ * Message channel identifier.
+ */
+enum class MessageChannel(val channelName: String) {
+    SMS("SMS"),
+    WHATSAPP("WHATSAPP");
+
+    companion object {
+        fun fromString(value: String): MessageChannel {
+            return when (value.trim().uppercase()) {
+                "WHATSAPP" -> WHATSAPP
+                else -> SMS
+            }
+        }
+    }
+}
+
+/**
+ * Deterministic error category for provider dispatch failures.
+ */
+enum class MessagingErrorCategory {
+    AUTHENTICATION_FAILURE,
+    INVALID_RECIPIENT,
+    RATE_LIMITED,
+    TEMPORARY_PROVIDER_FAILURE,
+    PERMANENT_PROVIDER_FAILURE,
+    NETWORK_FAILURE,
+    POLICY_REJECTED,
+    DUPLICATE,
+    UNKNOWN_PROVIDER_ERROR
+}
+
+/**
  * Result of a message dispatch attempt through a transport adapter.
  */
 sealed class TransportDispatchResult {
@@ -15,12 +47,32 @@ sealed class TransportDispatchResult {
         val error: String,
         val isRetryable: Boolean,
         val errorCode: String? = null,
-        val provider: String
+        val provider: String,
+        val errorCategory: MessagingErrorCategory = if (isRetryable) MessagingErrorCategory.TEMPORARY_PROVIDER_FAILURE else MessagingErrorCategory.PERMANENT_PROVIDER_FAILURE
     ) : TransportDispatchResult()
 
     data class Blocked(
         val reason: String
     ) : TransportDispatchResult()
+}
+
+/**
+ * Normalized status query result for downstream reconciliation.
+ */
+sealed class DeliveryStatusResult {
+    data class StatusKnown(
+        val providerMessageId: String,
+        val status: String, // "QUEUED", "SENT", "DELIVERED", "FAILED", "UNDELIVERED"
+        val rawStatus: String?,
+        val errorCode: String? = null,
+        val errorMessage: String? = null,
+        val isTerminal: Boolean = false
+    ) : DeliveryStatusResult()
+
+    data class StatusUnknown(
+        val providerMessageId: String,
+        val reason: String
+    ) : DeliveryStatusResult()
 }
 
 /**
@@ -55,6 +107,7 @@ data class OutboundMessageRequest(
 interface MessagingTransportGateway {
     suspend fun dispatchSms(request: OutboundMessageRequest): TransportDispatchResult
     suspend fun dispatchWhatsApp(request: OutboundMessageRequest): TransportDispatchResult
+    suspend fun queryDeliveryStatus(providerMessageId: String): DeliveryStatusResult
 }
 
 /**

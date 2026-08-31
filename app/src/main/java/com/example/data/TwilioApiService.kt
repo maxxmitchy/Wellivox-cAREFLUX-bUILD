@@ -53,4 +53,11 @@ interface TwilioApiService {
         @Field("From") from: String,
         @Field("Body") body: String
     ): TwilioMessageResponse
+
+    @retrofit2.http.GET("2010-04-01/Accounts/{accountSid}/Messages/{messageSid}.json")
+    suspend fun getMessageStatus(
+        @Path("accountSid") accountSid: String,
+        @Path("messageSid") messageSid: String,
+        @Header("Authorization") authHeader: String
+    ): TwilioMessageResponse
 }

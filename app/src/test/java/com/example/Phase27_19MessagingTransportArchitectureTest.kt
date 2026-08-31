@@ -57,6 +57,14 @@ class Phase27_19MessagingTransportArchitectureTest {
             dispatchedRequests.add(request)
             return nextWhatsAppResult
         }
+
+        override suspend fun queryDeliveryStatus(providerMessageId: String): DeliveryStatusResult {
+            return DeliveryStatusResult.StatusKnown(
+                providerMessageId = providerMessageId,
+                status = "SENT",
+                rawStatus = "sent"
+            )
+        }
     }
 
     @Before

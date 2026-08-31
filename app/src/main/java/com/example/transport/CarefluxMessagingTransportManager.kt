@@ -99,7 +99,11 @@ class CarefluxMessagingTransportManager(
             messageContent = request.messageContent,
             deliveryStatus = "QUEUED",
             timestamp = System.currentTimeMillis(),
-            gatewayUsed = if (transportGateway is TwilioMessagingTransport) "Twilio" else "MockTransport",
+            gatewayUsed = when (transportGateway) {
+                is TwilioMessagingTransport -> TwilioMessagingTransport.PROVIDER_NAME
+                is MockMessagingProvider -> MockMessagingProvider.PROVIDER_NAME
+                else -> "MockTransport"
+            },
             channel = request.channel.uppercase(),
             messageType = request.messageType,
             version = 1L
@@ -169,6 +173,162 @@ class CarefluxMessagingTransportManager(
                     providerMessageId = null,
                     errorMessage = dispatchResult.reason,
                     isRetryAttempt = false,
+                    clientTransactionId = statusTxId,
+                    branchId = branchId,
+                    userUid = userUid
+                )
+            }
+        }
+
+        return@withContext dispatchResult
+    }
+
+    suspend fun reconcileDeliveryStatus(
+        logId: Int,
+        userUid: String,
+        branchId: String
+    ): DeliveryStatusResult = withContext(Dispatchers.IO) {
+        val currentLog = dao.getSmsLogById(logId)
+            ?: return@withContext DeliveryStatusResult.StatusUnknown(logId.toString(), "Log not found")
+
+        if (currentLog.branchId != branchId) {
+            throw SecurityException("Branch mismatch for log $logId: ${currentLog.branchId} vs $branchId")
+        }
+
+        val providerSid = currentLog.twilioSid
+        if (providerSid.isNullOrBlank()) {
+            return@withContext DeliveryStatusResult.StatusUnknown(logId.toString(), "No provider message SID recorded")
+        }
+
+        val statusResult = transportGateway.queryDeliveryStatus(providerSid)
+        if (statusResult is DeliveryStatusResult.StatusKnown) {
+            val statusTxId = TransportIdentityDerivation.deriveStatusTransactionId(
+                originalClientTransactionId = currentLog.clientTransactionId,
+                status = statusResult.status,
+                targetVersion = currentLog.version + 1L
+            )
+            dao.executeOutboundMessageStatusUpdateTransaction(
+                id = currentLog.id,
+                newStatus = statusResult.status,
+                providerMessageId = providerSid,
+                errorMessage = statusResult.errorMessage,
+                isRetryAttempt = false,
+                clientTransactionId = statusTxId,
+                branchId = branchId,
+                userUid = userUid
+            )
+        }
+        return@withContext statusResult
+    }
+
+    suspend fun retryTransientFailure(
+        logId: Int,
+        maxRetries: Int = 3,
+        userUid: String,
+        branchId: String
+    ): TransportDispatchResult = withContext(Dispatchers.IO) {
+        val currentLog = dao.getSmsLogById(logId)
+            ?: throw IllegalArgumentException("Outbound log $logId not found")
+
+        if (currentLog.branchId != branchId) {
+            throw SecurityException("Branch mismatch for log $logId: ${currentLog.branchId} vs $branchId")
+        }
+
+        if (currentLog.deliveryStatus.uppercase() != "TRANSIENT_FAILED" && currentLog.deliveryStatus.uppercase() != "QUEUED") {
+            throw IllegalStateException("Cannot retry message in state ${currentLog.deliveryStatus}")
+        }
+
+        if (currentLog.retryCount >= maxRetries) {
+            val terminalFailedTxId = TransportIdentityDerivation.deriveStatusTransactionId(
+                originalClientTransactionId = currentLog.clientTransactionId,
+                status = "FAILED",
+                targetVersion = currentLog.version + 1L
+            )
+            dao.executeOutboundMessageStatusUpdateTransaction(
+                id = currentLog.id,
+                newStatus = "FAILED",
+                providerMessageId = currentLog.twilioSid,
+                errorMessage = "Exceeded maximum retry limit ($maxRetries)",
+                isRetryAttempt = true,
+                clientTransactionId = terminalFailedTxId,
+                branchId = branchId,
+                userUid = userUid
+            )
+            return@withContext TransportDispatchResult.Failed(
+                error = "Exceeded maximum retry limit ($maxRetries)",
+                isRetryable = false,
+                errorCode = "MAX_RETRIES_EXCEEDED",
+                provider = currentLog.gatewayUsed,
+                errorCategory = MessagingErrorCategory.PERMANENT_PROVIDER_FAILURE
+            )
+        }
+
+        val request = OutboundMessageRequest(
+            globalId = currentLog.globalId,
+            clientTransactionId = currentLog.clientTransactionId,
+            branchId = currentLog.branchId,
+            originatingUserUid = userUid,
+            recipientPhone = currentLog.recipientPhone,
+            messageContent = currentLog.messageContent,
+            channel = currentLog.channel,
+            messageType = currentLog.messageType,
+            version = currentLog.version + 1L
+        )
+
+        val dispatchResult = if (request.channel.equals("WHATSAPP", ignoreCase = true)) {
+            transportGateway.dispatchWhatsApp(request)
+        } else {
+            transportGateway.dispatchSms(request)
+        }
+
+        when (dispatchResult) {
+            is TransportDispatchResult.Success -> {
+                val statusTxId = TransportIdentityDerivation.deriveStatusTransactionId(
+                    originalClientTransactionId = request.clientTransactionId,
+                    status = "SENT",
+                    targetVersion = currentLog.version + 1L
+                )
+                dao.executeOutboundMessageStatusUpdateTransaction(
+                    id = currentLog.id,
+                    newStatus = "SENT",
+                    providerMessageId = dispatchResult.providerMessageId,
+                    errorMessage = null,
+                    isRetryAttempt = true,
+                    clientTransactionId = statusTxId,
+                    branchId = branchId,
+                    userUid = userUid
+                )
+            }
+            is TransportDispatchResult.Failed -> {
+                val newStatus = if (dispatchResult.isRetryable && (currentLog.retryCount + 1) < maxRetries) "TRANSIENT_FAILED" else "FAILED"
+                val statusTxId = TransportIdentityDerivation.deriveStatusTransactionId(
+                    originalClientTransactionId = request.clientTransactionId,
+                    status = newStatus,
+                    targetVersion = currentLog.version + 1L
+                )
+                dao.executeOutboundMessageStatusUpdateTransaction(
+                    id = currentLog.id,
+                    newStatus = newStatus,
+                    providerMessageId = null,
+                    errorMessage = dispatchResult.error,
+                    isRetryAttempt = true,
+                    clientTransactionId = statusTxId,
+                    branchId = branchId,
+                    userUid = userUid
+                )
+            }
+            is TransportDispatchResult.Blocked -> {
+                val statusTxId = TransportIdentityDerivation.deriveStatusTransactionId(
+                    originalClientTransactionId = request.clientTransactionId,
+                    status = "FAILED",
+                    targetVersion = currentLog.version + 1L
+                )
+                dao.executeOutboundMessageStatusUpdateTransaction(
+                    id = currentLog.id,
+                    newStatus = "FAILED",
+                    providerMessageId = null,
+                    errorMessage = dispatchResult.reason,
+                    isRetryAttempt = true,
                     clientTransactionId = statusTxId,
                     branchId = branchId,
                     userUid = userUid

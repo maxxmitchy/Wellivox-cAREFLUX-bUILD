@@ -10,35 +10,43 @@ import java.util.concurrent.TimeUnit
 
 object TwilioConstants {
     val ACCOUNT_SID: String
-        get() = runCatching { BuildConfig.TWILIO_ACCOUNT_SID }.getOrNull()?.ifBlank { null }
+        get() = runCatching { BuildConfig.TWILIO_ACCOUNT_SID }.getOrNull()
+            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
             ?: ""
 
     val AUTH_TOKEN: String
-        get() = runCatching { BuildConfig.TWILIO_AUTH_TOKEN }.getOrNull()?.ifBlank { null }
+        get() = runCatching { BuildConfig.TWILIO_AUTH_TOKEN }.getOrNull()
+            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
             ?: ""
 
     val API_KEY_SID: String
-        get() = runCatching { BuildConfig.TWILIO_API_KEY_SID }.getOrNull()?.ifBlank { null }
+        get() = runCatching { BuildConfig.TWILIO_API_KEY_SID }.getOrNull()
+            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
             ?: ""
 
     val API_KEY_SECRET: String
-        get() = runCatching { BuildConfig.TWILIO_API_KEY_SECRET }.getOrNull()?.ifBlank { null }
+        get() = runCatching { BuildConfig.TWILIO_API_KEY_SECRET }.getOrNull()
+            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
             ?: ""
 
     val SMS_NUMBER: String
-        get() = runCatching { BuildConfig.TWILIO_SMS_NUMBER }.getOrNull()?.ifBlank { null }
+        get() = runCatching { BuildConfig.TWILIO_SMS_NUMBER }.getOrNull()
+            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
             ?: "+17372212163"
 
     val WHATSAPP_SENDER: String
-        get() = runCatching { BuildConfig.TWILIO_WHATSAPP_SENDER }.getOrNull()?.ifBlank { null }
+        get() = runCatching { BuildConfig.TWILIO_WHATSAPP_SENDER }.getOrNull()
+            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
             ?: "whatsapp:+17372212163"
 
     val TEMPLATE_REFILL_SID: String
-        get() = runCatching { BuildConfig.TWILIO_TEMPLATE_REFILL_SID }.getOrNull()?.ifBlank { null }
+        get() = runCatching { BuildConfig.TWILIO_TEMPLATE_REFILL_SID }.getOrNull()
+            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
             ?: "HXfe5ab5f00277942d4d4200328b4d403c"
 
     val TEMPLATE_NOTIF_SID: String
-        get() = runCatching { BuildConfig.TWILIO_TEMPLATE_NOTIF_SID }.getOrNull()?.ifBlank { null }
+        get() = runCatching { BuildConfig.TWILIO_TEMPLATE_NOTIF_SID }.getOrNull()
+            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
             ?: "HXa9d0fd6215858003e64aae6f151ea1e7"
 
     fun getBasicAuthHeader(): String {
