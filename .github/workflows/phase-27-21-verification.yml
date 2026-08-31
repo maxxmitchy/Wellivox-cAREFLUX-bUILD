@@ -94,7 +94,9 @@ jobs:
           skipped = int(root.attrib.get("skipped", "0"))
           print(f"Phase 27.20A tests={tests} failures={failures} errors={errors} skipped={skipped}")
 
-          if tests != 14 or failures or errors or skipped:
+          # Phase 27.20A now contains 15 tests after the fail-closed
+          # branch-isolation regression test was added.
+          if tests != 15 or failures or errors or skipped:
               sys.exit(1)
 
       - name: Run Phase 27.21 Near-Expiry Capability Tests
