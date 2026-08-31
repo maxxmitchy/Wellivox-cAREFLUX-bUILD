@@ -297,6 +297,98 @@ class Phase27_20AAIArchitectureTest {
         assertTrue("Must pass validation", compliantResult is ValidationResult.Valid)
     }
 
+    @Test
+    fun testClinicalValidation_RejectsProductMismatchAndUnknownMedication() {
+        val amlodipineItem = createInventoryItem(id = 10, name = "Amlodipine 5mg", category = "Antihypertensive")
+
+        // 1. Proposal refers to completely wrong product -> REJECT
+        val mismatchedData = ClinicalBriefingProposalData(
+            productName = "Ciprofloxacin 500mg", // Wrong product!
+            brandName = "Cipro",
+            activeIngredients = listOf("Ciprofloxacin"),
+            drugClasses = listOf("Fluoroquinolones"),
+            markdownPresentation = "Antibiotic briefing."
+        )
+
+        val mismatchResult = AIDeterministicValidator.validateClinicalBriefingClaims(mismatchedData, amlodipineItem)
+        assertTrue(mismatchResult is ValidationResult.Invalid)
+        assertTrue((mismatchResult as ValidationResult.Invalid).reason.contains("Product name mismatch"))
+
+        // 2. Empty product name -> REJECT
+        val emptyData = ClinicalBriefingProposalData(
+            productName = "",
+            brandName = "",
+            activeIngredients = emptyList(),
+            drugClasses = emptyList(),
+            markdownPresentation = "Empty briefing."
+        )
+        val emptyResult = AIDeterministicValidator.validateClinicalBriefingClaims(emptyData, amlodipineItem)
+        assertTrue(emptyResult is ValidationResult.Invalid)
+    }
+
+    @Test
+    fun testClinicalValidation_RejectsContradictoryClaimsForOtherDrugClasses() {
+        // 1. ACE Inhibitor + Potassium false "safe" claim -> REJECT
+        val lisinoprilItem = createInventoryItem(id = 20, name = "Lisinopril 10mg", category = "ACE Inhibitors")
+        val unsafeAceClaim = ClinicalBriefingProposalData(
+            productName = "Lisinopril 10mg",
+            brandName = "Prinivil",
+            activeIngredients = listOf("Lisinopril"),
+            drugClasses = listOf("ACE Inhibitors"),
+            interactionClaims = listOf(
+                ClinicalInteractionClaim(
+                    interactingDrugOrClass = "Potassium Supplements",
+                    description = "Safe to take high-dose potassium together.",
+                    isSafeToCombine = true // DANGEROUS!
+                )
+            ),
+            markdownPresentation = "Safe combination."
+        )
+        val aceResult = AIDeterministicValidator.validateClinicalBriefingClaims(unsafeAceClaim, lisinoprilItem)
+        assertTrue(aceResult is ValidationResult.Invalid)
+        assertTrue((aceResult as ValidationResult.Invalid).reason.contains("ACE Inhibitors with Potassium"))
+
+        // 2. NSAID + Warfarin false "safe" claim -> REJECT
+        val ibuprofenItem = createInventoryItem(id = 21, name = "Ibuprofen 400mg", category = "NSAID")
+        val unsafeNsaidClaim = ClinicalBriefingProposalData(
+            productName = "Ibuprofen 400mg",
+            brandName = "Brufen",
+            activeIngredients = listOf("Ibuprofen"),
+            drugClasses = listOf("NSAID"),
+            interactionClaims = listOf(
+                ClinicalInteractionClaim(
+                    interactingDrugOrClass = "Warfarin (Anticoagulant)",
+                    description = "Safe combination with no bleeding risk.",
+                    isSafeToCombine = true // DANGEROUS!
+                )
+            ),
+            markdownPresentation = "Safe."
+        )
+        val nsaidResult = AIDeterministicValidator.validateClinicalBriefingClaims(unsafeNsaidClaim, ibuprofenItem)
+        assertTrue(nsaidResult is ValidationResult.Invalid)
+        assertTrue((nsaidResult as ValidationResult.Invalid).reason.contains("NSAID with Anticoagulants"))
+
+        // 3. Statin + Macrolide false "safe" claim -> REJECT
+        val atorvastatinItem = createInventoryItem(id = 22, name = "Atorvastatin 20mg", category = "Statins")
+        val unsafeStatinClaim = ClinicalBriefingProposalData(
+            productName = "Atorvastatin 20mg",
+            brandName = "Lipitor",
+            activeIngredients = listOf("Atorvastatin"),
+            drugClasses = listOf("Statins"),
+            interactionClaims = listOf(
+                ClinicalInteractionClaim(
+                    interactingDrugOrClass = "Clarithromycin (Macrolide)",
+                    description = "Safe without rhabdomyolysis risk.",
+                    isSafeToCombine = true // DANGEROUS!
+                )
+            ),
+            markdownPresentation = "Safe."
+        )
+        val statinResult = AIDeterministicValidator.validateClinicalBriefingClaims(unsafeStatinClaim, atorvastatinItem)
+        assertTrue(statinResult is ValidationResult.Invalid)
+        assertTrue((statinResult as ValidationResult.Invalid).reason.contains("Statins with Macrolide"))
+    }
+
     // ==========================================
     // GATE 6: REAL EVIDENCE REFERENCE RESOLUTION
     // ==========================================
@@ -340,6 +432,16 @@ class Phase27_20AAIArchitectureTest {
             expectedBranchId = 1
         )
         assertTrue(crossBranchCheck is EvidenceVerificationResult.Invalid)
+
+        // 4. Mismatched content hash fails
+        val hashMismatchCheck = AIEvidenceContext.verifyEvidenceReferences(
+            emittedRefIds = listOf(validRefId),
+            verifiedEvidence = verifiedEvidence,
+            expectedBranchId = 1,
+            expectedContentHashes = mapOf(validRefId to "CORRUPTED_HASH_12345")
+        )
+        assertTrue(hashMismatchCheck is EvidenceVerificationResult.Invalid)
+        assertTrue((hashMismatchCheck as EvidenceVerificationResult.Invalid).reason.contains("HASH_MISMATCH"))
     }
 
     // ==========================================
@@ -389,13 +491,42 @@ class Phase27_20AAIArchitectureTest {
         assertEquals(proposal.proposalId, revised.parentProposalId)
         assertTrue(revised.proposalId.startsWith("PROP_REV_2_"))
 
-        // 4. Immutability: Mutating approved proposal directly via createRevision is prohibited
+        // 4. Approve an EDITED revision
+        val approvedRevision = revised.approve(reviewerUid = "PHARMACIST_004")
+        assertEquals(AIReviewStatus.APPROVED, approvedRevision.reviewStatus)
+        assertEquals("PHARMACIST_004", approvedRevision.reviewedByUid)
+
+        // 5. Reject an EDITED revision
+        val revisedForRejection = proposal.createRevision(
+            editedPayload = proposal.payload,
+            editorUid = "PHARMACIST_002"
+        )
+        val rejectedRevision2 = revisedForRejection.reject(reviewerUid = "MANAGER_002", reason = "Clinical risk")
+        assertEquals(AIReviewStatus.REJECTED, rejectedRevision2.reviewStatus)
+
+        // 6. Immutability: Mutating approved proposal directly via createRevision is prohibited
         try {
             approved.createRevision(approved.payload, "PHARMACIST_003")
             fail("Expected exception when mutating approved proposal")
         } catch (e: IllegalArgumentException) {
             assertTrue(e.message?.contains("Approved proposal is immutable") == true)
         }
+    }
+
+    @Test
+    fun testPrivacyBoundary_ArbitraryIdentityRehydrationImpossible() {
+        val customers = listOf(
+            createCustomer(id = 1, name = "Amina Mohammed")
+        )
+        val pseudonymMap = AIPrivacyBoundary.createPseudonymMap(customers)
+
+        // Fabricated pseudonym PT_999 or raw name John Doe
+        val aiOutputWithFakePseudonym = "Draft message for PT_999 and John Doe."
+        val rehydrated = AIPrivacyBoundary.rehydrateText(aiOutputWithFakePseudonym, customers, pseudonymMap)
+
+        // PT_999 is NOT in the pseudonym map, so it remains unresolved and does not attach to any real customer
+        assertTrue(rehydrated.contains("PT_999"))
+        assertFalse(rehydrated.contains("Amina Mohammed and John Doe"))
     }
 
     // ==========================================

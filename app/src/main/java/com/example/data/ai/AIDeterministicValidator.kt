@@ -98,6 +98,13 @@ object AIDeterministicValidator {
             return ValidationResult.Invalid("Clinical briefing product name is empty.")
         }
 
+        // Validate that proposal product name matches the requested inventory item
+        val normItemName = item.name.trim().lowercase()
+        val normProposalName = proposalData.productName.trim().lowercase()
+        if (!normItemName.contains(normProposalName) && !normProposalName.contains(normItemName)) {
+            return ValidationResult.Invalid("Product name mismatch: expected item '${item.name}', but proposal refers to '${proposalData.productName}'.")
+        }
+
         // 1. Resolve drug profile through authoritative ClinicalDdiEngine
         val resolved = ClinicalDdiEngine.resolveMedication(item.name)
 

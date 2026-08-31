@@ -117,12 +117,13 @@ object AIEvidenceContext {
 
     /**
      * Verifies that emitted evidence reference IDs resolve against known local evidence for this branch.
-     * Rejects unknown, fabricated, or cross-branch evidence references.
+     * Rejects unknown, fabricated, cross-branch, or hash-mismatched evidence references.
      */
     fun verifyEvidenceReferences(
         emittedRefIds: List<String>,
         verifiedEvidence: List<EvidenceReference>,
-        expectedBranchId: Int
+        expectedBranchId: Int,
+        expectedContentHashes: Map<String, String>? = null
     ): EvidenceVerificationResult {
         val verifiedMap = verifiedEvidence.associateBy { it.evidenceId }
         val invalidRefs = mutableListOf<String>()
@@ -133,6 +134,11 @@ object AIEvidenceContext {
                 invalidRefs.add(refId)
             } else if (match.branchId != expectedBranchId) {
                 invalidRefs.add("$refId (CROSS-BRANCH: ${match.branchId} != $expectedBranchId)")
+            } else if (expectedContentHashes != null && expectedContentHashes.containsKey(refId)) {
+                val expectedHash = expectedContentHashes[refId]
+                if (match.contentHash != expectedHash) {
+                    invalidRefs.add("$refId (HASH_MISMATCH: ${match.contentHash} != $expectedHash)")
+                }
             }
         }
 
@@ -140,7 +146,7 @@ object AIEvidenceContext {
             EvidenceVerificationResult.Valid(verifiedEvidence)
         } else {
             EvidenceVerificationResult.Invalid(
-                reason = "Fabricated, unknown, or cross-branch evidence references detected: ${invalidRefs.joinToString()}"
+                reason = "Fabricated, unknown, cross-branch, or corrupted evidence references detected: ${invalidRefs.joinToString()}"
             )
         }
     }
