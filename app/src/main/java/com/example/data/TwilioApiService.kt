@@ -41,7 +41,8 @@ interface TwilioApiService {
         @Header("Authorization") authHeader: String,
         @Field("To") to: String,
         @Field("From") from: String,
-        @Field("ContentSid") contentSid: String
+        @Field("ContentSid") contentSid: String,
+        @Field("ContentVariables") contentVariables: String? = null
     ): TwilioMessageResponse
 
     @FormUrlEncoded

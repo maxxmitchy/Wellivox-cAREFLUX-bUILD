@@ -9,45 +9,95 @@ import retrofit2.converter.moshi.MoshiConverterFactory
 import java.util.concurrent.TimeUnit
 
 object TwilioConstants {
+
+    // Test overrides for local/unit tests without bundling secrets into APK
+    @Volatile private var testAccountSid: String? = null
+    @Volatile private var testAuthToken: String? = null
+    @Volatile private var testApiKeySid: String? = null
+    @Volatile private var testApiKeySecret: String? = null
+    @Volatile private var testSmsNumber: String? = null
+    @Volatile private var testWhatsappSender: String? = null
+    @Volatile private var testTemplateRefillSid: String? = null
+    @Volatile private var testTemplateNotifSid: String? = null
+
     val ACCOUNT_SID: String
-        get() = runCatching { BuildConfig.TWILIO_ACCOUNT_SID }.getOrNull()
-            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
+        get() = testAccountSid
+            ?: runCatching { BuildConfig.TWILIO_ACCOUNT_SID }.getOrNull()
+                ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
             ?: ""
 
     val AUTH_TOKEN: String
-        get() = runCatching { BuildConfig.TWILIO_AUTH_TOKEN }.getOrNull()
-            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
+        get() = testAuthToken
+            ?: runCatching { BuildConfig.TWILIO_AUTH_TOKEN }.getOrNull()
+                ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
             ?: ""
 
     val API_KEY_SID: String
-        get() = runCatching { BuildConfig.TWILIO_API_KEY_SID }.getOrNull()
-            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
+        get() = testApiKeySid
+            ?: runCatching { BuildConfig.TWILIO_API_KEY_SID }.getOrNull()
+                ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
             ?: ""
 
     val API_KEY_SECRET: String
-        get() = runCatching { BuildConfig.TWILIO_API_KEY_SECRET }.getOrNull()
-            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
+        get() = testApiKeySecret
+            ?: runCatching { BuildConfig.TWILIO_API_KEY_SECRET }.getOrNull()
+                ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
             ?: ""
 
     val SMS_NUMBER: String
-        get() = runCatching { BuildConfig.TWILIO_SMS_NUMBER }.getOrNull()
-            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
-            ?: "+17372212163"
+        get() = testSmsNumber
+            ?: runCatching { BuildConfig.TWILIO_SMS_NUMBER }.getOrNull()
+                ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
+            ?: ""
 
     val WHATSAPP_SENDER: String
-        get() = runCatching { BuildConfig.TWILIO_WHATSAPP_SENDER }.getOrNull()
-            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
-            ?: "whatsapp:+17372212163"
+        get() = testWhatsappSender
+            ?: runCatching { BuildConfig.TWILIO_WHATSAPP_SENDER }.getOrNull()
+                ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
+            ?: ""
 
     val TEMPLATE_REFILL_SID: String
-        get() = runCatching { BuildConfig.TWILIO_TEMPLATE_REFILL_SID }.getOrNull()
-            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
-            ?: "HXfe5ab5f00277942d4d4200328b4d403c"
+        get() = testTemplateRefillSid
+            ?: runCatching { BuildConfig.TWILIO_TEMPLATE_REFILL_SID }.getOrNull()
+                ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
+            ?: ""
 
     val TEMPLATE_NOTIF_SID: String
-        get() = runCatching { BuildConfig.TWILIO_TEMPLATE_NOTIF_SID }.getOrNull()
-            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
-            ?: "HXa9d0fd6215858003e64aae6f151ea1e7"
+        get() = testTemplateNotifSid
+            ?: runCatching { BuildConfig.TWILIO_TEMPLATE_NOTIF_SID }.getOrNull()
+                ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_TWILIO") }
+            ?: ""
+
+    fun setTestCredentials(
+        accountSid: String? = null,
+        authToken: String? = null,
+        apiKeySid: String? = null,
+        apiKeySecret: String? = null,
+        smsNumber: String? = null,
+        whatsappSender: String? = null,
+        templateRefillSid: String? = null,
+        templateNotifSid: String? = null
+    ) {
+        testAccountSid = accountSid
+        testAuthToken = authToken
+        testApiKeySid = apiKeySid
+        testApiKeySecret = apiKeySecret
+        testSmsNumber = smsNumber
+        testWhatsappSender = whatsappSender
+        testTemplateRefillSid = templateRefillSid
+        testTemplateNotifSid = templateNotifSid
+    }
+
+    fun resetConfig() {
+        testAccountSid = null
+        testAuthToken = null
+        testApiKeySid = null
+        testApiKeySecret = null
+        testSmsNumber = null
+        testWhatsappSender = null
+        testTemplateRefillSid = null
+        testTemplateNotifSid = null
+    }
 
     fun getBasicAuthHeader(): String {
         val userPass = "$ACCOUNT_SID:$AUTH_TOKEN"
@@ -59,12 +109,21 @@ object TwilioConstants {
 object TwilioRetrofitClient {
     private const val BASE_URL = "https://api.twilio.com/"
 
+    // In production/release builds, BODY logging is strictly prohibited to prevent leakage of PHI, recipient numbers, and secrets.
+    // In DEBUG builds, we only use BASIC level (request line + response status), never BODY.
+    val loggingLevel: HttpLoggingInterceptor.Level
+        get() = if (BuildConfig.DEBUG) {
+            HttpLoggingInterceptor.Level.BASIC
+        } else {
+            HttpLoggingInterceptor.Level.NONE
+        }
+
     private val okHttpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .addInterceptor(HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
+            level = loggingLevel
         })
         .build()
 

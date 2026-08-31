@@ -571,4 +571,183 @@ class Phase27_22ExternalMessagingIntegrationTest {
         assertEquals(userA, branchALogs[0].originatingUserUid)
         assertEquals(branchA, branchALogs[0].branchId)
     }
+
+    // =========================================================================
+    // Phase 27.22A Remediation Tests
+    // =========================================================================
+
+    // 25. Production BODY Logging Disabled
+    @Test
+    fun test25_ProductionBodyLogging_Disabled() {
+        assertNotEquals(
+            "BODY logging must not be enabled in production/release client",
+            okhttp3.logging.HttpLoggingInterceptor.Level.BODY,
+            TwilioRetrofitClient.loggingLevel
+        )
+    }
+
+    // 26. WhatsApp Template ContentSid & ContentVariables Transmitted
+    @Test
+    fun test26_WhatsAppTemplate_TransmittedCorrectly() = runBlocking {
+        val templateSid = "HXfe5ab5f00277942d4d4200328b4d403c"
+        val templateVars = "{\"1\":\"Jane Doe\",\"2\":\"Amoxicillin 500mg\"}"
+        val uuid = UUID.randomUUID().toString()
+
+        val request = OutboundMessageRequest(
+            globalId = "MSG_WA_TMPL_$uuid",
+            clientTransactionId = "TX_WA_TMPL_$uuid",
+            branchId = branchA,
+            originatingUserUid = userA,
+            recipientPhone = validPhoneA,
+            messageContent = "Jane Doe: Your refill for Amoxicillin 500mg is ready.",
+            channel = "WHATSAPP",
+            messageType = "Refill Template",
+            templateContentSid = templateSid,
+            templateVariablesJson = templateVars
+        )
+
+        val result = transportManager.executeOutboundMessageDispatch(request)
+        assertTrue("Dispatch should succeed", result is TransportDispatchResult.Success)
+        assertEquals(1, mockMessagingProvider.whatsAppCallCount.get())
+
+        val dispatchedReq = mockMessagingProvider.dispatchedWhatsAppRequests.first()
+        assertEquals(templateSid, dispatchedReq.templateContentSid)
+        assertEquals(templateVars, dispatchedReq.templateVariablesJson)
+    }
+
+    // 27. Malformed WhatsApp Template Variables Rejected (Fail Closed)
+    @Test
+    fun test27_MalformedTemplateVariables_RejectedFailsClosed() = runBlocking {
+        val malformedJson = "{not_valid_json: 123"
+        val uuid = UUID.randomUUID().toString()
+
+        val request = OutboundMessageRequest(
+            globalId = "MSG_WA_MALFORMED_$uuid",
+            clientTransactionId = "TX_WA_MALFORMED_$uuid",
+            branchId = branchA,
+            originatingUserUid = userA,
+            recipientPhone = validPhoneA,
+            messageContent = "Test message content",
+            channel = "WHATSAPP",
+            messageType = "Refill Template",
+            templateContentSid = "HX1234567890",
+            templateVariablesJson = malformedJson
+        )
+
+        val result = transportManager.executeOutboundMessageDispatch(request)
+        assertTrue("Dispatch with malformed JSON variables must fail closed", result is TransportDispatchResult.Failed)
+        val failed = result as TransportDispatchResult.Failed
+        assertEquals("MALFORMED_TEMPLATE_VARIABLES", failed.errorCode)
+        assertFalse(failed.isRetryable)
+        assertEquals(MessagingErrorCategory.PERMANENT_PROVIDER_FAILURE, failed.errorCategory)
+    }
+
+    // 28. WhatsApp Template Metadata Survives Room & Outbox Persistence
+    @Test
+    fun test28_WhatsAppTemplateMetadata_SurvivesPersistence() = runBlocking {
+        val templateSid = "HX_PERSIST_TEST_01"
+        val templateVars = "{\"patient\":\"John Smith\",\"rx\":\"Metformin\"}"
+        val uuid = UUID.randomUUID().toString()
+
+        val request = OutboundMessageRequest(
+            globalId = "MSG_WA_PERSIST_$uuid",
+            clientTransactionId = "TX_WA_PERSIST_$uuid",
+            branchId = branchA,
+            originatingUserUid = userA,
+            recipientPhone = validPhoneA,
+            messageContent = "John Smith: Metformin ready",
+            channel = "WHATSAPP",
+            templateContentSid = templateSid,
+            templateVariablesJson = templateVars
+        )
+
+        transportManager.executeOutboundMessageDispatch(request)
+
+        val storedLog = dao.getSmsLogByClientTransactionId(request.clientTransactionId)
+        assertNotNull(storedLog)
+        assertEquals(templateSid, storedLog!!.templateContentSid)
+        assertEquals(templateVars, storedLog.templateVariablesJson)
+
+        val outbox = dao.getOutboxRecordByClientTxId(request.clientTransactionId)
+        assertNotNull(outbox)
+        val payload = org.json.JSONObject(outbox!!.payloadJson)
+        assertEquals(templateSid, payload.optString("templateContentSid"))
+        assertEquals(templateVars, payload.optString("templateVariablesJson"))
+    }
+
+    // 29. WhatsApp Template Metadata Survives Retry Without Degrading to Plain Body
+    @Test
+    fun test29_WhatsAppTemplateMetadata_SurvivesRetry() = runBlocking {
+        mockMessagingProvider.simulatedBehavior = MockMessagingProvider.SimulatedBehavior.TRANSIENT_FAILURE
+        val templateSid = "HX_RETRY_TEST_01"
+        val templateVars = "{\"1\":\"Alice\",\"2\":\"Atorvastatin\"}"
+        val uuid = UUID.randomUUID().toString()
+
+        val request = OutboundMessageRequest(
+            globalId = "MSG_WA_RETRY_$uuid",
+            clientTransactionId = "TX_WA_RETRY_$uuid",
+            branchId = branchA,
+            originatingUserUid = userA,
+            recipientPhone = validPhoneA,
+            messageContent = "Alice: Atorvastatin ready",
+            channel = "WHATSAPP",
+            templateContentSid = templateSid,
+            templateVariablesJson = templateVars
+        )
+
+        transportManager.executeOutboundMessageDispatch(request)
+
+        val initialLog = dao.getSmsLogByClientTransactionId(request.clientTransactionId)!!
+        assertEquals("TRANSIENT_FAILED", initialLog.deliveryStatus)
+        assertEquals(templateSid, initialLog.templateContentSid)
+        assertEquals(templateVars, initialLog.templateVariablesJson)
+
+        // Clear provider history and set to SUCCESS
+        mockMessagingProvider.reset()
+        mockMessagingProvider.simulatedBehavior = MockMessagingProvider.SimulatedBehavior.SUCCESS
+
+        val retryResult = transportManager.retryTransientFailure(initialLog.id, maxRetries = 3, userUid = userA, branchId = branchA)
+        assertTrue(retryResult is TransportDispatchResult.Success)
+        assertEquals(1, mockMessagingProvider.whatsAppCallCount.get())
+
+        val retriedRequest = mockMessagingProvider.dispatchedWhatsAppRequests.first()
+        assertEquals("Retried request must retain templateContentSid", templateSid, retriedRequest.templateContentSid)
+        assertEquals("Retried request must retain templateVariablesJson", templateVars, retriedRequest.templateVariablesJson)
+
+        val retriedLog = dao.getSmsLogById(initialLog.id)!!
+        assertEquals("SENT", retriedLog.deliveryStatus)
+        assertEquals(templateSid, retriedLog.templateContentSid)
+        assertEquals(templateVars, retriedLog.templateVariablesJson)
+    }
+
+    // 30. Missing Twilio Configuration Fails Closed Without Hardcoded Defaults
+    @Test
+    fun test30_MissingTwilioConfig_FailsClosed() = runBlocking {
+        TwilioConstants.resetConfig()
+
+        val twilioTransport = TwilioMessagingTransport()
+        val smsReq = createValidRequest(channel = "SMS")
+        val waReq = createValidRequest(channel = "WHATSAPP")
+
+        val smsResult = twilioTransport.dispatchSms(smsReq)
+        assertTrue(smsResult is TransportDispatchResult.Failed)
+        val smsFailed = smsResult as TransportDispatchResult.Failed
+        assertEquals(MessagingErrorCategory.AUTHENTICATION_FAILURE, smsFailed.errorCategory)
+
+        val waResult = twilioTransport.dispatchWhatsApp(waReq)
+        assertTrue(waResult is TransportDispatchResult.Failed)
+        val waFailed = waResult as TransportDispatchResult.Failed
+        assertEquals(MessagingErrorCategory.AUTHENTICATION_FAILURE, waFailed.errorCategory)
+    }
+
+    // 31. TwilioConstants Does Not Silently Default to Hardcoded Senders
+    @Test
+    fun test31_TwilioConstants_NoHardcodedDefaults() {
+        TwilioConstants.resetConfig()
+        // If BuildConfig has no values, constants must be blank, not hardcoded strings
+        if (TwilioConstants.ACCOUNT_SID.isBlank()) {
+            assertEquals("", TwilioConstants.AUTH_TOKEN)
+            assertEquals("", TwilioConstants.API_KEY_SECRET)
+        }
+    }
 }

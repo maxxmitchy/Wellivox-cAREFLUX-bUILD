@@ -62,6 +62,21 @@ class MockMessagingProvider(
             dispatchedWhatsAppRequests.add(request)
         }
 
+        // Validate template variables JSON if present
+        if (!request.templateVariablesJson.isNullOrBlank()) {
+            try {
+                org.json.JSONObject(request.templateVariablesJson)
+            } catch (e: Exception) {
+                return TransportDispatchResult.Failed(
+                    error = "Malformed template variables JSON: ${e.message}",
+                    isRetryable = false,
+                    errorCode = "MALFORMED_TEMPLATE_VARIABLES",
+                    provider = PROVIDER_NAME,
+                    errorCategory = MessagingErrorCategory.PERMANENT_PROVIDER_FAILURE
+                )
+            }
+        }
+
         return evaluateDispatchResult(request, "WHATSAPP")
     }
 

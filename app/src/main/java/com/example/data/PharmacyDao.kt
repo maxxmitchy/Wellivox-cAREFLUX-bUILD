@@ -3777,7 +3777,9 @@ interface PharmacyDao {
                 existingLog.originatingUserUid == userUid &&
                 existingLog.recipientPhone == messageLog.recipientPhone &&
                 existingLog.messageContent == messageLog.messageContent &&
-                existingLog.channel == messageLog.channel
+                existingLog.channel == messageLog.channel &&
+                existingLog.templateContentSid == messageLog.templateContentSid &&
+                existingLog.templateVariablesJson == messageLog.templateVariablesJson
             ) {
                 return existingLog.id.toLong()
             }

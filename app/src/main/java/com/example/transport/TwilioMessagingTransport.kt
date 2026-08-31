@@ -23,9 +23,20 @@ class TwilioMessagingTransport : MessagingTransportGateway {
 
             if (accountSid.isBlank() || authToken.isBlank()) {
                 return TransportDispatchResult.Failed(
-                    error = "Twilio credentials unavailable. Configure TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.",
+                    error = "Twilio credentials unavailable. Production client does not bundle server secrets; configure trusted server endpoint or credentials.",
                     isRetryable = false,
                     errorCode = "CREDENTIALS_MISSING",
+                    provider = PROVIDER_NAME,
+                    errorCategory = MessagingErrorCategory.AUTHENTICATION_FAILURE
+                )
+            }
+
+            val smsNumber = TwilioConstants.SMS_NUMBER
+            if (smsNumber.isBlank()) {
+                return TransportDispatchResult.Failed(
+                    error = "Twilio SMS sender number not configured. Fails closed.",
+                    isRetryable = false,
+                    errorCode = "CONFIG_MISSING_SMS_NUMBER",
                     provider = PROVIDER_NAME,
                     errorCategory = MessagingErrorCategory.AUTHENTICATION_FAILURE
                 )
@@ -37,7 +48,7 @@ class TwilioMessagingTransport : MessagingTransportGateway {
                 accountSid = accountSid,
                 authHeader = authHeader,
                 to = request.recipientPhone,
-                from = TwilioConstants.SMS_NUMBER,
+                from = smsNumber,
                 body = request.messageContent
             )
 
@@ -81,7 +92,7 @@ class TwilioMessagingTransport : MessagingTransportGateway {
 
             if (accountSid.isBlank() || authToken.isBlank()) {
                 return TransportDispatchResult.Failed(
-                    error = "Twilio credentials unavailable. Configure TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.",
+                    error = "Twilio credentials unavailable. Production client does not bundle server secrets; configure trusted server endpoint or credentials.",
                     isRetryable = false,
                     errorCode = "CREDENTIALS_MISSING",
                     provider = PROVIDER_NAME,
@@ -89,9 +100,34 @@ class TwilioMessagingTransport : MessagingTransportGateway {
                 )
             }
 
+            val waFrom = TwilioConstants.WHATSAPP_SENDER
+            if (waFrom.isBlank()) {
+                return TransportDispatchResult.Failed(
+                    error = "Twilio WhatsApp sender number not configured. Fails closed.",
+                    isRetryable = false,
+                    errorCode = "CONFIG_MISSING_WHATSAPP_SENDER",
+                    provider = PROVIDER_NAME,
+                    errorCategory = MessagingErrorCategory.AUTHENTICATION_FAILURE
+                )
+            }
+
+            // Validate template variables JSON if present
+            if (!request.templateVariablesJson.isNullOrBlank()) {
+                try {
+                    org.json.JSONObject(request.templateVariablesJson)
+                } catch (e: Exception) {
+                    return TransportDispatchResult.Failed(
+                        error = "Malformed template variables JSON: ${e.message}",
+                        isRetryable = false,
+                        errorCode = "MALFORMED_TEMPLATE_VARIABLES",
+                        provider = PROVIDER_NAME,
+                        errorCategory = MessagingErrorCategory.PERMANENT_PROVIDER_FAILURE
+                    )
+                }
+            }
+
             val authHeader = TwilioConstants.getBasicAuthHeader()
             val waTo = if (request.recipientPhone.startsWith("whatsapp:")) request.recipientPhone else "whatsapp:${request.recipientPhone}"
-            val waFrom = TwilioConstants.WHATSAPP_SENDER
 
             val response = if (!request.templateContentSid.isNullOrBlank()) {
                 TwilioRetrofitClient.service.sendWhatsAppTemplate(
@@ -99,7 +135,8 @@ class TwilioMessagingTransport : MessagingTransportGateway {
                     authHeader = authHeader,
                     to = waTo,
                     from = waFrom,
-                    contentSid = request.templateContentSid
+                    contentSid = request.templateContentSid,
+                    contentVariables = request.templateVariablesJson
                 )
             } else {
                 TwilioRetrofitClient.service.sendWhatsAppMessage(

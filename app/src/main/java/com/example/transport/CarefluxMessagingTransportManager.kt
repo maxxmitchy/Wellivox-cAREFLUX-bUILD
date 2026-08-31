@@ -41,7 +41,9 @@ class CarefluxMessagingTransportManager(
                 existingLog.originatingUserUid == userUid &&
                 existingLog.recipientPhone == request.recipientPhone &&
                 existingLog.messageContent == request.messageContent &&
-                existingLog.channel.equals(request.channel, ignoreCase = true)
+                existingLog.channel.equals(request.channel, ignoreCase = true) &&
+                existingLog.templateContentSid == request.templateContentSid &&
+                existingLog.templateVariablesJson == request.templateVariablesJson
             ) {
                 // Identical replay -> return existing status result without duplicate provider call
                 return@withContext when (existingLog.deliveryStatus.uppercase()) {
@@ -76,6 +78,8 @@ class CarefluxMessagingTransportManager(
             put("channel", request.channel)
             put("messageType", request.messageType)
             put("messageContent", request.messageContent)
+            put("templateContentSid", request.templateContentSid)
+            put("templateVariablesJson", request.templateVariablesJson)
             put("action", "INITIATE")
             put("actorUid", userUid)
         }.toString()
@@ -106,6 +110,8 @@ class CarefluxMessagingTransportManager(
             },
             channel = request.channel.uppercase(),
             messageType = request.messageType,
+            templateContentSid = request.templateContentSid,
+            templateVariablesJson = request.templateVariablesJson,
             version = 1L
         )
 
@@ -272,6 +278,8 @@ class CarefluxMessagingTransportManager(
             messageContent = currentLog.messageContent,
             channel = currentLog.channel,
             messageType = currentLog.messageType,
+            templateContentSid = currentLog.templateContentSid,
+            templateVariablesJson = currentLog.templateVariablesJson,
             version = currentLog.version + 1L
         )
 

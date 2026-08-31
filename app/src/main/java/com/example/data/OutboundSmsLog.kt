@@ -31,5 +31,7 @@ data class OutboundSmsLog(
     val costEstimate: String = "$0.0075",
     val retryCount: Int = 0,
     val lastAttemptAt: Long = 0L,
+    val templateContentSid: String? = null,
+    val templateVariablesJson: String? = null,
     val version: Long = 1L
 )
