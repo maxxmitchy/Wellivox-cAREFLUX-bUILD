@@ -121,8 +121,10 @@ jobs:
           skipped = int(root.attrib.get("skipped", "0"))
           print(f"Phase 27.21 tests={tests} failures={failures} errors={errors} skipped={skipped}")
 
-          if tests != 10 or failures or errors or skipped:
-              print("ERROR: Phase 27.21 must contain exactly 10 passing, non-skipped tests.")
+          # Phase 27.21 contains 12 tests after fail-closed branch-isolation
+          # regression coverage was added.
+          if tests != 12 or failures or errors or skipped:
+              print("ERROR: Phase 27.21 must contain exactly 12 passing, non-skipped tests.")
               sys.exit(1)
 
       - name: Run Complete Debug Unit Test Suite
