@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.InventoryItem
 import com.example.data.PharmacyDatabase
 import com.example.ui.PharmacyViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -29,6 +30,22 @@ class Phase27_5ArchitectureVerificationTest {
             .build()
         PharmacyDatabase.setTestInstance(inMemoryDb)
         db = inMemoryDb
+    }
+
+    private suspend fun awaitInventoryItem(
+        dao: com.example.data.PharmacyDao,
+        branchId: String,
+        expectedName: String,
+        timeoutMs: Long = 2000L
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            val items = dao.getInventoryForBranch(branchId).first()
+            if (items.any { it.name == expectedName }) return
+            delay(25L)
+        }
+        org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
     }
 
     @Test
@@ -76,7 +93,7 @@ class Phase27_5ArchitectureVerificationTest {
     @Test
     fun testCrossBranchTenantCreationByNonAdminFailsClosed() = runBlocking {
         val dao = db.pharmacyDao()
-        
+
         // Cache branch as BRANCH_A
         context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
             .edit()
@@ -132,7 +149,7 @@ class Phase27_5ArchitectureVerificationTest {
         )
 
         vm.insertAndSyncInventoryItem(newItem)
-        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        awaitInventoryItem(dao, "BRANCH_A", "Amoxicillin 250mg")
 
         // Verify Room inventory item was inserted
         val items = dao.getInventoryForBranch("BRANCH_A").first()
