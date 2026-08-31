@@ -530,7 +530,7 @@ class Phase27_20AAIArchitectureTest {
     }
 
     // ==========================================
-    // GATE 8: BRANCH ISOLATION AT BOUNDARY
+    // GATE 8: BRANCH ISOLATION AT BOUNDARY (FAIL-CLOSED)
     // ==========================================
     @Test
     fun testBranchIsolation_RejectsCrossBranchEntities() {
@@ -545,6 +545,55 @@ class Phase27_20AAIArchitectureTest {
 
         assertTrue(check is ValidationResult.Invalid)
         assertTrue((check as ValidationResult.Invalid).reason.contains("Cross-branch inventory leak"))
+    }
+
+    @Test
+    fun testEngine_FailClosed_OperationalInsights_AbortsOnCrossBranchLeak() = runBlocking {
+        mockProvider.resetCallCounts()
+
+        val inventoryBranch2 = listOf(createInventoryItem(id = 2, name = "Item B2", branchId = "2"))
+
+        // Call generateInsights with cross-branch inventory
+        val result = CarefluxAIEngine.generateInsights(
+            apiKey = "mock_key",
+            inventory = inventoryBranch2,
+            customers = emptyList(),
+            medications = emptyList(),
+            prescriptions = emptyList(),
+            branchId = 1,
+            forceRefresh = true
+        )
+
+        // Must return null (operation aborted, no heuristic fallback computed on cross-branch data)
+        assertNull("Operation must terminate immediately without producing insights", result)
+        assertEquals("Provider must NOT be invoked on cross-branch violation", 0, mockProvider.operationalInsightsCallCount)
+
+        // Proposal endpoint must also return REJECTED envelope
+        val proposal = CarefluxAIEngine.generateInsightsProposal(
+            apiKey = "mock_key",
+            inventory = inventoryBranch2,
+            customers = emptyList(),
+            medications = emptyList(),
+            prescriptions = emptyList(),
+            branchId = 1
+        )
+
+        assertEquals(AIValidationStatus.REJECTED, proposal.validationStatus)
+        assertTrue(proposal.rejectionReason?.contains("BRANCH_ISOLATION_FAILURE") == true)
+        assertEquals(0, mockProvider.operationalInsightsCallCount)
+
+        // Companion test: Valid same-branch context succeeds and invokes provider
+        val validInventoryBranch1 = listOf(createInventoryItem(id = 1, name = "Item B1", branchId = "1"))
+        val validProposal = CarefluxAIEngine.generateInsightsProposal(
+            apiKey = "mock_key",
+            inventory = validInventoryBranch1,
+            customers = emptyList(),
+            medications = emptyList(),
+            prescriptions = emptyList(),
+            branchId = 1
+        )
+        assertEquals(AIValidationStatus.VALIDATED, validProposal.validationStatus)
+        assertEquals(1, mockProvider.operationalInsightsCallCount)
     }
 
     // ==========================================

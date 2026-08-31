@@ -23,8 +23,21 @@ class MockAIProvider(
     var customInsightsResponse: AIResponse? = null,
     var customBriefingResponse: String? = null,
     var customStructuredBriefingResponse: ClinicalBriefingProposalData? = null,
-    var customNearExpiryBriefingResponse: NearExpiryBriefingPayload? = null
+    var customNearExpiryBriefingResponse: NearExpiryBriefingPayload? = null,
+    var operationalInsightsCallCount: Int = 0,
+    var nearExpiryBriefingCallCount: Int = 0,
+    var structuredClinicalBriefingCallCount: Int = 0,
+    var expiryBriefingCallCount: Int = 0,
+    var carouselCallCount: Int = 0
 ) : AIProvider {
+
+    fun resetCallCounts() {
+        operationalInsightsCallCount = 0
+        nearExpiryBriefingCallCount = 0
+        structuredClinicalBriefingCallCount = 0
+        expiryBriefingCallCount = 0
+        carouselCallCount = 0
+    }
 
     override val providerName: String = "MockAIProvider"
 
@@ -32,6 +45,7 @@ class MockAIProvider(
         context: AIOperationalContext,
         apiKey: String
     ): AIProviderResult<AIResponse> {
+        operationalInsightsCallCount++
         if (shouldFail) {
             return AIProviderResult.Error(
                 code = failureCode,
@@ -92,6 +106,7 @@ class MockAIProvider(
         context: AIExpiryBriefingContext,
         apiKey: String
     ): AIProviderResult<String> {
+        expiryBriefingCallCount++
         if (shouldFail) {
             return AIProviderResult.Error(
                 code = failureCode,
@@ -129,6 +144,7 @@ class MockAIProvider(
         context: AIExpiryBriefingContext,
         apiKey: String
     ): AIProviderResult<ClinicalBriefingProposalData> {
+        structuredClinicalBriefingCallCount++
         if (shouldFail) {
             return AIProviderResult.Error(
                 code = failureCode,
@@ -165,6 +181,7 @@ class MockAIProvider(
         theme: String,
         apiKey: String
     ): AIProviderResult<CarouselResponse> {
+        carouselCallCount++
         if (shouldFail) {
             return AIProviderResult.Error(
                 code = failureCode,
@@ -199,6 +216,7 @@ class MockAIProvider(
         context: AINearExpiryBriefingContext,
         apiKey: String
     ): AIProviderResult<NearExpiryBriefingPayload> {
+        nearExpiryBriefingCallCount++
         if (shouldFail) {
             return AIProviderResult.Error(
                 code = failureCode,

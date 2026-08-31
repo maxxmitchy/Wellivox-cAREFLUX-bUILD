@@ -81,11 +81,11 @@ object CarefluxAIEngine {
     ): AIResponse? = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
 
-        // 1. Enforce branch isolation at context boundary
+        // 1. Enforce branch isolation at context boundary (Fail-Closed)
         val branchValidation = AIDeterministicValidator.validateBranchIsolation(branchId, inventory, customers)
         if (branchValidation is ValidationResult.Invalid) {
             Log.w("CarefluxAIEngine", "Branch isolation check failed: ${branchValidation.reason}")
-            return@withContext getFallbackHeuristicResponse(inventory, customers)
+            return@withContext null
         }
 
         // 2. Build Privacy Boundaries (Pseudonym Map & Opaque Item Map)
@@ -178,6 +178,39 @@ object CarefluxAIEngine {
         branchId: Int = 1
     ): AIProposal<AIResponse> = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
+        val proposalId = "PROP_OPS_${UUID.randomUUID()}"
+
+        // 1. Enforce branch isolation at context boundary (Fail-Closed)
+        val branchValidation = AIDeterministicValidator.validateBranchIsolation(branchId, inventory, customers)
+        if (branchValidation is ValidationResult.Invalid) {
+            Log.w("CarefluxAIEngine", "Branch isolation check failed: ${branchValidation.reason}")
+            return@withContext AIProposal(
+                proposalId = proposalId,
+                taskType = AITaskType.OPERATIONAL_INSIGHTS,
+                modelProvider = "BranchSecurityBoundary",
+                modelVersion = "fail-closed",
+                promptVersion = "N/A",
+                branchId = branchId,
+                createdAt = now,
+                contextFingerprint = "INVALID_BRANCH_CONTEXT",
+                evidenceReferences = emptyList(),
+                payload = AIResponse(
+                    highPriorityTasks = emptyList(),
+                    inventoryAlerts = emptyList(),
+                    patientFollowUps = emptyList(),
+                    businessOpportunities = emptyList(),
+                    riskAlerts = emptyList(),
+                    staffPerformanceGoals = emptyList(),
+                    suggestedWhatsAppMessages = emptyList()
+                ),
+                confidence = null,
+                validationStatus = AIValidationStatus.REJECTED,
+                evidenceCompleteness = EvidenceCompleteness.INSUFFICIENT_EVIDENCE,
+                rejectionReason = "BRANCH_ISOLATION_FAILURE: ${branchValidation.reason}",
+                reviewStatus = AIReviewStatus.PENDING_REVIEW
+            )
+        }
+
         val pseudonymMap = AIPrivacyBoundary.createPseudonymMap(customers)
         val itemOpaqueMap = AIPrivacyBoundary.createInventoryOpaqueMap(inventory)
 
@@ -200,7 +233,6 @@ object CarefluxAIEngine {
         )
 
         val result = currentProvider.generateOperationalInsights(context, apiKey)
-        val proposalId = "PROP_OPS_${UUID.randomUUID()}"
 
         when (result) {
             is AIProviderResult.Success -> {
@@ -279,6 +311,13 @@ object CarefluxAIEngine {
         item: InventoryItem,
         branchId: Int = 1
     ): String = withContext(Dispatchers.IO) {
+        // 1. Enforce branch isolation (Fail-Closed)
+        val branchValidation = AIDeterministicValidator.validateBranchIsolation(branchId, listOf(item), emptyList())
+        if (branchValidation is ValidationResult.Invalid) {
+            Log.w("CarefluxAIEngine", "Branch isolation check failed: ${branchValidation.reason}")
+            return@withContext "Error: Cross-branch inventory entity rejected."
+        }
+
         val itemOpaqueMap = AIPrivacyBoundary.createInventoryOpaqueMap(listOf(item))
 
         // 1. Build context
@@ -327,10 +366,39 @@ object CarefluxAIEngine {
         branchId: Int = 1
     ): AIProposal<ClinicalBriefingProposalData> = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
+        val proposalId = "PROP_CLIN_${UUID.randomUUID()}"
+
+        // 1. Enforce branch isolation (Fail-Closed)
+        val branchValidation = AIDeterministicValidator.validateBranchIsolation(branchId, listOf(item), emptyList())
+        if (branchValidation is ValidationResult.Invalid) {
+            Log.w("CarefluxAIEngine", "Branch isolation check failed: ${branchValidation.reason}")
+            return@withContext AIProposal(
+                proposalId = proposalId,
+                taskType = AITaskType.PHARMACIST_BRIEFING,
+                modelProvider = "BranchSecurityBoundary",
+                modelVersion = "fail-closed",
+                promptVersion = "N/A",
+                branchId = branchId,
+                createdAt = now,
+                contextFingerprint = "INVALID_BRANCH_CONTEXT",
+                evidenceReferences = emptyList(),
+                payload = ClinicalBriefingProposalData(
+                    productName = item.name,
+                    brandName = item.brand,
+                    markdownPresentation = "Branch validation failed: ${branchValidation.reason}",
+                    evidenceReferences = emptyList()
+                ),
+                confidence = null,
+                validationStatus = AIValidationStatus.REJECTED,
+                evidenceCompleteness = EvidenceCompleteness.INSUFFICIENT_EVIDENCE,
+                rejectionReason = "BRANCH_ISOLATION_FAILURE: ${branchValidation.reason}",
+                reviewStatus = AIReviewStatus.PENDING_REVIEW
+            )
+        }
+
         val itemOpaqueMap = AIPrivacyBoundary.createInventoryOpaqueMap(listOf(item))
         val context = AIContextBuilder.buildExpiryBriefingContext(branchId, item, itemOpaqueMap, now)
         val evidenceEval = AIEvidenceContext.evaluateBriefingEvidence(context, item)
-        val proposalId = "PROP_CLIN_${UUID.randomUUID()}"
         val verifiedEvidence = listOfNotNull(evidenceEval.evidenceReference)
 
         val providerResult = currentProvider.generateStructuredClinicalBriefing(context, apiKey)
@@ -511,10 +579,49 @@ object CarefluxAIEngine {
     ): AIProposal<NearExpiryBriefingPayload> = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
 
-        // 1. Enforce branch isolation
+        // 1. Enforce branch isolation (Fail-Closed)
         val branchValidation = AIDeterministicValidator.validateBranchIsolation(branchId, listOf(item), customers)
         if (branchValidation is ValidationResult.Invalid) {
             Log.w("CarefluxAIEngine", "Branch isolation check failed: ${branchValidation.reason}")
+            val proposalId = "PROP_NEAR_EXP_${UUID.randomUUID()}"
+            val rejectedPayload = NearExpiryBriefingPayload(
+                productName = item.name,
+                brandName = item.brand,
+                batchNumber = item.batchNumber,
+                daysUntilExpiry = 0,
+                expiryDateFormatted = "BRANCH_VALIDATION_FAILED",
+                stockQuantity = 0,
+                estimatedLossValue = 0.0,
+                refillCandidateCount = 0,
+                refillCandidates = emptyList(),
+                ddiStatus = "BRANCH_ISOLATION_FAILURE",
+                contraindications = emptyList(),
+                interactionClaims = emptyList(),
+                counsellingPoints = emptyList(),
+                followUpQuestions = emptyList(),
+                evidenceReferences = emptyList(),
+                evidenceGaps = listOf("CROSS_BRANCH_CONTAMINATION: ${branchValidation.reason}"),
+                patientMessageDraft = "",
+                markdownPresentation = "Branch validation failed: ${branchValidation.reason}",
+                isAiGenerated = false
+            )
+            return@withContext AIProposal(
+                proposalId = proposalId,
+                taskType = AITaskType.PHARMACIST_BRIEFING,
+                modelProvider = "BranchSecurityBoundary",
+                modelVersion = "fail-closed",
+                promptVersion = "N/A",
+                branchId = branchId,
+                createdAt = now,
+                contextFingerprint = "INVALID_BRANCH_CONTEXT",
+                evidenceReferences = emptyList(),
+                payload = rejectedPayload,
+                confidence = null,
+                validationStatus = AIValidationStatus.REJECTED,
+                evidenceCompleteness = EvidenceCompleteness.INSUFFICIENT_EVIDENCE,
+                rejectionReason = "BRANCH_ISOLATION_FAILURE: ${branchValidation.reason}",
+                reviewStatus = AIReviewStatus.PENDING_REVIEW
+            )
         }
 
         // 2. Build privacy pseudonym maps

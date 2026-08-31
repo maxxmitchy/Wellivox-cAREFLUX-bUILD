@@ -477,7 +477,7 @@ class Phase27_21NearExpiryBriefingTest {
     }
 
     // =========================================================================
-    // GATE 10: BRANCH ISOLATION (CROSS-BRANCH DATA REJECTION)
+    // GATE 10: BRANCH ISOLATION (FAIL-CLOSED CROSS-BRANCH REJECTION)
     // =========================================================================
     @Test
     fun testEngine_EnforcesBranchIsolationAtContextBoundary() = runBlocking {
@@ -500,5 +500,79 @@ class Phase27_21NearExpiryBriefingTest {
 
         // Branch 2 customer must be excluded from Branch 1 context
         assertEquals(0, context.refillCandidates.size)
+    }
+
+    @Test
+    fun testEngine_FailClosed_RejectsCrossBranchInventory_AndAbortsAIInvocation() = runBlocking {
+        mockProvider.resetCallCounts()
+
+        // Deliberately construct cross-branch inventory: item belongs to Branch 2, but requested under Branch 1
+        val crossBranchItem = createInventoryItem(1, "Amlodipine", branchId = "2")
+        val branch1Customers = listOf(createCustomer(1, "Jane Doe", branchId = "1"))
+        val branch1Meds = listOf(createMedication(1, 1, "Amlodipine"))
+
+        val proposal = CarefluxAIEngine.generateNearExpiryBriefingProposal(
+            apiKey = "mock_key",
+            item = crossBranchItem,
+            customers = branch1Customers,
+            medications = branch1Meds,
+            branchId = 1,
+            forceRefresh = true
+        )
+
+        // A. Branch validation fails
+        assertEquals(AIValidationStatus.REJECTED, proposal.validationStatus)
+        assertTrue(proposal.rejectionReason?.contains("BRANCH_ISOLATION_FAILURE") == true)
+        assertTrue(proposal.rejectionReason?.contains("Cross-branch inventory leak") == true)
+
+        // B. Downstream AI processing method is NOT called
+        assertEquals(0, mockProvider.nearExpiryBriefingCallCount)
+
+        // C. No valid AI result is persisted or marked as AI generated
+        assertFalse(proposal.payload.isAiGenerated)
+        assertEquals(0, proposal.payload.refillCandidateCount)
+        assertTrue(proposal.payload.evidenceGaps.any { it.contains("CROSS_BRANCH_CONTAMINATION") })
+
+        // D. Companion test: Valid same-branch context succeeds and invokes provider normally
+        val validBranch1Item = createInventoryItem(2, "Amlodipine", branchId = "1")
+        val validProposal = CarefluxAIEngine.generateNearExpiryBriefingProposal(
+            apiKey = "mock_key",
+            item = validBranch1Item,
+            customers = branch1Customers,
+            medications = branch1Meds,
+            branchId = 1,
+            forceRefresh = true
+        )
+
+        assertEquals(AIValidationStatus.VALIDATED, validProposal.validationStatus)
+        assertEquals(1, mockProvider.nearExpiryBriefingCallCount)
+        assertTrue(validProposal.payload.isAiGenerated)
+    }
+
+    @Test
+    fun testEngine_FailClosed_RejectsCrossBranchCustomer_AndAbortsAIInvocation() = runBlocking {
+        mockProvider.resetCallCounts()
+
+        // Deliberately construct cross-branch customer: customer belongs to Branch 2, requested under Branch 1
+        val branch1Item = createInventoryItem(1, "Metformin", branchId = "1")
+        val crossBranchCustomer = createCustomer(2, "Cross Branch Patient", branchId = "2")
+        val meds = listOf(createMedication(2, 2, "Metformin"))
+
+        val proposal = CarefluxAIEngine.generateNearExpiryBriefingProposal(
+            apiKey = "mock_key",
+            item = branch1Item,
+            customers = listOf(crossBranchCustomer),
+            medications = meds,
+            branchId = 1,
+            forceRefresh = true
+        )
+
+        // A. Validation fails
+        assertEquals(AIValidationStatus.REJECTED, proposal.validationStatus)
+        assertTrue(proposal.rejectionReason?.contains("Cross-branch customer leak") == true)
+
+        // B. AI processing path NOT invoked
+        assertEquals(0, mockProvider.nearExpiryBriefingCallCount)
+        assertFalse(proposal.payload.isAiGenerated)
     }
 }
