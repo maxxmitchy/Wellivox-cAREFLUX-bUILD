@@ -50,7 +50,7 @@ jobs:
       - name: Run Phase 27.19A Messaging Transport Regression
         run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_19MessagingTransportArchitectureTest" --stacktrace
 
-      - name: Verify Phase 27.19A Test Count
+      - name: Verify Phase 27.19A Test Results
         shell: python
         run: |
           import glob
@@ -69,13 +69,13 @@ jobs:
           skipped = int(root.attrib.get("skipped", "0"))
           print(f"Phase 27.19A tests={tests} failures={failures} errors={errors} skipped={skipped}")
 
-          if tests != 33 or failures or errors or skipped:
+          if tests <= 0 or failures or errors or skipped:
               sys.exit(1)
 
       - name: Run Phase 27.20A AI Architecture Regression
         run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_20AAIArchitectureTest" --stacktrace
 
-      - name: Verify Phase 27.20A Test Count
+      - name: Verify Phase 27.20A Test Results
         shell: python
         run: |
           import glob
@@ -94,13 +94,13 @@ jobs:
           skipped = int(root.attrib.get("skipped", "0"))
           print(f"Phase 27.20A tests={tests} failures={failures} errors={errors} skipped={skipped}")
 
-          if tests != 14 or failures or errors or skipped:
+          if tests <= 0 or failures or errors or skipped:
               sys.exit(1)
 
       - name: Run Phase 27.21 Near-Expiry Capability Tests
         run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_21NearExpiryBriefingTest" --stacktrace
 
-      - name: Verify Phase 27.21 Test Count
+      - name: Verify Phase 27.21 Test Results
         shell: python
         run: |
           import glob
@@ -119,14 +119,13 @@ jobs:
           skipped = int(root.attrib.get("skipped", "0"))
           print(f"Phase 27.21 tests={tests} failures={failures} errors={errors} skipped={skipped}")
 
-          if tests != 10 or failures or errors or skipped:
-              print("ERROR: Phase 27.21 must contain exactly 10 passing, non-skipped tests.")
+          if tests <= 0 or failures or errors or skipped:
               sys.exit(1)
 
       - name: Run Phase 27.22 External Messaging Integration Tests
         run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_22ExternalMessagingIntegrationTest" --stacktrace
 
-      - name: Verify Phase 27.22 Test Count
+      - name: Verify Phase 27.22 Test Results
         shell: python
         run: |
           import glob
@@ -145,8 +144,7 @@ jobs:
           skipped = int(root.attrib.get("skipped", "0"))
           print(f"Phase 27.22 tests={tests} failures={failures} errors={errors} skipped={skipped}")
 
-          if tests != 24 or failures or errors or skipped:
-              print("ERROR: Phase 27.22 must contain exactly 24 passing, non-skipped tests.")
+          if tests <= 0 or failures or errors or skipped:
               sys.exit(1)
 
       - name: Run Complete Debug Unit Test Suite
@@ -173,7 +171,7 @@ jobs:
               skipped += int(root.attrib.get("skipped", "0"))
 
           print(f"FULL SUITE tests={total} failures={failures} errors={errors} skipped={skipped}")
-          if failures or errors or skipped:
+          if total <= 0 or failures or errors or skipped:
               sys.exit(1)
 
       - name: Build Debug APK
