@@ -4,21 +4,26 @@ import android.content.Context
 import android.util.Log
 import com.example.data.OutboundSmsLog
 import com.example.data.PharmacyDao
-import com.example.data.TwilioConstants
-import com.example.data.TwilioMessageResponse
-import com.example.data.TwilioRetrofitClient
 import com.example.data.remote.FirestoreRemoteDataSourceImpl
+import com.example.transport.CarefluxBackendMessagingTransport
+import com.example.transport.MessagingTransportGateway
+import com.example.transport.OutboundMessageRequest
+import com.example.transport.TransportDispatchResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
+import java.util.UUID
 
 object TwilioMessagingManager {
 
     private const val TAG = "TwilioMessagingManager"
     private const val DUP_CACHE_PREFS = "twilio_dedup_cache"
+
+    // Gateway used for routing dispatch requests (defaults to Careflux Backend Transport)
+    var transportGateway: MessagingTransportGateway = CarefluxBackendMessagingTransport()
 
     /**
      * Sanitizes raw phone string to standard E.164 format.
@@ -144,7 +149,7 @@ object TwilioMessagingManager {
     }
 
     /**
-     * Dispatch single message via WhatsApp priority with SMS Fallback.
+     * Dispatch single message via WhatsApp priority with SMS Fallback through the trusted transport gateway.
      */
     suspend fun dispatchMessage(
         context: Context,
@@ -197,77 +202,57 @@ object TwilioMessagingManager {
         }
         lastDispatchTimestamp = System.currentTimeMillis()
 
-        val authHeader = TwilioConstants.getBasicAuthHeader()
-        val accountSid = TwilioConstants.ACCOUNT_SID
+        val globalId = "MSG_${UUID.randomUUID().toString().take(12)}"
+        val txId = "TX_${UUID.randomUUID().toString().take(12)}"
+        val branchId = "BRANCH_DEFAULT"
+        val userUid = "USR_PHARMACIST_ACTIVE"
 
-        // Guardrail 5: WhatsApp Priority with SMS Fallback
+        val request = OutboundMessageRequest(
+            globalId = globalId,
+            clientTransactionId = txId,
+            branchId = branchId,
+            originatingUserUid = userUid,
+            recipientPhone = cleanPhone,
+            messageContent = messageContent,
+            channel = "WHATSAPP",
+            messageType = messageType,
+            templateContentSid = templateContentSid,
+            forceOverrideQuietHours = forceOverrideQuietHours
+        )
+
+        // WhatsApp Priority
         var channelUsed = "WhatsApp"
-        var twilioResponse: TwilioMessageResponse? = null
-        var lastError: String? = null
+        var dispatchResult = transportGateway.dispatchWhatsApp(request)
 
-        try {
-            val waTo = "whatsapp:$cleanPhone"
-            val waFrom = TwilioConstants.WHATSAPP_SENDER
-
-            if (!templateContentSid.isNullOrBlank()) {
-                twilioResponse = TwilioRetrofitClient.service.sendWhatsAppTemplate(
-                    accountSid = accountSid,
-                    authHeader = authHeader,
-                    to = waTo,
-                    from = waFrom,
-                    contentSid = templateContentSid
-                )
-            } else {
-                twilioResponse = TwilioRetrofitClient.service.sendWhatsAppMessage(
-                    accountSid = accountSid,
-                    authHeader = authHeader,
-                    to = waTo,
-                    from = waFrom,
-                    body = messageContent
-                )
-            }
-
-            if (twilioResponse.sid.isNullOrBlank() && twilioResponse.errorCode != null) {
-                lastError = "WhatsApp Error ${twilioResponse.errorCode}: ${twilioResponse.errorMessage}"
-                twilioResponse = null
-            }
-        } catch (e: Exception) {
-            lastError = "WhatsApp Exception: ${e.localizedMessage}"
-            Log.w(TAG, "WhatsApp dispatch failed, falling back to SMS: $lastError")
-        }
-
-        // Fallback to SMS if WhatsApp failed or returned no SID
-        if (twilioResponse?.sid == null) {
+        // SMS Fallback if WhatsApp returned failure
+        if (dispatchResult is TransportDispatchResult.Failed) {
             channelUsed = "SMS"
-            try {
-                twilioResponse = TwilioRetrofitClient.service.sendSms(
-                    accountSid = accountSid,
-                    authHeader = authHeader,
-                    to = cleanPhone,
-                    from = TwilioConstants.SMS_NUMBER,
-                    body = messageContent
-                )
-            } catch (e: Exception) {
-                lastError = "SMS Exception: ${e.localizedMessage}"
-                Log.e(TAG, "SMS fallback failed: $lastError")
-            }
+            val smsRequest = request.copy(channel = "SMS")
+            dispatchResult = transportGateway.dispatchSms(smsRequest)
         }
 
-        if (twilioResponse?.sid != null) {
-            val sid = twilioResponse.sid!!
-            val status = twilioResponse.status ?: "queued"
-            val costEst = if (channelUsed == "WhatsApp") "$0.0050" else "$0.0075"
+        when (dispatchResult) {
+            is TransportDispatchResult.Success -> {
+                val sid = dispatchResult.providerMessageId
+                val status = "sent"
+                val costEst = if (channelUsed == "WhatsApp") "$0.0050" else "$0.0075"
 
-            markDispatchRecord(context, cleanPhone, medicationIdOrKey, messageType)
-            incrementDailyMessageCount(context)
-            incrementPatientMessageCount(context, cleanPhone)
-            logDispatchToDb(dao, cleanPhone, messageContent, status, "Twilio Multi-Channel", null, channelUsed, messageType, sid, costEst)
+                markDispatchRecord(context, cleanPhone, medicationIdOrKey, messageType)
+                incrementDailyMessageCount(context)
+                incrementPatientMessageCount(context, cleanPhone)
+                logDispatchToDb(dao, cleanPhone, messageContent, status, dispatchResult.provider, null, channelUsed, messageType, sid, costEst)
 
-            return@withContext DispatchResult.Success(sid = sid, channel = channelUsed, status = status, cost = costEst)
-        } else {
-            val errMsg = lastError ?: "Twilio API dispatch failed with null SID"
-            logDispatchToDb(dao, cleanPhone, messageContent, "Failed", "Twilio Multi-Channel", errMsg, channelUsed, messageType, null, "$0.00")
-            return@withContext DispatchResult.Failed(errMsg)
+                return@withContext DispatchResult.Success(sid = sid, channel = channelUsed, status = status, cost = costEst)
+            }
+            is TransportDispatchResult.Blocked -> {
+                logDispatchToDb(dao, cleanPhone, messageContent, "Blocked", "Careflux Multi-Channel", dispatchResult.reason, channelUsed, messageType, null, "$0.00")
+                return@withContext DispatchResult.Blocked(dispatchResult.reason)
+            }
+            is TransportDispatchResult.Failed -> {
+                val errMsg = dispatchResult.error
+                logDispatchToDb(dao, cleanPhone, messageContent, "Failed", dispatchResult.provider, errMsg, channelUsed, messageType, null, "$0.00")
+                return@withContext DispatchResult.Failed(errMsg)
+            }
         }
     }
 
@@ -296,7 +281,7 @@ object TwilioMessagingManager {
             costEstimate = costEst
         )
 
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+        CoroutineScope(Dispatchers.IO).launch {
             try {
                 dao?.insertSmsLog(log)
             } catch (e: Exception) {
@@ -318,7 +303,7 @@ object TwilioMessagingManager {
                 "twilioSid" to twilioSid,
                 "costEstimate" to costEst
             )
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            CoroutineScope(Dispatchers.IO).launch {
                 remoteDataSource.logOutboundSms(map)
             }
         } catch (e: Exception) {

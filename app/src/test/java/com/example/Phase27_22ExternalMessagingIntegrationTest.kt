@@ -723,7 +723,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
     // 30. Missing Twilio Configuration Fails Closed Without Hardcoded Defaults
     @Test
     fun test30_MissingTwilioConfig_FailsClosed() = runBlocking {
-        TwilioConstants.resetConfig()
+        com.example.transport.server.TwilioServerConfig.resetForTesting()
 
         val twilioTransport = TwilioMessagingTransport()
         val smsReq = createValidRequest(channel = "SMS")
@@ -740,14 +740,14 @@ class Phase27_22ExternalMessagingIntegrationTest {
         assertEquals(MessagingErrorCategory.AUTHENTICATION_FAILURE, waFailed.errorCategory)
     }
 
-    // 31. TwilioConstants Does Not Silently Default to Hardcoded Senders
+    // 31. TwilioConstants Does Not Expose Privileged Credentials In Client
     @Test
-    fun test31_TwilioConstants_NoHardcodedDefaults() {
+    fun test31_TwilioConstants_NoPrivilegedCredentialsInClient() {
         TwilioConstants.resetConfig()
-        // If BuildConfig has no values, constants must be blank, not hardcoded strings
-        if (TwilioConstants.ACCOUNT_SID.isBlank()) {
-            assertEquals("", TwilioConstants.AUTH_TOKEN)
-            assertEquals("", TwilioConstants.API_KEY_SECRET)
-        }
+        // Verify client TwilioConstants has no privileged auth tokens
+        val fields = TwilioConstants::class.java.declaredFields.map { it.name }
+        assertFalse("TwilioConstants must not have AUTH_TOKEN field", fields.contains("AUTH_TOKEN"))
+        assertFalse("TwilioConstants must not have API_KEY_SECRET field", fields.contains("API_KEY_SECRET"))
+        assertFalse("TwilioConstants must not have ACCOUNT_SID field", fields.contains("ACCOUNT_SID"))
     }
 }

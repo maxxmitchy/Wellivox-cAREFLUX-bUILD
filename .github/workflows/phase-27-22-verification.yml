@@ -147,6 +147,31 @@ jobs:
           if tests <= 0 or failures or errors or skipped:
               sys.exit(1)
 
+      - name: Run Phase 27.22B Credential Boundary Tests
+        run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_22BCredentialBoundaryTest" --stacktrace
+
+      - name: Verify Phase 27.22B Test Results
+        shell: python
+        run: |
+          import glob
+          import sys
+          import xml.etree.ElementTree as ET
+
+          path = "app/build/test-results/testDebugUnitTest/TEST-com.example.Phase27_22BCredentialBoundaryTest.xml"
+          if not glob.glob(path):
+              print("ERROR: Phase 27.22B JUnit XML report was not produced.")
+              sys.exit(1)
+
+          root = ET.parse(path).getroot()
+          tests = int(root.attrib.get("tests", "0"))
+          failures = int(root.attrib.get("failures", "0"))
+          errors = int(root.attrib.get("errors", "0"))
+          skipped = int(root.attrib.get("skipped", "0"))
+          print(f"Phase 27.22B tests={tests} failures={failures} errors={errors} skipped={skipped}")
+
+          if tests <= 0 or failures or errors or skipped:
+              sys.exit(1)
+
       - name: Run Complete Debug Unit Test Suite
         run: gradle --no-daemon :app:testDebugUnitTest --stacktrace
 

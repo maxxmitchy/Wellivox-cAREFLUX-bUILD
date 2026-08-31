@@ -92,6 +92,16 @@ android {
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
+  ignoreList.add("key:TWILIO_.*")
+  ignoreList.add("TWILIO_.*")
+  ignoreList.add("TWILIO_ACCOUNT_SID")
+  ignoreList.add("TWILIO_AUTH_TOKEN")
+  ignoreList.add("TWILIO_API_KEY_SID")
+  ignoreList.add("TWILIO_API_KEY_SECRET")
+  ignoreList.add("TWILIO_SMS_NUMBER")
+  ignoreList.add("TWILIO_WHATSAPP_SENDER")
+  ignoreList.add("TWILIO_TEMPLATE_REFILL_SID")
+  ignoreList.add("TWILIO_TEMPLATE_NOTIF_SID")
 }
 
 // Auto-generate google-services.json on CI if missing to prevent build failures
