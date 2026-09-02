@@ -8,8 +8,30 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
+
+/**
+ * Global accessor for Careflux Design System tokens.
+ */
+object CarefluxTheme {
+    val colors: CarefluxColors
+        @Composable
+        get() = LocalCarefluxColors.current
+
+    val typography: CarefluxTypography
+        @Composable
+        get() = LocalCarefluxTypography.current
+
+    val spacing: CarefluxSpacing
+        @Composable
+        get() = LocalCarefluxSpacing.current
+
+    val shapes: CarefluxShapes
+        @Composable
+        get() = LocalCarefluxShapes.current
+}
 
 @Composable
 fun MyApplicationTheme(
@@ -31,7 +53,11 @@ fun MyApplicationTheme(
     background = TealBackgroundDark,
     surface = TealSurfaceDark,
     onBackground = Color(0xFFF1F5F9),
-    onSurface = Color(0xFFF1F5F9)
+    onSurface = Color(0xFFF1F5F9),
+    error = CarefluxDarkColors.error,
+    errorContainer = CarefluxDarkColors.errorContainer,
+    onError = CarefluxDarkColors.onError,
+    onErrorContainer = CarefluxDarkColors.onErrorContainer
   )
 
   val customLightColorScheme = lightColorScheme(
@@ -47,7 +73,11 @@ fun MyApplicationTheme(
     background = Color(0xFFF8FAFC),
     surface = Color(0xFFFFFFFF),
     onBackground = Color(0xFF0F172A),
-    onSurface = Color(0xFF0F172A)
+    onSurface = Color(0xFF0F172A),
+    error = CarefluxLightColors.error,
+    errorContainer = CarefluxLightColors.errorContainer,
+    onError = CarefluxLightColors.onError,
+    onErrorContainer = CarefluxLightColors.onErrorContainer
   )
 
   val colorScheme =
@@ -61,5 +91,18 @@ fun MyApplicationTheme(
       else -> customLightColorScheme
     }
 
-  MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+  val carefluxColors = if (darkTheme) CarefluxDarkColors else CarefluxLightColors
+  val carefluxTypography = CarefluxTypography()
+  val carefluxSpacing = CarefluxSpacing()
+  val carefluxShapes = CarefluxShapes()
+
+  CompositionLocalProvider(
+      LocalCarefluxColors provides carefluxColors,
+      LocalCarefluxTypography provides carefluxTypography,
+      LocalCarefluxSpacing provides carefluxSpacing,
+      LocalCarefluxShapes provides carefluxShapes
+  ) {
+      MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+  }
 }
+

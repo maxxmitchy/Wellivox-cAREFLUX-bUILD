@@ -1,0 +1,179 @@
+package com.example.ui.components.navigation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Nightlight
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.ui.components.status.ConnectivityBadge
+import com.example.ui.components.status.ConnectivityState
+import com.example.ui.theme.CarefluxTheme
+
+/**
+ * Top Application Bar tailored for busy pharmacy counter operations.
+ */
+@Composable
+fun CarefluxTopBar(
+    pharmacyName: String,
+    branchLocation: String,
+    connectivityState: ConnectivityState,
+    cartItemCount: Int,
+    isDarkTheme: Boolean,
+    onMenuClick: () -> Unit,
+    onConnectivityClick: () -> Unit,
+    onCartClick: () -> Unit,
+    onThemeToggleClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "careflux_top_bar"
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag(testTag)
+    ) {
+        // Left: Menu Icon + Pharmacy Identity
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            IconButton(
+                onClick = onMenuClick,
+                modifier = Modifier
+                    .size(CarefluxTheme.spacing.minTouchTarget)
+                    .testTag("${testTag}_menu")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Menu,
+                    contentDescription = "Open navigation drawer",
+                    tint = CarefluxTheme.colors.onSurface
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Column {
+                Text(
+                    text = pharmacyName.ifBlank { "Careflux Pharmacy" },
+                    style = CarefluxTheme.typography.screenTitle,
+                    fontSize = 17.sp,
+                    color = CarefluxTheme.colors.onSurface
+                )
+                if (branchLocation.isNotBlank()) {
+                    Text(
+                        text = branchLocation,
+                        style = CarefluxTheme.typography.metadata,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // Right Actions: Connectivity Badge, Cart, Theme Toggle
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ConnectivityBadge(
+                state = connectivityState,
+                onClick = onConnectivityClick,
+                testTag = "${testTag}_connectivity"
+            )
+
+            // Cart quick button
+            Box(
+                modifier = Modifier
+                    .size(CarefluxTheme.spacing.minTouchTarget)
+                    .clip(CircleShape)
+                    .clickable { onCartClick() }
+                    .testTag("${testTag}_cart"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(CarefluxTheme.colors.secondaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ShoppingCart,
+                        contentDescription = "Cart",
+                        tint = CarefluxTheme.colors.onSurface,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                if (cartItemCount > 0) {
+                    Badge(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = (-2).dp, y = 2.dp),
+                        containerColor = CarefluxTheme.colors.error,
+                        contentColor = Color.White
+                    ) {
+                        Text(
+                            text = cartItemCount.toString(),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp
+                        )
+                    }
+                }
+            }
+
+            // Theme Toggle
+            Box(
+                modifier = Modifier
+                    .size(CarefluxTheme.spacing.minTouchTarget)
+                    .clip(CircleShape)
+                    .clickable { onThemeToggleClick() }
+                    .testTag("${testTag}_theme"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(CarefluxTheme.colors.secondaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isDarkTheme) Icons.Filled.WbSunny else Icons.Filled.Nightlight,
+                        contentDescription = "Toggle color theme",
+                        tint = CarefluxTheme.colors.onSurface,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
