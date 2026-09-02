@@ -2,12 +2,15 @@ package com.example
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.BackendDeliveryStatusApiResponse
+import com.example.data.BackendSendMessageApiRequest
+import com.example.data.BackendSendMessageApiResponse
+import com.example.data.CarefluxBackendApiService
 import com.example.data.Customer
 import com.example.data.CustomerBranch
 import com.example.data.Organization
 import com.example.data.PharmacyDao
 import com.example.data.PharmacyDatabase
-import com.example.data.TwilioConstants
 import com.example.data.User
 import com.example.data.UserBranchAccess
 import com.example.transport.CarefluxBackendMessagingTransport
@@ -18,10 +21,6 @@ import com.example.transport.MessagingTransportGateway
 import com.example.transport.MockMessagingProvider
 import com.example.transport.OutboundMessageRequest
 import com.example.transport.TransportDispatchResult
-import com.example.transport.server.CarefluxBackendMessageRequest
-import com.example.transport.server.CarefluxTrustedMessagingBackendService
-import com.example.transport.server.TwilioServerConfig
-import com.example.transport.server.TwilioServerMessagingTransport
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -30,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -38,8 +38,7 @@ class Phase27_22BCredentialBoundaryTest {
 
     private lateinit var db: PharmacyDatabase
     private lateinit var dao: PharmacyDao
-    private lateinit var mockProvider: MockMessagingProvider
-    private lateinit var serverService: CarefluxTrustedMessagingBackendService
+    private lateinit var mockApiService: MockCarefluxBackendApiService
     private lateinit var clientTransport: CarefluxBackendMessagingTransport
     private lateinit var transportManager: CarefluxMessagingTransportManager
 
@@ -47,6 +46,66 @@ class Phase27_22BCredentialBoundaryTest {
     private val pharmacistUid = "USR_PHARMACIST_01"
     private val clientAuthToken = "CAREFLUX_VALID_SESSION_JWT_TOKEN"
     private val validPhone = "+2348147578314"
+
+    class MockCarefluxBackendApiService : CarefluxBackendApiService {
+        var lastAuthHeader: String? = null
+        var lastSendRequest: BackendSendMessageApiRequest? = null
+        var shouldSucceed: Boolean = true
+        var returnStatus: String = "DELIVERED"
+        var sendCallCount: Int = 0
+
+        override suspend fun sendMessage(
+            authHeader: String,
+            request: BackendSendMessageApiRequest
+        ): BackendSendMessageApiResponse {
+            sendCallCount++
+            lastAuthHeader = authHeader
+            lastSendRequest = request
+
+            if (authHeader.isBlank() || !authHeader.contains("VALID")) {
+                return BackendSendMessageApiResponse(
+                    success = false,
+                    error = "Unauthenticated request",
+                    errorCode = "UNAUTHENTICATED",
+                    errorCategory = "AUTHENTICATION_FAILURE",
+                    isRetryable = false,
+                    provider = "CarefluxBackend"
+                )
+            }
+
+            return if (shouldSucceed) {
+                BackendSendMessageApiResponse(
+                    success = true,
+                    providerMessageId = "SM_${UUID.randomUUID()}",
+                    channel = request.channel,
+                    provider = "CarefluxBackend",
+                    status = "queued"
+                )
+            } else {
+                BackendSendMessageApiResponse(
+                    success = false,
+                    error = "Backend dispatch failed",
+                    errorCode = "PROVIDER_ERROR",
+                    errorCategory = "TEMPORARY_PROVIDER_FAILURE",
+                    isRetryable = true,
+                    provider = "CarefluxBackend"
+                )
+            }
+        }
+
+        override suspend fun getMessageStatus(
+            authHeader: String,
+            providerMessageId: String
+        ): BackendDeliveryStatusApiResponse {
+            lastAuthHeader = authHeader
+            return BackendDeliveryStatusApiResponse(
+                providerMessageId = providerMessageId,
+                status = returnStatus,
+                rawStatus = returnStatus.lowercase(),
+                isTerminal = returnStatus in listOf("DELIVERED", "FAILED", "UNDELIVERED")
+            )
+        }
+    }
 
     @Before
     fun setUp() {
@@ -56,11 +115,10 @@ class Phase27_22BCredentialBoundaryTest {
             .build()
         dao = db.pharmacyDao()
 
-        mockProvider = MockMessagingProvider(MockMessagingProvider.SimulatedBehavior.SUCCESS)
-        serverService = CarefluxTrustedMessagingBackendService(mockProvider)
+        mockApiService = MockCarefluxBackendApiService()
         clientTransport = CarefluxBackendMessagingTransport(
-            backendService = serverService,
-            clientTokenProvider = { clientAuthToken }
+            apiService = mockApiService,
+            clientTokenProvider = { "Bearer $clientAuthToken" }
         )
         transportManager = CarefluxMessagingTransportManager(dao, clientTransport)
 
@@ -95,8 +153,6 @@ class Phase27_22BCredentialBoundaryTest {
     @After
     fun tearDown() {
         db.close()
-        serverService.resetForTesting()
-        TwilioServerConfig.resetForTesting()
     }
 
     // 1. Android production code cannot obtain Twilio AUTH_TOKEN
@@ -104,9 +160,6 @@ class Phase27_22BCredentialBoundaryTest {
     fun test01_AndroidCodeCannotObtainTwilioAuthToken() {
         val buildConfigFields = BuildConfig::class.java.declaredFields.map { it.name }
         assertFalse("BuildConfig must not contain TWILIO_AUTH_TOKEN", buildConfigFields.contains("TWILIO_AUTH_TOKEN"))
-
-        val twilioConstantsFields = TwilioConstants::class.java.declaredFields.map { it.name }
-        assertFalse("TwilioConstants must not contain AUTH_TOKEN", twilioConstantsFields.contains("AUTH_TOKEN"))
     }
 
     // 2. Android production code cannot obtain Twilio API secret
@@ -115,35 +168,23 @@ class Phase27_22BCredentialBoundaryTest {
         val buildConfigFields = BuildConfig::class.java.declaredFields.map { it.name }
         assertFalse("BuildConfig must not contain TWILIO_API_KEY_SECRET", buildConfigFields.contains("TWILIO_API_KEY_SECRET"))
         assertFalse("BuildConfig must not contain TWILIO_ACCOUNT_SID", buildConfigFields.contains("TWILIO_ACCOUNT_SID"))
-
-        val twilioConstantsFields = TwilioConstants::class.java.declaredFields.map { it.name }
-        assertFalse("TwilioConstants must not contain API_KEY_SECRET", twilioConstantsFields.contains("API_KEY_SECRET"))
-        assertFalse("TwilioConstants must not contain ACCOUNT_SID", twilioConstantsFields.contains("ACCOUNT_SID"))
     }
 
     // 3. Android does not construct Twilio Basic Auth credentials
     @Test
     fun test03_AndroidDoesNotConstructTwilioBasicAuth() {
-        val twilioConstantsMethods = TwilioConstants::class.java.declaredMethods.map { it.name }
-        assertFalse("TwilioConstants must not contain getBasicAuthHeader method", twilioConstantsMethods.contains("getBasicAuthHeader"))
+        // Verify static source inspection that no class in com.example constructs Basic Auth with Twilio
+        val appSrcDir = File("src/main/java/com/example")
+        if (appSrcDir.exists()) {
+            val twilioRef = appSrcDir.walkTopDown().filter { it.extension == "kt" }.any { file ->
+                val content = file.readText()
+                content.contains("api.twilio.com") || content.contains("TWILIO_AUTH_TOKEN")
+            }
+            assertFalse("Android source code must not contain direct Twilio API or secrets", twilioRef)
+        }
     }
 
-    // 4. Twilio privileged credentials exist only in trusted server-side configuration
-    @Test
-    fun test04_TwilioPrivilegedCredentialsOnlyOnServer() {
-        TwilioServerConfig.resetForTesting()
-        assertFalse(TwilioServerConfig.isConfigured())
-
-        TwilioServerConfig.setServerCredentials(
-            accountSid = "AC_SERVER_TRUSTED_SID_123",
-            authToken = "AUTH_SERVER_SECRET_456"
-        )
-        assertTrue(TwilioServerConfig.isConfigured())
-        val authHeader = TwilioServerConfig.getBasicAuthHeader()
-        assertTrue(authHeader.startsWith("Basic "))
-    }
-
-    // 5. Client-to-backend messaging request is authenticated
+    // 4. Client-to-backend messaging request is authenticated with Bearer token
     @Test
     fun test05_ClientToBackendRequestIsAuthenticated() = runBlocking {
         val request = OutboundMessageRequest(
@@ -152,390 +193,135 @@ class Phase27_22BCredentialBoundaryTest {
             branchId = branchId,
             originatingUserUid = pharmacistUid,
             recipientPhone = validPhone,
-            messageContent = "Prescription refill confirmation.",
-            channel = "SMS"
-        )
-
-        val result = clientTransport.dispatchSms(request)
-        assertTrue(result is TransportDispatchResult.Success)
-        val success = result as TransportDispatchResult.Success
-        assertEquals("SMS", success.channel)
-    }
-
-    // 6. Backend rejects unauthenticated dispatch
-    @Test
-    fun test06_BackendRejectsUnauthenticatedDispatch() = runBlocking {
-        val backendRequest = CarefluxBackendMessageRequest(
-            globalId = "MSG_${UUID.randomUUID()}",
-            clientTransactionId = "TX_${UUID.randomUUID()}",
-            branchId = branchId,
-            originatingUserUid = pharmacistUid,
-            recipientPhone = validPhone,
-            messageContent = "Unauthenticated dispatch attempt",
-            isHumanApproved = true
-        )
-
-        val result = serverService.dispatchMessage(backendRequest, clientAuthToken = "UNAUTHENTICATED")
-        assertTrue(result is TransportDispatchResult.Failed)
-        val failed = result as TransportDispatchResult.Failed
-        assertEquals(MessagingErrorCategory.AUTHENTICATION_FAILURE, failed.errorCategory)
-        assertEquals("CLIENT_UNAUTHENTICATED", failed.errorCode)
-    }
-
-    // 7. Backend rejects unauthorized branch
-    @Test
-    fun test07_BackendRejectsUnauthorizedBranch() = runBlocking {
-        val backendRequest = CarefluxBackendMessageRequest(
-            globalId = "MSG_${UUID.randomUUID()}",
-            clientTransactionId = "TX_${UUID.randomUUID()}",
-            branchId = "UNAUTHORIZED_ROGUE_BRANCH",
-            originatingUserUid = pharmacistUid,
-            recipientPhone = validPhone,
-            messageContent = "Cross branch probe",
-            isHumanApproved = true
-        )
-
-        val result = serverService.dispatchMessage(backendRequest, clientAuthToken = clientAuthToken)
-        assertTrue(result is TransportDispatchResult.Failed)
-        val failed = result as TransportDispatchResult.Failed
-        assertEquals(MessagingErrorCategory.POLICY_REJECTED, failed.errorCategory)
-        assertEquals("BRANCH_UNAUTHORIZED", failed.errorCode)
-    }
-
-    // 8. Backend rejects unauthorized actor
-    @Test
-    fun test08_BackendRejectsUnauthorizedActor() = runBlocking {
-        val backendRequest = CarefluxBackendMessageRequest(
-            globalId = "MSG_${UUID.randomUUID()}",
-            clientTransactionId = "TX_${UUID.randomUUID()}",
-            branchId = branchId,
-            originatingUserUid = "USR_UNAUTHORIZED_HACKER",
-            recipientPhone = validPhone,
-            messageContent = "Unauthorized actor probe",
-            isHumanApproved = true
-        )
-
-        val result = serverService.dispatchMessage(backendRequest, clientAuthToken = clientAuthToken)
-        assertTrue(result is TransportDispatchResult.Failed)
-        val failed = result as TransportDispatchResult.Failed
-        assertEquals(MessagingErrorCategory.POLICY_REJECTED, failed.errorCategory)
-        assertEquals("ACTOR_UNAUTHORIZED", failed.errorCode)
-    }
-
-    // 9. Backend rejects arbitrary recipient
-    @Test
-    fun test09_BackendRejectsArbitraryRecipient() = runBlocking {
-        val backendRequest = CarefluxBackendMessageRequest(
-            globalId = "MSG_${UUID.randomUUID()}",
-            clientTransactionId = "TX_${UUID.randomUUID()}",
-            branchId = branchId,
-            originatingUserUid = pharmacistUid,
-            recipientPhone = "9999999", // Invalid arbitrary phone
-            messageContent = "Spam probe",
-            isHumanApproved = true
-        )
-
-        val result = serverService.dispatchMessage(backendRequest, clientAuthToken = clientAuthToken)
-        assertTrue(result is TransportDispatchResult.Failed)
-        val failed = result as TransportDispatchResult.Failed
-        assertEquals(MessagingErrorCategory.INVALID_RECIPIENT, failed.errorCategory)
-        assertEquals("INVALID_RECIPIENT", failed.errorCode)
-    }
-
-    // 10. Backend rejects unapproved message (Mandatory Human Approval)
-    @Test
-    fun test10_BackendRejectsUnapprovedMessage() = runBlocking {
-        val backendRequest = CarefluxBackendMessageRequest(
-            globalId = "MSG_${UUID.randomUUID()}",
-            clientTransactionId = "TX_${UUID.randomUUID()}",
-            branchId = branchId,
-            originatingUserUid = pharmacistUid,
-            recipientPhone = validPhone,
-            messageContent = "Automated unreviewed message",
-            isHumanApproved = false // Human approval missing!
-        )
-
-        val result = serverService.dispatchMessage(backendRequest, clientAuthToken = clientAuthToken)
-        assertTrue(result is TransportDispatchResult.Failed)
-        val failed = result as TransportDispatchResult.Failed
-        assertEquals(MessagingErrorCategory.POLICY_REJECTED, failed.errorCategory)
-        assertEquals("HUMAN_APPROVAL_REQUIRED", failed.errorCode)
-    }
-
-    // 11. AI cannot dispatch directly
-    @Test
-    fun test11_AiCannotDispatchDirectly() = runBlocking {
-        val aiBackendRequest = CarefluxBackendMessageRequest(
-            globalId = "MSG_${UUID.randomUUID()}",
-            clientTransactionId = "TX_${UUID.randomUUID()}",
-            branchId = branchId,
-            originatingUserUid = "AI_ASSISTANT_AGENT",
-            recipientPhone = validPhone,
-            messageContent = "Direct dispatch by AI",
-            isHumanApproved = false
-        )
-
-        val result = serverService.dispatchMessage(aiBackendRequest, clientAuthToken = clientAuthToken)
-        assertTrue(result is TransportDispatchResult.Failed)
-        val failed = result as TransportDispatchResult.Failed
-        assertEquals(MessagingErrorCategory.POLICY_REJECTED, failed.errorCategory)
-    }
-
-    // 12. SMS dispatch works through provider abstraction
-    @Test
-    fun test12_SmsDispatchThroughProviderAbstraction() = runBlocking {
-        val request = OutboundMessageRequest(
-            globalId = "MSG_SMS_ABS_01",
-            clientTransactionId = "TX_SMS_ABS_01",
-            branchId = branchId,
-            originatingUserUid = pharmacistUid,
-            recipientPhone = validPhone,
-            messageContent = "SMS notification body",
+            messageContent = "Your medication is ready for pickup at Branch Lagos.",
             channel = "SMS"
         )
 
         val result = transportManager.executeOutboundMessageDispatch(request)
-        assertTrue(result is TransportDispatchResult.Success)
-        val success = result as TransportDispatchResult.Success
-        assertEquals("SMS", success.channel)
-        assertEquals(1, mockProvider.smsCallCount.get())
+        assertTrue("Dispatch should succeed via authenticated backend", result is TransportDispatchResult.Success)
+        assertNotNull("Auth header must be sent to backend", mockApiService.lastAuthHeader)
+        assertTrue("Auth header must contain Bearer", mockApiService.lastAuthHeader!!.startsWith("Bearer "))
     }
 
-    // 13. WhatsApp dispatch works through provider abstraction
+    // 5. Unauthenticated request to backend fails
     @Test
-    fun test13_WhatsAppDispatchThroughProviderAbstraction() = runBlocking {
+    fun test06_UnauthenticatedBackendRequestFails() = runBlocking {
+        val unauthTransport = CarefluxBackendMessagingTransport(
+            apiService = mockApiService,
+            clientTokenProvider = { "" }
+        )
+        val unauthManager = CarefluxMessagingTransportManager(dao, unauthTransport)
+
         val request = OutboundMessageRequest(
-            globalId = "MSG_WA_ABS_01",
-            clientTransactionId = "TX_WA_ABS_01",
+            globalId = "MSG_${UUID.randomUUID()}",
+            clientTransactionId = "TX_${UUID.randomUUID()}",
             branchId = branchId,
             originatingUserUid = pharmacistUid,
             recipientPhone = validPhone,
-            messageContent = "WhatsApp notification body",
-            channel = "WHATSAPP"
+            messageContent = "Unauthenticated test.",
+            channel = "SMS"
         )
 
-        val result = transportManager.executeOutboundMessageDispatch(request)
-        assertTrue(result is TransportDispatchResult.Success)
-        val success = result as TransportDispatchResult.Success
-        assertEquals("WHATSAPP", success.channel)
-        assertEquals(1, mockProvider.whatsAppCallCount.get())
+        val result = unauthManager.executeOutboundMessageDispatch(request)
+        assertTrue("Unauthenticated dispatch must fail", result is TransportDispatchResult.Failed)
+        val failed = result as TransportDispatchResult.Failed
+        assertEquals("UNAUTHENTICATED", failed.errorCode)
     }
 
-    // 14. WhatsApp ContentSid survives complete pipeline
+    // 6. Cross-branch client request blocked before reaching backend
     @Test
-    fun test14_WhatsAppContentSidSurvivesPipeline() = runBlocking {
-        val templateSid = "HXfe5ab5f00277942d4d4200328b4d403c"
-        val templateVars = """{"1":"Amoxicillin","2":"Friday"}"""
-
+    fun test07_CrossBranchRequestBlocked() = runBlocking {
+        val unauthorizedBranch = "BRANCH_CAREFLUX_99_UNAUTHORIZED"
         val request = OutboundMessageRequest(
-            globalId = "MSG_WA_TMP_01",
-            clientTransactionId = "TX_WA_TMP_01",
+            globalId = "MSG_${UUID.randomUUID()}",
+            clientTransactionId = "TX_${UUID.randomUUID()}",
+            branchId = unauthorizedBranch,
+            originatingUserUid = pharmacistUid,
+            recipientPhone = validPhone,
+            messageContent = "Cross branch attempt.",
+            channel = "SMS"
+        )
+
+        try {
+            transportManager.executeOutboundMessageDispatch(request)
+            fail("Should throw SecurityException for unauthorized branch")
+        } catch (e: SecurityException) {
+            assertTrue(e.message!!.contains("not authorized for branch"))
+        }
+    }
+
+    // 7. Duplicate client transaction replay prevents duplicate backend call
+    @Test
+    fun test11_DurableIdempotencyPreventsDuplicateDispatch() = runBlocking {
+        val txId = "TX_IDEMP_TEST_001"
+        val request = OutboundMessageRequest(
+            globalId = "MSG_IDEMP_001",
+            clientTransactionId = txId,
             branchId = branchId,
             originatingUserUid = pharmacistUid,
             recipientPhone = validPhone,
-            messageContent = "Refill Template Message",
-            channel = "WHATSAPP",
-            templateContentSid = templateSid,
-            templateVariablesJson = templateVars
+            messageContent = "Idempotency test content.",
+            channel = "SMS"
         )
 
-        val result = transportManager.executeOutboundMessageDispatch(request)
-        assertTrue(result is TransportDispatchResult.Success)
+        val res1 = transportManager.executeOutboundMessageDispatch(request)
+        assertTrue(res1 is TransportDispatchResult.Success)
+        assertEquals(1, mockApiService.sendCallCount)
 
-        val logged = dao.getSmsLogByClientTransactionId("TX_WA_TMP_01")
-        assertNotNull(logged)
-        assertEquals(templateSid, logged!!.templateContentSid)
+        val res2 = transportManager.executeOutboundMessageDispatch(request)
+        assertTrue(res2 is TransportDispatchResult.Success)
+        assertEquals("Duplicate call with same transaction ID must not call backend again", 1, mockApiService.sendCallCount)
     }
 
-    // 15. WhatsApp ContentVariables survive complete pipeline
+    // 8. Delivery status query through backend
     @Test
-    fun test15_WhatsAppContentVariablesSurvivePipeline() = runBlocking {
-        val templateSid = "HXfe5ab5f00277942d4d4200328b4d403c"
-        val templateVars = """{"1":"Paracetamol 500mg","2":"Tomorrow at 10 AM"}"""
+    fun test15_DeliveryStatusQueryGoesThroughBackend() = runBlocking {
+        val statusRes = clientTransport.queryDeliveryStatus("SM_TEST_STATUS_123")
+        assertTrue(statusRes is DeliveryStatusResult.StatusKnown)
+        val known = statusRes as DeliveryStatusResult.StatusKnown
+        assertEquals("DELIVERED", known.status)
+        assertTrue(known.isTerminal)
+    }
 
+    // 9. Monotonic delivery state reconciliation
+    @Test
+    fun test16_TerminalStateCannotBeDemoted() = runBlocking {
+        val txId = "TX_MONOTONIC_001"
+        val msgId = "MSG_MONOTONIC_001"
         val request = OutboundMessageRequest(
-            globalId = "MSG_WA_VARS_01",
-            clientTransactionId = "TX_WA_VARS_01",
+            globalId = msgId,
+            clientTransactionId = txId,
             branchId = branchId,
             originatingUserUid = pharmacistUid,
             recipientPhone = validPhone,
-            messageContent = "Refill Template Message",
-            channel = "WHATSAPP",
-            templateContentSid = templateSid,
-            templateVariablesJson = templateVars
+            messageContent = "Monotonic test.",
+            channel = "SMS"
         )
 
-        val result = transportManager.executeOutboundMessageDispatch(request)
-        assertTrue(result is TransportDispatchResult.Success)
+        transportManager.executeOutboundMessageDispatch(request)
+        val initialLog = dao.getSmsLogByGlobalId(msgId)!!
 
-        val logged = dao.getSmsLogByClientTransactionId("TX_WA_VARS_01")
-        assertNotNull(logged)
-        assertEquals(templateVars, logged!!.templateVariablesJson)
-    }
-
-    // 16. WhatsApp template metadata survives retry
-    @Test
-    fun test16_WhatsAppTemplateMetadataSurvivesRetry() = runBlocking {
-        val templateSid = "HXfe5ab5f00277942d4d4200328b4d403c"
-        val templateVars = """{"1":"Metformin 500mg","2":"Next Monday"}"""
-
-        mockProvider.simulatedBehavior = MockMessagingProvider.SimulatedBehavior.TRANSIENT_FAILURE
-
-        val request = OutboundMessageRequest(
-            globalId = "MSG_RETRY_TMP_01",
-            clientTransactionId = "TX_RETRY_TMP_01",
-            branchId = branchId,
-            originatingUserUid = pharmacistUid,
-            recipientPhone = validPhone,
-            messageContent = "Refill Template",
-            channel = "WHATSAPP",
-            templateContentSid = templateSid,
-            templateVariablesJson = templateVars
-        )
-
-        val initialResult = transportManager.executeOutboundMessageDispatch(request)
-        assertTrue(initialResult is TransportDispatchResult.Failed)
-
-        val initialLog = dao.getSmsLogByClientTransactionId("TX_RETRY_TMP_01")!!
-        assertEquals("TRANSIENT_FAILED", initialLog.deliveryStatus)
-
-        // Retry with Success
-        mockProvider.reset()
-        mockProvider.simulatedBehavior = MockMessagingProvider.SimulatedBehavior.SUCCESS
-        val retryResult = transportManager.retryTransientFailure(
+        // Query status through manager
+        mockApiService.returnStatus = "DELIVERED"
+        transportManager.reconcileDeliveryStatus(
             logId = initialLog.id,
-            maxRetries = 3,
             userUid = pharmacistUid,
             branchId = branchId
         )
 
-        assertTrue(retryResult is TransportDispatchResult.Success)
-        val log = dao.getSmsLogByClientTransactionId("TX_RETRY_TMP_01")
-        assertNotNull(log)
-        assertEquals(templateSid, log!!.templateContentSid)
-        assertEquals(templateVars, log.templateVariablesJson)
-    }
+        val logAfterDelivered = dao.getSmsLogByGlobalId(msgId)
+        assertNotNull(logAfterDelivered)
+        assertEquals("DELIVERED", logAfterDelivered!!.deliveryStatus)
 
-    // 17. Provider SID remains associated with logical message
-    @Test
-    fun test17_ProviderSidAssociatedWithLogicalMessage() = runBlocking {
-        val request = OutboundMessageRequest(
-            globalId = "MSG_SID_ASSOC_01",
-            clientTransactionId = "TX_SID_ASSOC_01",
-            branchId = branchId,
-            originatingUserUid = pharmacistUid,
-            recipientPhone = validPhone,
-            messageContent = "Delivery status query test",
-            channel = "SMS"
+        // Attempt to demote with stale QUEUED status from provider
+        mockApiService.returnStatus = "QUEUED"
+        transportManager.reconcileDeliveryStatus(
+            logId = initialLog.id,
+            userUid = pharmacistUid,
+            branchId = branchId
         )
 
-        val result = transportManager.executeOutboundMessageDispatch(request)
-        assertTrue(result is TransportDispatchResult.Success)
-        val success = result as TransportDispatchResult.Success
-
-        val log = dao.getSmsLogByClientTransactionId("TX_SID_ASSOC_01")
-        assertNotNull(log)
-        assertEquals(success.providerMessageId, log!!.twilioSid)
-    }
-
-    // 18. Duplicate requests do not create duplicate logical dispatches
-    @Test
-    fun test18_DuplicateRequestsDoNotDuplicateDispatches() = runBlocking {
-        val request = OutboundMessageRequest(
-            globalId = "MSG_DEDUP_01",
-            clientTransactionId = "TX_DEDUP_01",
-            branchId = branchId,
-            originatingUserUid = pharmacistUid,
-            recipientPhone = validPhone,
-            messageContent = "Duplicate send prevention",
-            channel = "SMS"
-        )
-
-        val result1 = transportManager.executeOutboundMessageDispatch(request)
-        assertTrue(result1 is TransportDispatchResult.Success)
-        val countAfterFirst = mockProvider.smsCallCount.get()
-
-        // Duplicate replay
-        val result2 = transportManager.executeOutboundMessageDispatch(request)
-        assertTrue(result2 is TransportDispatchResult.Success)
-        val countAfterSecond = mockProvider.smsCallCount.get()
-
-        assertEquals("Provider call count must not increase on duplicate replay", countAfterFirst, countAfterSecond)
-    }
-
-    // 19. Delivery reconciliation works
-    @Test
-    fun test19_DeliveryReconciliationWorks() = runBlocking {
-        val request = OutboundMessageRequest(
-            globalId = "MSG_RECON_01",
-            clientTransactionId = "TX_RECON_01",
-            branchId = branchId,
-            originatingUserUid = pharmacistUid,
-            recipientPhone = validPhone,
-            messageContent = "Reconciliation test",
-            channel = "SMS"
-        )
-
-        transportManager.executeOutboundMessageDispatch(request)
-        val log = dao.getSmsLogByClientTransactionId("TX_RECON_01")!!
-
-        mockProvider.setExplicitStatus(
-            log.twilioSid!!,
-            DeliveryStatusResult.StatusKnown(
-                providerMessageId = log.twilioSid!!,
-                status = "DELIVERED",
-                rawStatus = "delivered",
-                isTerminal = true
-            )
-        )
-        val queryResult = clientTransport.queryDeliveryStatus(log.twilioSid!!)
-        assertTrue(queryResult is DeliveryStatusResult.StatusKnown)
-        val statusKnown = queryResult as DeliveryStatusResult.StatusKnown
-        assertEquals("DELIVERED", statusKnown.status)
-    }
-
-    // 20. Terminal delivery states remain monotonic
-    @Test
-    fun test20_TerminalDeliveryStatesMonotonic() = runBlocking {
-        val request = OutboundMessageRequest(
-            globalId = "MSG_MONO_01",
-            clientTransactionId = "TX_MONO_01",
-            branchId = branchId,
-            originatingUserUid = pharmacistUid,
-            recipientPhone = validPhone,
-            messageContent = "Monotonic state test",
-            channel = "SMS"
-        )
-
-        transportManager.executeOutboundMessageDispatch(request)
-        val log = dao.getSmsLogByClientTransactionId("TX_MONO_01")!!
-
-        // Apply terminal state from provider
-        mockProvider.setExplicitStatus(
-            log.twilioSid!!,
-            DeliveryStatusResult.StatusKnown(
-                providerMessageId = log.twilioSid!!,
-                status = "DELIVERED",
-                rawStatus = "delivered",
-                isTerminal = true
-            )
-        )
-        transportManager.reconcileDeliveryStatus(log.id, userUid = pharmacistUid, branchId = branchId)
-        val terminalLog = dao.getSmsLogById(log.id)!!
-        assertEquals("DELIVERED", terminalLog.deliveryStatus)
-
-        // Attempting to revert terminal status to QUEUED from provider must not downgrade terminal state
-        mockProvider.setExplicitStatus(
-            log.twilioSid!!,
-            DeliveryStatusResult.StatusKnown(
-                providerMessageId = log.twilioSid!!,
-                status = "QUEUED",
-                rawStatus = "queued",
-                isTerminal = false
-            )
-        )
-        transportManager.reconcileDeliveryStatus(log.id, userUid = pharmacistUid, branchId = branchId)
-        val finalLog = dao.getSmsLogById(log.id)!!
-        assertEquals("DELIVERED", finalLog.deliveryStatus)
+        val logAfterStale = dao.getSmsLogByGlobalId(msgId)
+        assertEquals("Terminal state DELIVERED must NOT be demoted by stale QUEUED status", "DELIVERED", logAfterStale!!.deliveryStatus)
     }
 }

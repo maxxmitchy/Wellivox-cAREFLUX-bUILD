@@ -104,9 +104,9 @@ class CarefluxMessagingTransportManager(
             deliveryStatus = "QUEUED",
             timestamp = System.currentTimeMillis(),
             gatewayUsed = when (transportGateway) {
-                is TwilioMessagingTransport -> TwilioMessagingTransport.PROVIDER_NAME
+                is CarefluxBackendMessagingTransport -> "CarefluxTrustedBackend"
                 is MockMessagingProvider -> MockMessagingProvider.PROVIDER_NAME
-                else -> "MockTransport"
+                else -> "CarefluxTrustedBackend"
             },
             channel = request.channel.uppercase(),
             messageType = request.messageType,

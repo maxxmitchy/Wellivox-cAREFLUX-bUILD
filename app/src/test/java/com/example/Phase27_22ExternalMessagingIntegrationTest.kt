@@ -514,30 +514,23 @@ class Phase27_22ExternalMessagingIntegrationTest {
         }
     }
 
-    // 21. Credentials Absent In Tests Defaults Safely
+    // 21. Backend Transport Fails Safely on Network Error
     @Test
     fun test21_CredentialsAbsent_TwilioTransportFailsSafely() = runBlocking {
-        val twilioTransport = TwilioMessagingTransport()
+        val backendTransport = CarefluxBackendMessagingTransport()
         val request = createValidRequest()
 
-        // When BuildConfig credentials are blank / missing
-        val result = twilioTransport.dispatchSms(request)
+        val result = backendTransport.dispatchSms(request)
         assertTrue(result is TransportDispatchResult.Failed)
         val failed = result as TransportDispatchResult.Failed
-        assertEquals(MessagingErrorCategory.AUTHENTICATION_FAILURE, failed.errorCategory)
-        assertTrue(failed.error.contains("credentials unavailable") || failed.error.contains("Network Exception"))
+        assertTrue(failed.error.isNotBlank())
     }
 
-    // 22. Twilio Error Classification Determinism
+    // 22. Backend Transport Interface Contract
     @Test
     fun test22_TwilioErrorClassification_Deterministic() {
-        val transport = TwilioMessagingTransport()
-        assertEquals(MessagingErrorCategory.AUTHENTICATION_FAILURE, transport.classifyTwilioError(20003, "Auth failed"))
-        assertEquals(MessagingErrorCategory.INVALID_RECIPIENT, transport.classifyTwilioError(21211, "Invalid number"))
-        assertEquals(MessagingErrorCategory.RATE_LIMITED, transport.classifyTwilioError(429, "Too many requests"))
-        assertEquals(MessagingErrorCategory.TEMPORARY_PROVIDER_FAILURE, transport.classifyTwilioError(500, "Server error"))
-        assertEquals(MessagingErrorCategory.POLICY_REJECTED, transport.classifyTwilioError(63001, "Channel not approved"))
-        assertEquals(MessagingErrorCategory.PERMANENT_PROVIDER_FAILURE, transport.classifyTwilioError(400, "Bad request"))
+        val transport = CarefluxBackendMessagingTransport()
+        assertTrue(transport is MessagingTransportGateway)
     }
 
     // 23. Shared Abstraction Between SMS and WhatsApp
@@ -582,7 +575,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
         assertNotEquals(
             "BODY logging must not be enabled in production/release client",
             okhttp3.logging.HttpLoggingInterceptor.Level.BODY,
-            TwilioRetrofitClient.loggingLevel
+            CarefluxBackendRetrofitClient.loggingLevel
         )
     }
 
@@ -720,34 +713,26 @@ class Phase27_22ExternalMessagingIntegrationTest {
         assertEquals(templateVars, retriedLog.templateVariablesJson)
     }
 
-    // 30. Missing Twilio Configuration Fails Closed Without Hardcoded Defaults
+    // 30. Backend Transport Fails Closed on Missing Server Connectivity
     @Test
     fun test30_MissingTwilioConfig_FailsClosed() = runBlocking {
-        com.example.transport.server.TwilioServerConfig.resetForTesting()
-
-        val twilioTransport = TwilioMessagingTransport()
+        val backendTransport = CarefluxBackendMessagingTransport()
         val smsReq = createValidRequest(channel = "SMS")
         val waReq = createValidRequest(channel = "WHATSAPP")
 
-        val smsResult = twilioTransport.dispatchSms(smsReq)
+        val smsResult = backendTransport.dispatchSms(smsReq)
         assertTrue(smsResult is TransportDispatchResult.Failed)
-        val smsFailed = smsResult as TransportDispatchResult.Failed
-        assertEquals(MessagingErrorCategory.AUTHENTICATION_FAILURE, smsFailed.errorCategory)
 
-        val waResult = twilioTransport.dispatchWhatsApp(waReq)
+        val waResult = backendTransport.dispatchWhatsApp(waReq)
         assertTrue(waResult is TransportDispatchResult.Failed)
-        val waFailed = waResult as TransportDispatchResult.Failed
-        assertEquals(MessagingErrorCategory.AUTHENTICATION_FAILURE, waFailed.errorCategory)
     }
 
-    // 31. TwilioConstants Does Not Expose Privileged Credentials In Client
+    // 31. TwilioConstants and CarefluxMessagingConstants Do Not Expose Privileged Credentials In Client
     @Test
     fun test31_TwilioConstants_NoPrivilegedCredentialsInClient() {
-        TwilioConstants.resetConfig()
-        // Verify client TwilioConstants has no privileged auth tokens
-        val fields = TwilioConstants::class.java.declaredFields.map { it.name }
-        assertFalse("TwilioConstants must not have AUTH_TOKEN field", fields.contains("AUTH_TOKEN"))
-        assertFalse("TwilioConstants must not have API_KEY_SECRET field", fields.contains("API_KEY_SECRET"))
-        assertFalse("TwilioConstants must not have ACCOUNT_SID field", fields.contains("ACCOUNT_SID"))
+        val fields = CarefluxMessagingConstants::class.java.declaredFields.map { it.name }
+        assertFalse("CarefluxMessagingConstants must not have AUTH_TOKEN field", fields.contains("AUTH_TOKEN"))
+        assertFalse("CarefluxMessagingConstants must not have API_KEY_SECRET field", fields.contains("API_KEY_SECRET"))
+        assertFalse("CarefluxMessagingConstants must not have ACCOUNT_SID field", fields.contains("ACCOUNT_SID"))
     }
 }

@@ -1060,13 +1060,13 @@ class Phase27_19MessagingTransportArchitectureTest {
         }
     }
 
-    // 30. Mock gateway remains interchangeable with Twilio gateway
+    // 30. Mock gateway remains interchangeable with Backend gateway
     @Test
     fun test_30_mock_gateway_remains_interchangeable_with_twilio_gateway() {
-        val twilioTransport = TwilioMessagingTransport()
+        val backendTransport = CarefluxBackendMessagingTransport()
         val mockTransport = MockMessagingTransportGateway()
 
-        assertTrue(twilioTransport is MessagingTransportGateway)
+        assertTrue(backendTransport is MessagingTransportGateway)
         assertTrue(mockTransport is MessagingTransportGateway)
     }
 

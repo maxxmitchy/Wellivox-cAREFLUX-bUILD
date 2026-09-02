@@ -1,0 +1,130 @@
+package com.careflux.backend.config
+
+/**
+ * Trusted backend runtime configuration for Twilio messaging provider.
+ * This class runs EXCLUSIVELY in the server process and reads from environment variables / server config.
+ * It is never bundled into the Android APK.
+ */
+object BackendServerConfig {
+
+    @Volatile private var overrideAccountSid: String? = null
+    @Volatile private var overrideAuthToken: String? = null
+    @Volatile private var overrideApiKeySid: String? = null
+    @Volatile private var overrideApiKeySecret: String? = null
+    @Volatile private var overrideSmsNumber: String? = null
+    @Volatile private var overrideWhatsappSender: String? = null
+    @Volatile private var overrideTemplateRefillSid: String? = null
+    @Volatile private var overrideTemplateNotifSid: String? = null
+    @Volatile private var isReset: Boolean = false
+
+    val ACCOUNT_SID: String
+        get() {
+            if (isReset && overrideAccountSid == null) return ""
+            return overrideAccountSid
+                ?: System.getenv("TWILIO_ACCOUNT_SID")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
+                ?: ""
+        }
+
+    val AUTH_TOKEN: String
+        get() {
+            if (isReset && overrideAuthToken == null) return ""
+            return overrideAuthToken
+                ?: System.getenv("TWILIO_AUTH_TOKEN")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
+                ?: ""
+        }
+
+    val API_KEY_SID: String
+        get() {
+            if (isReset && overrideApiKeySid == null) return ""
+            return overrideApiKeySid
+                ?: System.getenv("TWILIO_API_KEY_SID")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
+                ?: ""
+        }
+
+    val API_KEY_SECRET: String
+        get() {
+            if (isReset && overrideApiKeySecret == null) return ""
+            return overrideApiKeySecret
+                ?: System.getenv("TWILIO_API_KEY_SECRET")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
+                ?: ""
+        }
+
+    val SMS_NUMBER: String
+        get() {
+            if (isReset && overrideSmsNumber == null) return ""
+            return overrideSmsNumber
+                ?: System.getenv("TWILIO_SMS_NUMBER")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
+                ?: ""
+        }
+
+    val WHATSAPP_SENDER: String
+        get() {
+            if (isReset && overrideWhatsappSender == null) return ""
+            return overrideWhatsappSender
+                ?: System.getenv("TWILIO_WHATSAPP_SENDER")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
+                ?: ""
+        }
+
+    val TEMPLATE_REFILL_SID: String
+        get() {
+            if (isReset && overrideTemplateRefillSid == null) return "HXfe5ab5f00277942d4d4200328b4d403c"
+            return overrideTemplateRefillSid
+                ?: System.getenv("TWILIO_TEMPLATE_REFILL_SID")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
+                ?: "HXfe5ab5f00277942d4d4200328b4d403c"
+        }
+
+    val TEMPLATE_NOTIF_SID: String
+        get() {
+            if (isReset && overrideTemplateNotifSid == null) return "HXfe5ab5f00277942d4d4200328b4d403d"
+            return overrideTemplateNotifSid
+                ?: System.getenv("TWILIO_TEMPLATE_NOTIF_SID")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
+                ?: "HXfe5ab5f00277942d4d4200328b4d403d"
+        }
+
+    fun isConfigured(): Boolean {
+        return ACCOUNT_SID.isNotBlank() && AUTH_TOKEN.isNotBlank()
+    }
+
+    /**
+     * Server-side Basic Auth header generation for Twilio REST API.
+     * Uses standard Java java.util.Base64 (no Android runtime dependency).
+     */
+    fun getBasicAuthHeader(): String {
+        val userPass = "$ACCOUNT_SID:$AUTH_TOKEN"
+        val encoded = java.util.Base64.getEncoder().encodeToString(userPass.toByteArray(Charsets.UTF_8))
+        return "Basic $encoded"
+    }
+
+    fun setServerCredentials(
+        accountSid: String? = null,
+        authToken: String? = null,
+        apiKeySid: String? = null,
+        apiKeySecret: String? = null,
+        smsNumber: String? = null,
+        whatsappSender: String? = null,
+        templateRefillSid: String? = null,
+        templateNotifSid: String? = null
+    ) {
+        isReset = false
+        overrideAccountSid = accountSid
+        overrideAuthToken = authToken
+        overrideApiKeySid = apiKeySid
+        overrideApiKeySecret = apiKeySecret
+        overrideSmsNumber = smsNumber
+        overrideWhatsappSender = whatsappSender
+        overrideTemplateRefillSid = templateRefillSid
+        overrideTemplateNotifSid = templateNotifSid
+    }
+
+    fun resetForTesting() {
+        isReset = true
+        overrideAccountSid = null
+        overrideAuthToken = null
+        overrideApiKeySid = null
+        overrideApiKeySecret = null
+        overrideSmsNumber = null
+        overrideWhatsappSender = null
+        overrideTemplateRefillSid = null
+        overrideTemplateNotifSid = null
+    }
+}

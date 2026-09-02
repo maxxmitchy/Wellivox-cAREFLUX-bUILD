@@ -1,0 +1,120 @@
+package com.example.data
+
+import com.squareup.moshi.Json
+import com.squareup.moshi.JsonClass
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Retrofit
+import retrofit2.converter.moshi.MoshiConverterFactory
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.Header
+import retrofit2.http.POST
+import retrofit2.http.Path
+import java.util.concurrent.TimeUnit
+import com.example.BuildConfig
+
+/**
+ * Non-sensitive public template identifiers and backend endpoint configurations.
+ * Contains ZERO provider secrets or provider auth credentials.
+ */
+object CarefluxMessagingConstants {
+    const val TEMPLATE_REFILL_SID: String = "HXfe5ab5f00277942d4d4200328b4d403c"
+    const val TEMPLATE_NOTIF_SID: String = "HXfe5ab5f00277942d4d4200328b4d403d"
+
+    val CAREFLUX_MESSAGING_BACKEND_URL: String
+        get() = runCatching { BuildConfig.CAREFLUX_MESSAGING_BACKEND_URL }.getOrNull()
+            ?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
+            ?: "https://messaging.careflux.internal/"
+}
+
+object TwilioConstants {
+    const val TEMPLATE_REFILL_SID: String = CarefluxMessagingConstants.TEMPLATE_REFILL_SID
+    const val TEMPLATE_NOTIF_SID: String = CarefluxMessagingConstants.TEMPLATE_NOTIF_SID
+}
+
+@JsonClass(generateAdapter = true)
+data class BackendSendMessageApiRequest(
+    @Json(name = "globalId") val globalId: String,
+    @Json(name = "clientTransactionId") val clientTransactionId: String,
+    @Json(name = "branchId") val branchId: String,
+    @Json(name = "originatingUserUid") val originatingUserUid: String,
+    @Json(name = "recipientPhone") val recipientPhone: String,
+    @Json(name = "messageContent") val messageContent: String,
+    @Json(name = "channel") val channel: String = "SMS",
+    @Json(name = "messageType") val messageType: String = "General",
+    @Json(name = "templateContentSid") val templateContentSid: String? = null,
+    @Json(name = "templateVariablesJson") val templateVariablesJson: String? = null,
+    @Json(name = "forceOverrideQuietHours") val forceOverrideQuietHours: Boolean = false,
+    @Json(name = "version") val version: Long = 1L
+)
+
+@JsonClass(generateAdapter = true)
+data class BackendSendMessageApiResponse(
+    @Json(name = "success") val success: Boolean,
+    @Json(name = "providerMessageId") val providerMessageId: String? = null,
+    @Json(name = "channel") val channel: String? = null,
+    @Json(name = "provider") val provider: String? = null,
+    @Json(name = "status") val status: String? = null,
+    @Json(name = "error") val error: String? = null,
+    @Json(name = "errorCode") val errorCode: String? = null,
+    @Json(name = "errorCategory") val errorCategory: String? = null,
+    @Json(name = "isRetryable") val isRetryable: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
+data class BackendDeliveryStatusApiResponse(
+    @Json(name = "providerMessageId") val providerMessageId: String,
+    @Json(name = "status") val status: String,
+    @Json(name = "rawStatus") val rawStatus: String? = null,
+    @Json(name = "errorCode") val errorCode: String? = null,
+    @Json(name = "errorMessage") val errorMessage: String? = null,
+    @Json(name = "isTerminal") val isTerminal: Boolean = false
+)
+
+interface CarefluxBackendApiService {
+
+    @POST("messaging/send")
+    suspend fun sendMessage(
+        @Header("Authorization") authHeader: String,
+        @Body request: BackendSendMessageApiRequest
+    ): BackendSendMessageApiResponse
+
+    @GET("messaging/status/{providerMessageId}")
+    suspend fun getMessageStatus(
+        @Header("Authorization") authHeader: String,
+        @Path("providerMessageId") providerMessageId: String
+    ): BackendDeliveryStatusApiResponse
+}
+
+object CarefluxBackendRetrofitClient {
+    val BASE_URL: String
+        get() = CarefluxMessagingConstants.CAREFLUX_MESSAGING_BACKEND_URL
+
+    val loggingLevel: HttpLoggingInterceptor.Level
+        get() = if (BuildConfig.DEBUG) {
+            HttpLoggingInterceptor.Level.BASIC
+        } else {
+            HttpLoggingInterceptor.Level.NONE
+        }
+
+    private val okHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .addInterceptor(HttpLoggingInterceptor().apply {
+                level = loggingLevel
+            })
+            .build()
+    }
+
+    val service: CarefluxBackendApiService by lazy {
+        Retrofit.Builder()
+            .baseUrl(if (BASE_URL.endsWith("/")) BASE_URL else "$BASE_URL/")
+            .client(okHttpClient)
+            .addConverterFactory(MoshiConverterFactory.create())
+            .build()
+            .create(CarefluxBackendApiService::class.java)
+    }
+}
