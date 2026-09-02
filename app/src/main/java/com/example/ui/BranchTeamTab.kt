@@ -39,7 +39,7 @@ import com.example.ui.theme.TealTertiary
 import com.example.ui.theme.AppThemeManager
 import androidx.compose.foundation.BorderStroke
 import com.example.data.OperationTask
-import com.example.ui.components.operations.BranchOperationTaskCard
+import com.example.ui.components.operations.CarefluxTaskCard
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -1735,18 +1735,18 @@ fun BranchTeamTab(
 
                             val isTaskBeingClaimed = task.id in claimingTaskIds
 
-                            BranchOperationTaskCard(
+                            CarefluxTaskCard(
                                 task = task,
                                 isHighlighted = isHighlightedTask,
                                 isUnassigned = isUnassigned,
                                 isTaskBeingClaimed = isTaskBeingClaimed,
-                                isManager = isManager,
+                                isUserSupervisor = isManager,
                                 displayAssignee = displayAssignee,
                                 categoryColor = categoryColor,
-                                onClaimTask = { viewModel.claimOperationTask(task, activeStaffName) },
-                                onVerifyCompliance = { taskForComplianceVerification = task },
-                                onApproveTask = { taskForManagerApproval = task },
-                                onDeleteTask = { viewModel.deleteOperationTask(task) },
+                                onClaimClick = { viewModel.claimOperationTask(task, activeStaffName) },
+                                onVerifyComplianceClick = { taskForComplianceVerification = task },
+                                onApproveClick = { taskForManagerApproval = task },
+                                onDeleteClick = { viewModel.deleteOperationTask(task) },
                                 onClearHighlight = { viewModel.clearHighlightTaskId() }
                             )
 

@@ -5,31 +5,43 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Handshake
+import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Rule
+import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -44,9 +56,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.OperationTask
 import com.example.ui.components.controls.CarefluxButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
@@ -56,253 +70,636 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Reusable Operational Task Card.
- * Adheres strictly to the Careflux Operational Grammar:
+ * Canonical Operational Task Card for Careflux.
+ *
+ * Implements the Careflux Operational Interaction Grammar:
  * DETECT -> PRIORITIZE -> ASSIGN/CLAIM -> ACT -> VERIFY -> CLOSE -> AUDIT
+ *
+ * All interactive elements strictly satisfy the minimum 48dp touch target requirement.
  */
 @Composable
 fun CarefluxTaskCard(
     task: OperationTask,
-    currentUserId: String?,
+    modifier: Modifier = Modifier,
+    currentUserId: String? = null,
+    isHighlighted: Boolean = false,
+    isUnassigned: Boolean = task.assignedToUid.isNullOrEmpty(),
+    isTaskBeingClaimed: Boolean = false,
+    isUserSupervisor: Boolean = false,
+    displayAssignee: String = task.assignedToName ?: "Unassigned",
+    categoryColor: Color? = null,
     onClaimClick: ((OperationTask) -> Unit)? = null,
     onCompleteClick: ((OperationTask) -> Unit)? = null,
     onVerifyClick: ((task: OperationTask, verifier: String, channel: String, notes: String) -> Unit)? = null,
+    onVerifyComplianceClick: ((OperationTask) -> Unit)? = null,
     onApproveClick: ((OperationTask) -> Unit)? = null,
+    onDeleteClick: ((OperationTask) -> Unit)? = null,
     onActionClick: ((OperationTask) -> Unit)? = null,
-    modifier: Modifier = Modifier,
-    isUserSupervisor: Boolean = false,
+    onClearHighlight: (() -> Unit)? = null,
     testTag: String = "careflux_task_card"
 ) {
     var isExpanded by remember { mutableStateOf(false) }
     var showVerificationSheet by remember { mutableStateOf(false) }
+    val sdf = remember { SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault()) }
 
     val status = task.resolveOperationalStatus()
     val priority = resolveTaskPriority(task.urgency)
     val isAssignedToMe = !task.assignedToUid.isNullOrEmpty() && task.assignedToUid == currentUserId
-    val isUnassigned = task.assignedToUid.isNullOrEmpty()
 
-    val cardBorderColor = when (status) {
-        TaskStatusType.OVERDUE -> CarefluxTheme.colors.taskOverdueBorder
-        TaskStatusType.AWAITING_APPROVAL -> CarefluxTheme.colors.taskAwaitingApprovalBorder
-        TaskStatusType.AWAITING_VERIFICATION -> CarefluxTheme.colors.taskAwaitingVerificationBorder
+    val cardBorderColor = when {
+        isHighlighted -> CarefluxTheme.colors.primary
+        status == TaskStatusType.OVERDUE -> CarefluxTheme.colors.taskOverdueBorder
+        status == TaskStatusType.AWAITING_APPROVAL -> CarefluxTheme.colors.taskAwaitingApprovalBorder
+        status == TaskStatusType.AWAITING_VERIFICATION -> CarefluxTheme.colors.taskAwaitingVerificationBorder
         else -> CarefluxTheme.colors.outline
     }
+
+    val cardBorderWidth = if (isHighlighted) 2.dp else 1.dp
 
     Card(
         modifier = modifier
             .fillMaxWidth()
             .clip(CarefluxTheme.shapes.card)
-            .border(1.dp, cardBorderColor, CarefluxTheme.shapes.card)
+            .border(cardBorderWidth, cardBorderColor, CarefluxTheme.shapes.card)
             .clickable { isExpanded = !isExpanded }
             .testTag(testTag),
         colors = CardDefaults.cardColors(
-            containerColor = if (task.isCompleted) CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f) else CarefluxTheme.colors.surface
+            containerColor = when {
+                isHighlighted -> CarefluxTheme.colors.primary.copy(alpha = 0.05f)
+                task.isCompleted -> CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f)
+                else -> CarefluxTheme.colors.surface
+            }
         ),
         shape = CarefluxTheme.shapes.card
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            // Header Row: Category / Urgency / Status / Expand Icon
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    TaskPriorityBadge(priority = priority)
-                    TaskStatusBadge(status = status)
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TaskSlaIndicator(dueTimestampMs = task.dueTimestamp)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = if (isExpanded) "Collapse task" else "Expand task",
-                        tint = CarefluxTheme.colors.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Task Title
-            Text(
-                text = task.title,
-                style = CarefluxTheme.typography.cardTitle,
-                fontWeight = FontWeight.Bold,
-                color = if (task.isCompleted) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.onSurface
-            )
-
-            // Category & Ownership Row
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TaskOwnerChip(
-                    ownerName = task.assignedToName,
-                    isClaimedByMe = isAssignedToMe
-                )
-
-                if (!task.category.isNullOrEmpty()) {
-                    Text(
-                        text = "•  ${task.category.uppercase()}",
-                        style = CarefluxTheme.typography.metadata,
-                        color = CarefluxTheme.colors.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Progressive Disclosure Details
-            AnimatedVisibility(visible = isExpanded) {
-                Column(
+        Column {
+            // Notification Highlight Banner (if targeted by smart notification)
+            if (isHighlighted) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 10.dp)
+                        .background(CarefluxTheme.colors.primary)
+                        .padding(horizontal = 12.dp, vertical = 2.dp)
+                        .testTag("${testTag}_highlight_banner")
                 ) {
-                    HorizontalDivider(
-                        color = CarefluxTheme.colors.outline.copy(alpha = 0.5f),
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.NotificationsActive,
+                                contentDescription = "Target Notification",
+                                tint = CarefluxTheme.colors.onPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "NOTIFICATION TARGET TASK",
+                                style = CarefluxTheme.typography.taskStatus,
+                                color = CarefluxTheme.colors.onPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (onClearHighlight != null) {
+                            Box(
+                                modifier = Modifier
+                                    .sizeIn(
+                                        minWidth = CarefluxTheme.spacing.minTouchTarget,
+                                        minHeight = CarefluxTheme.spacing.minTouchTarget
+                                    )
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        onClick = onClearHighlight,
+                                        role = Role.Button,
+                                        onClickLabel = "Clear Highlight"
+                                    )
+                                    .testTag("${testTag}_clear_highlight"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Clear Highlight",
+                                    tint = CarefluxTheme.colors.onPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
-                    // Operational context / instructions
-                    if (!task.description.isNullOrEmpty()) {
-                        Text(
-                            text = "Work Instructions:",
-                            style = CarefluxTheme.typography.metadata,
-                            fontWeight = FontWeight.Bold,
-                            color = CarefluxTheme.colors.onSurfaceVariant
-                        )
-                        Text(
-                            text = task.description,
-                            style = CarefluxTheme.typography.body,
-                            color = CarefluxTheme.colors.onSurface,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
+            Column(modifier = Modifier.padding(CarefluxTheme.spacing.cardPadding)) {
+                // Header Row: Badges, SLA, Revoke, Expand
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    // Left Badges
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
+                        TaskPriorityBadge(priority = priority)
+                        TaskStatusBadge(status = status)
+                        if (!task.category.isNullOrEmpty()) {
+                            val catColor = categoryColor ?: CarefluxTheme.colors.primary
+                            Box(
+                                modifier = Modifier
+                                    .clip(CarefluxTheme.shapes.badge)
+                                    .background(catColor.copy(alpha = 0.12f))
+                                    .padding(horizontal = 6.dp, vertical = 2.5.dp)
+                            ) {
+                                Text(
+                                    text = task.category.uppercase(),
+                                    style = CarefluxTheme.typography.taskStatus,
+                                    color = catColor,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
 
-                    // Task Type or batch context
-                    if (!task.taskType.isNullOrEmpty()) {
-                        Text(
-                            text = "Operational Task Type:",
-                            style = CarefluxTheme.typography.metadata,
-                            fontWeight = FontWeight.Bold,
-                            color = CarefluxTheme.colors.clinicalReview
-                        )
-                        Text(
-                            text = task.taskType,
-                            style = CarefluxTheme.typography.bodySecondary,
-                            color = CarefluxTheme.colors.onSurface,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-                    }
+                    // Right Actions: SLA + Revoke + Expand
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        TaskSlaIndicator(dueTimestampMs = task.dueTimestamp)
 
-                    // Approval requirement banner
-                    if (task.approvedBy != null || task.isApproved) {
-                        TaskApprovalBanner(
-                            approvalStatus = if (task.isApproved) "approved" else "pending",
-                            approvedByName = task.approvedBy,
-                            approvedAt = task.approvedAt,
-                            approvalNotes = task.approvalNotes,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-                    }
+                        // Manager Revoke / Delete Button (with guaranteed 48dp touch target)
+                        if (isUserSupervisor && onDeleteClick != null) {
+                            Box(
+                                modifier = Modifier
+                                    .sizeIn(
+                                        minWidth = CarefluxTheme.spacing.minTouchTarget,
+                                        minHeight = CarefluxTheme.spacing.minTouchTarget
+                                    )
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        onClick = { onDeleteClick(task) },
+                                        role = Role.Button,
+                                        onClickLabel = "Revoke task"
+                                    )
+                                    .testTag("${testTag}_delete_btn"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Delete,
+                                    contentDescription = "Revoke task",
+                                    tint = CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
 
-                    // Verification details (if already recorded)
-                    if (!task.verifiedBy.isNullOrEmpty()) {
+                        // Expand/Collapse Toggle (with guaranteed 48dp touch target)
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(CarefluxTheme.colors.taskAwaitingVerificationContainer.copy(alpha = 0.5f))
-                                .padding(8.dp)
+                                .sizeIn(
+                                    minWidth = CarefluxTheme.spacing.minTouchTarget,
+                                    minHeight = CarefluxTheme.spacing.minTouchTarget
+                                )
+                                .clip(CircleShape)
+                                .clickable(
+                                    onClick = { isExpanded = !isExpanded },
+                                    role = Role.Button,
+                                    onClickLabel = if (isExpanded) "Collapse task" else "Expand task"
+                                )
+                                .testTag("${testTag}_expand_toggle"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = if (isExpanded) "Collapse task" else "Expand task",
+                                tint = CarefluxTheme.colors.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(CarefluxTheme.spacing.sm))
+
+                // Task Title
+                Text(
+                    text = task.title,
+                    style = CarefluxTheme.typography.cardTitle,
+                    fontWeight = FontWeight.Bold,
+                    color = if (task.isCompleted) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.onSurface,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
+
+                // Assignee / Pool indicator
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val assigneeText = when {
+                        isUnassigned -> "UNASSIGNED POOL"
+                        isAssignedToMe -> "ASSIGNED: YOU"
+                        else -> "ASSIGNED: ${displayAssignee.uppercase()}"
+                    }
+                    val assigneeBg = if (isUnassigned) CarefluxTheme.colors.warningContainer else CarefluxTheme.colors.primaryContainer
+                    val assigneeFg = if (isUnassigned) CarefluxTheme.colors.warning else CarefluxTheme.colors.primary
+
+                    Box(
+                        modifier = Modifier
+                            .clip(CarefluxTheme.shapes.badge)
+                            .background(assigneeBg)
+                            .padding(horizontal = 6.dp, vertical = 2.5.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isUnassigned) Icons.Filled.PersonAdd else Icons.Filled.Person,
+                                contentDescription = "Assignee",
+                                tint = assigneeFg,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Text(
+                                text = assigneeText,
+                                style = CarefluxTheme.typography.taskStatus,
+                                color = assigneeFg,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // Completed Compliance Audit Block
+                if (task.isCompleted) {
+                    Spacer(modifier = Modifier.height(CarefluxTheme.spacing.sm))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(CarefluxTheme.colors.successContainer.copy(alpha = 0.4f))
+                            .border(
+                                BorderStroke(1.dp, CarefluxTheme.colors.successBorder.copy(alpha = 0.4f)),
+                                RoundedCornerShape(8.dp)
+                            )
+                            .padding(10.dp)
+                            .testTag("${testTag}_audit_block")
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
                                     Icon(
-                                        imageVector = Icons.Filled.VerifiedUser,
-                                        contentDescription = null,
-                                        tint = CarefluxTheme.colors.taskAwaitingVerification,
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = "Verified",
+                                        tint = CarefluxTheme.colors.success,
                                         modifier = Modifier.size(14.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = "Verified by ${task.verifiedBy} via ${task.verificationChannel ?: "Internal Audit"}",
-                                        style = CarefluxTheme.typography.metadata,
-                                        fontWeight = FontWeight.Bold,
-                                        color = CarefluxTheme.colors.taskAwaitingVerification
+                                        text = "VERIFIED BY ${task.verifiedBy?.uppercase() ?: "STAFF"}",
+                                        style = CarefluxTheme.typography.taskStatus,
+                                        color = CarefluxTheme.colors.success
                                     )
                                 }
-                                if (!task.verificationNotes.isNullOrEmpty()) {
+                                if (task.verifiedAt != null) {
                                     Text(
-                                        text = task.verificationNotes,
-                                        style = CarefluxTheme.typography.bodySecondary,
-                                        color = CarefluxTheme.colors.onSurface,
-                                        modifier = Modifier.padding(top = 2.dp)
+                                        text = sdf.format(Date(task.verifiedAt)),
+                                        style = CarefluxTheme.typography.helperText,
+                                        color = CarefluxTheme.colors.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            if (!task.verificationChannel.isNullOrBlank() || !task.verificationCustomerName.isNullOrBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (!task.verificationChannel.isNullOrBlank()) {
+                                        Text(
+                                            text = "Channel: ${task.verificationChannel}",
+                                            style = CarefluxTheme.typography.metadata,
+                                            color = CarefluxTheme.colors.onSurfaceVariant
+                                        )
+                                    }
+                                    if (!task.verificationCustomerName.isNullOrBlank()) {
+                                        Text(
+                                            text = "• Patient: ${task.verificationCustomerName}",
+                                            style = CarefluxTheme.typography.metadata,
+                                            color = CarefluxTheme.colors.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (!task.verificationNotes.isNullOrBlank()) {
+                                Text(
+                                    text = "“${task.verificationNotes}”",
+                                    style = CarefluxTheme.typography.bodySecondary,
+                                    fontStyle = FontStyle.Italic,
+                                    color = CarefluxTheme.colors.onSurface,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            // Manager Approval Status
+                            if (task.isApproved) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(CarefluxTheme.colors.primaryContainer.copy(alpha = 0.5f))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.TaskAlt,
+                                        contentDescription = "Approved",
+                                        tint = CarefluxTheme.colors.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "APPROVED BY ${task.approvedBy?.uppercase() ?: "MANAGER"}",
+                                        style = CarefluxTheme.typography.taskStatus,
+                                        color = CarefluxTheme.colors.primary
+                                    )
+                                    if (!task.approvalNotes.isNullOrBlank()) {
+                                        Text(
+                                            text = "• “${task.approvalNotes}”",
+                                            style = CarefluxTheme.typography.metadata,
+                                            color = CarefluxTheme.colors.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(CarefluxTheme.colors.warningContainer.copy(alpha = 0.5f))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.HourglassEmpty,
+                                            contentDescription = "Pending Sign-Off",
+                                            tint = CarefluxTheme.colors.warning,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "Awaiting Manager Sign-Off",
+                                            style = CarefluxTheme.typography.metadata,
+                                            fontWeight = FontWeight.Bold,
+                                            color = CarefluxTheme.colors.warning,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    if (isUserSupervisor && onApproveClick != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .sizeIn(
+                                                    minWidth = CarefluxTheme.spacing.minTouchTarget,
+                                                    minHeight = CarefluxTheme.spacing.minTouchTarget
+                                                )
+                                                .clickable(
+                                                    onClick = { onApproveClick(task) },
+                                                    role = Role.Button,
+                                                    onClickLabel = "Approve Task"
+                                                )
+                                                .testTag("${testTag}_approve_btn"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .clip(CarefluxTheme.shapes.button)
+                                                    .background(CarefluxTheme.colors.primary)
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.FactCheck,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(13.dp),
+                                                    tint = CarefluxTheme.colors.onPrimary
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = "Approve",
+                                                    style = CarefluxTheme.typography.taskStatus,
+                                                    color = CarefluxTheme.colors.onPrimary,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Progressive Disclosure Details
+                AnimatedVisibility(visible = isExpanded) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = CarefluxTheme.spacing.sm)
+                    ) {
+                        HorizontalDivider(
+                            color = CarefluxTheme.colors.outline.copy(alpha = 0.5f),
+                            modifier = Modifier.padding(bottom = CarefluxTheme.spacing.sm)
+                        )
+
+                        // Work instructions
+                        if (!task.description.isNullOrEmpty()) {
+                            Text(
+                                text = "Work Instructions:",
+                                style = CarefluxTheme.typography.metadata,
+                                fontWeight = FontWeight.Bold,
+                                color = CarefluxTheme.colors.onSurfaceVariant
+                            )
+                            Text(
+                                text = task.description,
+                                style = CarefluxTheme.typography.body,
+                                color = CarefluxTheme.colors.onSurface,
+                                modifier = Modifier.padding(bottom = CarefluxTheme.spacing.sm)
+                            )
+                        }
+
+                        // Operational task type
+                        if (!task.taskType.isNullOrEmpty()) {
+                            Text(
+                                text = "Operational Task Type:",
+                                style = CarefluxTheme.typography.metadata,
+                                fontWeight = FontWeight.Bold,
+                                color = CarefluxTheme.colors.clinicalReview
+                            )
+                            Text(
+                                text = task.taskType,
+                                style = CarefluxTheme.typography.bodySecondary,
+                                color = CarefluxTheme.colors.onSurface,
+                                modifier = Modifier.padding(bottom = CarefluxTheme.spacing.sm)
+                            )
+                        }
+
+                        // Approval requirement banner (if applicable and not yet completed)
+                        if (!task.isCompleted && (task.approvedBy != null || task.isApproved)) {
+                            TaskApprovalBanner(
+                                approvalStatus = if (task.isApproved) "approved" else "pending",
+                                approvedByName = task.approvedBy,
+                                approvedAt = task.approvedAt,
+                                approvalNotes = task.approvalNotes,
+                                modifier = Modifier.padding(bottom = CarefluxTheme.spacing.sm)
+                            )
+                        }
+
+                        // Task Audit Timeline
+                        TaskAuditTimeline(task = task)
+                    }
+                }
+
+                // Contextual Operational Actions (when not completed)
+                if (!task.isCompleted) {
+                    Spacer(modifier = Modifier.height(CarefluxTheme.spacing.sm))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        // Claim Task Button
+                        if (isUnassigned && onClaimClick != null) {
+                            Box(
+                                modifier = Modifier
+                                    .sizeIn(
+                                        minWidth = CarefluxTheme.spacing.minTouchTarget,
+                                        minHeight = CarefluxTheme.spacing.minTouchTarget
+                                    )
+                                    .clickable(
+                                        enabled = !isTaskBeingClaimed,
+                                        onClick = { onClaimClick(task) },
+                                        role = Role.Button,
+                                        onClickLabel = "Claim Task"
+                                    )
+                                    .testTag("${testTag}_claim_btn"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clip(CarefluxTheme.shapes.chipPill)
+                                        .background(
+                                            if (!isTaskBeingClaimed) CarefluxTheme.colors.primary
+                                            else CarefluxTheme.colors.primary.copy(alpha = 0.6f)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                                ) {
+                                    if (isTaskBeingClaimed) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(13.dp),
+                                            color = CarefluxTheme.colors.onPrimary,
+                                            strokeWidth = 1.5.dp
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = "Claiming...",
+                                            style = CarefluxTheme.typography.taskStatus,
+                                            color = CarefluxTheme.colors.onPrimary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Filled.Handshake,
+                                            contentDescription = null,
+                                            tint = CarefluxTheme.colors.onPrimary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = "Claim Task",
+                                            style = CarefluxTheme.typography.taskStatus,
+                                            color = CarefluxTheme.colors.onPrimary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Complete / Verify Compliance Button
+                        val handleVerify = onVerifyComplianceClick != null || onVerifyClick != null || onCompleteClick != null || onActionClick != null
+                        if (handleVerify) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                                    .clickable(
+                                        onClick = {
+                                            when {
+                                                onVerifyComplianceClick != null -> onVerifyComplianceClick(task)
+                                                onVerifyClick != null -> showVerificationSheet = true
+                                                onCompleteClick != null -> onCompleteClick(task)
+                                                onActionClick != null -> onActionClick(task)
+                                            }
+                                        },
+                                        role = Role.Button,
+                                        onClickLabel = "Complete Task"
+                                    )
+                                    .testTag("${testTag}_complete_btn"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(CarefluxTheme.shapes.chipPill)
+                                        .background(CarefluxTheme.colors.success)
+                                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = null,
+                                        tint = CarefluxTheme.colors.onPrimary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (onVerifyComplianceClick != null || onVerifyClick != null) "Complete with Compliance" else "Complete Task",
+                                        style = CarefluxTheme.typography.buttonLabel,
+                                        color = CarefluxTheme.colors.onPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
                                     )
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-
-                    // Task Audit Timeline
-                    TaskAuditTimeline(task = task)
-                }
-            }
-
-            // Contextual Action Row
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (task.isCompleted) {
-                    Text(
-                        text = "Completed & Verified",
-                        style = CarefluxTheme.typography.metadata,
-                        fontWeight = FontWeight.Bold,
-                        color = CarefluxTheme.colors.success
-                    )
-                } else {
-                    // Action button based on state
-                    if (isUnassigned && onClaimClick != null) {
-                        CarefluxButton(
-                            text = "Claim Task",
-                            onClick = { onClaimClick(task) },
-                            icon = Icons.Filled.PersonAdd,
-                            testTag = "${testTag}_claim"
-                        )
-                    } else if (!task.isApproved && task.approvedBy != null && isUserSupervisor && onApproveClick != null) {
-                        CarefluxButton(
-                            text = "Approve Task",
-                            onClick = { onApproveClick(task) },
-                            icon = Icons.Filled.Check,
-                            testTag = "${testTag}_approve"
-                        )
-                    } else if (task.verifiedBy.isNullOrEmpty() && onVerifyClick != null) {
-                        CarefluxButton(
-                            text = "Verify & Complete",
-                            onClick = { showVerificationSheet = true },
-                            icon = Icons.Filled.Rule,
-                            testTag = "${testTag}_verify"
-                        )
-                    } else if (onCompleteClick != null) {
-                        CarefluxButton(
-                            text = "Mark Complete",
-                            onClick = { onCompleteClick(task) },
-                            icon = Icons.Filled.CheckCircle,
-                            testTag = "${testTag}_complete"
-                        )
                     }
                 }
             }
-
         }
     }
 
@@ -332,7 +729,7 @@ fun TaskVerificationDialog(
     var channel by remember { mutableStateOf("Phone Call") }
     var notes by remember { mutableStateOf("") }
 
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         shape = CarefluxTheme.shapes.dialog,
         title = {
@@ -364,20 +761,24 @@ fun TaskVerificationDialog(
                 Text("Verification Channel", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(vertical = 4.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(vertical = 4.dp)
                 ) {
                     listOf("Phone Call", "WhatsApp", "Counter", "Physical Count").forEach { ch ->
                         val isSelected = channel == ch
                         Box(
                             modifier = Modifier
-                                .clip(CarefluxTheme.shapes.badge)
+                                .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                                .clip(CarefluxTheme.shapes.chipPill)
                                 .background(if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.secondaryContainer)
                                 .clickable { channel = ch }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
                             Text(
                                 text = ch,
-                                fontSize = 11.sp,
+                                style = CarefluxTheme.typography.metadata,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                 color = if (isSelected) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurface
                             )
@@ -519,7 +920,6 @@ fun TaskAuditTimeline(
                 timestamp = "Completed"
             )
         }
-
     }
 }
 

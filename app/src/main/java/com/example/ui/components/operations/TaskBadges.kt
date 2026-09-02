@@ -138,9 +138,7 @@ fun TaskStatusBadge(
             Spacer(modifier = Modifier.width(3.dp))
             Text(
                 text = label,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.5.sp,
+                style = CarefluxTheme.typography.taskStatus,
                 color = fgColor
             )
         }
@@ -182,9 +180,7 @@ fun TaskPriorityBadge(
             }
             Text(
                 text = label,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.5.sp,
+                style = CarefluxTheme.typography.taskStatus,
                 color = fgColor
             )
         }
@@ -224,8 +220,7 @@ fun TaskOwnerChip(
         Spacer(modifier = Modifier.width(3.dp))
         Text(
             text = label,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Medium,
+            style = CarefluxTheme.typography.metadata,
             color = iconTint
         )
     }
@@ -272,7 +267,7 @@ fun TaskSlaIndicator(
         Spacer(modifier = Modifier.width(3.dp))
         Text(
             text = text,
-            fontSize = 10.sp,
+            style = CarefluxTheme.typography.metadata,
             fontWeight = if (isOverdue) FontWeight.Bold else FontWeight.Normal,
             color = color
         )

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -116,6 +117,7 @@ fun TaskCounterChip(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
+            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
             .clip(CarefluxTheme.shapes.chipPill)
             .background(chipBg)
             .border(1.dp, chipBorder, CarefluxTheme.shapes.chipPill)
@@ -125,7 +127,7 @@ fun TaskCounterChip(
     ) {
         Text(
             text = label,
-            fontSize = 12.sp,
+            style = CarefluxTheme.typography.bodySecondary,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
             color = textColor
         )
@@ -141,7 +143,7 @@ fun TaskCounterChip(
         ) {
             Text(
                 text = count.toString(),
-                fontSize = 10.sp,
+                style = CarefluxTheme.typography.taskStatus,
                 fontWeight = FontWeight.Bold,
                 color = if (isSelected) CarefluxTheme.colors.onPrimary else if (badgeColor != null) Color.White else CarefluxTheme.colors.onSurfaceVariant
             )
