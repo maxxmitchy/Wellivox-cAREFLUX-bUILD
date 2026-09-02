@@ -93,6 +93,20 @@ data class CarefluxTypography(
         fontWeight = FontWeight.Normal,
         fontSize = 11.sp,
         lineHeight = 15.sp
+    ),
+    val branchCode: TextStyle = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        letterSpacing = 2.0.sp
+    ),
+    val onboardingHero: TextStyle = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Black,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.5).sp
     )
 )
 

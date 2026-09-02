@@ -235,21 +235,62 @@ class MainActivity : ComponentActivity() {
                     } else {
                         val user = currentUser
                         if (user != null && (user.isEmailVerified || com.example.ui.isGoogleProvider(user))) {
-                            PharmacyRootScreen(
-                                viewModel = viewModel,
-                                initialTab = currentTab,
-                                initialSubTab = currentSubTab,
-                                initialTaskId = currentTaskId,
-                                initialCustomerQuery = currentCustomerQuery,
-                                currentUser = user,
-                                onSignOut = {
-                                    viewModel.handleUserLoggedOut()
-                                    viewModel.clearAllData()
-                                    authRepository.signOut()
-                                    currentUser = null
-                                },
-                                modifier = Modifier.padding(innerPadding)
-                            )
+                            val activeBranchId by viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle()
+                            val isProfileLoading by viewModel.isProfileLoading.collectAsStateWithLifecycle()
+
+                            if (isProfileLoading && activeBranchId == null) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(MaterialTheme.colorScheme.background)
+                                        .padding(innerPadding),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                                        Spacer(modifier = Modifier.height(16.dp))
+                                        Text(
+                                            text = "Connecting to Careflux Workspace...",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            } else if (activeBranchId.isNullOrBlank()) {
+                                com.example.ui.workspace.PharmacySetupWizard(
+                                    currentUser = user,
+                                    viewModel = viewModel,
+                                    onWorkspaceReady = { _, _ ->
+                                        viewModel.triggerImmediateSync()
+                                    },
+                                    onSignOut = {
+                                        viewModel.handleUserLoggedOut()
+                                        viewModel.clearAllData()
+                                        authRepository.signOut()
+                                        currentUser = null
+                                    },
+                                    modifier = Modifier.padding(innerPadding)
+                                )
+                            } else {
+                                PharmacyRootScreen(
+                                    viewModel = viewModel,
+                                    initialTab = currentTab,
+                                    initialSubTab = currentSubTab,
+                                    initialTaskId = currentTaskId,
+                                    initialCustomerQuery = currentCustomerQuery,
+                                    currentUser = user,
+                                    onSignOut = {
+                                        viewModel.handleUserLoggedOut()
+                                        viewModel.clearAllData()
+                                        authRepository.signOut()
+                                        currentUser = null
+                                    },
+                                    modifier = Modifier.padding(innerPadding)
+                                )
+                            }
                         } else {
                             if (!hasCompletedOnboarding) {
                                 com.example.ui.OnboardingScreen(

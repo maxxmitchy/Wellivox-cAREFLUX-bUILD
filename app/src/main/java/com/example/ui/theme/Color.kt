@@ -406,6 +406,10 @@ val LocalCarefluxColors = staticCompositionLocalOf { CarefluxLightColors }
 object AppThemeManager {
     var isDark by androidx.compose.runtime.mutableStateOf(true)
 
+    fun toggleTheme() {
+        isDark = !isDark
+    }
+
     val currentColors: CarefluxColors
         get() = if (isDark) CarefluxDarkColors else CarefluxLightColors
 

@@ -22,7 +22,10 @@ data class CarefluxShapes(
     val dialog: Shape = RoundedCornerShape(16.dp),
     val bottomSheet: Shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
     val badge: Shape = RoundedCornerShape(6.dp),
-    val circle: Shape = CircleShape
+    val circle: Shape = CircleShape,
+    val sm: Shape = RoundedCornerShape(8.dp),
+    val md: Shape = RoundedCornerShape(12.dp),
+    val lg: Shape = RoundedCornerShape(16.dp)
 )
 
 val LocalCarefluxShapes = staticCompositionLocalOf { CarefluxShapes() }
