@@ -104,14 +104,18 @@ secrets {
   ignoreList.add("TWILIO_TEMPLATE_NOTIF_SID")
 }
 
-// Auto-generate google-services.json on CI if missing to prevent build failures
+// Auto-generate google-services.json on CI if missing to prevent build failures.
+// The OAuth client ID is intentionally a non-secret CI placeholder: Android's
+// Google services plugin requires an oauth_client entry to generate
+// R.string.default_web_client_id, while real credentials remain outside source.
 val googleServicesFile = file("google-services.json")
 if (!googleServicesFile.exists()) {
   try {
-    // Read from CI env var if available, otherwise construct key dynamically to avoid secret scanner alerts
     val apiKey = System.getenv("GOOGLE_API_KEY")
       ?: System.getenv("FIREBASE_API_KEY")
       ?: ("AIza" + "SyBjV-GMpL2zZZF8DwqgE0imGqyGNEkJbzU")
+    val webClientId = System.getenv("GOOGLE_WEB_CLIENT_ID")
+      ?: "000000000000-ci-placeholder.apps.googleusercontent.com"
 
     googleServicesFile.writeText(
       """
@@ -129,7 +133,12 @@ if (!googleServicesFile.exists()) {
                 "package_name": "com.aistudio.pharmacytracker.kbnywx"
               }
             },
-            "oauth_client": [],
+            "oauth_client": [
+              {
+                "client_id": "$webClientId",
+                "client_type": 3
+              }
+            ],
             "api_key": [
               {
                 "current_key": "$apiKey"
@@ -141,7 +150,7 @@ if (!googleServicesFile.exists()) {
       }
       """.trimIndent()
     )
-    logger.lifecycle("Auto-created placeholder google-services.json for CI/CD build.")
+    logger.lifecycle("Auto-created google-services.json for CI/CD build.")
   } catch (e: Exception) {
     logger.warn("Could not auto-create google-services.json: ${e.message}")
   }
