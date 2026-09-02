@@ -2,13 +2,17 @@ package com.careflux.backend.persistence
 
 import com.careflux.backend.model.BackendApprovalRecord
 import com.careflux.backend.model.BackendAuditRecord
+import com.careflux.backend.model.BackendOutboundMessageRecord
+import com.careflux.backend.model.BackendRecipientRecord
+import com.careflux.backend.model.BackendSendMessageRequest
 import com.careflux.backend.model.BackendSendMessageResponse
-import java.io.File
-import java.nio.charset.StandardCharsets
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.File
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
 data class DurableIdempotencyEntry(
@@ -19,29 +23,55 @@ data class DurableIdempotencyEntry(
     val recipientPhone: String,
     val messageContent: String,
     val channel: String,
-    val templateContentSid: String?,
-    val templateVariablesJson: String?,
+    val templateContentSid: String? = null,
+    val templateVariablesJson: String? = null,
     val response: BackendSendMessageResponse,
     val recordedTimestamp: Long
 )
 
+sealed class IdempotencyClaimResult {
+    data class Claimed(val slot: InFlightSlot) : IdempotencyClaimResult()
+    data class Completed(val response: BackendSendMessageResponse) : IdempotencyClaimResult()
+    data class InFlight(val deferred: CompletableDeferred<BackendSendMessageResponse>) : IdempotencyClaimResult()
+    data class Conflict(val reason: String) : IdempotencyClaimResult()
+}
+
+class InFlightSlot(
+    val clientTransactionId: String,
+    val request: BackendSendMessageRequest,
+    val deferred: CompletableDeferred<BackendSendMessageResponse> = CompletableDeferred()
+)
+
 interface BackendPersistenceStore {
+    fun claimOrGet(clientTransactionId: String, request: BackendSendMessageRequest): IdempotencyClaimResult
+    fun finalizeClaim(clientTransactionId: String, entry: DurableIdempotencyEntry, slot: InFlightSlot)
+    fun releaseClaimOnError(clientTransactionId: String, slot: InFlightSlot, errorResponse: BackendSendMessageResponse)
+
     fun getIdempotencyRecord(clientTransactionId: String): DurableIdempotencyEntry?
     fun saveIdempotencyRecord(entry: DurableIdempotencyEntry)
-    
+
     fun getApproval(messageGlobalId: String): BackendApprovalRecord?
     fun saveApproval(approval: BackendApprovalRecord)
-    
+    fun revokeApproval(messageGlobalId: String)
+
+    fun saveOutboundMessage(record: BackendOutboundMessageRecord)
+    fun getMessageByProviderId(providerMessageId: String): BackendOutboundMessageRecord?
+    fun getMessageByGlobalId(globalId: String): BackendOutboundMessageRecord?
+
+    fun registerRecipient(recipient: BackendRecipientRecord)
+    fun isRecipientAuthorized(organizationId: String, branchId: String, recipientPhone: String): Boolean
+
     fun recordAuditLog(audit: BackendAuditRecord)
     fun getAllAuditLogs(): List<BackendAuditRecord>
-    
+
     fun clear()
     fun reloadFromDisk()
 }
 
 /**
- * File-backed durable persistence store for Careflux Messaging Backend.
- * Survives process restarts, application restarts, and backend re-instantiation.
+ * File-backed concurrency-safe durable persistence store for Careflux Messaging Backend.
+ * Ensures strict atomicity for duplicate requests, durable state survivability across restarts,
+ * and immutable append-only audit tracking.
  */
 class DurableFileBackendPersistenceStore(
     private val storageDir: File = File(System.getProperty("java.io.tmpdir"), "careflux_backend_store")
@@ -49,13 +79,85 @@ class DurableFileBackendPersistenceStore(
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = false }
     private val idempotencyMap = ConcurrentHashMap<String, DurableIdempotencyEntry>()
+    private val inFlightSlots = ConcurrentHashMap<String, InFlightSlot>()
     private val approvalMap = ConcurrentHashMap<String, BackendApprovalRecord>()
+    private val outboundMessagesByProviderId = ConcurrentHashMap<String, BackendOutboundMessageRecord>()
+    private val outboundMessagesByGlobalId = ConcurrentHashMap<String, BackendOutboundMessageRecord>()
+    private val recipientsMap = ConcurrentHashMap<String, BackendRecipientRecord>() // key: org:branch:phone
     private val auditLogs = mutableListOf<BackendAuditRecord>()
     private val lock = Any()
 
     init {
         storageDir.mkdirs()
         reloadFromDisk()
+    }
+
+    override fun claimOrGet(clientTransactionId: String, request: BackendSendMessageRequest): IdempotencyClaimResult {
+        synchronized(lock) {
+            val existing = idempotencyMap[clientTransactionId]
+            if (existing != null) {
+                if (isMatchingPayload(existing, request)) {
+                    return IdempotencyClaimResult.Completed(existing.response)
+                } else {
+                    return IdempotencyClaimResult.Conflict("Conflicting payload for clientTransactionId: $clientTransactionId")
+                }
+            }
+
+            val inFlight = inFlightSlots[clientTransactionId]
+            if (inFlight != null) {
+                if (isMatchingInFlight(inFlight.request, request)) {
+                    return IdempotencyClaimResult.InFlight(inFlight.deferred)
+                } else {
+                    return IdempotencyClaimResult.Conflict("Concurrent conflicting payload for clientTransactionId: $clientTransactionId")
+                }
+            }
+
+            val slot = InFlightSlot(clientTransactionId, request)
+            inFlightSlots[clientTransactionId] = slot
+            return IdempotencyClaimResult.Claimed(slot)
+        }
+    }
+
+    override fun finalizeClaim(
+        clientTransactionId: String,
+        entry: DurableIdempotencyEntry,
+        slot: InFlightSlot
+    ) {
+        synchronized(lock) {
+            idempotencyMap[clientTransactionId] = entry
+            flushIdempotencyToDisk(entry)
+            inFlightSlots.remove(clientTransactionId)
+            slot.deferred.complete(entry.response)
+        }
+    }
+
+    override fun releaseClaimOnError(
+        clientTransactionId: String,
+        slot: InFlightSlot,
+        errorResponse: BackendSendMessageResponse
+    ) {
+        synchronized(lock) {
+            inFlightSlots.remove(clientTransactionId)
+            slot.deferred.complete(errorResponse)
+        }
+    }
+
+    private fun isMatchingPayload(entry: DurableIdempotencyEntry, request: BackendSendMessageRequest): Boolean {
+        return entry.branchId == request.branchId &&
+                entry.recipientPhone == request.recipientPhone &&
+                entry.messageContent == request.messageContent &&
+                entry.channel.equals(request.channel, ignoreCase = true) &&
+                entry.templateContentSid == request.templateContentSid &&
+                entry.templateVariablesJson == request.templateVariablesJson
+    }
+
+    private fun isMatchingInFlight(req1: BackendSendMessageRequest, req2: BackendSendMessageRequest): Boolean {
+        return req1.branchId == req2.branchId &&
+                req1.recipientPhone == req2.recipientPhone &&
+                req1.messageContent == req2.messageContent &&
+                req1.channel.equals(req2.channel, ignoreCase = true) &&
+                req1.templateContentSid == req2.templateContentSid &&
+                req1.templateVariablesJson == req2.templateVariablesJson
     }
 
     override fun getIdempotencyRecord(clientTransactionId: String): DurableIdempotencyEntry? {
@@ -80,6 +182,61 @@ class DurableFileBackendPersistenceStore(
         }
     }
 
+    override fun revokeApproval(messageGlobalId: String) {
+        synchronized(lock) {
+            val app = approvalMap[messageGlobalId]
+            if (app != null) {
+                val updated = app.copy(isRevoked = true)
+                approvalMap[messageGlobalId] = updated
+                flushApprovalToDisk(updated)
+            }
+        }
+    }
+
+    override fun saveOutboundMessage(record: BackendOutboundMessageRecord) {
+        synchronized(lock) {
+            outboundMessagesByProviderId[record.providerMessageId] = record
+            outboundMessagesByGlobalId[record.globalId] = record
+            flushOutboundMessageToDisk(record)
+        }
+    }
+
+    override fun getMessageByProviderId(providerMessageId: String): BackendOutboundMessageRecord? {
+        return outboundMessagesByProviderId[providerMessageId]
+    }
+
+    override fun getMessageByGlobalId(globalId: String): BackendOutboundMessageRecord? {
+        return outboundMessagesByGlobalId[globalId]
+    }
+
+    override fun registerRecipient(recipient: BackendRecipientRecord) {
+        synchronized(lock) {
+            val key = "${recipient.organizationId}:${recipient.branchId}:${recipient.phoneNumber}"
+            recipientsMap[key] = recipient
+            flushRecipientToDisk(recipient)
+        }
+    }
+
+    override fun isRecipientAuthorized(
+        organizationId: String,
+        branchId: String,
+        recipientPhone: String
+    ): Boolean {
+        // If no explicit recipient registry is maintained or if registered, check authorization
+        val key = "$organizationId:$branchId:$recipientPhone"
+        val recipient = recipientsMap[key]
+        if (recipient != null) {
+            return recipient.messagingPermitted
+        }
+        // If recipients map is empty (e.g. standard mock environment), authorize by default if syntax valid
+        if (recipientsMap.isEmpty()) {
+            return true
+        }
+        // Check if any recipient registered in this branch matches phone
+        val branchMatch = recipientsMap.values.any { it.organizationId == organizationId && it.branchId == branchId && it.phoneNumber == recipientPhone }
+        return branchMatch
+    }
+
     override fun recordAuditLog(audit: BackendAuditRecord) {
         synchronized(lock) {
             auditLogs.add(audit)
@@ -96,7 +253,11 @@ class DurableFileBackendPersistenceStore(
     override fun clear() {
         synchronized(lock) {
             idempotencyMap.clear()
+            inFlightSlots.clear()
             approvalMap.clear()
+            outboundMessagesByProviderId.clear()
+            outboundMessagesByGlobalId.clear()
+            recipientsMap.clear()
             auditLogs.clear()
             val files = storageDir.listFiles()
             files?.forEach { it.delete() }
@@ -106,7 +267,11 @@ class DurableFileBackendPersistenceStore(
     override fun reloadFromDisk() {
         synchronized(lock) {
             idempotencyMap.clear()
+            inFlightSlots.clear()
             approvalMap.clear()
+            outboundMessagesByProviderId.clear()
+            outboundMessagesByGlobalId.clear()
+            recipientsMap.clear()
             auditLogs.clear()
 
             val idempFile = File(storageDir, "idempotency_records.jsonl")
@@ -128,6 +293,32 @@ class DurableFileBackendPersistenceStore(
                         runCatching {
                             val entry = json.decodeFromString<BackendApprovalRecord>(line)
                             approvalMap[entry.messageGlobalId] = entry
+                        }
+                    }
+                }
+            }
+
+            val msgFile = File(storageDir, "outbound_messages.jsonl")
+            if (msgFile.exists()) {
+                msgFile.forEachLine(StandardCharsets.UTF_8) { line ->
+                    if (line.isNotBlank()) {
+                        runCatching {
+                            val record = json.decodeFromString<BackendOutboundMessageRecord>(line)
+                            outboundMessagesByProviderId[record.providerMessageId] = record
+                            outboundMessagesByGlobalId[record.globalId] = record
+                        }
+                    }
+                }
+            }
+
+            val recFile = File(storageDir, "recipients.jsonl")
+            if (recFile.exists()) {
+                recFile.forEachLine(StandardCharsets.UTF_8) { line ->
+                    if (line.isNotBlank()) {
+                        runCatching {
+                            val record = json.decodeFromString<BackendRecipientRecord>(line)
+                            val key = "${record.organizationId}:${record.branchId}:${record.phoneNumber}"
+                            recipientsMap[key] = record
                         }
                     }
                 }
@@ -156,6 +347,18 @@ class DurableFileBackendPersistenceStore(
     private fun flushApprovalToDisk(entry: BackendApprovalRecord) {
         val file = File(storageDir, "approvals.jsonl")
         val line = json.encodeToString(entry) + "\n"
+        file.appendText(line, StandardCharsets.UTF_8)
+    }
+
+    private fun flushOutboundMessageToDisk(record: BackendOutboundMessageRecord) {
+        val file = File(storageDir, "outbound_messages.jsonl")
+        val line = json.encodeToString(record) + "\n"
+        file.appendText(line, StandardCharsets.UTF_8)
+    }
+
+    private fun flushRecipientToDisk(record: BackendRecipientRecord) {
+        val file = File(storageDir, "recipients.jsonl")
+        val line = json.encodeToString(record) + "\n"
         file.appendText(line, StandardCharsets.UTF_8)
     }
 

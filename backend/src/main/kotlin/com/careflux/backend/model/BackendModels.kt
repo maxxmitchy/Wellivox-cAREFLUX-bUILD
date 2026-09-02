@@ -47,7 +47,60 @@ data class BackendApprovalRecord(
     val approvedByPharmacistUid: String,
     val approvedAtTimestamp: Long,
     val approvalSignature: String,
-    val isRevoked: Boolean = false
+    val isRevoked: Boolean = false,
+    val notes: String? = null
+)
+
+@Serializable
+data class BackendApprovalRequest(
+    val messageGlobalId: String,
+    val branchId: String,
+    val notes: String? = null
+)
+
+@Serializable
+data class BackendApprovalResponse(
+    val success: Boolean,
+    val approvalId: String? = null,
+    val messageGlobalId: String? = null,
+    val approvedByPharmacistUid: String? = null,
+    val approvedAtTimestamp: Long? = null,
+    val error: String? = null,
+    val errorCode: String? = null
+)
+
+@Serializable
+data class BackendRecipientRecord(
+    val id: String,
+    val organizationId: String,
+    val branchId: String,
+    val phoneNumber: String,
+    val patientName: String? = null,
+    val messagingPermitted: Boolean = true
+)
+
+@Serializable
+data class BackendUserRecord(
+    val uid: String,
+    val email: String,
+    val organizationId: String,
+    val authorizedBranches: Set<String>,
+    val role: String, // Pharmacist, Admin, SuperAdmin, Tech, Assistant
+    val isActive: Boolean = true
+)
+
+@Serializable
+data class BackendOutboundMessageRecord(
+    val globalId: String,
+    val clientTransactionId: String,
+    val organizationId: String,
+    val branchId: String,
+    val originatingUserUid: String,
+    val recipientPhone: String,
+    val channel: String,
+    val providerMessageId: String,
+    val status: String,
+    val createdAt: Long
 )
 
 @Serializable
@@ -81,6 +134,7 @@ data class BackendAuditRecord(
     val organizationId: String,
     val branchId: String,
     val originatingUserUid: String,
+    val action: String = "SEND_MESSAGE", // SEND_MESSAGE, QUERY_STATUS, APPROVE_MESSAGE
     val approvalPharmacistUid: String?,
     val approvalTimestamp: Long?,
     val recipientPhoneMasked: String,
@@ -89,5 +143,6 @@ data class BackendAuditRecord(
     val providerMessageId: String?,
     val outcome: String, // SUCCESS, FAILED, BLOCKED
     val errorCategory: BackendErrorCategory?,
-    val timestamp: Long
+    val timestamp: Long,
+    val diagnostics: String? = null
 )

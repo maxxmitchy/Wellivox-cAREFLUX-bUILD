@@ -15,7 +15,50 @@ object BackendServerConfig {
     @Volatile private var overrideWhatsappSender: String? = null
     @Volatile private var overrideTemplateRefillSid: String? = null
     @Volatile private var overrideTemplateNotifSid: String? = null
+    @Volatile private var overrideHost: String? = null
+    @Volatile private var overridePort: Int? = null
+    @Volatile private var overrideJwtSecret: String? = null
+    @Volatile private var overrideEnvironment: String? = null
     @Volatile private var isReset: Boolean = false
+
+    val HOST: String
+        get() {
+            if (isReset && overrideHost == null) return "0.0.0.0"
+            return overrideHost
+                ?: System.getenv("CAREFLUX_HOST")
+                ?: System.getenv("HOST")
+                ?: "0.0.0.0"
+        }
+
+    val PORT: Int
+        get() {
+            if (isReset && overridePort == null) return 8080
+            return overridePort
+                ?: System.getenv("CAREFLUX_PORT")?.toIntOrNull()
+                ?: System.getenv("PORT")?.toIntOrNull()
+                ?: 8080
+        }
+
+    val JWT_SECRET_KEY: String
+        get() {
+            if (isReset && overrideJwtSecret == null) return "careflux_default_dev_secret_key_32_bytes_min!"
+            return overrideJwtSecret
+                ?: System.getenv("CAREFLUX_JWT_SECRET")?.takeIf { it.isNotBlank() }
+                ?: System.getenv("JWT_SECRET")?.takeIf { it.isNotBlank() }
+                ?: "careflux_default_dev_secret_key_32_bytes_min!"
+        }
+
+    val ENVIRONMENT: String
+        get() {
+            if (isReset && overrideEnvironment == null) return "development"
+            return overrideEnvironment
+                ?: System.getenv("CAREFLUX_ENV")
+                ?: System.getenv("APP_ENV")
+                ?: "development"
+        }
+
+    val isProduction: Boolean
+        get() = ENVIRONMENT.equals("production", ignoreCase = true)
 
     val ACCOUNT_SID: String
         get() {
@@ -103,7 +146,11 @@ object BackendServerConfig {
         smsNumber: String? = null,
         whatsappSender: String? = null,
         templateRefillSid: String? = null,
-        templateNotifSid: String? = null
+        templateNotifSid: String? = null,
+        host: String? = null,
+        port: Int? = null,
+        jwtSecret: String? = null,
+        environment: String? = null
     ) {
         isReset = false
         overrideAccountSid = accountSid
@@ -114,6 +161,10 @@ object BackendServerConfig {
         overrideWhatsappSender = whatsappSender
         overrideTemplateRefillSid = templateRefillSid
         overrideTemplateNotifSid = templateNotifSid
+        overrideHost = host
+        overridePort = port
+        overrideJwtSecret = jwtSecret
+        overrideEnvironment = environment
     }
 
     fun resetForTesting() {
@@ -126,5 +177,9 @@ object BackendServerConfig {
         overrideWhatsappSender = null
         overrideTemplateRefillSid = null
         overrideTemplateNotifSid = null
+        overrideHost = null
+        overridePort = null
+        overrideJwtSecret = null
+        overrideEnvironment = null
     }
 }
