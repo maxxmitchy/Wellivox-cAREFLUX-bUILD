@@ -70,7 +70,14 @@ fun Application.carefluxModule(backendService: CarefluxRealTrustedMessagingBacke
             val statusCode = when {
                 response.success -> HttpStatusCode.OK
                 response.errorCode == "UNAUTHENTICATED" -> HttpStatusCode.Unauthorized
-                response.errorCode in listOf("UNAUTHORIZED_BRANCH", "ACTOR_IDENTITY_MISMATCH", "HUMAN_APPROVAL_REQUIRED", "UNAUTHORIZED_RECIPIENT", "POLICY_REJECTED") -> HttpStatusCode.Forbidden
+                response.errorCode in listOf(
+                    "UNAUTHORIZED_BRANCH",
+                    "ACTOR_IDENTITY_MISMATCH",
+                    "HUMAN_APPROVAL_REQUIRED",
+                    "UNAUTHORIZED_RECIPIENT",
+                    "APPROVAL_PAYLOAD_MISMATCH",
+                    "POLICY_REJECTED"
+                ) -> HttpStatusCode.Forbidden
                 response.errorCode in listOf("INVALID_RECIPIENT", "MALFORMED_TEMPLATE_VARIABLES") -> HttpStatusCode.BadRequest
                 response.errorCode == "DUPLICATE_TX_CONFLICT" -> HttpStatusCode.Conflict
                 else -> HttpStatusCode.OK // Safe normalized error payload with 200 OK or BadGateway
@@ -94,6 +101,7 @@ fun Application.carefluxModule(backendService: CarefluxRealTrustedMessagingBacke
             val statusCode = when {
                 response.errorCode == "UNAUTHENTICATED" -> HttpStatusCode.Unauthorized
                 response.errorCode == "UNAUTHORIZED_MESSAGE_ACCESS" -> HttpStatusCode.Forbidden
+                response.errorCode == "MESSAGE_NOT_FOUND" -> HttpStatusCode.NotFound
                 else -> HttpStatusCode.OK
             }
 

@@ -222,19 +222,11 @@ class DurableFileBackendPersistenceStore(
         branchId: String,
         recipientPhone: String
     ): Boolean {
-        // If no explicit recipient registry is maintained or if registered, check authorization
-        val key = "$organizationId:$branchId:$recipientPhone"
+        // FAIL-CLOSED: Recipient MUST explicitly match organizationId + branchId + recipientPhone + messagingPermitted == true
+        val cleanPhone = recipientPhone.trim().replace(" ", "").replace("-", "")
+        val key = "$organizationId:$branchId:$cleanPhone"
         val recipient = recipientsMap[key]
-        if (recipient != null) {
-            return recipient.messagingPermitted
-        }
-        // If recipients map is empty (e.g. standard mock environment), authorize by default if syntax valid
-        if (recipientsMap.isEmpty()) {
-            return true
-        }
-        // Check if any recipient registered in this branch matches phone
-        val branchMatch = recipientsMap.values.any { it.organizationId == organizationId && it.branchId == branchId && it.phoneNumber == recipientPhone }
-        return branchMatch
+        return recipient?.messagingPermitted == true
     }
 
     override fun recordAuditLog(audit: BackendAuditRecord) {

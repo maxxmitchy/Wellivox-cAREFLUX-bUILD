@@ -2,9 +2,11 @@ package com.careflux.backend
 
 import com.careflux.backend.auth.AuthenticatedActor
 import com.careflux.backend.auth.CarefluxServerAuthenticator
+import com.careflux.backend.auth.MessagePayloadHasher
 import com.careflux.backend.config.BackendServerConfig
 import com.careflux.backend.model.BackendApprovalRecord
 import com.careflux.backend.model.BackendDeliveryStatusResponse
+import com.careflux.backend.model.BackendRecipientRecord
 import com.careflux.backend.model.BackendSendMessageRequest
 import com.careflux.backend.model.BackendSendMessageResponse
 import com.careflux.backend.persistence.DurableFileBackendPersistenceStore
@@ -80,6 +82,18 @@ class CarefluxConcurrencyIdempotencyTest {
         authenticator = CarefluxServerAuthenticator()
         mockProvider = DelayedMessagingProvider()
 
+        // Register default authorized recipient
+        persistenceStore.registerRecipient(
+            BackendRecipientRecord(
+                id = "REC_CONCURRENCY_01",
+                organizationId = orgId,
+                branchId = branchId,
+                phoneNumber = "+2348147578314",
+                patientName = "Concurrent Patient",
+                messagingPermitted = true
+            )
+        )
+
         authenticator.registerSession(
             token,
             AuthenticatedActor(
@@ -112,10 +126,20 @@ class CarefluxConcurrencyIdempotencyTest {
     @Test
     fun testTwentyConcurrentRequests_OnlyOneProviderDispatch() = runBlocking {
         val globalId = "MSG_CONCURRENCY_20"
+        val msgContent = "Concurrency burst test message."
+        val hash = MessagePayloadHasher.computeCanonicalHash(
+            messageGlobalId = globalId,
+            branchId = branchId,
+            organizationId = orgId,
+            recipientPhone = "+2348147578314",
+            channel = "SMS",
+            messageContent = msgContent
+        )
         persistenceStore.saveApproval(
             BackendApprovalRecord(
                 approvalId = "APPR_CONC_01",
                 messageGlobalId = globalId,
+                messagePayloadHash = hash,
                 branchId = branchId,
                 organizationId = orgId,
                 approvedByPharmacistUid = pharmacistUid,

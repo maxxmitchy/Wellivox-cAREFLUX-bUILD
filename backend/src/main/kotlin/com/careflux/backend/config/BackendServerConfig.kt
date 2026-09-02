@@ -39,13 +39,25 @@ object BackendServerConfig {
                 ?: 8080
         }
 
+    const val DEFAULT_DEV_JWT_SECRET = "careflux_default_dev_secret_key_32_bytes_min!"
+
     val JWT_SECRET_KEY: String
         get() {
-            if (isReset && overrideJwtSecret == null) return "careflux_default_dev_secret_key_32_bytes_min!"
-            return overrideJwtSecret
+            val configured = overrideJwtSecret
                 ?: System.getenv("CAREFLUX_JWT_SECRET")?.takeIf { it.isNotBlank() }
                 ?: System.getenv("JWT_SECRET")?.takeIf { it.isNotBlank() }
-                ?: "careflux_default_dev_secret_key_32_bytes_min!"
+
+            if (isProduction) {
+                if (configured.isNullOrBlank() || configured == DEFAULT_DEV_JWT_SECRET || configured.length < 32) {
+                    throw IllegalStateException(
+                        "Production environment requires a secure, externally configured JWT secret of at least 32 characters."
+                    )
+                }
+                return configured
+            }
+
+            if (isReset && overrideJwtSecret == null) return DEFAULT_DEV_JWT_SECRET
+            return configured ?: DEFAULT_DEV_JWT_SECRET
         }
 
     val ENVIRONMENT: String
@@ -59,6 +71,16 @@ object BackendServerConfig {
 
     val isProduction: Boolean
         get() = ENVIRONMENT.equals("production", ignoreCase = true)
+
+    fun validateConfiguration() {
+        if (isProduction) {
+            // Trigger JWT validation
+            JWT_SECRET_KEY
+            if (ACCOUNT_SID.isBlank() || AUTH_TOKEN.isBlank()) {
+                throw IllegalStateException("Production environment requires TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.")
+            }
+        }
+    }
 
     val ACCOUNT_SID: String
         get() {
@@ -153,17 +175,22 @@ object BackendServerConfig {
         environment: String? = null
     ) {
         isReset = false
-        overrideAccountSid = accountSid
-        overrideAuthToken = authToken
-        overrideApiKeySid = apiKeySid
-        overrideApiKeySecret = apiKeySecret
-        overrideSmsNumber = smsNumber
-        overrideWhatsappSender = whatsappSender
-        overrideTemplateRefillSid = templateRefillSid
-        overrideTemplateNotifSid = templateNotifSid
-        overrideHost = host
-        overridePort = port
-        overrideJwtSecret = jwtSecret
+        if (accountSid != null) overrideAccountSid = accountSid
+        if (authToken != null) overrideAuthToken = authToken
+        if (apiKeySid != null) overrideApiKeySid = apiKeySid
+        if (apiKeySecret != null) overrideApiKeySecret = apiKeySecret
+        if (smsNumber != null) overrideSmsNumber = smsNumber
+        if (whatsappSender != null) overrideWhatsappSender = whatsappSender
+        if (templateRefillSid != null) overrideTemplateRefillSid = templateRefillSid
+        if (templateNotifSid != null) overrideTemplateNotifSid = templateNotifSid
+        if (host != null) overrideHost = host
+        if (port != null) overridePort = port
+        if (jwtSecret != null) overrideJwtSecret = jwtSecret
+        if (environment != null) overrideEnvironment = environment
+    }
+
+    fun setEnvironmentForTesting(environment: String?) {
+        isReset = false
         overrideEnvironment = environment
     }
 

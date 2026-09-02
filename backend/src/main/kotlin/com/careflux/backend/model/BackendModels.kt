@@ -42,6 +42,7 @@ data class BackendSendMessageRequest(
 data class BackendApprovalRecord(
     val approvalId: String,
     val messageGlobalId: String,
+    val messagePayloadHash: String = "",
     val branchId: String,
     val organizationId: String,
     val approvedByPharmacistUid: String,
@@ -55,6 +56,14 @@ data class BackendApprovalRecord(
 data class BackendApprovalRequest(
     val messageGlobalId: String,
     val branchId: String,
+    val recipientPhone: String = "",
+    val messageContent: String = "",
+    val channel: String = "SMS",
+    val messageType: String = "General",
+    val templateContentSid: String? = null,
+    val templateVariablesJson: String? = null,
+    val forceOverrideQuietHours: Boolean = false,
+    val messagePayloadHash: String? = null,
     val notes: String? = null
 )
 

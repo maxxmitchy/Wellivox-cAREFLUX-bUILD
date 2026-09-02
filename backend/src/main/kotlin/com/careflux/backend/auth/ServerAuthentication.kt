@@ -70,22 +70,27 @@ class ServerTenantDirectory {
 
 /**
  * Cryptographic HMAC-SHA256 JWT Token Verifier and Signer.
- * Validates token structure, signature against server secret, and expiration.
+ * Explicitly enforces HS256 algorithm, expected issuer, non-blank subject/uid, and unexpired token lifecycle.
  */
 class JwtCryptographicVerifier(
-    private val secretKeyProvider: () -> String = { BackendServerConfig.JWT_SECRET_KEY }
+    private val secretKeyProvider: () -> String = { BackendServerConfig.JWT_SECRET_KEY },
+    val expectedIssuer: String = "careflux-auth"
 ) : TokenVerifier {
 
     private val json = Json { ignoreUnknownKeys = true }
 
     override fun verifyToken(rawToken: String): TokenClaims? {
-        val secret = secretKeyProvider()
+        val secret = try {
+            secretKeyProvider()
+        } catch (e: Exception) {
+            return null // Fail closed if secret resolution fails
+        }
         if (secret.isBlank()) {
             return null // Fail closed if secret is missing
         }
 
         val parts = rawToken.split(".")
-        if (parts.size != 3) {
+        if (parts.size != 3 || parts.any { it.isBlank() }) {
             return null
         }
 
@@ -93,6 +98,25 @@ class JwtCryptographicVerifier(
         val payloadBase64 = parts[1]
         val signatureBase64 = parts[2]
 
+        // 1. Header Validation: must be valid JSON with alg == "HS256"
+        val headerJsonString = try {
+            String(Base64.getUrlDecoder().decode(headerBase64), StandardCharsets.UTF_8)
+        } catch (e: Exception) {
+            return null
+        }
+
+        val headerObj = try {
+            json.parseToJsonElement(headerJsonString).jsonObject
+        } catch (e: Exception) {
+            return null
+        }
+
+        val alg = headerObj["alg"]?.jsonPrimitive?.content
+        if (alg != "HS256") {
+            return null // Reject unsupported or insecure algorithm (e.g. none, RS256)
+        }
+
+        // 2. Cryptographic Signature Validation with constant-time comparison
         val signingInput = "$headerBase64.$payloadBase64"
         val expectedSignatureBytes = signHmacSha256(signingInput, secret)
         val actualSignatureBytes = try {
@@ -101,11 +125,11 @@ class JwtCryptographicVerifier(
             return null
         }
 
-        // Constant-time signature verification against timing attacks
         if (!MessageDigest.isEqual(expectedSignatureBytes, actualSignatureBytes)) {
-            return null
+            return null // Forged or tampered signature
         }
 
+        // 3. Payload Claims Validation
         val payloadJsonString = try {
             String(Base64.getUrlDecoder().decode(payloadBase64), StandardCharsets.UTF_8)
         } catch (e: Exception) {
@@ -116,17 +140,25 @@ class JwtCryptographicVerifier(
             val jsonElement = json.parseToJsonElement(payloadJsonString).jsonObject
             val uid = jsonElement["sub"]?.jsonPrimitive?.content
                 ?: jsonElement["uid"]?.jsonPrimitive?.content
-                ?: return null
-            val email = jsonElement["email"]?.jsonPrimitive?.content
-            val iss = jsonElement["iss"]?.jsonPrimitive?.content ?: "careflux-auth"
-            val expSec = jsonElement["exp"]?.jsonPrimitive?.longOrNull ?: return null
+            if (uid.isNullOrBlank()) {
+                return null // Missing subject/uid
+            }
+
+            val iss = jsonElement["iss"]?.jsonPrimitive?.content
+            if (iss != expectedIssuer) {
+                return null // Wrong issuer
+            }
+
+            val expSec = jsonElement["exp"]?.jsonPrimitive?.longOrNull ?: return null // Missing expiration claim
             val expMs = if (expSec < 10000000000L) expSec * 1000L else expSec
-            val iatSec = jsonElement["iat"]?.jsonPrimitive?.longOrNull ?: (System.currentTimeMillis() / 1000L)
-            val iatMs = if (iatSec < 10000000000L) iatSec * 1000L else iatSec
 
             if (System.currentTimeMillis() > expMs) {
-                return null // Expired
+                return null // Expired token
             }
+
+            val email = jsonElement["email"]?.jsonPrimitive?.content
+            val iatSec = jsonElement["iat"]?.jsonPrimitive?.longOrNull ?: (System.currentTimeMillis() / 1000L)
+            val iatMs = if (iatSec < 10000000000L) iatSec * 1000L else iatSec
 
             TokenClaims(
                 uid = uid,

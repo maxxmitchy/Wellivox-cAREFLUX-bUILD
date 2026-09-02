@@ -1,6 +1,7 @@
 package com.careflux.backend.service
 
 import com.careflux.backend.auth.CarefluxServerAuthenticator
+import com.careflux.backend.auth.MessagePayloadHasher
 import com.careflux.backend.auth.ServerAuthenticationProvider
 import com.careflux.backend.model.BackendApprovalRecord
 import com.careflux.backend.model.BackendApprovalRequest
@@ -158,6 +159,46 @@ class CarefluxRealTrustedMessagingBackend(
                 success = false,
                 error = "Mandatory human approval missing or invalid for message ${request.globalId}.",
                 errorCode = "HUMAN_APPROVAL_REQUIRED",
+                errorCategory = BackendErrorCategory.POLICY_REJECTED,
+                isRetryable = false,
+                provider = PROVIDER_NAME
+            )
+        }
+
+        // Cryptographic Payload Binding: Verify message payload hash against pharmacist approval
+        val expectedPayloadHash = MessagePayloadHasher.computeCanonicalHash(
+            messageGlobalId = request.globalId,
+            branchId = request.branchId,
+            organizationId = actor.organizationId,
+            recipientPhone = request.recipientPhone,
+            channel = request.channel,
+            messageType = request.messageType,
+            messageContent = request.messageContent,
+            templateContentSid = request.templateContentSid,
+            templateVariablesJson = request.templateVariablesJson,
+            forceOverrideQuietHours = request.forceOverrideQuietHours
+        )
+
+        if (approval.messagePayloadHash.isNotBlank() && approval.messagePayloadHash != expectedPayloadHash) {
+            val blockedAudit = createAuditRecord(
+                request = request,
+                actorUid = actor.uid,
+                orgId = actor.organizationId,
+                action = "SEND_MESSAGE",
+                approvalPharmacistUid = approval.approvedByPharmacistUid,
+                approvalTimestamp = approval.approvedAtTimestamp,
+                outcome = "BLOCKED",
+                errorCategory = BackendErrorCategory.POLICY_REJECTED,
+                providerSid = null,
+                timestamp = now,
+                diagnostics = "Approval payload hash mismatch for message ${request.globalId}"
+            )
+            persistenceStore.recordAuditLog(blockedAudit)
+
+            return BackendSendMessageResponse(
+                success = false,
+                error = "Approval payload mismatch: message contents do not match the pharmacist approved payload.",
+                errorCode = "APPROVAL_PAYLOAD_MISMATCH",
                 errorCategory = BackendErrorCategory.POLICY_REJECTED,
                 isRetryable = false,
                 provider = PROVIDER_NAME
@@ -353,56 +394,86 @@ class CarefluxRealTrustedMessagingBackend(
         }
 
         // Multi-tenant & Branch Resource Authorization on Delivery Status
+        // FAIL-CLOSED: The message record MUST exist locally AND belong to the actor's tenant/branch.
         val messageRecord = persistenceStore.getMessageByProviderId(providerMessageId)
-        if (messageRecord != null) {
-            val authorized = messageRecord.organizationId == actor.organizationId &&
-                    actor.authorizedBranches.contains(messageRecord.branchId)
-            if (!authorized) {
-                val auditRecord = BackendAuditRecord(
-                    id = UUID.randomUUID().toString(),
-                    globalId = messageRecord.globalId,
-                    clientTransactionId = messageRecord.clientTransactionId,
-                    organizationId = actor.organizationId,
-                    branchId = messageRecord.branchId,
-                    originatingUserUid = actor.uid,
-                    action = "QUERY_STATUS",
-                    approvalPharmacistUid = null,
-                    approvalTimestamp = null,
-                    recipientPhoneMasked = "****",
-                    channel = messageRecord.channel,
-                    provider = PROVIDER_NAME,
-                    providerMessageId = providerMessageId,
-                    outcome = "BLOCKED",
-                    errorCategory = BackendErrorCategory.POLICY_REJECTED,
-                    timestamp = now,
-                    diagnostics = "Cross-tenant or cross-branch status lookup blocked for user ${actor.uid}"
-                )
-                persistenceStore.recordAuditLog(auditRecord)
+        if (messageRecord == null) {
+            val blockedAudit = BackendAuditRecord(
+                id = UUID.randomUUID().toString(),
+                globalId = "UNKNOWN",
+                clientTransactionId = "STATUS_QUERY",
+                organizationId = actor.organizationId,
+                branchId = actor.authorizedBranches.firstOrNull() ?: "UNKNOWN",
+                originatingUserUid = actor.uid,
+                action = "QUERY_STATUS",
+                approvalPharmacistUid = null,
+                approvalTimestamp = null,
+                recipientPhoneMasked = "****",
+                channel = "SMS",
+                provider = PROVIDER_NAME,
+                providerMessageId = providerMessageId,
+                outcome = "BLOCKED",
+                errorCategory = BackendErrorCategory.POLICY_REJECTED,
+                timestamp = now,
+                diagnostics = "Delivery status query rejected: unknown or inaccessible message $providerMessageId"
+            )
+            persistenceStore.recordAuditLog(blockedAudit)
 
-                return BackendDeliveryStatusResponse(
-                    providerMessageId = providerMessageId,
-                    status = "UNAUTHORIZED",
-                    errorCode = "UNAUTHORIZED_MESSAGE_ACCESS",
-                    errorMessage = "Actor ${actor.uid} is not authorized to query delivery status for message $providerMessageId",
-                    isTerminal = true
-                )
-            }
+            return BackendDeliveryStatusResponse(
+                providerMessageId = providerMessageId,
+                status = "NOT_FOUND",
+                errorCode = "MESSAGE_NOT_FOUND",
+                errorMessage = "Message delivery status query denied: message record not found or inaccessible.",
+                isTerminal = true
+            )
+        }
+
+        val authorized = messageRecord.organizationId == actor.organizationId &&
+                actor.authorizedBranches.contains(messageRecord.branchId)
+        if (!authorized) {
+            val auditRecord = BackendAuditRecord(
+                id = UUID.randomUUID().toString(),
+                globalId = messageRecord.globalId,
+                clientTransactionId = messageRecord.clientTransactionId,
+                organizationId = actor.organizationId,
+                branchId = messageRecord.branchId,
+                originatingUserUid = actor.uid,
+                action = "QUERY_STATUS",
+                approvalPharmacistUid = null,
+                approvalTimestamp = null,
+                recipientPhoneMasked = "****",
+                channel = messageRecord.channel,
+                provider = PROVIDER_NAME,
+                providerMessageId = providerMessageId,
+                outcome = "BLOCKED",
+                errorCategory = BackendErrorCategory.POLICY_REJECTED,
+                timestamp = now,
+                diagnostics = "Cross-tenant or cross-branch status lookup blocked for user ${actor.uid}"
+            )
+            persistenceStore.recordAuditLog(auditRecord)
+
+            return BackendDeliveryStatusResponse(
+                providerMessageId = providerMessageId,
+                status = "UNAUTHORIZED",
+                errorCode = "UNAUTHORIZED_MESSAGE_ACCESS",
+                errorMessage = "Actor ${actor.uid} is not authorized to query delivery status for message $providerMessageId",
+                isTerminal = true
+            )
         }
 
         val providerStatus = messagingProvider.queryDeliveryStatus(providerMessageId)
 
         val auditRecord = BackendAuditRecord(
             id = UUID.randomUUID().toString(),
-            globalId = messageRecord?.globalId ?: "UNKNOWN",
-            clientTransactionId = messageRecord?.clientTransactionId ?: "STATUS_QUERY",
+            globalId = messageRecord.globalId,
+            clientTransactionId = messageRecord.clientTransactionId,
             organizationId = actor.organizationId,
-            branchId = messageRecord?.branchId ?: actor.authorizedBranches.firstOrNull() ?: "UNKNOWN",
+            branchId = messageRecord.branchId,
             originatingUserUid = actor.uid,
             action = "QUERY_STATUS",
             approvalPharmacistUid = null,
             approvalTimestamp = null,
             recipientPhoneMasked = "****",
-            channel = messageRecord?.channel ?: "SMS",
+            channel = messageRecord.channel,
             provider = TwilioServerProvider.PROVIDER_NAME,
             providerMessageId = providerMessageId,
             outcome = "SUCCESS",
@@ -449,10 +520,28 @@ class CarefluxRealTrustedMessagingBackend(
             )
         }
 
+        val payloadHash = if (!request.messagePayloadHash.isNullOrBlank() && request.messageContent.isBlank()) {
+            request.messagePayloadHash
+        } else {
+            MessagePayloadHasher.computeCanonicalHash(
+                messageGlobalId = request.messageGlobalId,
+                branchId = request.branchId,
+                organizationId = actor.organizationId,
+                recipientPhone = request.recipientPhone,
+                channel = request.channel,
+                messageType = request.messageType,
+                messageContent = request.messageContent,
+                templateContentSid = request.templateContentSid,
+                templateVariablesJson = request.templateVariablesJson,
+                forceOverrideQuietHours = request.forceOverrideQuietHours
+            )
+        }
+
         val approvalId = "APPR_" + UUID.randomUUID().toString().replace("-", "").take(24)
         val approvalRecord = BackendApprovalRecord(
             approvalId = approvalId,
             messageGlobalId = request.messageGlobalId,
+            messagePayloadHash = payloadHash,
             branchId = request.branchId,
             organizationId = actor.organizationId,
             approvedByPharmacistUid = actor.uid,

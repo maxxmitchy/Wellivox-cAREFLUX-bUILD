@@ -3,6 +3,7 @@ package com.careflux.backend
 import com.careflux.backend.auth.AuthenticatedActor
 import com.careflux.backend.auth.CarefluxServerAuthenticator
 import com.careflux.backend.auth.JwtCryptographicVerifier
+import com.careflux.backend.auth.MessagePayloadHasher
 import com.careflux.backend.config.BackendServerConfig
 import com.careflux.backend.model.BackendApprovalRecord
 import com.careflux.backend.model.BackendApprovalRequest
@@ -21,6 +22,7 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -45,6 +47,7 @@ class CarefluxBackendSecurityTest {
     class MockServerMessagingProvider : BackendMessagingProvider {
         val smsCalls = AtomicInteger(0)
         val whatsAppCalls = AtomicInteger(0)
+        val deliveryStatusCalls = AtomicInteger(0)
         val lastSmsRequest = mutableListOf<BackendSendMessageRequest>()
         val lastWhatsAppRequest = mutableListOf<BackendSendMessageRequest>()
 
@@ -99,6 +102,7 @@ class CarefluxBackendSecurityTest {
         }
 
         override suspend fun queryDeliveryStatus(providerMessageId: String): BackendDeliveryStatusResponse {
+            deliveryStatusCalls.incrementAndGet()
             return BackendDeliveryStatusResponse(
                 providerMessageId = providerMessageId,
                 status = "DELIVERED",
@@ -115,6 +119,18 @@ class CarefluxBackendSecurityTest {
         persistenceStore = DurableFileBackendPersistenceStore(tempStoreDir)
         authenticator = CarefluxServerAuthenticator()
         mockProvider = MockServerMessagingProvider()
+
+        // Register default authorized recipient for tests
+        persistenceStore.registerRecipient(
+            BackendRecipientRecord(
+                id = "REC_DEFAULT_CHINEDU",
+                organizationId = validOrgId,
+                branchId = validBranchId,
+                phoneNumber = "+2348147578314",
+                patientName = "Chinedu Test",
+                messagingPermitted = true
+            )
+        )
 
         // Register valid pharmacist session and user directory profile
         authenticator.registerSession(
@@ -185,11 +201,35 @@ class CarefluxBackendSecurityTest {
         BackendServerConfig.resetForTesting()
     }
 
-    private fun authorizeMessageApproval(globalId: String, branch: String = validBranchId) {
+    private fun authorizeMessageApproval(
+        globalId: String,
+        branch: String = validBranchId,
+        recipientPhone: String = "+2348147578314",
+        messageContent: String = "Your prescription is ready for pickup.",
+        channel: String = "SMS",
+        messageType: String = "General",
+        templateContentSid: String? = null,
+        templateVariablesJson: String? = null,
+        forceOverrideQuietHours: Boolean = false
+    ) {
+        val hash = MessagePayloadHasher.computeCanonicalHash(
+            messageGlobalId = globalId,
+            branchId = branch,
+            organizationId = validOrgId,
+            recipientPhone = recipientPhone,
+            channel = channel,
+            messageType = messageType,
+            messageContent = messageContent,
+            templateContentSid = templateContentSid,
+            templateVariablesJson = templateVariablesJson,
+            forceOverrideQuietHours = forceOverrideQuietHours
+        )
+
         persistenceStore.saveApproval(
             BackendApprovalRecord(
                 approvalId = "APPR_" + UUID.randomUUID().toString(),
                 messageGlobalId = globalId,
+                messagePayloadHash = hash,
                 branchId = branch,
                 organizationId = validOrgId,
                 approvedByPharmacistUid = pharmacistUid,
@@ -211,7 +251,8 @@ class CarefluxBackendSecurityTest {
     @Test
     fun testRequirementE_F_ValidActorSucceedsAndInvalidTokenFails() = runBlocking {
         val globalId = "MSG_001"
-        authorizeMessageApproval(globalId)
+        val msgText = "Your prescription is ready for pickup."
+        authorizeMessageApproval(globalId, messageContent = msgText)
 
         val req = BackendSendMessageRequest(
             globalId = globalId,
@@ -219,7 +260,7 @@ class CarefluxBackendSecurityTest {
             branchId = validBranchId,
             originatingUserUid = pharmacistUid,
             recipientPhone = "+2348147578314",
-            messageContent = "Your prescription is ready for pickup."
+            messageContent = msgText
         )
 
         // Valid token
@@ -251,10 +292,10 @@ class CarefluxBackendSecurityTest {
     @Test
     fun testCryptographicJwtVerification() = runBlocking {
         val globalId = "MSG_JWT_001"
-        authorizeMessageApproval(globalId)
+        val msgText = "JWT cryptographic auth test."
+        authorizeMessageApproval(globalId, messageContent = msgText)
 
         val secret = "careflux_test_secret_key_32_bytes_len!"
-        // Generate valid cryptographic JWT signed with server key
         val validJwt = JwtCryptographicVerifier.generateToken(
             uid = pharmacistUid,
             email = "chinedu@careflux.app",
@@ -268,7 +309,7 @@ class CarefluxBackendSecurityTest {
             branchId = validBranchId,
             originatingUserUid = pharmacistUid,
             recipientPhone = "+2348147578314",
-            messageContent = "JWT cryptographic auth test."
+            messageContent = msgText
         )
 
         val res = backendService.handleSendMessage(req, "Bearer $validJwt")
@@ -293,9 +334,77 @@ class CarefluxBackendSecurityTest {
     }
 
     @Test
+    fun testJwtVerificationHardening_RejectsAlgorithmNoneAndUnsupported() {
+        val verifier = JwtCryptographicVerifier(
+            secretKeyProvider = { "careflux_test_secret_key_32_bytes_len!" }
+        )
+
+        // alg = "none"
+        val headerNone = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"alg":"none","typ":"JWT"}""".toByteArray())
+        val payload = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"sub":"USR_001","iss":"careflux-auth","exp":${(System.currentTimeMillis() / 1000) + 3600}}""".toByteArray())
+        val tokenNone = "$headerNone.$payload."
+        assertNull("alg none must be rejected", verifier.verifyToken(tokenNone))
+
+        // alg = "RS256"
+        val headerRS = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"alg":"RS256","typ":"JWT"}""".toByteArray())
+        val tokenRS = "$headerRS.$payload.dummySignature"
+        assertNull("alg RS256 must be rejected by HMAC verifier", verifier.verifyToken(tokenRS))
+    }
+
+    @Test
+    fun testJwtVerificationHardening_RejectsMismatchedIssuerOrMissingClaims() {
+        val secret = "careflux_test_secret_key_32_bytes_len!"
+        val verifier = JwtCryptographicVerifier(
+            secretKeyProvider = { secret },
+            expectedIssuer = "careflux-auth"
+        )
+
+        // Wrong issuer
+        val wrongIssuerToken = JwtCryptographicVerifier.generateToken(
+            uid = "USR_001",
+            issuer = "untrusted-issuer",
+            secret = secret
+        )
+        assertNull("Wrong issuer must be rejected", verifier.verifyToken(wrongIssuerToken))
+
+        // Expired token
+        val expiredTokenStr = JwtCryptographicVerifier.generateToken(
+            uid = "USR_001",
+            expiresInSeconds = -100,
+            secret = secret
+        )
+        assertNull("Expired token must be rejected", verifier.verifyToken(expiredTokenStr))
+    }
+
+    @Test
+    fun testProductionJwtSecretHardening_FailsOnDefaultSecretOrMissing() {
+        BackendServerConfig.setEnvironmentForTesting("production")
+
+        // 1. Missing / default secret in production -> Must throw IllegalStateException
+        BackendServerConfig.setServerCredentials(
+            jwtSecret = BackendServerConfig.DEFAULT_DEV_JWT_SECRET
+        )
+        assertThrows(IllegalStateException::class.java) {
+            BackendServerConfig.JWT_SECRET_KEY
+        }
+
+        // 2. Short secret in production -> Must throw
+        BackendServerConfig.setServerCredentials(jwtSecret = "short_secret_123")
+        assertThrows(IllegalStateException::class.java) {
+            BackendServerConfig.JWT_SECRET_KEY
+        }
+
+        // 3. Valid production secret >= 32 chars -> Must succeed
+        val secureProdSecret = "production_secure_secret_key_exceeding_32_chars_now!"
+        BackendServerConfig.setServerCredentials(jwtSecret = secureProdSecret)
+        assertEquals(secureProdSecret, BackendServerConfig.JWT_SECRET_KEY)
+    }
+
+    @Test
     fun testRequirementG_ForgedActorIdentityIsRejected() = runBlocking {
         val globalId = "MSG_002"
-        authorizeMessageApproval(globalId)
+        val msgText = "Important medical update."
+        authorizeMessageApproval(globalId, messageContent = msgText)
 
         val req = BackendSendMessageRequest(
             globalId = globalId,
@@ -303,36 +412,38 @@ class CarefluxBackendSecurityTest {
             branchId = validBranchId,
             originatingUserUid = "FORGED_IMPERSONATED_UID",
             recipientPhone = "+2348147578314",
-            messageContent = "Important medical update."
+            messageContent = msgText
         )
 
         val response = backendService.handleSendMessage(req, "Bearer $validToken")
         assertFalse("Impersonated originating user UID must be rejected", response.success)
         assertEquals("ACTOR_IDENTITY_MISMATCH", response.errorCode)
+        assertEquals(0, mockProvider.smsCalls.get())
     }
 
     @Test
     fun testRequirementH_I_CrossBranchAndCrossOrgAccessRejected() = runBlocking {
         val globalId = "MSG_003"
-        authorizeMessageApproval(globalId, branch = otherBranchId)
+        val msgText = "Cross-branch test."
+        authorizeMessageApproval(globalId, branch = otherBranchId, messageContent = msgText)
 
-        // Actor belongs only to validBranchId, attempts otherBranchId
         val req = BackendSendMessageRequest(
             globalId = globalId,
             clientTransactionId = "TX_020",
             branchId = otherBranchId,
             originatingUserUid = pharmacistUid,
             recipientPhone = "+2348147578314",
-            messageContent = "Cross-branch test."
+            messageContent = msgText
         )
 
         val response = backendService.handleSendMessage(req, "Bearer $validToken")
         assertFalse("Access to unauthorized branch must be rejected", response.success)
         assertEquals("UNAUTHORIZED_BRANCH", response.errorCode)
+        assertEquals(0, mockProvider.smsCalls.get())
     }
 
     @Test
-    fun testRequirementJ_K_HumanApprovalMustBeAuthoritativeServerSide() = runBlocking {
+    fun testHumanApprovalMustBeAuthoritativeServerSide() = runBlocking {
         val unapprovedGlobalId = "MSG_UNAPPROVED_999"
 
         val req = BackendSendMessageRequest(
@@ -348,11 +459,14 @@ class CarefluxBackendSecurityTest {
         val response1 = backendService.handleSendMessage(req, "Bearer $validToken")
         assertFalse("Unapproved message must be rejected by backend", response1.success)
         assertEquals("HUMAN_APPROVAL_REQUIRED", response1.errorCode)
+        assertEquals(0, mockProvider.smsCalls.get())
 
         // Authoritatively approve via handleCreateApproval endpoint
         val apprvReq = BackendApprovalRequest(
             messageGlobalId = unapprovedGlobalId,
             branchId = validBranchId,
+            recipientPhone = "+2348147578314",
+            messageContent = "Unapproved message content.",
             notes = "Checked prescription and approved dosage"
         )
         val apprvRes = backendService.handleCreateApproval(apprvReq, "Bearer $validToken")
@@ -361,6 +475,78 @@ class CarefluxBackendSecurityTest {
 
         val response2 = backendService.handleSendMessage(req.copy(clientTransactionId = "TX_031"), "Bearer $validToken")
         assertTrue("Approved message must be dispatched", response2.success)
+        assertEquals(1, mockProvider.smsCalls.get())
+    }
+
+    @Test
+    fun testApprovalCryptographicPayloadHashBinding_RejectsModifiedPayload() = runBlocking {
+        val globalId = "MSG_BINDING_001"
+        val originalContent = "Take 1 tablet of Paracetamol 500mg daily."
+        val modifiedContent = "Take 10 tablets of Paracetamol 500mg daily." // Tampered dosage!
+
+        // Pharmacist approves originalContent
+        val apprvReq = BackendApprovalRequest(
+            messageGlobalId = globalId,
+            branchId = validBranchId,
+            recipientPhone = "+2348147578314",
+            messageContent = originalContent,
+            notes = "Approved standard dosage"
+        )
+        val apprvRes = backendService.handleCreateApproval(apprvReq, "Bearer $validToken")
+        assertTrue(apprvRes.success)
+
+        val initialSmsCalls = mockProvider.smsCalls.get()
+
+        // 1. Attempt dispatch with modified content -> Rejected!
+        val tamperedReq = BackendSendMessageRequest(
+            globalId = globalId,
+            clientTransactionId = "TX_TAMPERED_01",
+            branchId = validBranchId,
+            originatingUserUid = pharmacistUid,
+            recipientPhone = "+2348147578314",
+            messageContent = modifiedContent
+        )
+        val tamperedRes = backendService.handleSendMessage(tamperedReq, "Bearer $validToken")
+        assertFalse("Tampered message content must be rejected on approval hash mismatch", tamperedRes.success)
+        assertEquals("APPROVAL_PAYLOAD_MISMATCH", tamperedRes.errorCode)
+        assertEquals("Provider must NOT be called for mismatched payload", initialSmsCalls, mockProvider.smsCalls.get())
+
+        // 2. Attempt dispatch with modified recipient phone -> Rejected!
+        persistenceStore.registerRecipient(
+            BackendRecipientRecord(
+                id = "REC_OTHER",
+                organizationId = validOrgId,
+                branchId = validBranchId,
+                phoneNumber = "+2348122223333",
+                patientName = "Other Patient",
+                messagingPermitted = true
+            )
+        )
+        val alteredRecipientReq = BackendSendMessageRequest(
+            globalId = globalId,
+            clientTransactionId = "TX_TAMPERED_02",
+            branchId = validBranchId,
+            originatingUserUid = pharmacistUid,
+            recipientPhone = "+2348122223333",
+            messageContent = originalContent
+        )
+        val alteredRecipientRes = backendService.handleSendMessage(alteredRecipientReq, "Bearer $validToken")
+        assertFalse("Altered recipient must be rejected on approval hash mismatch", alteredRecipientRes.success)
+        assertEquals("APPROVAL_PAYLOAD_MISMATCH", alteredRecipientRes.errorCode)
+        assertEquals("Provider must NOT be called for mismatched recipient", initialSmsCalls, mockProvider.smsCalls.get())
+
+        // 3. Dispatch with exact approved content -> Succeeds!
+        val exactReq = BackendSendMessageRequest(
+            globalId = globalId,
+            clientTransactionId = "TX_EXACT_01",
+            branchId = validBranchId,
+            originatingUserUid = pharmacistUid,
+            recipientPhone = "+2348147578314",
+            messageContent = originalContent
+        )
+        val exactRes = backendService.handleSendMessage(exactReq, "Bearer $validToken")
+        assertTrue("Exact approved message must succeed", exactRes.success)
+        assertEquals(initialSmsCalls + 1, mockProvider.smsCalls.get())
     }
 
     @Test
@@ -381,29 +567,152 @@ class CarefluxBackendSecurityTest {
     }
 
     @Test
-    fun testDeliveryStatusTenantIsolation() = runBlocking {
-        // Dispatch message for validOrgId / validBranchId
-        val globalId = "MSG_STATUS_AUTH_01"
-        authorizeMessageApproval(globalId)
+    fun testFailClosedRecipientAuthorization() = runBlocking {
+        // Clear all recipients to test empty registry
+        val emptyDir = File(tempStoreDir, "empty_recipients_test_" + UUID.randomUUID().toString())
+        emptyDir.mkdirs()
+        val emptyStore = DurableFileBackendPersistenceStore(emptyDir)
+        val freshBackend = CarefluxRealTrustedMessagingBackend(
+            authProvider = authenticator,
+            persistenceStore = emptyStore,
+            messagingProvider = mockProvider
+        )
 
-        val req = BackendSendMessageRequest(
+        val globalId = "MSG_FAIL_CLOSED_REC"
+        val msgText = "Fail-closed recipient test."
+
+        // Pre-approve message in empty store
+        val hash = MessagePayloadHasher.computeCanonicalHash(
+            messageGlobalId = globalId,
+            branchId = validBranchId,
+            organizationId = validOrgId,
+            recipientPhone = "+2348147578314",
+            channel = "SMS",
+            messageContent = msgText
+        )
+        emptyStore.saveApproval(
+            BackendApprovalRecord(
+                approvalId = "APPR_REC_01",
+                messageGlobalId = globalId,
+                messagePayloadHash = hash,
+                branchId = validBranchId,
+                organizationId = validOrgId,
+                approvedByPharmacistUid = pharmacistUid,
+                approvedAtTimestamp = System.currentTimeMillis(),
+                approvalSignature = "SIG_AUTH"
+            )
+        )
+
+        val initialSmsCalls = mockProvider.smsCalls.get()
+
+        // 1. Send with EMPTY registry -> FAIL-CLOSED (must be rejected!)
+        val req1 = BackendSendMessageRequest(
+            globalId = globalId,
+            clientTransactionId = "TX_FAIL_CLOSED_01",
+            branchId = validBranchId,
+            originatingUserUid = pharmacistUid,
+            recipientPhone = "+2348147578314",
+            messageContent = msgText
+        )
+        val res1 = freshBackend.handleSendMessage(req1, "Bearer $validToken")
+        assertFalse("Empty recipient registry MUST fail closed", res1.success)
+        assertEquals("UNAUTHORIZED_RECIPIENT", res1.errorCode)
+        assertEquals("Provider must NOT be called on empty recipient registry", initialSmsCalls, mockProvider.smsCalls.get())
+
+        // 2. Register recipient for DIFFERENT organization -> Must fail closed
+        emptyStore.registerRecipient(
+            BackendRecipientRecord(
+                id = "REC_RIVAL",
+                organizationId = otherOrgId,
+                branchId = validBranchId,
+                phoneNumber = "+2348147578314",
+                patientName = "Rival Org Patient",
+                messagingPermitted = true
+            )
+        )
+        val res2 = freshBackend.handleSendMessage(req1.copy(clientTransactionId = "TX_FAIL_CLOSED_02"), "Bearer $validToken")
+        assertFalse("Cross-org recipient MUST fail closed", res2.success)
+        assertEquals("UNAUTHORIZED_RECIPIENT", res2.errorCode)
+        assertEquals("Provider must NOT be called for cross-org recipient", initialSmsCalls, mockProvider.smsCalls.get())
+
+        // 3. Register recipient for DIFFERENT branch in same org -> Must fail closed
+        emptyStore.registerRecipient(
+            BackendRecipientRecord(
+                id = "REC_OTHER_BRANCH",
+                organizationId = validOrgId,
+                branchId = otherBranchId,
+                phoneNumber = "+2348147578314",
+                patientName = "Other Branch Patient",
+                messagingPermitted = true
+            )
+        )
+        val res3 = freshBackend.handleSendMessage(req1.copy(clientTransactionId = "TX_FAIL_CLOSED_03"), "Bearer $validToken")
+        assertFalse("Cross-branch recipient MUST fail closed", res3.success)
+        assertEquals("UNAUTHORIZED_RECIPIENT", res3.errorCode)
+        assertEquals("Provider must NOT be called for cross-branch recipient", initialSmsCalls, mockProvider.smsCalls.get())
+
+        // 4. Register recipient with messagingPermitted = false (opted out) -> Must fail closed
+        emptyStore.registerRecipient(
+            BackendRecipientRecord(
+                id = "REC_OPT_OUT",
+                organizationId = validOrgId,
+                branchId = validBranchId,
+                phoneNumber = "+2348147578314",
+                patientName = "Opted Out Patient",
+                messagingPermitted = false
+            )
+        )
+        val res4 = freshBackend.handleSendMessage(req1.copy(clientTransactionId = "TX_FAIL_CLOSED_04"), "Bearer $validToken")
+        assertFalse("Opted-out recipient MUST fail closed", res4.success)
+        assertEquals("UNAUTHORIZED_RECIPIENT", res4.errorCode)
+        assertEquals("Provider must NOT be called for opted-out recipient", initialSmsCalls, mockProvider.smsCalls.get())
+
+        // 5. Register authorized recipient -> Succeeds!
+        emptyStore.registerRecipient(
+            BackendRecipientRecord(
+                id = "REC_VALID",
+                organizationId = validOrgId,
+                branchId = validBranchId,
+                phoneNumber = "+2348147578314",
+                patientName = "Valid Patient",
+                messagingPermitted = true
+            )
+        )
+        val res5 = freshBackend.handleSendMessage(req1.copy(clientTransactionId = "TX_FAIL_CLOSED_05"), "Bearer $validToken")
+        assertTrue("Permitted recipient with exact tenant/branch match must succeed", res5.success)
+        assertEquals(initialSmsCalls + 1, mockProvider.smsCalls.get())
+    }
+
+    @Test
+    fun testFailClosedDeliveryStatusAuthorization() = runBlocking {
+        val initialStatusCalls = mockProvider.deliveryStatusCalls.get()
+
+        // 1. Unknown providerMessageId queried -> FAIL CLOSED (zero provider calls!)
+        val unknownId = "SM_UNKNOWN_NEVER_SAVED_123"
+        val statusResUnknown = backendService.handleQueryDeliveryStatus(unknownId, "Bearer $validToken")
+        assertEquals("NOT_FOUND", statusResUnknown.status)
+        assertEquals("MESSAGE_NOT_FOUND", statusResUnknown.errorCode)
+        assertEquals("Provider must NOT be invoked for unknown message ID", initialStatusCalls, mockProvider.deliveryStatusCalls.get())
+
+        // Dispatch a real message to populate persistence store
+        val globalId = "MSG_STATUS_AUTH_01"
+        val msgText = "Delivery status authorization test."
+        authorizeMessageApproval(globalId, messageContent = msgText)
+
+        val sendReq = BackendSendMessageRequest(
             globalId = globalId,
             clientTransactionId = "TX_STATUS_01",
             branchId = validBranchId,
             originatingUserUid = pharmacistUid,
             recipientPhone = "+2348147578314",
-            messageContent = "Delivery status authorization test."
+            messageContent = msgText
         )
 
-        val sendRes = backendService.handleSendMessage(req, "Bearer $validToken")
+        val sendRes = backendService.handleSendMessage(sendReq, "Bearer $validToken")
         assertTrue(sendRes.success)
         val providerMessageId = sendRes.providerMessageId!!
 
-        // 1. Authorized pharmacist in same org/branch queries status -> SUCCESS
-        val statusRes1 = backendService.handleQueryDeliveryStatus(providerMessageId, "Bearer $validToken")
-        assertEquals("DELIVERED", statusRes1.status)
-
-        // 2. Pharmacist from DIFFERENT organization queries the providerMessageId -> FORBIDDEN
+        // 2. Cross-tenant user queries status -> FAIL CLOSED (zero provider calls!)
         val rivalPharmacistUid = "USR_RIVAL_PHARMA"
         authenticator.tenantDirectory.registerUser(
             BackendUserRecord(
@@ -422,62 +731,19 @@ class CarefluxBackendSecurityTest {
         val statusResRival = backendService.handleQueryDeliveryStatus(providerMessageId, "Bearer $rivalToken")
         assertEquals("UNAUTHORIZED", statusResRival.status)
         assertEquals("UNAUTHORIZED_MESSAGE_ACCESS", statusResRival.errorCode)
-    }
+        assertEquals("Provider must NOT be invoked for cross-tenant query", initialStatusCalls, mockProvider.deliveryStatusCalls.get())
 
-    @Test
-    fun testRecipientDirectoryAuthorization() = runBlocking {
-        // Pre-register specific patient in branch
-        persistenceStore.registerRecipient(
-            BackendRecipientRecord(
-                id = "REC_001",
-                organizationId = validOrgId,
-                branchId = validBranchId,
-                phoneNumber = "+2348147578314",
-                patientName = "Chinedu Okafor",
-                messagingPermitted = true
-            )
-        )
-
-        // Pre-register opted-out patient in branch
-        persistenceStore.registerRecipient(
-            BackendRecipientRecord(
-                id = "REC_002",
-                organizationId = validOrgId,
-                branchId = validBranchId,
-                phoneNumber = "+2348030001111",
-                patientName = "Opted Out Patient",
-                messagingPermitted = false
-            )
-        )
-
-        val globalId = "MSG_REC_01"
-        authorizeMessageApproval(globalId)
-
-        // 1. Send to permitted recipient -> SUCCESS
-        val req1 = BackendSendMessageRequest(
-            globalId = globalId,
-            clientTransactionId = "TX_REC_01",
-            branchId = validBranchId,
-            originatingUserUid = pharmacistUid,
-            recipientPhone = "+2348147578314",
-            messageContent = "Your order is ready."
-        )
-        val res1 = backendService.handleSendMessage(req1, "Bearer $validToken")
-        assertTrue("Permitted recipient must succeed", res1.success)
-
-        // 2. Send to opted-out recipient -> FORBIDDEN
-        val globalId2 = "MSG_REC_02"
-        authorizeMessageApproval(globalId2)
-        val req2 = req1.copy(globalId = globalId2, clientTransactionId = "TX_REC_02", recipientPhone = "+2348030001111")
-        val res2 = backendService.handleSendMessage(req2, "Bearer $validToken")
-        assertFalse("Opted-out recipient must be rejected", res2.success)
-        assertEquals("UNAUTHORIZED_RECIPIENT", res2.errorCode)
+        // 3. Authorized user in same tenant and branch -> SUCCESS (provider queried!)
+        val statusResAuthorized = backendService.handleQueryDeliveryStatus(providerMessageId, "Bearer $validToken")
+        assertEquals("DELIVERED", statusResAuthorized.status)
+        assertEquals("Provider must be invoked for authorized query", initialStatusCalls + 1, mockProvider.deliveryStatusCalls.get())
     }
 
     @Test
     fun testRequirementL_M_DurableIdempotencyAndDuplicatePrevention() = runBlocking {
         val globalId = "MSG_IDEMP_001"
-        authorizeMessageApproval(globalId)
+        val msgText = "Prescription refill confirmation."
+        authorizeMessageApproval(globalId, messageContent = msgText)
 
         val req = BackendSendMessageRequest(
             globalId = globalId,
@@ -485,7 +751,7 @@ class CarefluxBackendSecurityTest {
             branchId = validBranchId,
             originatingUserUid = pharmacistUid,
             recipientPhone = "+2348147578314",
-            messageContent = "Prescription refill confirmation."
+            messageContent = msgText
         )
 
         // 1st dispatch
@@ -500,7 +766,10 @@ class CarefluxBackendSecurityTest {
         assertEquals("Provider must NOT be invoked twice for identical replay", 1, mockProvider.smsCalls.get())
 
         // 3rd dispatch with conflicting payload on same clientTransactionId
-        val conflictingReq = req.copy(messageContent = "Tampered message content!")
+        val globalId2 = "MSG_IDEMP_002"
+        val conflictingText = "Tampered message content!"
+        authorizeMessageApproval(globalId2, messageContent = conflictingText)
+        val conflictingReq = req.copy(globalId = globalId2, messageContent = conflictingText)
         val res3 = backendService.handleSendMessage(conflictingReq, "Bearer $validToken")
         assertFalse("Conflicting transaction reuse must be rejected", res3.success)
         assertEquals("DUPLICATE_TX_CONFLICT", res3.errorCode)
@@ -509,7 +778,8 @@ class CarefluxBackendSecurityTest {
     @Test
     fun testRequirementN_O_IdempotencyAndAuditSurviveBackendRestart() = runBlocking {
         val globalId = "MSG_SURVIVE_001"
-        authorizeMessageApproval(globalId)
+        val msgText = "Durable persistence test."
+        authorizeMessageApproval(globalId, messageContent = msgText)
 
         val req = BackendSendMessageRequest(
             globalId = globalId,
@@ -517,7 +787,7 @@ class CarefluxBackendSecurityTest {
             branchId = validBranchId,
             originatingUserUid = pharmacistUid,
             recipientPhone = "+2348147578314",
-            messageContent = "Durable persistence test."
+            messageContent = msgText
         )
 
         val res1 = backendService.handleSendMessage(req, "Bearer $validToken")
@@ -550,16 +820,23 @@ class CarefluxBackendSecurityTest {
     @Test
     fun testRequirementR_S_WhatsAppContentSidAndVariablesPreserved() = runBlocking {
         val globalId = "MSG_WA_001"
-        authorizeMessageApproval(globalId)
-
         val variables = """{"1":"Chinedu","2":"Amoxicillin 500mg"}"""
+        val msgText = "Refill ready"
+        authorizeMessageApproval(
+            globalId = globalId,
+            channel = "WHATSAPP",
+            templateContentSid = BackendServerConfig.TEMPLATE_REFILL_SID,
+            templateVariablesJson = variables,
+            messageContent = msgText
+        )
+
         val req = BackendSendMessageRequest(
             globalId = globalId,
             clientTransactionId = "TX_WA_555",
             branchId = validBranchId,
             originatingUserUid = pharmacistUid,
             recipientPhone = "+2348147578314",
-            messageContent = "Refill ready",
+            messageContent = msgText,
             channel = "WHATSAPP",
             templateContentSid = BackendServerConfig.TEMPLATE_REFILL_SID,
             templateVariablesJson = variables
