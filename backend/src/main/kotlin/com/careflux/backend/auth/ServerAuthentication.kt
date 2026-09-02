@@ -138,11 +138,11 @@ class JwtCryptographicVerifier(
 
         return try {
             val jsonElement = json.parseToJsonElement(payloadJsonString).jsonObject
-            val uid = jsonElement["sub"]?.jsonPrimitive?.content
-                ?: jsonElement["uid"]?.jsonPrimitive?.content
-            if (uid.isNullOrBlank()) {
-                return null // Missing subject/uid
+            val sub = jsonElement["sub"]?.jsonPrimitive?.content
+            if (sub.isNullOrBlank()) {
+                return null // Missing mandatory subject ("sub") claim
             }
+            val uid = sub
 
             val iss = jsonElement["iss"]?.jsonPrimitive?.content
             if (iss != expectedIssuer) {

@@ -165,7 +165,8 @@ class CarefluxRealTrustedMessagingBackend(
             )
         }
 
-        // Cryptographic Payload Binding: Verify message payload hash against pharmacist approval
+        // Cryptographic Payload Binding: MANDATORY
+        // Approval record MUST have a nonblank hash AND it MUST strictly match the server-recomputed hash.
         val expectedPayloadHash = MessagePayloadHasher.computeCanonicalHash(
             messageGlobalId = request.globalId,
             branchId = request.branchId,
@@ -179,7 +180,14 @@ class CarefluxRealTrustedMessagingBackend(
             forceOverrideQuietHours = request.forceOverrideQuietHours
         )
 
-        if (approval.messagePayloadHash.isNotBlank() && approval.messagePayloadHash != expectedPayloadHash) {
+        val approvalHash = approval.messagePayloadHash
+        val hashesMatch = approvalHash.isNotBlank() &&
+            java.security.MessageDigest.isEqual(
+                approvalHash.toByteArray(java.nio.charset.StandardCharsets.UTF_8),
+                expectedPayloadHash.toByteArray(java.nio.charset.StandardCharsets.UTF_8)
+            )
+
+        if (!hashesMatch) {
             val blockedAudit = createAuditRecord(
                 request = request,
                 actorUid = actor.uid,
@@ -272,7 +280,7 @@ class CarefluxRealTrustedMessagingBackend(
             } catch (e: Exception) {
                 return BackendSendMessageResponse(
                     success = false,
-                    error = "Malformed template variables: ${e.message}",
+                    error = "Malformed template variables JSON payload.",
                     errorCode = "MALFORMED_TEMPLATE_VARIABLES",
                     errorCategory = BackendErrorCategory.PERMANENT_PROVIDER_FAILURE,
                     isRetryable = false,
@@ -364,7 +372,7 @@ class CarefluxRealTrustedMessagingBackend(
                 } catch (t: Throwable) {
                     val errResponse = BackendSendMessageResponse(
                         success = false,
-                        error = "Provider dispatch encountered error: ${t.message}",
+                        error = "Message delivery provider is temporarily unavailable.",
                         errorCode = "PROVIDER_DISPATCH_FAILURE",
                         errorCategory = BackendErrorCategory.TEMPORARY_PROVIDER_FAILURE,
                         isRetryable = true,
@@ -520,22 +528,18 @@ class CarefluxRealTrustedMessagingBackend(
             )
         }
 
-        val payloadHash = if (!request.messagePayloadHash.isNullOrBlank() && request.messageContent.isBlank()) {
-            request.messagePayloadHash
-        } else {
-            MessagePayloadHasher.computeCanonicalHash(
-                messageGlobalId = request.messageGlobalId,
-                branchId = request.branchId,
-                organizationId = actor.organizationId,
-                recipientPhone = request.recipientPhone,
-                channel = request.channel,
-                messageType = request.messageType,
-                messageContent = request.messageContent,
-                templateContentSid = request.templateContentSid,
-                templateVariablesJson = request.templateVariablesJson,
-                forceOverrideQuietHours = request.forceOverrideQuietHours
-            )
-        }
+        val payloadHash = MessagePayloadHasher.computeCanonicalHash(
+            messageGlobalId = request.messageGlobalId,
+            branchId = request.branchId,
+            organizationId = actor.organizationId,
+            recipientPhone = request.recipientPhone,
+            channel = request.channel,
+            messageType = request.messageType,
+            messageContent = request.messageContent,
+            templateContentSid = request.templateContentSid,
+            templateVariablesJson = request.templateVariablesJson,
+            forceOverrideQuietHours = request.forceOverrideQuietHours
+        )
 
         val approvalId = "APPR_" + UUID.randomUUID().toString().replace("-", "").take(24)
         val approvalRecord = BackendApprovalRecord(

@@ -850,4 +850,239 @@ class CarefluxBackendSecurityTest {
         assertEquals(BackendServerConfig.TEMPLATE_REFILL_SID, waReq.templateContentSid)
         assertEquals(variables, waReq.templateVariablesJson)
     }
+
+    @Test
+    fun testJwtMandatorySubClaimEnforced_RejectsUidOnlyAndEmptySub() {
+        val verifier = JwtCryptographicVerifier(
+            secretKeyProvider = { "careflux_test_secret_key_32_bytes_len!" },
+            expectedIssuer = "careflux-auth"
+        )
+        val exp = (System.currentTimeMillis() / 1000) + 3600
+        val header = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"alg":"HS256","typ":"JWT"}""".toByteArray())
+
+        // Token with "uid" but NO "sub"
+        val payloadWithUidOnly = Base64.getUrlEncoder().withoutPadding().encodeToString(
+            """{"uid":"USR_UID_ONLY","iss":"careflux-auth","exp":$exp}""".toByteArray()
+        )
+        val sigUidBytes = JwtCryptographicVerifier.signHmacSha256(
+            "$header.$payloadWithUidOnly",
+            "careflux_test_secret_key_32_bytes_len!"
+        )
+        val signatureUid = Base64.getUrlEncoder().withoutPadding().encodeToString(sigUidBytes)
+        val tokenUidOnly = "$header.$payloadWithUidOnly.$signatureUid"
+        assertNull("JWT with only 'uid' and no 'sub' MUST be rejected", verifier.verifyToken(tokenUidOnly))
+
+        // Token with empty "sub"
+        val payloadEmptySub = Base64.getUrlEncoder().withoutPadding().encodeToString(
+            """{"sub":"","iss":"careflux-auth","exp":$exp}""".toByteArray()
+        )
+        val sigEmptyBytes = JwtCryptographicVerifier.signHmacSha256(
+            "$header.$payloadEmptySub",
+            "careflux_test_secret_key_32_bytes_len!"
+        )
+        val signatureEmpty = Base64.getUrlEncoder().withoutPadding().encodeToString(sigEmptyBytes)
+        val tokenEmptySub = "$header.$payloadEmptySub.$signatureEmpty"
+        assertNull("JWT with empty 'sub' MUST be rejected", verifier.verifyToken(tokenEmptySub))
+    }
+
+    @Test
+    fun testCanonicalHasher_LengthPrefixedEncoding_PreventsDelimiterCollision() {
+        // Test that delimiter characters or embedded equal signs cannot produce collisions
+        val hash1 = MessagePayloadHasher.computeCanonicalHash(
+            messageGlobalId = "MSG_1\nbranchId=10:BRANCH_2",
+            branchId = "BRANCH_1",
+            organizationId = validOrgId,
+            recipientPhone = "+2348147578314",
+            channel = "SMS",
+            messageContent = "hello"
+        )
+
+        val hash2 = MessagePayloadHasher.computeCanonicalHash(
+            messageGlobalId = "MSG_1",
+            branchId = "BRANCH_2",
+            organizationId = validOrgId,
+            recipientPhone = "+2348147578314",
+            channel = "SMS",
+            messageContent = "hello"
+        )
+
+        assertNotEquals("Length-prefixed encoding must prevent collision on delimiter characters", hash1, hash2)
+    }
+
+    @Test
+    fun testApprovalWithBlankHash_FailsClosed() = runBlocking {
+        val globalId = "MSG_BLANK_HASH_01"
+        val msgText = "Message with blank approval hash record."
+
+        persistenceStore.saveApproval(
+            BackendApprovalRecord(
+                approvalId = "APPR_BLANK_01",
+                messageGlobalId = globalId,
+                messagePayloadHash = "", // Blank hash!
+                branchId = validBranchId,
+                organizationId = validOrgId,
+                approvedByPharmacistUid = pharmacistUid,
+                approvedAtTimestamp = System.currentTimeMillis(),
+                approvalSignature = "SIG_AUTH"
+            )
+        )
+
+        val initialSmsCalls = mockProvider.smsCalls.get()
+
+        val req = BackendSendMessageRequest(
+            globalId = globalId,
+            clientTransactionId = "TX_BLANK_HASH_01",
+            branchId = validBranchId,
+            originatingUserUid = pharmacistUid,
+            recipientPhone = "+2348147578314",
+            messageContent = msgText
+        )
+
+        val res = backendService.handleSendMessage(req, "Bearer $validToken")
+        assertFalse("Approval with blank hash MUST fail closed", res.success)
+        assertEquals("APPROVAL_PAYLOAD_MISMATCH", res.errorCode)
+        assertEquals("Provider must NOT be invoked when approval hash is blank", initialSmsCalls, mockProvider.smsCalls.get())
+    }
+
+    @Test
+    fun testClientSuppliedApprovalHashIgnored_ServerComputesCanonicalHash() = runBlocking {
+        val globalId = "MSG_SERVER_AUTH_HASH"
+        val realContent = "Prescription verified by pharmacist."
+        val fakeClientHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+        val apprvReq = BackendApprovalRequest(
+            messageGlobalId = globalId,
+            branchId = validBranchId,
+            recipientPhone = "+2348147578314",
+            messageContent = realContent,
+            messagePayloadHash = fakeClientHash, // Client attempts to pass arbitrary hash
+            notes = "Client hash attempt"
+        )
+
+        val apprvRes = backendService.handleCreateApproval(apprvReq, "Bearer $validToken")
+        assertTrue(apprvRes.success)
+
+        val savedApproval = persistenceStore.getApproval(globalId)
+        assertNotNull(savedApproval)
+        assertNotEquals("Server must NOT store client-supplied hash", fakeClientHash, savedApproval!!.messagePayloadHash)
+
+        val expectedHash = MessagePayloadHasher.computeCanonicalHash(
+            messageGlobalId = globalId,
+            branchId = validBranchId,
+            organizationId = validOrgId,
+            recipientPhone = "+2348147578314",
+            channel = "SMS",
+            messageContent = realContent
+        )
+        assertEquals("Server must authoritatively compute canonical payload hash", expectedHash, savedApproval.messagePayloadHash)
+    }
+
+    @Test
+    fun testAllPayloadFieldsCryptographicallyBound_RejectsAnyDiscrepancy() = runBlocking {
+        val globalId = "MSG_FIELD_DISCREPANCY"
+        val basePhone = "+2348147578314"
+        val baseContent = "Medication dosage instructions."
+        val baseSid = "HX1234567890abcdef"
+        val baseVars = """{"name":"John"}"""
+
+        authorizeMessageApproval(
+            globalId = globalId,
+            branch = validBranchId,
+            recipientPhone = basePhone,
+            messageContent = baseContent,
+            channel = "WHATSAPP",
+            messageType = "RefillNotice",
+            templateContentSid = baseSid,
+            templateVariablesJson = baseVars,
+            forceOverrideQuietHours = false
+        )
+
+        val baseReq = BackendSendMessageRequest(
+            globalId = globalId,
+            clientTransactionId = "TX_DISCREPANCY_BASE",
+            branchId = validBranchId,
+            originatingUserUid = pharmacistUid,
+            recipientPhone = basePhone,
+            channel = "WHATSAPP",
+            messageType = "RefillNotice",
+            messageContent = baseContent,
+            templateContentSid = baseSid,
+            templateVariablesJson = baseVars,
+            forceOverrideQuietHours = false
+        )
+
+        val initialWaCalls = mockProvider.whatsAppCalls.get()
+
+        // 1. Channel mismatch (SMS instead of approved WHATSAPP)
+        val resChannel = backendService.handleSendMessage(baseReq.copy(clientTransactionId = "TX_DISC_1", channel = "SMS"), "Bearer $validToken")
+        assertFalse("Channel change must trigger approval mismatch", resChannel.success)
+        assertEquals("APPROVAL_PAYLOAD_MISMATCH", resChannel.errorCode)
+
+        // 2. Message type mismatch
+        val resType = backendService.handleSendMessage(baseReq.copy(clientTransactionId = "TX_DISC_2", messageType = "Promotional"), "Bearer $validToken")
+        assertFalse("Message type change must trigger approval mismatch", resType.success)
+        assertEquals("APPROVAL_PAYLOAD_MISMATCH", resType.errorCode)
+
+        // 3. Template SID mismatch
+        val resSid = backendService.handleSendMessage(baseReq.copy(clientTransactionId = "TX_DISC_3", templateContentSid = "HXother999"), "Bearer $validToken")
+        assertFalse("Template SID change must trigger approval mismatch", resSid.success)
+        assertEquals("APPROVAL_PAYLOAD_MISMATCH", resSid.errorCode)
+
+        // 4. Template variables mismatch
+        val resVars = backendService.handleSendMessage(baseReq.copy(clientTransactionId = "TX_DISC_4", templateVariablesJson = """{"name":"Eve"}"""), "Bearer $validToken")
+        assertFalse("Template variables change must trigger approval mismatch", resVars.success)
+        assertEquals("APPROVAL_PAYLOAD_MISMATCH", resVars.errorCode)
+
+        // 5. Quiet hours override mismatch
+        val resQuiet = backendService.handleSendMessage(baseReq.copy(clientTransactionId = "TX_DISC_5", forceOverrideQuietHours = true), "Bearer $validToken")
+        assertFalse("Quiet hours override change must trigger approval mismatch", resQuiet.success)
+        assertEquals("APPROVAL_PAYLOAD_MISMATCH", resQuiet.errorCode)
+
+        assertEquals("Zero provider calls for any discrepancy", initialWaCalls, mockProvider.whatsAppCalls.get())
+    }
+
+    @Test
+    fun testSanitizedErrorResponses_NoRawExceptionsLeaked() = runBlocking {
+        val globalId = "MSG_MALFORMED_VARS"
+        authorizeMessageApproval(globalId, messageContent = "Test", templateVariablesJson = "{bad_json")
+
+        val req = BackendSendMessageRequest(
+            globalId = globalId,
+            clientTransactionId = "TX_BAD_JSON",
+            branchId = validBranchId,
+            originatingUserUid = pharmacistUid,
+            recipientPhone = "+2348147578314",
+            messageContent = "Test",
+            templateVariablesJson = "{bad_json"
+        )
+
+        val res = backendService.handleSendMessage(req, "Bearer $validToken")
+        assertFalse(res.success)
+        assertEquals("MALFORMED_TEMPLATE_VARIABLES", res.errorCode)
+        assertEquals("Malformed template variables JSON payload.", res.error)
+        assertFalse("Error message must not contain raw exception class or trace", res.error?.contains("Exception") == true)
+    }
+
+    @Test
+    fun testStartupValidation_EnforcesConfigurationInProduction() {
+        BackendServerConfig.setEnvironmentForTesting("production")
+
+        // Missing credentials in production throws IllegalStateException
+        BackendServerConfig.setServerCredentials(
+            accountSid = "",
+            authToken = "",
+            jwtSecret = "production_secure_secret_key_exceeding_32_chars_now!"
+        )
+        assertThrows(IllegalStateException::class.java) {
+            BackendServerConfig.validateConfiguration()
+        }
+
+        // Complete valid credentials in production succeeds
+        BackendServerConfig.setServerCredentials(
+            accountSid = "AC_PROD_1234567890",
+            authToken = "AUTH_PROD_TOKEN_1234567890",
+            jwtSecret = "production_secure_secret_key_exceeding_32_chars_now!"
+        )
+        BackendServerConfig.validateConfiguration() // Should not throw
+    }
 }

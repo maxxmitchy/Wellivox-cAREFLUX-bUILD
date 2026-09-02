@@ -182,7 +182,7 @@ class TwilioServerProvider(
                     providerMessageId = providerMessageId,
                     status = "UNKNOWN",
                     rawStatus = "error_${response.code}",
-                    errorMessage = "HTTP error ${response.code}: $bodyString",
+                    errorMessage = "Provider status query failed with HTTP ${response.code}",
                     isTerminal = false
                 )
             }
@@ -190,7 +190,7 @@ class TwilioServerProvider(
             BackendDeliveryStatusResponse(
                 providerMessageId = providerMessageId,
                 status = "UNKNOWN",
-                errorMessage = e.message ?: "Exception querying status",
+                errorMessage = "Message delivery provider status is temporarily unavailable.",
                 isTerminal = false
             )
         }
@@ -245,11 +245,11 @@ class TwilioServerProvider(
                 )
             }
         } catch (e: Exception) {
-            val msg = e.message ?: "Twilio Network Exception"
+            val msg = e.message ?: ""
             val isRetryable = msg.contains("timeout", ignoreCase = true) || msg.contains("connection", ignoreCase = true)
             BackendSendMessageResponse(
                 success = false,
-                error = msg,
+                error = "Message delivery provider is temporarily unavailable.",
                 errorCode = "NETWORK_EXCEPTION",
                 errorCategory = if (isRetryable) BackendErrorCategory.NETWORK_FAILURE else BackendErrorCategory.TEMPORARY_PROVIDER_FAILURE,
                 isRetryable = isRetryable,

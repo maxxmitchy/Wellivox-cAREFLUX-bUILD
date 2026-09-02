@@ -5,7 +5,8 @@ import java.security.MessageDigest
 
 /**
  * Deterministic canonical SHA-256 message payload hasher.
- * Cryptographically binds human pharmacist approval to the exact immutable reviewed message payload.
+ * Uses unambiguous length-prefixed field encoding to cryptographically bind human pharmacist approval
+ * to the exact immutable reviewed message payload, preventing delimiter collision attacks.
  */
 object MessagePayloadHasher {
 
@@ -28,19 +29,25 @@ object MessagePayloadHasher {
         val normVars = templateVariablesJson?.trim().orEmpty()
         val normQuiet = if (forceOverrideQuietHours) "true" else "false"
 
-        // Canonical representation with explicit key-value pairings and delimiter
+        // Length-prefixed field encoding: [name]=[byteLength]:[utf8Value]
+        // Unambiguous against any delimiter characters inside content or variables
+        fun encodeField(name: String, value: String): String {
+            val bytes = value.toByteArray(StandardCharsets.UTF_8)
+            return "$name=${bytes.size}:$value"
+        }
+
         val canonical = listOf(
-            "globalId=$messageGlobalId",
-            "branchId=$branchId",
-            "organizationId=$organizationId",
-            "recipientPhone=$cleanPhone",
-            "channel=$normChannel",
-            "messageType=$normType",
-            "messageContent=$messageContent",
-            "templateContentSid=$normSid",
-            "templateVariablesJson=$normVars",
-            "forceOverrideQuietHours=$normQuiet"
-        ).joinToString(separator = "|")
+            encodeField("messageGlobalId", messageGlobalId),
+            encodeField("branchId", branchId),
+            encodeField("organizationId", organizationId),
+            encodeField("recipientPhone", cleanPhone),
+            encodeField("channel", normChannel),
+            encodeField("messageType", normType),
+            encodeField("messageContent", messageContent),
+            encodeField("templateContentSid", normSid),
+            encodeField("templateVariablesJson", normVars),
+            encodeField("forceOverrideQuietHours", normQuiet)
+        ).joinToString(separator = "\n")
 
         val digest = MessageDigest.getInstance("SHA-256")
         val hashBytes = digest.digest(canonical.toByteArray(StandardCharsets.UTF_8))

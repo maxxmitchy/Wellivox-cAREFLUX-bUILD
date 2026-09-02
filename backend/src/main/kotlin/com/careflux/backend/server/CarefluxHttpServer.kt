@@ -61,7 +61,7 @@ fun Application.carefluxModule(backendService: CarefluxRealTrustedMessagingBacke
             } catch (e: Exception) {
                 call.respond(
                     HttpStatusCode.BadRequest,
-                    mapOf("error" to "Malformed request body: ${e.message}", "errorCode" to "BAD_REQUEST")
+                    mapOf("error" to "Malformed request body format.", "errorCode" to "BAD_REQUEST")
                 )
                 return@post
             }
@@ -78,9 +78,20 @@ fun Application.carefluxModule(backendService: CarefluxRealTrustedMessagingBacke
                     "APPROVAL_PAYLOAD_MISMATCH",
                     "POLICY_REJECTED"
                 ) -> HttpStatusCode.Forbidden
-                response.errorCode in listOf("INVALID_RECIPIENT", "MALFORMED_TEMPLATE_VARIABLES") -> HttpStatusCode.BadRequest
+                response.errorCode in listOf("INVALID_RECIPIENT", "MALFORMED_TEMPLATE_VARIABLES", "BAD_REQUEST") -> HttpStatusCode.BadRequest
                 response.errorCode == "DUPLICATE_TX_CONFLICT" -> HttpStatusCode.Conflict
-                else -> HttpStatusCode.OK // Safe normalized error payload with 200 OK or BadGateway
+                response.errorCategory in listOf(
+                    com.careflux.backend.model.BackendErrorCategory.TEMPORARY_PROVIDER_FAILURE,
+                    com.careflux.backend.model.BackendErrorCategory.RATE_LIMITED,
+                    com.careflux.backend.model.BackendErrorCategory.NETWORK_FAILURE
+                ) || response.errorCode in listOf(
+                    "PROVIDER_DISPATCH_FAILURE",
+                    "SERVER_CREDENTIALS_MISSING",
+                    "CONFIG_MISSING_SMS_NUMBER",
+                    "CONFIG_MISSING_WHATSAPP_SENDER",
+                    "PROVIDER_ERROR"
+                ) -> HttpStatusCode.BadGateway
+                else -> HttpStatusCode.InternalServerError
             }
 
             call.respond(statusCode, response)
@@ -100,8 +111,10 @@ fun Application.carefluxModule(backendService: CarefluxRealTrustedMessagingBacke
             val response = backendService.handleQueryDeliveryStatus(providerMessageId, authHeader)
             val statusCode = when {
                 response.errorCode == "UNAUTHENTICATED" -> HttpStatusCode.Unauthorized
-                response.errorCode == "UNAUTHORIZED_MESSAGE_ACCESS" -> HttpStatusCode.Forbidden
+                response.errorCode in listOf("UNAUTHORIZED_MESSAGE_ACCESS", "UNAUTHORIZED_BRANCH") -> HttpStatusCode.Forbidden
                 response.errorCode == "MESSAGE_NOT_FOUND" -> HttpStatusCode.NotFound
+                response.errorCode == "BAD_REQUEST" -> HttpStatusCode.BadRequest
+                !response.errorMessage.isNullOrBlank() && response.status == "UNKNOWN" -> HttpStatusCode.BadGateway
                 else -> HttpStatusCode.OK
             }
 
@@ -115,7 +128,7 @@ fun Application.carefluxModule(backendService: CarefluxRealTrustedMessagingBacke
             } catch (e: Exception) {
                 call.respond(
                     HttpStatusCode.BadRequest,
-                    mapOf("error" to "Malformed approval request: ${e.message}", "errorCode" to "BAD_REQUEST")
+                    mapOf("error" to "Malformed approval request format.", "errorCode" to "BAD_REQUEST")
                 )
                 return@post
             }
@@ -125,7 +138,8 @@ fun Application.carefluxModule(backendService: CarefluxRealTrustedMessagingBacke
                 response.success -> HttpStatusCode.OK
                 response.errorCode == "UNAUTHENTICATED" -> HttpStatusCode.Unauthorized
                 response.errorCode in listOf("UNAUTHORIZED_ROLE", "UNAUTHORIZED_BRANCH") -> HttpStatusCode.Forbidden
-                else -> HttpStatusCode.BadRequest
+                response.errorCode == "BAD_REQUEST" -> HttpStatusCode.BadRequest
+                else -> HttpStatusCode.InternalServerError
             }
 
             call.respond(statusCode, response)

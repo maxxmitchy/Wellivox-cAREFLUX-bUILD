@@ -582,4 +582,104 @@ class CarefluxHttpServerIntegrationTest {
         assertEquals("DELIVERED", statusParsed.status)
         assertEquals(1, mockProvider.statusCalls.get())
     }
+
+    @Test
+    fun testHttpSendEndpoint_MalformedJsonBody_Returns400() {
+        val request = Request.Builder()
+            .url("http://127.0.0.1:$serverPort/messaging/send")
+            .header("Authorization", "Bearer $validJwtToken")
+            .post("{invalid_json: true".toRequestBody(jsonMediaType))
+            .build()
+
+        val response = httpClient.newCall(request).execute()
+        assertEquals(400, response.code)
+        val body = response.body?.string().orEmpty()
+        assertTrue(body.contains("BAD_REQUEST"))
+        assertFalse("Error message must not leak internal exception details", body.contains("JsonDecodingException"))
+    }
+
+    @Test
+    fun testHttpSendEndpoint_MalformedTemplateVariables_Returns400() {
+        val globalId = "MSG_MALFORMED_HTTP_VARS"
+        val hash = MessagePayloadHasher.computeCanonicalHash(
+            messageGlobalId = globalId,
+            branchId = branchId,
+            organizationId = orgId,
+            recipientPhone = "+2348147578314",
+            channel = "SMS",
+            messageContent = "Test",
+            templateVariablesJson = "{bad_json"
+        )
+        persistence.saveApproval(
+            BackendApprovalRecord(
+                approvalId = "APPR_HTTP_BAD_VARS",
+                messageGlobalId = globalId,
+                messagePayloadHash = hash,
+                branchId = branchId,
+                organizationId = orgId,
+                approvedByPharmacistUid = pharmacistUid,
+                approvedAtTimestamp = System.currentTimeMillis(),
+                approvalSignature = "SIG"
+            )
+        )
+
+        val sendReq = BackendSendMessageRequest(
+            globalId = globalId,
+            clientTransactionId = "TX_HTTP_BAD_VARS",
+            branchId = branchId,
+            originatingUserUid = pharmacistUid,
+            recipientPhone = "+2348147578314",
+            messageContent = "Test",
+            templateVariablesJson = "{bad_json"
+        )
+
+        val request = Request.Builder()
+            .url("http://127.0.0.1:$serverPort/messaging/send")
+            .header("Authorization", "Bearer $validJwtToken")
+            .post(json.encodeToString(sendReq).toRequestBody(jsonMediaType))
+            .build()
+
+        val response = httpClient.newCall(request).execute()
+        assertEquals(400, response.code)
+        val body = response.body?.string().orEmpty()
+        assertTrue(body.contains("MALFORMED_TEMPLATE_VARIABLES"))
+    }
+
+    @Test
+    fun testHttpApproveEndpoint_NonPharmacist_Returns403() {
+        val techUid = "USR_TECH_HTTP"
+        authenticator.tenantDirectory.registerUser(
+            BackendUserRecord(
+                uid = techUid,
+                email = "tech@careflux.app",
+                organizationId = orgId,
+                authorizedBranches = setOf(branchId),
+                role = "PharmacyTech",
+                isActive = true
+            )
+        )
+        val techToken = JwtCryptographicVerifier.generateToken(
+            uid = techUid,
+            secret = BackendServerConfig.JWT_SECRET_KEY
+        )
+
+        val apprvReq = BackendApprovalRequest(
+            messageGlobalId = "MSG_TECH_HTTP",
+            branchId = branchId,
+            recipientPhone = "+2348147578314",
+            messageContent = "Order ready",
+            notes = "Tech attempted approval"
+        )
+
+        val approveHttpReq = Request.Builder()
+            .url("http://127.0.0.1:$serverPort/messaging/approve")
+            .header("Authorization", "Bearer $techToken")
+            .post(json.encodeToString(apprvReq).toRequestBody(jsonMediaType))
+            .build()
+
+        val approveResponse = httpClient.newCall(approveHttpReq).execute()
+        assertEquals(403, approveResponse.code)
+        val body = approveResponse.body?.string().orEmpty()
+        assertTrue(body.contains("UNAUTHORIZED_ROLE"))
+    }
 }

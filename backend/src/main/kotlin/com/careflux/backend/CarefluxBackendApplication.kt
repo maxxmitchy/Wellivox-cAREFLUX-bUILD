@@ -17,6 +17,9 @@ fun main(args: Array<String>) {
     println("Twilio Configured: ${BackendServerConfig.isConfigured()}")
     println("==================================================")
 
+    // Fail-closed configuration check at startup (enforces production JWT secrets and credentials)
+    BackendServerConfig.validateConfiguration()
+
     val authenticator = CarefluxServerAuthenticator()
     val persistence = DurableFileBackendPersistenceStore()
     val provider = TwilioServerProvider()
