@@ -216,8 +216,8 @@ class PharmacyRepository(
     suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean): Result<Unit> =
         remoteDataSource.updateStaffCredentials(staffUid, staffEmail, newRole, isApproved)
 
-    suspend fun joinBranch(uid: String, email: String, displayName: String, phoneNumber: String, branchCode: String, deviceId: String, deviceModel: String): Result<Pair<String, String>> =
-        remoteDataSource.joinBranch(uid, email, displayName, phoneNumber, branchCode, deviceId, deviceModel)
+    suspend fun joinBranch(uid: String, email: String, displayName: String, phoneNumber: String, branchCode: String, deviceId: String, deviceModel: String, requestedRole: String = "Pharmacist"): Result<Pair<String, String>> =
+        remoteDataSource.joinBranch(uid, email, displayName, phoneNumber, branchCode, deviceId, deviceModel, requestedRole)
 
     suspend fun registerBranch(uid: String, email: String, displayName: String, phoneNumber: String, name: String, lga: String, state: String, deviceId: String, deviceModel: String): Result<String> =
         remoteDataSource.registerBranch(uid, email, displayName, phoneNumber, name, lga, state, deviceId, deviceModel)

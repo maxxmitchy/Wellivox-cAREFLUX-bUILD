@@ -657,16 +657,29 @@ class FirestoreRemoteDataSourceImpl(
         phoneNumber: String,
         branchCode: String,
         deviceId: String,
-        deviceModel: String
+        deviceModel: String,
+        requestedRole: String
     ): Result<Pair<String, String>> {
         return try {
             val branchDoc = firestore.collection("branches").document(branchCode).get().await()
             if (!branchDoc.exists()) {
                 return Result.failure(IllegalArgumentException("Branch with Code '$branchCode' does not exist."))
             }
-            val branchName = branchDoc.getString("name") ?: "Careflux Pharmacy"
+            val branchName = branchDoc.getString("name")
+            if (branchName.isNullOrBlank()) {
+                return Result.failure(IllegalStateException("Branch with Code '$branchCode' exists but has no valid registered branch name."))
+            }
             val pharmacistDoc = firestore.collection("registered_pharmacists").document(uid).get().await()
             val existingData = if (pharmacistDoc.exists()) pharmacistDoc.data ?: mapOf() else mapOf()
+
+            // Canonical role resolution: Only valid staff roles are permitted for join
+            val canonicalRole = when (requestedRole.trim()) {
+                "Intern Pharmacist" -> "Intern Pharmacist"
+                "Technician", "Pharmacy Technician" -> "Technician"
+                else -> "Pharmacist"
+            }
+            val existingRole = existingData["role"] as? String
+            val finalRole = if (!existingRole.isNullOrBlank()) existingRole else canonicalRole
 
             val updateMap = hashMapOf<String, Any>()
             updateMap.putAll(existingData)
@@ -679,8 +692,7 @@ class FirestoreRemoteDataSourceImpl(
             updateMap["deviceModel"] = deviceModel
             updateMap["branchId"] = branchCode
             updateMap["branchName"] = branchName
-            val role = (updateMap["role"] as? String) ?: "Pharmacist"
-            updateMap["role"] = role
+            updateMap["role"] = finalRole
             if (updateMap["isApproved"] == null) {
                 updateMap["isApproved"] = true
             }
@@ -693,7 +705,7 @@ class FirestoreRemoteDataSourceImpl(
             updateMap["lastLoginAt"] = System.currentTimeMillis()
 
             firestore.collection("registered_pharmacists").document(uid).set(updateMap).await()
-            Result.success(Pair(branchName, role))
+            Result.success(Pair(branchName, finalRole))
         } catch (e: Exception) {
             Result.failure(e)
         }

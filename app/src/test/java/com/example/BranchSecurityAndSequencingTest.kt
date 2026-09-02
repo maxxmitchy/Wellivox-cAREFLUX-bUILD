@@ -252,6 +252,29 @@ class BranchSecurityAndSequencingTest {
         processCallback(currentGen)
         assertFalse("Callback ignored when token mismatch (stale callback)", callbackExecuted)
     }
+
+    @Test
+    fun testJoinBranchWithCustomRolePassedCorrectly() = runBlocking {
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(
+            context,
+            com.example.data.PharmacyDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val repo = PharmacyRepository(db.pharmacyDao(), recordingRemote)
+        val result = repo.joinBranch(
+            uid = "user_456",
+            email = "intern@test.com",
+            displayName = "Jane Doe",
+            phoneNumber = "+2348000000000",
+            branchCode = "BR-7788",
+            deviceId = "dev-123",
+            deviceModel = "Pixel 8",
+            requestedRole = "Intern Pharmacist"
+        )
+        assertTrue(result.isSuccess)
+        val (branchName, role) = result.getOrThrow()
+        assertEquals("Intern Pharmacist", role)
+        db.close()
+    }
 }
 
 // Recording Remote Data Source to track call sequence and simulate network failures
@@ -307,7 +330,7 @@ class RecordingRemoteDataSource : RemoteDataSource {
 
     override suspend fun claimRescueListing(listingId: String, deviceId: String, deviceModel: String): Result<Boolean> = Result.success(true)
     override suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean): Result<Unit> = Result.success(Unit)
-    override suspend fun joinBranch(uid: String, email: String, displayName: String, phoneNumber: String, branchCode: String, deviceId: String, deviceModel: String): Result<Pair<String, String>> = Result.success(Pair("b1", "Branch 1"))
+    override suspend fun joinBranch(uid: String, email: String, displayName: String, phoneNumber: String, branchCode: String, deviceId: String, deviceModel: String, requestedRole: String): Result<Pair<String, String>> = Result.success(Pair("b1", requestedRole))
     override suspend fun registerBranch(uid: String, email: String, displayName: String, phoneNumber: String, name: String, lga: String, state: String, deviceId: String, deviceModel: String): Result<String> = Result.success("b1")
     override suspend fun deleteBranch(branchId: String): Result<Unit> = Result.success(Unit)
     override suspend fun deleteDeviceNode(nodeId: String): Result<Unit> = Result.success(Unit)

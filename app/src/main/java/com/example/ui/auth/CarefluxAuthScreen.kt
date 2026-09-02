@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -211,7 +213,11 @@ fun CarefluxAuthScreen(
                 modifier = Modifier
                     .size(60.dp)
                     .clip(CircleShape)
-                    .clickable(enabled = onShowOnboarding != null) {
+                    .clickable(
+                        enabled = onShowOnboarding != null,
+                        role = if (onShowOnboarding != null) Role.Button else null,
+                        onClickLabel = if (onShowOnboarding != null) "View welcome onboarding" else null
+                    ) {
                         onShowOnboarding?.invoke()
                     }
                     .testTag("auth_branding_logo")
@@ -336,7 +342,9 @@ fun CarefluxAuthScreen(
                                 trailingIcon = {
                                     IconButton(
                                         onClick = { showPassword = !showPassword },
-                                        modifier = Modifier.testTag("toggle_password_visibility")
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("toggle_password_visibility")
                                     ) {
                                         Icon(
                                             imageVector = if (showPassword) Icons.Default.Visibility else Icons.Default.VisibilityOff,
@@ -365,20 +373,28 @@ fun CarefluxAuthScreen(
                                     .padding(vertical = CarefluxTheme.spacing.xs),
                                 horizontalArrangement = Arrangement.End
                             ) {
-                                Text(
-                                    text = "Forgot password?",
-                                    style = CarefluxTheme.typography.metadata,
-                                    color = CarefluxTheme.colors.primary,
-                                    fontWeight = FontWeight.SemiBold,
+                                Box(
                                     modifier = Modifier
-                                        .clickable {
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .clickable(
+                                            role = Role.Button,
+                                            onClickLabel = "Reset forgotten password"
+                                        ) {
                                             errorMessage = null
                                             successMessage = null
                                             authMode = AuthMode.FORGOT_PASSWORD
                                         }
-                                        .padding(CarefluxTheme.spacing.xs)
-                                        .testTag("forgot_password_link")
-                                )
+                                        .padding(horizontal = CarefluxTheme.spacing.xs, vertical = 12.dp)
+                                        .testTag("forgot_password_link"),
+                                    contentAlignment = Alignment.CenterEnd
+                                ) {
+                                    Text(
+                                        text = "Forgot password?",
+                                        style = CarefluxTheme.typography.metadata,
+                                        color = CarefluxTheme.colors.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
 
                             Spacer(modifier = Modifier.height(CarefluxTheme.spacing.sm))
@@ -479,20 +495,28 @@ fun CarefluxAuthScreen(
                                     style = CarefluxTheme.typography.bodySecondary,
                                     color = CarefluxTheme.colors.onSurfaceVariant
                                 )
-                                Text(
-                                    text = "Sign Up",
-                                    style = CarefluxTheme.typography.bodySecondary,
-                                    fontWeight = FontWeight.Bold,
-                                    color = CarefluxTheme.colors.primary,
+                                Box(
                                     modifier = Modifier
-                                        .clickable {
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .clickable(
+                                            role = Role.Button,
+                                            onClickLabel = "Switch to Sign Up screen"
+                                        ) {
                                             errorMessage = null
                                             successMessage = null
                                             authMode = AuthMode.SIGN_UP
                                         }
-                                        .padding(4.dp)
-                                        .testTag("toggle_auth_mode")
-                                )
+                                        .padding(horizontal = 8.dp, vertical = 12.dp)
+                                        .testTag("toggle_auth_mode"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Sign Up",
+                                        style = CarefluxTheme.typography.bodySecondary,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CarefluxTheme.colors.primary
+                                    )
+                                }
                             }
                         }
 
@@ -586,7 +610,9 @@ fun CarefluxAuthScreen(
                                 trailingIcon = {
                                     IconButton(
                                         onClick = { showPassword = !showPassword },
-                                        modifier = Modifier.testTag("toggle_password_visibility")
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("toggle_password_visibility")
                                     ) {
                                         Icon(
                                             imageVector = if (showPassword) Icons.Default.Visibility else Icons.Default.VisibilityOff,
@@ -640,36 +666,11 @@ fun CarefluxAuthScreen(
                                         createRes.fold(
                                             onSuccess = { newUser ->
                                                 authRepository.updateDisplayName(fullName.trim())
-                                                val devId = context.getSharedPreferences("careflux_prefs", android.content.Context.MODE_PRIVATE)
-                                                    .getString("device_uuid", "Unknown") ?: "Unknown"
-                                                val deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
-
-                                                // Create profile without forcing branch decisions upfront
-                                                val profileMap = hashMapOf<String, Any?>(
-                                                    "uid" to newUser.uid,
-                                                    "email" to (newUser.email ?: ""),
-                                                    "displayName" to fullName.trim(),
-                                                    "phoneNumber" to phoneNumber.trim().ifBlank { "+2348000000000" },
-                                                    "deviceId" to devId,
-                                                    "deviceModel" to deviceModel,
-                                                    "registeredAt" to System.currentTimeMillis(),
-                                                    "lastLoginAt" to System.currentTimeMillis(),
-                                                    "branchId" to "",
-                                                    "branchName" to "",
-                                                    "role" to "Pharmacist",
-                                                    "isApproved" to true
-                                                )
-
-                                                scope.launch {
-                                                    try {
-                                                        com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                                                            .collection("registered_pharmacists")
-                                                            .document(newUser.uid)
-                                                            .set(profileMap)
-                                                    } catch (e: Exception) {
-                                                        // non-blocking
-                                                    }
-                                                }
+                                                context.getSharedPreferences("careflux_prefs", android.content.Context.MODE_PRIVATE)
+                                                    .edit()
+                                                    .putString("pending_phone_number", phoneNumber.trim().ifBlank { "+2348000000000" })
+                                                    .putString("pending_display_name", fullName.trim())
+                                                    .apply()
 
                                                 // Send verification email
                                                 authRepository.sendEmailVerification()
@@ -701,20 +702,28 @@ fun CarefluxAuthScreen(
                                     style = CarefluxTheme.typography.bodySecondary,
                                     color = CarefluxTheme.colors.onSurfaceVariant
                                 )
-                                Text(
-                                    text = "Sign In",
-                                    style = CarefluxTheme.typography.bodySecondary,
-                                    fontWeight = FontWeight.Bold,
-                                    color = CarefluxTheme.colors.primary,
+                                Box(
                                     modifier = Modifier
-                                        .clickable {
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .clickable(
+                                            role = Role.Button,
+                                            onClickLabel = "Switch to Sign In screen"
+                                        ) {
                                             errorMessage = null
                                             successMessage = null
                                             authMode = AuthMode.SIGN_IN
                                         }
-                                        .padding(4.dp)
-                                        .testTag("toggle_auth_mode")
-                                )
+                                        .padding(horizontal = 8.dp, vertical = 12.dp)
+                                        .testTag("toggle_auth_mode"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Sign In",
+                                        style = CarefluxTheme.typography.bodySecondary,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CarefluxTheme.colors.primary
+                                    )
+                                }
                             }
                         }
 
@@ -798,12 +807,17 @@ fun CarefluxAuthScreen(
             Spacer(modifier = Modifier.height(CarefluxTheme.spacing.md))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
                 modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(CarefluxTheme.colors.surface)
                     .border(1.dp, CarefluxTheme.colors.outline, RoundedCornerShape(20.dp))
-                    .clickable { AppThemeManager.toggleTheme() }
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (isDark) "Switch to Light Mode" else "Switch to Dark Mode"
+                    ) { AppThemeManager.toggleTheme() }
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
                     .testTag("auth_theme_toggle")
             ) {
                 Text(
@@ -956,16 +970,24 @@ fun CarefluxEmailVerificationView(
 
                 Spacer(modifier = Modifier.height(CarefluxTheme.spacing.md))
 
-                Text(
-                    text = "Sign Out & Cancel",
-                    style = CarefluxTheme.typography.bodySecondary,
-                    color = CarefluxTheme.colors.error,
-                    fontWeight = FontWeight.SemiBold,
+                Box(
                     modifier = Modifier
-                        .clickable { onCancel() }
-                        .padding(CarefluxTheme.spacing.xs)
-                        .testTag("cancel_verification_button")
-                )
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "Sign out and cancel email verification"
+                        ) { onCancel() }
+                        .padding(horizontal = CarefluxTheme.spacing.md, vertical = 12.dp)
+                        .testTag("cancel_verification_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Sign Out & Cancel",
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.error,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
     }

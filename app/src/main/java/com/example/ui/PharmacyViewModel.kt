@@ -7526,7 +7526,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     }
 
     // --- Ad-hoc Profile Branch Enrollment and Setup ---
-    fun joinBranch(branchCode: String, onFinished: (Boolean, String) -> Unit) {
+    fun joinBranch(branchCode: String, role: String = "Pharmacist", onFinished: (Boolean, String) -> Unit) {
         val user = authRepository.getCurrentUser()
         if (user == null) {
             onFinished(false, "Authentication Error: No active user session.")
@@ -7546,7 +7546,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 phoneNumber = _currentPharmacistPhone.value?.ifBlank { "+2348000000000" } ?: "+2348000000000",
                 branchCode = cleanCode,
                 deviceId = deviceId,
-                deviceModel = deviceModelStr
+                deviceModel = deviceModelStr,
+                requestedRole = role
             )
             result.fold(
                 onSuccess = { (branchName, finalRole) ->
@@ -7555,7 +7556,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     _currentPharmacistRole.value = finalRole
                     setupBranchRealtimeSync(cleanCode)
                     onFinished(true, "Successfully joined branch: $branchName ($cleanCode).")
-                    logAuditTrail("JOIN_BRANCH", "User joined branch '$branchName' with code $cleanCode.")
+                    logAuditTrail("JOIN_BRANCH", "User joined branch '$branchName' with code $cleanCode as $finalRole.")
                 },
                 onFailure = { e ->
                     onFinished(false, e.localizedMessage ?: "Failed to join branch.")

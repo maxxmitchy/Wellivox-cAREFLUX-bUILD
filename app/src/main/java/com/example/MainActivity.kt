@@ -237,6 +237,13 @@ class MainActivity : ComponentActivity() {
                         if (user != null && (user.isEmailVerified || com.example.ui.isGoogleProvider(user))) {
                             val activeBranchId by viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle()
                             val isProfileLoading by viewModel.isProfileLoading.collectAsStateWithLifecycle()
+                            var isSetupFlowActive by remember(user.uid) { mutableStateOf(false) }
+
+                            LaunchedEffect(activeBranchId, isProfileLoading) {
+                                if (!isProfileLoading && activeBranchId.isNullOrBlank()) {
+                                    isSetupFlowActive = true
+                                }
+                            }
 
                             if (isProfileLoading && activeBranchId == null) {
                                 Box(
@@ -259,14 +266,16 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 }
-                            } else if (activeBranchId.isNullOrBlank()) {
+                            } else if (isSetupFlowActive || activeBranchId.isNullOrBlank()) {
                                 com.example.ui.workspace.PharmacySetupWizard(
                                     currentUser = user,
                                     viewModel = viewModel,
                                     onWorkspaceReady = { _, _ ->
+                                        isSetupFlowActive = false
                                         viewModel.triggerImmediateSync()
                                     },
                                     onSignOut = {
+                                        isSetupFlowActive = false
                                         viewModel.handleUserLoggedOut()
                                         viewModel.clearAllData()
                                         authRepository.signOut()
@@ -283,6 +292,7 @@ class MainActivity : ComponentActivity() {
                                     initialCustomerQuery = currentCustomerQuery,
                                     currentUser = user,
                                     onSignOut = {
+                                        isSetupFlowActive = false
                                         viewModel.handleUserLoggedOut()
                                         viewModel.clearAllData()
                                         authRepository.signOut()

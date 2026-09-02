@@ -1,5 +1,6 @@
 package com.example.ui.workspace
 
+import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -26,9 +29,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AddBusiness
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Card
@@ -36,6 +41,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -50,7 +56,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -107,6 +116,10 @@ fun PharmacySetupWizard(
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var codeCopied by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
 
     Box(
         modifier = modifier
@@ -146,7 +159,9 @@ fun PharmacySetupWizard(
 
                 TextButton(
                     onClick = onSignOut,
-                    modifier = Modifier.testTag("wizard_sign_out_button")
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("wizard_sign_out_button")
                 ) {
                     Text(
                         text = "Sign Out",
@@ -298,28 +313,39 @@ fun PharmacySetupWizard(
                                     Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
 
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .selectableGroup(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         val roles = listOf("Pharmacist", "Intern Pharmacist", "Technician")
                                         roles.forEach { role ->
                                             val isSelected = selectedRole == role
-                                            Box(
+                                            val roleTag = "role_selector_${role.replace(" ", "_").lowercase()}"
+                                            Surface(
+                                                selected = isSelected,
+                                                onClick = { selectedRole = role },
+                                                shape = CarefluxTheme.shapes.sm,
+                                                color = if (isSelected) CarefluxTheme.colors.primaryContainer else CarefluxTheme.colors.surfaceVariant,
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .clip(CarefluxTheme.shapes.sm)
-                                                    .background(if (isSelected) CarefluxTheme.colors.primaryContainer else CarefluxTheme.colors.surfaceVariant)
-                                                    .clickable { selectedRole = role }
-                                                    .padding(vertical = 12.dp),
-                                                contentAlignment = Alignment.Center
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag(roleTag)
                                             ) {
-                                                Text(
-                                                    text = role,
-                                                    style = CarefluxTheme.typography.metadata,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isSelected) CarefluxTheme.colors.onPrimaryContainer else CarefluxTheme.colors.onSurfaceVariant,
-                                                    textAlign = TextAlign.Center
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 4.dp, vertical = 12.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = role,
+                                                        style = CarefluxTheme.typography.metadata,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isSelected) CarefluxTheme.colors.onPrimaryContainer else CarefluxTheme.colors.onSurfaceVariant,
+                                                        textAlign = TextAlign.Center
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -338,12 +364,12 @@ fun PharmacySetupWizard(
                                             isLoading = true
                                             errorMessage = null
 
-                                            viewModel.joinBranch(cleanCode) { success, msg ->
+                                            viewModel.joinBranch(cleanCode, selectedRole) { success, msg ->
                                                 isLoading = false
                                                 if (success) {
                                                     confirmedBranchId = cleanCode
-                                                    confirmedBranchName = viewModel.currentPharmacistBranchName.value ?: "Careflux Pharmacy"
-                                                    confirmedRole = selectedRole
+                                                    confirmedBranchName = viewModel.currentPharmacistBranchName.value ?: ""
+                                                    confirmedRole = viewModel.currentPharmacistRole.value ?: selectedRole
                                                     stage = WizardStage.READY_CONFIRMATION
                                                 } else {
                                                     errorMessage = msg
@@ -585,6 +611,41 @@ fun PharmacySetupWizard(
                                             color = CarefluxTheme.colors.onSurfaceVariant,
                                             textAlign = TextAlign.Center
                                         )
+
+                                        val displayBranchCode = confirmedBranchId.ifBlank { viewModel.getActiveBranchId() }
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            CarefluxSecondaryButton(
+                                                text = if (codeCopied) "Copied!" else "Copy Code",
+                                                icon = Icons.Default.ContentCopy,
+                                                onClick = {
+                                                    clipboardManager.setText(AnnotatedString(displayBranchCode))
+                                                    codeCopied = true
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("copy_branch_code_button")
+                                            )
+                                            CarefluxSecondaryButton(
+                                                text = "Share Code",
+                                                icon = Icons.Default.Share,
+                                                onClick = {
+                                                    val sendIntent = Intent().apply {
+                                                        action = Intent.ACTION_SEND
+                                                        putExtra(Intent.EXTRA_TEXT, "Join our pharmacy on Careflux with branch code: $displayBranchCode")
+                                                        type = "text/plain"
+                                                    }
+                                                    val shareIntent = Intent.createChooser(sendIntent, "Share Branch Code")
+                                                    context.startActivity(shareIntent)
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("share_branch_code_button")
+                                            )
+                                        }
                                     }
                                 }
 
