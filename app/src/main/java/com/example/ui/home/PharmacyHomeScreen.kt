@@ -259,7 +259,7 @@ fun PharmacyHomeContent(
 
         // Priority 2: Tasks requiring Manager Approval
         val approvalTask = operationTasks.firstOrNull {
-            !it.isCompleted && !it.verifiedBy.isNullOrBlank() && !it.isApproved
+            !it.isApproved && !it.verifiedBy.isNullOrBlank()
         }
         if (approvalTask != null) {
             list.add(
@@ -679,7 +679,7 @@ fun PharmacyHomeContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OperationalPulseCard(
-                        title = "Today's Sales",
+                        title = "Today's Dispenses",
                         value = todaySalesCount.toString(),
                         caption = "Completed transactions",
                         icon = Icons.Filled.ReceiptLong,
