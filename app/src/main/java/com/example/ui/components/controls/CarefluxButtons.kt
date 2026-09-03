@@ -195,3 +195,47 @@ fun CarefluxIconButton(
         )
     }
 }
+
+/**
+ * Ghost / Text Button for low-emphasis operational actions.
+ */
+@Composable
+fun CarefluxGhostButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    testTag: String = "careflux_ghost_button"
+) {
+    androidx.compose.material3.TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CarefluxTheme.shapes.button,
+        colors = ButtonDefaults.textButtonColors(
+            contentColor = CarefluxTheme.colors.primary,
+            disabledContentColor = CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.4f)
+        ),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        modifier = modifier
+            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+            .testTag(testTag)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = text,
+                style = CarefluxTheme.typography.buttonLabel,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (icon != null) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+

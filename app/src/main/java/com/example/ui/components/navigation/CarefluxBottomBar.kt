@@ -17,8 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Assignment
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PeopleAlt
 import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material3.Badge
@@ -39,10 +40,11 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.CarefluxTheme
 
 enum class CarefluxNavTab(val tabId: String, val title: String, val icon: ImageVector) {
+    HOME("home", "Home", Icons.Filled.Home),
     DISPENSE("cart", "Dispense", Icons.Filled.PointOfSale),
     STOCK("inventory", "Stock", Icons.Filled.Inventory),
     PATIENTS("customers", "Patients", Icons.Filled.PeopleAlt),
-    OPERATIONS("branch_team", "Ops & Tasks", Icons.Filled.Assignment)
+    MORE("more", "More", Icons.Filled.MoreHoriz)
 }
 
 /**
@@ -84,15 +86,16 @@ fun CarefluxBottomBar(
             ) {
                 CarefluxNavTab.values().forEach { navItem ->
                     val isActive = when (navItem) {
+                        CarefluxNavTab.HOME -> activeTab == "home"
                         CarefluxNavTab.DISPENSE -> activeTab == "cart"
                         CarefluxNavTab.STOCK -> activeTab == "inventory"
                         CarefluxNavTab.PATIENTS -> activeTab == "customers"
-                        CarefluxNavTab.OPERATIONS -> activeTab == "branch_team" || activeTab == "ai_tasks"
+                        CarefluxNavTab.MORE -> activeTab !in listOf("home", "cart", "inventory", "customers")
                     }
 
                     val badgeCount = when (navItem) {
                         CarefluxNavTab.DISPENSE -> cartItemCount
-                        CarefluxNavTab.OPERATIONS -> pendingTasksCount
+                        CarefluxNavTab.MORE -> pendingTasksCount
                         else -> 0
                     }
 

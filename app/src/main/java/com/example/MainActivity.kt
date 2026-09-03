@@ -10,6 +10,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import com.example.ui.components.navigation.CarefluxBottomBar
+import com.example.ui.components.navigation.CarefluxTopBar
+import com.example.ui.components.status.ConnectivityMode
+import com.example.ui.components.status.ConnectivityState
+import com.example.ui.home.PharmacyHomeScreen
 import androidx.compose.animation.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -132,7 +137,7 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
         }
 
-        val initialTab = intent.getStringExtra("OPEN_TAB") ?: "inventory"
+        val initialTab = intent.getStringExtra("OPEN_TAB") ?: "home"
         val initialSubTab = intent.getStringExtra("TARGET_SUB_TAB")
         val initialTaskId = intent.getStringExtra("TARGET_TASK_ID")?.toLongOrNull()
             ?: intent.getLongExtra("TARGET_TASK_ID", -1L).takeIf { it != -1L }
@@ -343,7 +348,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun PharmacyRootScreen(
     viewModel: PharmacyViewModel,
-    initialTab: String = "inventory",
+    initialTab: String = "home",
     initialSubTab: String? = null,
     initialTaskId: Long? = null,
     initialCustomerQuery: String? = null,
@@ -365,15 +370,29 @@ fun PharmacyRootScreen(
     val lastSyncedTime by viewModel.lastSyncedTime.collectAsStateWithLifecycle()
     val csvImportSessionState by viewModel.csvImportSession.collectAsStateWithLifecycle()
 
-    val mappedInitialTab = if (initialTab == "ai_tasks" || initialTab == "branch_team") "branch_team" else initialTab
-    var activeTab by remember { mutableStateOf(mappedInitialTab) } // inventory, volumes, customers, branch_team, receipts
+    val mappedInitialTab = when (initialTab) {
+        "ai_tasks", "branch_team" -> "branch_team"
+        "inventory" -> "inventory"
+        "cart" -> "cart"
+        "customers" -> "customers"
+        "volumes", "analytics", "procurement", "receipts", "triage", "engagement", "content_engine", "admin_dashboard", "rescue_marketplace" -> initialTab
+        else -> "home"
+    }
+    var activeTab by remember { mutableStateOf(mappedInitialTab) } // home, inventory, cart, customers, branch_team, etc.
     var activeSubTab by remember { mutableStateOf<String?>(initialSubTab) }
     var highlightTaskId by remember { mutableStateOf<Long?>(initialTaskId) }
     var targetCustomerQuery by remember { mutableStateOf<String?>(initialCustomerQuery) }
 
     LaunchedEffect(initialTab, initialSubTab, initialTaskId, initialCustomerQuery) {
         if (!initialTab.isNullOrBlank()) {
-            activeTab = if (initialTab == "ai_tasks" || initialTab == "branch_team") "branch_team" else initialTab
+            activeTab = when (initialTab) {
+                "ai_tasks", "branch_team" -> "branch_team"
+                "inventory" -> "inventory"
+                "cart" -> "cart"
+                "customers" -> "customers"
+                "volumes", "analytics", "procurement", "receipts", "triage", "engagement", "content_engine", "admin_dashboard", "rescue_marketplace" -> initialTab
+                else -> "home"
+            }
         }
         if (!initialSubTab.isNullOrBlank()) {
             activeSubTab = initialSubTab
@@ -534,6 +553,27 @@ fun PharmacyRootScreen(
                     Text("Careflux Menu", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
                 androidx.compose.material3.HorizontalDivider()
+                androidx.compose.material3.NavigationDrawerItem(
+                    label = { Text("Pharmacy Home", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                    selected = activeTab == "home",
+                    onClick = {
+                        activeTab = "home"
+                        scope.launch { drawerState.close() }
+                    },
+                    icon = { Icon(Icons.Filled.Home, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
+                )
+                androidx.compose.material3.NavigationDrawerItem(
+                    label = { Text("Operations Center", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                    selected = activeTab == "branch_team",
+                    onClick = {
+                        activeTab = "branch_team"
+                        activeSubTab = "1"
+                        scope.launch { drawerState.close() }
+                    },
+                    icon = { Icon(Icons.Filled.Assignment, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
+                )
                 if (isProcurementEnabled) {
                     androidx.compose.material3.NavigationDrawerItem(
                         label = { Text("Procurement & Stock Transfers", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
@@ -697,26 +737,40 @@ fun PharmacyRootScreen(
                 .fillMaxSize()
         ) {
             // --- Custom App Header ---
-            HeaderSection(
-                cartCount = cartItems.sumOf { it.quantity },
-                isAdmin = isUserAdmin,
-                isOnline = isOnline,
-                syncState = syncState,
+            val currentBranchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
+            val currentRole by viewModel.currentPharmacistRole.collectAsStateWithLifecycle()
+            val branchLocation = remember(currentRole) { viewModel.getPharmacyLga().ifBlank { currentRole ?: "Counter Operations" } }
+            val isDarkTheme = com.example.ui.theme.AppThemeManager.isDark
+
+            val connectivityState = remember(isOnline, syncState, lastSyncedTime) {
+                val mode = when {
+                    !isOnline -> ConnectivityMode.OFFLINE
+                    syncState is PharmacyViewModel.SyncState.Error -> ConnectivityMode.SYNC_ERROR
+                    syncState is PharmacyViewModel.SyncState.Syncing -> ConnectivityMode.SYNCING
+                    else -> ConnectivityMode.SYNCED
+                }
+                ConnectivityState(
+                    mode = mode,
+                    pendingCount = 0,
+                    lastSyncedTime = lastSyncedTime,
+                    errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null
+                )
+            }
+
+            CarefluxTopBar(
+                pharmacyName = currentBranchName ?: "Careflux Pharmacy",
+                branchLocation = branchLocation,
+                connectivityState = connectivityState,
+                cartItemCount = cartItems.sumOf { it.quantity },
+                isDarkTheme = isDarkTheme,
                 onMenuClick = { scope.launch { drawerState.open() } },
-                onExportClick = {
-                    showExportDialog = true
-                },
-                onReceiptsClick = {
-                    activeTab = "analytics"
-                },
-                onCartClick = {
-                    activeTab = "cart"
-                },
-                onSettingsClick = {
-                    showSettingsDialog = true
-                },
-                onSyncStatusClick = {
-                    showSyncStatusDialog = true
+                onConnectivityClick = { showSyncStatusDialog = true },
+                onCartClick = { activeTab = "cart" },
+                onThemeToggleClick = {
+                    val nextMode = !isDarkTheme
+                    com.example.ui.theme.AppThemeManager.isDark = nextMode
+                    val prefs = context.getSharedPreferences("careflux_prefs", android.content.Context.MODE_PRIVATE)
+                    prefs.edit().putBoolean("theme_dark", nextMode).apply()
                 }
             )
 
@@ -1439,6 +1493,40 @@ fun PharmacyRootScreen(
                     .padding(horizontal = 8.dp)
             ) {
                 when (activeTab) {
+                    "home" -> PharmacyHomeScreen(
+                        viewModel = viewModel,
+                        onNavigateToTab = { tab, subTab ->
+                            activeTab = tab
+                            if (!subTab.isNullOrBlank()) {
+                                activeSubTab = subTab
+                            }
+                        },
+                        onNewSaleClick = { activeTab = "cart" },
+                        onSearchCatalogClick = { activeTab = "inventory" },
+                        onLogTempClick = {
+                            activeTab = "branch_team"
+                            activeSubTab = "1"
+                        },
+                        onAddPatientClick = {
+                            showAddCustomerDialog = true
+                        },
+                        onViewAllOperationsClick = {
+                            activeTab = "branch_team"
+                            activeSubTab = "1"
+                        },
+                        onSyncRetryClick = {
+                            viewModel.triggerImmediateSync()
+                        },
+                        onTaskClaimClick = { task ->
+                            val staffName = viewModel.currentPharmacistName.value ?: "Staff Pharmacist"
+                            viewModel.claimOperationTask(task, staffName)
+                        },
+                        onTaskActionClick = { task ->
+                            activeTab = "branch_team"
+                            activeSubTab = "1"
+                            highlightTaskId = task.id.toLong()
+                        }
+                    )
                     "inventory" -> InventoryTabContent(
                         inventory = inventory,
                         isLoading = isInventoryLoading,
@@ -1605,11 +1693,17 @@ fun PharmacyRootScreen(
             Box(
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
-                TabSelector(
+                CarefluxBottomBar(
                     activeTab = activeTab,
-                    onTabSelected = { activeTab = it },
-                    cartCount = cartItems.sumOf { it.quantity },
-                    isCarefluxAiEnabled = isCarefluxAiEnabled
+                    onTabSelected = { tab ->
+                        if (tab == "more") {
+                            scope.launch { drawerState.open() }
+                        } else {
+                            activeTab = tab
+                        }
+                    },
+                    cartItemCount = cartItems.sumOf { it.quantity },
+                    pendingTasksCount = operationTasks.count { !it.isCompleted }
                 )
             }
         }
