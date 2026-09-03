@@ -96,7 +96,7 @@ fun OperationalExceptionCard(
             CarefluxTheme.colors.error,
             CarefluxTheme.colors.errorContainer,
             CarefluxTheme.colors.errorBorder,
-            "CRITICAL STOCKOUT"
+            "STOCKOUT"
         )
         OperationalExceptionType.LOW_STOCK -> Quint(
             Icons.Filled.Warning,

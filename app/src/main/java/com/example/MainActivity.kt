@@ -738,8 +738,7 @@ fun PharmacyRootScreen(
         ) {
             // --- Custom App Header ---
             val currentBranchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
-            val currentRole by viewModel.currentPharmacistRole.collectAsStateWithLifecycle()
-            val branchLocation = remember(currentRole) { viewModel.getPharmacyLga().ifBlank { currentRole ?: "Counter Operations" } }
+            val branchLocation = remember { viewModel.getPharmacyLga().ifBlank { "Location unavailable" } }
             val isDarkTheme = com.example.ui.theme.AppThemeManager.isDark
 
             val connectivityState = remember(isOnline, syncState, lastSyncedTime) {

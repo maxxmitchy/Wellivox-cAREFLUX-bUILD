@@ -135,7 +135,7 @@ fun PharmacyHomeScreen(
             topBar = {
                 CarefluxTopBar(
                     pharmacyName = branchName ?: "Careflux Pharmacy",
-                    branchLocation = viewModel.getPharmacyLga().ifBlank { "Counter Operations" },
+                    branchLocation = viewModel.getPharmacyLga().ifBlank { "Location unavailable" },
                     connectivityState = connectivityState,
                     cartItemCount = cartItems.sumOf { it.quantity },
                     isDarkTheme = isDarkTheme,
@@ -216,8 +216,6 @@ fun PharmacyHomeContent(
 
     // Pulse state flows
     val saleTransactions by viewModel.saleTransactions.collectAsStateWithLifecycle()
-    val receipts by viewModel.receipts.collectAsStateWithLifecycle()
-    val prescriptionVolumes by viewModel.prescriptionVolumes.collectAsStateWithLifecycle()
     val customerMeds by viewModel.customerMedications.collectAsStateWithLifecycle()
     val reconciled14DaysRatio by viewModel.reconciled14DaysRatio.collectAsStateWithLifecycle()
 
@@ -259,37 +257,14 @@ fun PharmacyHomeContent(
             )
         }
 
-        // Priority 2: Incomplete Cold-Chain tasks
-        val coldChainTask = operationTasks.firstOrNull {
-            !it.isCompleted && (
-                it.title.contains("Cold Chain", ignoreCase = true) ||
-                it.title.contains("Fridge", ignoreCase = true) ||
-                it.category.contains("Cold Chain", ignoreCase = true)
-            )
-        }
-        if (coldChainTask != null) {
-            list.add(
-                PrioritizedException(
-                    rank = 2,
-                    exceptionData = OperationalExceptionData(
-                        type = OperationalExceptionType.COLD_CHAIN_EXCURSION,
-                        whatHappened = coldChainTask.title,
-                        whatShouldIDo = "Record temperature log to verify regulatory compliance.",
-                        primaryActionLabel = "Log Temp"
-                    ),
-                    onAction = onLogTempClick
-                )
-            )
-        }
-
-        // Priority 3: Tasks requiring Manager Approval
+        // Priority 2: Tasks requiring Manager Approval
         val approvalTask = operationTasks.firstOrNull {
             !it.isCompleted && !it.verifiedBy.isNullOrBlank() && !it.isApproved
         }
         if (approvalTask != null) {
             list.add(
                 PrioritizedException(
-                    rank = 3,
+                    rank = 2,
                     exceptionData = OperationalExceptionData(
                         type = OperationalExceptionType.APPROVAL_REQUIRED,
                         whatHappened = approvalTask.title,
@@ -301,14 +276,14 @@ fun PharmacyHomeContent(
             )
         }
 
-        // Priority 4: Critical Urgency tasks
+        // Priority 3: Critical Urgency tasks
         val criticalTask = operationTasks.firstOrNull {
-            !it.isCompleted && it.urgency.equals("CRITICAL", ignoreCase = true) && it.id != coldChainTask?.id && it.id != approvalTask?.id
+            !it.isCompleted && it.urgency.equals("CRITICAL", ignoreCase = true) && it.id != approvalTask?.id
         }
         if (criticalTask != null) {
             list.add(
                 PrioritizedException(
-                    rank = 4,
+                    rank = 3,
                     exceptionData = OperationalExceptionData(
                         type = OperationalExceptionType.UNASSIGNED_TASK,
                         whatHappened = criticalTask.title,
@@ -320,15 +295,15 @@ fun PharmacyHomeContent(
             )
         }
 
-        // Priority 5: Overdue Tasks
+        // Priority 4: Overdue Tasks
         val overdueTask = operationTasks.firstOrNull {
             !it.isCompleted && (it.dueTimestamp ?: 0L) > 0L && (it.dueTimestamp ?: 0L) < System.currentTimeMillis() &&
-            it.id != coldChainTask?.id && it.id != approvalTask?.id && it.id != criticalTask?.id
+            it.id != approvalTask?.id && it.id != criticalTask?.id
         }
         if (overdueTask != null) {
             list.add(
                 PrioritizedException(
-                    rank = 5,
+                    rank = 4,
                     exceptionData = OperationalExceptionData(
                         type = OperationalExceptionType.OVERDUE_TASK,
                         whatHappened = "Overdue: ${overdueTask.title}",
@@ -340,15 +315,15 @@ fun PharmacyHomeContent(
             )
         }
 
-        // Priority 6: Stockout (Stock Quantity strictly zero)
+        // Priority 5: Stockout (Stock Quantity strictly zero)
         val stockoutItem = inventoryItems.firstOrNull { it.stockQuantity <= 0 }
         if (stockoutItem != null) {
             list.add(
                 PrioritizedException(
-                    rank = 6,
+                    rank = 5,
                     exceptionData = OperationalExceptionData(
                         type = OperationalExceptionType.STOCKOUT,
-                        whatHappened = "${stockoutItem.name} is completely out of stock (0 units).",
+                        whatHappened = "${stockoutItem.name} is out of stock (0 units).",
                         whatShouldIDo = "Review replenishment status in inventory.",
                         affectedItem = stockoutItem.name,
                         primaryActionLabel = "Review Stock"
@@ -376,13 +351,8 @@ fun PharmacyHomeContent(
     }
 
     // 3. Operational Pulse Calculations
-    val todayDispensesCount = remember(saleTransactions, receipts, prescriptionVolumes, startOfDay) {
-        val salesCount = saleTransactions.count { it.createdAt >= startOfDay }
-        if (salesCount > 0) salesCount
-        else {
-            val vol = prescriptionVolumes.firstOrNull()?.volume ?: 0
-            if (vol > 0) vol else receipts.count { it.timestamp >= startOfDay }
-        }
+    val todaySalesCount = remember(saleTransactions, startOfDay) {
+        saleTransactions.count { it.createdAt >= startOfDay }
     }
 
     val refillsDueTodayCount = remember(customerMeds, startOfDay, endOfDay) {
@@ -488,13 +458,13 @@ fun PharmacyHomeContent(
                         }
                         Column {
                             Text(
-                                text = "All operational systems normal",
+                                text = "Nothing needs your attention right now",
                                 style = CarefluxTheme.typography.cardTitle,
                                 fontWeight = FontWeight.SemiBold,
                                 color = CarefluxTheme.colors.onSurface
                             )
                             Text(
-                                text = "No active cold-chain, stockout, or approval blockers.",
+                                text = "No actionable exceptions detected.",
                                 style = CarefluxTheme.typography.helperText,
                                 color = CarefluxTheme.colors.onSurfaceVariant
                             )
@@ -709,9 +679,9 @@ fun PharmacyHomeContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OperationalPulseCard(
-                        title = "Today's Dispenses",
-                        value = todayDispensesCount.toString(),
-                        caption = "Completed sales",
+                        title = "Today's Sales",
+                        value = todaySalesCount.toString(),
+                        caption = "Completed transactions",
                         icon = Icons.Filled.ReceiptLong,
                         onClick = { onNavigateToTab("analytics", null) },
                         modifier = Modifier.weight(1f),
