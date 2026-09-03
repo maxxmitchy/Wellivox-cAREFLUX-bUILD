@@ -73,6 +73,7 @@ data class OperationalExceptionData(
     val whatHappened: String,
     val whatShouldIDo: String,
     val affectedItem: String? = null,
+    val severity: String? = null,
     val primaryActionLabel: String = "Take Action",
     val secondaryActionLabel: String? = null
 )
@@ -91,13 +92,16 @@ fun OperationalExceptionCard(
     testTag: String = "operational_exception_card"
 ) {
     val (icon, tintColor, containerColor, borderColor, categoryLabel) = when (exception.type) {
-        OperationalExceptionType.STOCKOUT -> Quint(
-            Icons.Filled.ProductionQuantityLimits,
-            CarefluxTheme.colors.error,
-            CarefluxTheme.colors.errorContainer,
-            CarefluxTheme.colors.errorBorder,
-            "STOCKOUT"
-        )
+        OperationalExceptionType.STOCKOUT -> {
+            val isCritical = exception.severity.equals("CRITICAL", ignoreCase = true)
+            Quint(
+                Icons.Filled.ProductionQuantityLimits,
+                if (isCritical) CarefluxTheme.colors.error else CarefluxTheme.colors.warning,
+                if (isCritical) CarefluxTheme.colors.errorContainer else CarefluxTheme.colors.warningContainer,
+                if (isCritical) CarefluxTheme.colors.errorBorder else CarefluxTheme.colors.warningBorder,
+                if (isCritical) "CRITICAL STOCKOUT" else "STOCKOUT"
+            )
+        }
         OperationalExceptionType.LOW_STOCK -> Quint(
             Icons.Filled.Warning,
             CarefluxTheme.colors.warning,
