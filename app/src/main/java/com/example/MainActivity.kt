@@ -1424,7 +1424,7 @@ fun PharmacyRootScreen(
         }
 
         // --- Dashboard / Stats Section (Collapsible) ---
-        val isCoreTab = activeTab == "inventory"
+        val isCoreTab = false
         if (isCoreTab) {
             Column(
                 modifier = Modifier
@@ -1526,16 +1526,11 @@ fun PharmacyRootScreen(
                             highlightTaskId = task.id.toLong()
                         }
                     )
-                    "inventory" -> InventoryTabContent(
+                    "inventory" -> com.example.ui.inventory.InventoryWorkspace(
+                        viewModel = viewModel,
                         inventory = inventory,
                         isLoading = isInventoryLoading,
-                        onMedSelect = { selectedMedForEdit = it },
-                        onAddNewClick = { showAddMedDialog = true },
-                        onDeleteClick = { item, reason -> viewModel.deleteInventory(item, reason) },
-                        onIncrementClick = { item -> 
-                            viewModel.updateStockLevel(item, item.stockQuantity + 10)
-                            Toast.makeText(context, "Added 10 units to ${item.name}", Toast.LENGTH_SHORT).show()
-                        },
+                        onAddNewProduct = { showAddMedDialog = true },
                         onAddToCart = { item ->
                             if (item.stockQuantity <= 0) {
                                 Toast.makeText(context, "Cannot add to cart: ${item.name} is out of stock!", Toast.LENGTH_LONG).show()
@@ -1545,11 +1540,8 @@ fun PharmacyRootScreen(
                                 selectedMedForCart = item
                             }
                         },
-                        onInitializeWorkspaceClick = {
-                            viewModel.initializeBranchWorkspaceData { success, msg ->
-                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                            }
-                        }
+                        onEditMedicine = { selectedMedForEdit = it },
+                        onDeleteMedicine = { item, reason -> viewModel.deleteInventory(item, reason) }
                     )
                     "volumes" -> VolumesTabContent(
                         volumes = volumes,

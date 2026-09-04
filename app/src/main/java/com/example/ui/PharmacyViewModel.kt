@@ -2251,6 +2251,144 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun receiveStockBatch(
+        item: InventoryItem,
+        quantity: Int,
+        batchNumber: String,
+        expiryDate: Long,
+        supplier: String = "",
+        costPrice: Double = 0.0,
+        price: Double = item.price,
+        notes: String = "Stock Intake",
+        onComplete: ((Boolean, String) -> Unit)? = null
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                if (quantity <= 0) {
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(false, "Received quantity must be greater than zero.")
+                    }
+                    return@launch
+                }
+                val activeBranch = getActiveBranchId()
+                val itemBranchId = item.branchId.ifBlank { activeBranch }
+                if (itemBranchId.isBlank()) {
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(false, "Active branch not configured.")
+                    }
+                    return@launch
+                }
+                val userUid = item.originatingUserUid.ifBlank { prefs.getString("cached_uid", "") ?: "staff-pharmacist" }
+                val userName = _currentPharmacistName.value ?: "Staff Pharmacist"
+                val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
+                val now = System.currentTimeMillis()
+
+                val existingBatches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
+                val cleanBatchNum = batchNumber.trim().ifBlank { "LOT-${now % 100000}" }
+                val existingBatch = existingBatches.find { 
+                    it.status == com.example.data.BatchStatus.ACTIVE && it.batchNumber.equals(cleanBatchNum, ignoreCase = true) 
+                }
+
+                val batchToPersist: com.example.data.InventoryBatch
+                if (existingBatch != null) {
+                    batchToPersist = existingBatch.copy(
+                        stockQuantity = existingBatch.stockQuantity + quantity,
+                        expiryDate = if (expiryDate > 0) expiryDate else existingBatch.expiryDate,
+                        supplier = supplier.ifBlank { existingBatch.supplier },
+                        costPrice = if (costPrice > 0) costPrice else existingBatch.costPrice,
+                        price = if (price > 0) price else existingBatch.price,
+                        updatedAt = now
+                    )
+                } else {
+                    batchToPersist = com.example.data.InventoryBatch(
+                        id = 0,
+                        inventoryItemId = item.id,
+                        batchNumber = cleanBatchNum,
+                        stockQuantity = quantity,
+                        expiryDate = expiryDate,
+                        supplier = supplier.ifBlank { item.supplier },
+                        costPrice = costPrice,
+                        price = price,
+                        status = com.example.data.BatchStatus.ACTIVE,
+                        receivedAt = now,
+                        branchId = itemBranchId,
+                        originatingUserUid = userUid,
+                        globalId = java.util.UUID.randomUUID().toString()
+                    )
+                }
+
+                val updatedItem = item.copy(
+                    batchNumber = cleanBatchNum,
+                    expiryDate = if (expiryDate > 0) expiryDate else item.expiryDate,
+                    supplier = supplier.ifBlank { item.supplier },
+                    price = if (price > 0) price else item.price,
+                    lastUpdated = now
+                )
+
+                val ledgerEntry = com.example.data.InventoryLedgerEntry(
+                    inventoryItemId = item.id,
+                    itemName = item.name,
+                    batchNumber = cleanBatchNum,
+                    transactionType = "STOCK_INTAKE",
+                    debitAccount = "BRANCH:$currentBranchName",
+                    creditAccount = if (supplier.isNotBlank()) "SUPPLIER:$supplier" else (if (item.supplier.isNotBlank()) "SUPPLIER:${item.supplier}" else "SUPPLIER:Acquisitions"),
+                    quantity = quantity,
+                    unitPrice = price,
+                    totalValue = quantity * price,
+                    referenceId = "INTAKE_${item.id}_${now}",
+                    actorName = userName,
+                    notes = notes,
+                    timestamp = now,
+                    branchId = itemBranchId
+                )
+
+                val map = mapOf(
+                    "id" to updatedItem.id,
+                    "name" to updatedItem.name,
+                    "dosage" to updatedItem.dosage,
+                    "stockQuantity" to updatedItem.stockQuantity,
+                    "minRequiredStock" to updatedItem.minRequiredStock,
+                    "category" to updatedItem.category,
+                    "price" to updatedItem.price,
+                    "expiryDate" to updatedItem.expiryDate,
+                    "batchNumber" to updatedItem.batchNumber,
+                    "supplier" to updatedItem.supplier,
+                    "unitForm" to updatedItem.unitForm,
+                    "lastSoldDate" to updatedItem.lastSoldDate,
+                    "totalSoldQuantity" to updatedItem.totalSoldQuantity,
+                    "brand" to updatedItem.brand,
+                    "salesStrategy" to updatedItem.salesStrategy,
+                    "lastUpdated" to updatedItem.lastUpdated,
+                    "branchId" to itemBranchId,
+                    "originatingUserUid" to userUid,
+                    "imageUri" to (updatedItem.imageUri ?: "")
+                )
+
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = itemBranchId,
+                    entityType = "INVENTORY",
+                    entityId = updatedItem.id.toString(),
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(map).toString(),
+                    originatingUserUid = userUid
+                )
+
+                repository.executeInventoryBatchMutationTransaction(updatedItem, listOf(batchToPersist), ledgerEntry, outboxRecord)
+                syncEntityToFirestore("branch_inventory", updatedItem.id.toString(), map)
+
+                logAuditTrail("STOCK_INTAKE", "Received $quantity units for ${item.name} (${item.dosage}) Batch: $cleanBatchNum")
+                withContext(Dispatchers.Main) {
+                    onComplete?.invoke(true, "Successfully received $quantity units for ${item.name} (Batch $cleanBatchNum)")
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                withContext(Dispatchers.Main) {
+                    onComplete?.invoke(false, "Stock intake failed: ${e.localizedMessage}")
+                }
+            }
+        }
+    }
+
     fun reconcileItemStock(
         item: InventoryItem,
         verifiedQuantity: Int,

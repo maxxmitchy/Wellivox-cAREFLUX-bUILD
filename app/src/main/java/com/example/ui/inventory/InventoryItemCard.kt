@@ -1,0 +1,336 @@
+package com.example.ui.inventory
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AddShoppingCart
+import androidx.compose.material.icons.filled.EventNote
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.InventoryBatch
+import com.example.data.InventoryItem
+import com.example.ui.theme.CarefluxTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * High-speed operational stock row/card tailored for Nigerian pharmacy counters.
+ * Emphasizes readable stock quantity, clear status, dosage/form, and quick action.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun InventoryItemCard(
+    item: InventoryItem,
+    batches: List<InventoryBatch>,
+    onSelect: () -> Unit,
+    onAddToCart: () -> Unit,
+    onQuickAdjust: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "inventory_item_card_${item.id}"
+) {
+    val now = System.currentTimeMillis()
+    val status = InventoryEvaluation.evaluateItem(item, batches, now)
+
+    // Status styling tokens
+    val (statusBg, statusFg, statusBorder) = when {
+        status.isOutOfStock -> Triple(
+            Color(0xFFFDE8E8),
+            Color(0xFF9B1C1C),
+            Color(0xFFF8B4B4)
+        )
+        status.isExpired -> Triple(
+            Color(0xFFFDE8E8),
+            Color(0xFFC81E1E),
+            Color(0xFFF8B4B4)
+        )
+        status.isLowStock -> Triple(
+            Color(0xFFFEF08A).copy(alpha = 0.6f),
+            Color(0xFF854D0E),
+            Color(0xFFFACC15)
+        )
+        status.isExpiringSoon -> Triple(
+            Color(0xFFFEF3C7),
+            Color(0xFFB45309),
+            Color(0xFFFCD34D)
+        )
+        status.needsReview -> Triple(
+            Color(0xFFE0E7FF),
+            Color(0xFF3730A3),
+            Color(0xFFC7D2FE)
+        )
+        else -> Triple(
+            CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f),
+            CarefluxTheme.colors.onSurfaceVariant,
+            CarefluxTheme.colors.outlineVariant
+        )
+    }
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(testTag)
+            .clickable(onClickLabel = "View details for ${item.name}", onClick = onSelect),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = CarefluxTheme.colors.surface
+        ),
+        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            // Row 1: Product Identity (Left) + Stock Figure & Status Badge (Right)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                // Product Name + Details
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = item.name.ifBlank { "Unnamed Medication" },
+                        style = CarefluxTheme.typography.sectionTitle,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CarefluxTheme.colors.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    // Dosage, Form & Brand
+                    val specParts = mutableListOf<String>()
+                    if (item.dosage.isNotBlank()) specParts.add(item.dosage)
+                    if (item.unitForm.isNotBlank()) specParts.add(item.unitForm)
+                    if (item.brand.isNotBlank() && !item.brand.equals(item.name, ignoreCase = true)) {
+                        specParts.add("Brand: ${item.brand}")
+                    }
+
+                    if (specParts.isNotEmpty()) {
+                        Text(
+                            text = specParts.joinToString(" • "),
+                            style = CarefluxTheme.typography.body,
+                            fontSize = 13.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Large Readable Stock Display
+                Column(horizontalAlignment = Alignment.End) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = "${item.stockQuantity}",
+                            style = CarefluxTheme.typography.kpiNumber,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Black,
+                            color = if (status.isOutOfStock) Color(0xFFC81E1E) else CarefluxTheme.colors.onSurface
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (item.stockQuantity == 1) "unit" else "units",
+                            style = CarefluxTheme.typography.metadata,
+                            fontSize = 12.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(3.dp))
+
+                    // Status pill
+                    Surface(
+                        color = statusBg,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, statusBorder)
+                    ) {
+                        Text(
+                            text = status.label,
+                            color = statusFg,
+                            style = CarefluxTheme.typography.metadata,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Row 2: Secondary Context Pills (Category, Expiry, Batch, Price)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                // Category
+                if (item.category.isNotBlank()) {
+                    Surface(
+                        color = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            text = item.category,
+                            style = CarefluxTheme.typography.metadata,
+                            fontSize = 11.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                // Selling Price
+                if (item.price > 0) {
+                    Text(
+                        text = "₦%,.2f".format(Locale.getDefault(), item.price),
+                        style = CarefluxTheme.typography.metadata,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CarefluxTheme.colors.onSurface
+                    )
+                }
+
+                // Batch Info
+                if (status.activeBatchCount > 1) {
+                    Text(
+                        text = "${status.activeBatchCount} batches",
+                        style = CarefluxTheme.typography.metadata,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                } else if (item.batchNumber.isNotBlank()) {
+                    Text(
+                        text = "Batch: ${item.batchNumber}",
+                        style = CarefluxTheme.typography.metadata,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                }
+
+                // Expiry info
+                if (status.nearestExpiryDate != null && status.nearestExpiryDate > 0) {
+                    val sdf = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+                    val expiryStr = sdf.format(Date(status.nearestExpiryDate))
+                    Text(
+                        text = if (status.isExpired) "Expired $expiryStr" else "Exp: $expiryStr",
+                        style = CarefluxTheme.typography.metadata,
+                        color = if (status.isExpired || status.isExpiringSoon) statusFg else CarefluxTheme.colors.onSurfaceVariant,
+                        fontWeight = if (status.isExpired || status.isExpiringSoon) FontWeight.SemiBold else FontWeight.Normal
+                    )
+                }
+
+                // Min required stock info when low
+                if (status.isLowStock) {
+                    Text(
+                        text = "Min threshold: ${item.minRequiredStock}",
+                        style = CarefluxTheme.typography.metadata,
+                        color = statusFg
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Row 3: Operational Action Buttons (Ensuring 48dp minimum touch target)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Secondary Action: Inspect / Quick Adjust
+                OutlinedButton(
+                    onClick = onQuickAdjust,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                        .testTag("adjust_button_${item.id}")
+                ) {
+                    Text(
+                        text = "Adjust Stock",
+                        style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Bold),
+                        fontSize = 13.sp
+                    )
+                }
+
+                // Primary Action: Dispense / Add to Cart (if in stock) or View Detail
+                if (item.stockQuantity > 0) {
+                    FilledTonalButton(
+                        onClick = onAddToCart,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                            .testTag("dispense_button_${item.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AddShoppingCart,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Dispense",
+                            style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Bold),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onSelect,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                            .testTag("view_details_${item.id}")
+                    ) {
+                        Text(
+                            text = "Details",
+                            style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Bold),
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
