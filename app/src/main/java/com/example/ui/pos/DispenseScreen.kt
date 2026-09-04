@@ -277,15 +277,16 @@ fun DispenseScreen(
             onViewReceipt = {
                 val uri = successState.receiptUri
                 if (uri != null) {
+                    val mimeType = if (successState.receiptFileName?.endsWith(".pdf", ignoreCase = true) == true) "application/pdf" else "image/png"
                     val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(uri, "image/png")
+                        setDataAndType(uri, mimeType)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     try {
                         context.startActivity(Intent.createChooser(viewIntent, "View Dispense Receipt"))
                     } catch (_: Exception) {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "image/png"
+                            type = mimeType
                             putExtra(Intent.EXTRA_STREAM, uri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
@@ -606,19 +607,6 @@ fun DispenseScreen(
                                     PaymentStatus.PAID
                                 }
 
-                                val (docUri, docFileName) = DocumentGenerator.generateDocument(
-                                    context = context,
-                                    isInvoice = isInvoiceMode,
-                                    cartItems = cartItems,
-                                    deliveryFee = deliveryFee,
-                                    totalAmount = total,
-                                    customerName = selectedCustomer?.name ?: "Guest",
-                                    customerPhone = selectedCustomer?.phoneNumber ?: "+234 000 000 0000",
-                                    deliveryAddress = if (needsDelivery) deliveryAddress else "In-Store Pickup",
-                                    pharmacistName = viewModel.currentPharmacistName.value ?: "Pharm. Olawale A.",
-                                    pharmacyName = viewModel.currentPharmacistBranchName.value ?: "Careflux Central Pharmacy"
-                                )
-
                                 val checkoutResult = viewModel.completeCheckout(
                                     cartItems = cartItems,
                                     customer = selectedCustomer,
@@ -632,8 +620,28 @@ fun DispenseScreen(
 
                                 if (checkoutResult.isSuccess) {
                                     val completedTx = checkoutResult.getOrNull()
-                                    var secondaryErrorOccurred = false
-                                    var secondaryErrorNote: String? = null
+                                    val secondaryWarnings = mutableListOf<String>()
+
+                                    val resolvedBranchName = viewModel.currentPharmacistBranchName.value?.takeIf { it.isNotBlank() }
+                                    val resolvedPharmacist = viewModel.currentPharmacistName.value?.takeIf { it.isNotBlank() }
+
+                                    val (docUri, docFileName) = try {
+                                        DocumentGenerator.generateDocument(
+                                            context = context,
+                                            isInvoice = isInvoiceMode,
+                                            cartItems = cartItems,
+                                            deliveryFee = deliveryFee,
+                                            totalAmount = total,
+                                            customerName = selectedCustomer?.name ?: "Guest",
+                                            customerPhone = selectedCustomer?.phoneNumber ?: "+234 000 000 0000",
+                                            deliveryAddress = if (needsDelivery) deliveryAddress else "In-Store Pickup",
+                                            pharmacistName = resolvedPharmacist,
+                                            pharmacyName = resolvedBranchName
+                                        )
+                                    } catch (e: Exception) {
+                                        secondaryWarnings.add("Receipt PDF could not be generated.")
+                                        Pair(null, null)
+                                    }
 
                                     // Secondary Action 1: Add Receipt
                                     if (!docFileName.isNullOrEmpty()) {
@@ -647,8 +655,7 @@ fun DispenseScreen(
                                                 clientTransactionId = completedTx?.clientTransactionId
                                             )
                                         } catch (e: Exception) {
-                                            secondaryErrorOccurred = true
-                                            secondaryErrorNote = "Receipt record could not be saved to local list."
+                                            secondaryWarnings.add("Receipt record could not be saved to local list.")
                                         }
                                     }
 
@@ -678,22 +685,31 @@ fun DispenseScreen(
                                                 )
                                             }
                                         } catch (e: Exception) {
-                                            secondaryErrorOccurred = true
+                                            secondaryWarnings.add("Customer medication history could not be updated.")
                                         }
 
-                                        // Optional Twilio dispatch
+                                        // Optional Twilio dispatch with truthful status verification
                                         try {
                                             if (selectedCustomer!!.phoneNumber.isNotEmpty()) {
                                                 val itemsSummary = cartItems.joinToString(", ") { "${it.inventoryItem.name} (x${it.quantity})" }
-                                                viewModel.sendTwilioDispenseConfirmation(
+                                                val dispatchResult = viewModel.sendTwilioDispenseConfirmation(
                                                     patientName = selectedCustomer!!.name,
                                                     phone = selectedCustomer!!.phoneNumber,
                                                     itemsSummary = itemsSummary,
                                                     amount = total
                                                 )
+                                                when (dispatchResult) {
+                                                    is com.example.util.TwilioMessagingManager.DispatchResult.Failed -> {
+                                                        secondaryWarnings.add("SMS confirmation could not be sent (${dispatchResult.error}).")
+                                                    }
+                                                    is com.example.util.TwilioMessagingManager.DispatchResult.Blocked -> {
+                                                        secondaryWarnings.add("SMS confirmation blocked (${dispatchResult.reason}).")
+                                                    }
+                                                    else -> { /* Delivered or Skipped/No-op: truth preserved */ }
+                                                }
                                             }
-                                        } catch (_: Exception) {
-                                            // Non-critical background messaging error
+                                        } catch (e: Exception) {
+                                            secondaryWarnings.add("SMS dispatch encountered an error.")
                                         }
                                     }
 
@@ -709,6 +725,10 @@ fun DispenseScreen(
                                         prescriptionRef
                                     )
 
+                                    val postSaleWarning = if (secondaryWarnings.isNotEmpty()) {
+                                        "Dispense completed. " + secondaryWarnings.joinToString(" ")
+                                    } else null
+
                                     checkoutState = DispenseCheckoutState.Success(
                                         saleTransaction = completedTx,
                                         totalAmount = total,
@@ -716,7 +736,7 @@ fun DispenseScreen(
                                         receiptFileName = docFileName,
                                         customerName = selectedCustomer?.name ?: "Walk-in Patient",
                                         isInvoice = isInvoiceMode,
-                                        postSaleWarning = if (secondaryErrorOccurred) "Dispense completed. $secondaryErrorNote" else null
+                                        postSaleWarning = postSaleWarning
                                     )
                                 } else {
                                     val err = checkoutResult.exceptionOrNull()?.localizedMessage ?: "Unknown error"
@@ -885,6 +905,7 @@ private fun DispenseSearchSection(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
+                                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
                                     .clickable(enabled = isAddable) {
                                         onSelectItem(item)
                                     }
@@ -1353,6 +1374,7 @@ private fun DispensePrescriptionSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
                     .clickable { onToggleExpand() }
                     .testTag("prescription_details_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1659,6 +1681,7 @@ private fun DispensePaymentSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
                     .clickable { onInvoiceToggled(!isInvoice) }
                     .padding(vertical = 4.dp)
                     .testTag("invoice_mode_toggle"),

@@ -24,9 +24,34 @@ object DocumentGenerator {
         deliveryAddress: String,
         invoiceNo: String = "CFX-${System.currentTimeMillis().toString().takeLast(6)}",
         orderId: String = "ORD-${System.currentTimeMillis().toString().takeLast(6)}",
-        pharmacistName: String = "Pharm. Olawale A.",
-        pharmacyName: String = "Careflux Central Pharmacy"
+        pharmacistName: String? = null,
+        pharmacyName: String? = null,
+        bankName: String? = null,
+        accountName: String? = null,
+        accountNumber: String? = null
     ): Pair<Uri?, String?> {
+        val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+        val resolvedPharmacyName = pharmacyName?.takeIf { it.isNotBlank() }
+            ?: prefs.getString("cached_branch_name", null)?.takeIf { it.isNotBlank() }
+            ?: prefs.getString("pharmacy_name", null)?.takeIf { it.isNotBlank() }
+            ?: "Careflux Pharmacy"
+
+        val resolvedPharmacistName = pharmacistName?.takeIf { it.isNotBlank() }
+            ?: prefs.getString("cached_user_name", null)?.takeIf { it.isNotBlank() }
+            ?: "Licensed Pharmacist"
+
+        val resolvedBankName = bankName?.takeIf { it.isNotBlank() }
+            ?: prefs.getString("branch_bank_name", null)?.takeIf { it.isNotBlank() }
+            ?: "Official Dispensary Account"
+
+        val resolvedAccountName = accountName?.takeIf { it.isNotBlank() }
+            ?: prefs.getString("branch_account_name", null)?.takeIf { it.isNotBlank() }
+            ?: resolvedPharmacyName
+
+        val resolvedAccountNumber = accountNumber?.takeIf { it.isNotBlank() }
+            ?: prefs.getString("branch_account_number", null)?.takeIf { it.isNotBlank() }
+            ?: "Contact Pharmacy"
+
         val width = 1400
         val headerHeight = 450
         val billToHeight = 250
@@ -77,7 +102,7 @@ object DocumentGenerator {
         paintLightBlueText.typeface = typeRegular
         paintLightBlueText.textSize = 20f
         paintLightBlueText.color = colorTextGray
-        canvas.drawText("DELIVERING ON BEHALF OF ${pharmacyName.uppercase()}", margin + 100f, yPos + 30f, paintLightBlueText)
+        canvas.drawText("DELIVERING ON BEHALF OF ${resolvedPharmacyName.uppercase()}", margin + 100f, yPos + 30f, paintLightBlueText)
         
         paintGrayText.typeface = typeRegular
         paintGrayText.textSize = 28f
@@ -358,13 +383,13 @@ object DocumentGenerator {
             val pVal = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTextDark; textSize = 20f; typeface = typeRegular }
             
             canvas.drawText("Bank Name:", btLeft, by, pLbl)
-            canvas.drawText("Providus Bank", btLeft + 180f, by, pVal)
+            canvas.drawText(resolvedBankName, btLeft + 180f, by, pVal)
             by += 35f
             canvas.drawText("Account Name:", btLeft, by, pLbl)
-            canvas.drawText("Wellivox Integrated Services - Careflux", btLeft + 180f, by, pVal)
+            canvas.drawText(resolvedAccountName, btLeft + 180f, by, pVal)
             by += 35f
             canvas.drawText("Account Number:", btLeft, by, pLbl)
-            canvas.drawText("9647652247", btLeft + 180f, by, Paint(pVal).apply { typeface = typeBold })
+            canvas.drawText(resolvedAccountNumber, btLeft + 180f, by, Paint(pVal).apply { typeface = typeBold })
             
             // Draw a simple bank icon
             val iconX = margin
@@ -413,8 +438,8 @@ object DocumentGenerator {
         paintDarkBlueText.textSize = 22f
         canvas.drawText("PRESCRIPTION VERIFIED", footerRect.left + 30f, fY, paintDarkBlueText)
         paintDarkText.textSize = 18f
-        canvas.drawText("Pharmacist: $pharmacistName", footerRect.left + 30f, fY + 35f, paintDarkText)
-        canvas.drawText("Pharmacy: $pharmacyName", footerRect.left + 30f, fY + 65f, paintDarkText)
+        canvas.drawText("Pharmacist: $resolvedPharmacistName", footerRect.left + 30f, fY + 35f, paintDarkText)
+        canvas.drawText("Dispensary: $resolvedPharmacyName", footerRect.left + 30f, fY + 65f, paintDarkText)
 
         // Draw cursive signature
         val sigPath = Path().apply {
@@ -451,17 +476,28 @@ object DocumentGenerator {
         paintDarkText.textSize = 20f
         canvas.drawText("Your health and trust mean everything to us.", margin, yPos + 35f, paintDarkText)
 
-        // Save
+        // Save genuine PDF document
         return try {
             val prefix = if (isInvoice) "invoice" else "receipt"
-            val fileName = "${prefix}_${System.currentTimeMillis()}.png"
-            val file = File(context.filesDir, fileName)
-            val out = FileOutputStream(file)
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            out.flush()
-            out.close()
-            val uri = FileProvider.getUriForFile(context, "${com.example.BuildConfig.APPLICATION_ID}.fileprovider", file)
-            Pair(uri, fileName)
+            val pdfFileName = "${prefix}_${System.currentTimeMillis()}.pdf"
+            val pdfFile = File(context.filesDir, pdfFileName)
+
+            val pdfDocument = android.graphics.pdf.PdfDocument()
+            val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(width, height, 1).create()
+            val page = pdfDocument.startPage(pageInfo)
+
+            page.canvas.drawBitmap(bitmap, 0f, 0f, null)
+            pdfDocument.finishPage(page)
+
+            val outPdf = FileOutputStream(pdfFile)
+            pdfDocument.writeTo(outPdf)
+            outPdf.flush()
+            outPdf.close()
+            pdfDocument.close()
+            bitmap.recycle()
+
+            val uri = FileProvider.getUriForFile(context, "${com.example.BuildConfig.APPLICATION_ID}.fileprovider", pdfFile)
+            Pair(uri, pdfFileName)
         } catch(e: Exception) {
             e.printStackTrace()
             Pair(null, null)
@@ -478,8 +514,19 @@ object DocumentGenerator {
         medications: List<com.example.data.CustomerMedication>,
         startDateMs: Long? = null,
         endDateMs: Long? = null,
-        pharmacyName: String = "Careflux Central Pharmacy"
+        pharmacyName: String? = null,
+        pharmacistName: String? = null
     ): PatientHistoryPdfResult {
+        val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+        val resolvedPharmacyName = pharmacyName?.takeIf { it.isNotBlank() }
+            ?: prefs.getString("cached_branch_name", null)?.takeIf { it.isNotBlank() }
+            ?: prefs.getString("pharmacy_name", null)?.takeIf { it.isNotBlank() }
+            ?: "Careflux Pharmacy"
+
+        val resolvedPharmacistName = pharmacistName?.takeIf { it.isNotBlank() }
+            ?: prefs.getString("cached_user_name", null)?.takeIf { it.isNotBlank() }
+            ?: "Licensed Pharmacist"
+
         val filteredMeds = medications.filter { med ->
             val timestamp = if (med.dateAdded > 0) med.dateAdded else med.nextRefillDate
             val matchesStart = startDateMs == null || timestamp >= startDateMs
@@ -886,10 +933,11 @@ object DocumentGenerator {
         canvas.drawText("CLINICAL DATASET CERTIFICATION & NDPA SEAL", fCol1X, fy, paintSecTitle)
 
         paintTextMedium.textSize = 17f
-        canvas.drawText("Issued By: $pharmacyName", fCol1X, fy + 35f, paintTextMedium)
+        canvas.drawText("Issued By: $resolvedPharmacyName", fCol1X, fy + 35f, paintTextMedium)
         paintTextMuted.textSize = 16f
-        canvas.drawText("Licensed Dispensary Node #CFX-902", fCol1X, fy + 65f, paintTextMuted)
-        canvas.drawText("Chief Pharmacist: Pharm. Olawale A. (Reg #PCN-84920)", fCol1X, fy + 95f, paintTextMuted)
+        val branchCode = customer.branchId.ifBlank { prefs.getString("cached_branch_id", "CFX-DISP") ?: "CFX-DISP" }
+        canvas.drawText("Licensed Dispensary Node #$branchCode", fCol1X, fy + 65f, paintTextMuted)
+        canvas.drawText("Dispensing Pharmacist: $resolvedPharmacistName", fCol1X, fy + 95f, paintTextMuted)
 
         // Divider Line
         val fDivX = fRect.left + 720f

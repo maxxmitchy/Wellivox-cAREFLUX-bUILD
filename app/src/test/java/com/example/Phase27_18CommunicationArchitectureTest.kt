@@ -106,6 +106,7 @@ class Phase27_18CommunicationArchitectureTest {
 
     @After
     fun tearDown() {
+        PharmacyDatabase.setTestInstance(null)
         runBlocking {
             dao.clearAllData()
             dao.clearSyncOutbox()

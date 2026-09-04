@@ -6633,12 +6633,13 @@ fun CartTabContent(
                                 customerName = selectedCustomer?.name ?: "Guest",
                                 customerPhone = selectedCustomer?.phoneNumber ?: "+234 000 000 0000",
                                 deliveryAddress = if (needsDelivery) deliveryAddress else "In-Store Pickup",
-                                pharmacistName = viewModel.currentPharmacistName.value ?: "Pharm. Olawale A.",
-                                pharmacyName = viewModel.currentPharmacistBranchName.value ?: "Careflux Central Pharmacy"
+                                pharmacistName = viewModel.currentPharmacistName.value?.takeIf { it.isNotBlank() },
+                                pharmacyName = viewModel.currentPharmacistBranchName.value?.takeIf { it.isNotBlank() }
                             )
                             if (invoiceUri != null) {
+                                val mimeType = if (invoiceFileName?.endsWith(".pdf", ignoreCase = true) == true) "application/pdf" else "image/png"
                                 val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                    type = "image/png"
+                                    type = mimeType
                                     putExtra(android.content.Intent.EXTRA_STREAM, invoiceUri)
                                     putExtra(android.content.Intent.EXTRA_TEXT, "Here is your invoice from Careflux!")
                                     addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -6690,8 +6691,8 @@ fun CartTabContent(
                                 customerName = selectedCustomer?.name ?: "Guest",
                                 customerPhone = selectedCustomer?.phoneNumber ?: "+234 000 000 0000",
                                 deliveryAddress = if (needsDelivery) deliveryAddress else "In-Store Pickup",
-                                pharmacistName = viewModel.currentPharmacistName.value ?: "Pharm. Olawale A.",
-                                pharmacyName = viewModel.currentPharmacistBranchName.value ?: "Careflux Central Pharmacy"
+                                pharmacistName = viewModel.currentPharmacistName.value?.takeIf { it.isNotBlank() },
+                                pharmacyName = viewModel.currentPharmacistBranchName.value?.takeIf { it.isNotBlank() }
                             )
                             onCheckout(selectedCustomer, total, receiptFileName ?: "", false, "Paid", overrideJustification, prescribingDoctor, prescriptionRef)
                             Toast.makeText(context, "Sale completed", Toast.LENGTH_SHORT).show()

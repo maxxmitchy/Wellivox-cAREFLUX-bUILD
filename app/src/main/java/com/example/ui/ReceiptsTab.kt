@@ -175,8 +175,9 @@ fun showReceiptImage(context: Context, fileName: String) {
         val file = File(context.filesDir, fileName)
         if (file.exists()) {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val mimeType = if (fileName.endsWith(".pdf", ignoreCase = true)) "application/pdf" else "image/png"
             val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "image/png")
+                setDataAndType(uri, mimeType)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }

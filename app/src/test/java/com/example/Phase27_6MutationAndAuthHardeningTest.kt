@@ -15,6 +15,7 @@ import com.example.ui.PharmacyViewModel
 import com.example.work.CloudSyncWorker
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotEquals
@@ -35,12 +36,31 @@ class Phase27_6MutationAndAuthHardeningTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+
         val inMemoryDb = androidx.room.Room.inMemoryDatabaseBuilder(context, PharmacyDatabase::class.java)
             .allowMainThreadQueries()
             .build()
         PharmacyDatabase.setTestInstance(inMemoryDb)
         db = inMemoryDb
         repository = PharmacyRepository(db.pharmacyDao())
+        PharmacyRepository.setTestRemoteDataSource(null)
+    }
+
+    @After
+    fun tearDown() {
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        PharmacyDatabase.setTestInstance(null)
+        PharmacyRepository.setTestRemoteDataSource(null)
+        if (::db.isInitialized && db.isOpen) {
+            db.close()
+        }
     }
 
     @Test

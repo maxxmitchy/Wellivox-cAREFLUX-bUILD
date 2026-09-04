@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,26 +26,47 @@ class Phase27_5ArchitectureVerificationTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+
         val inMemoryDb = androidx.room.Room.inMemoryDatabaseBuilder(context, PharmacyDatabase::class.java)
             .allowMainThreadQueries()
             .build()
         PharmacyDatabase.setTestInstance(inMemoryDb)
         db = inMemoryDb
+        com.example.data.PharmacyRepository.setTestRemoteDataSource(null)
+    }
+
+    @After
+    fun tearDown() {
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        PharmacyDatabase.setTestInstance(null)
+        com.example.data.PharmacyRepository.setTestRemoteDataSource(null)
+        if (::db.isInitialized && db.isOpen) {
+            db.close()
+        }
     }
 
     private suspend fun awaitInventoryItem(
         dao: com.example.data.PharmacyDao,
         branchId: String,
         expectedName: String,
-        timeoutMs: Long = 2000L
+        timeoutMs: Long = 3000L
     ) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
             org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
             val items = dao.getInventoryForBranch(branchId).first()
             if (items.any { it.name == expectedName }) return
             delay(25L)
         }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
         org.robolectric.shadows.ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
     }
 
@@ -100,7 +122,7 @@ class Phase27_5ArchitectureVerificationTest {
             .putString("cached_branch_id", "BRANCH_A")
             .putString("cached_role", "Pharmacist")
             .putString("cached_uid", "USER_1")
-            .apply()
+            .commit()
 
         val vm = PharmacyViewModel(ApplicationProvider.getApplicationContext())
 
@@ -133,7 +155,7 @@ class Phase27_5ArchitectureVerificationTest {
             .putString("cached_branch_id", "BRANCH_A")
             .putString("cached_role", "Pharmacist")
             .putString("cached_uid", "USER_100")
-            .apply()
+            .commit()
 
         val vm = PharmacyViewModel(ApplicationProvider.getApplicationContext())
 
