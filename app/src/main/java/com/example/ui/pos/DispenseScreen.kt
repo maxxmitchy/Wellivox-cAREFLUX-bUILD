@@ -633,7 +633,7 @@ fun DispenseScreen(
                                             deliveryFee = deliveryFee,
                                             totalAmount = total,
                                             customerName = selectedCustomer?.name ?: "Guest",
-                                            customerPhone = selectedCustomer?.phoneNumber ?: "+234 000 000 0000",
+                                            customerPhone = selectedCustomer?.phoneNumber?.ifBlank { "Not provided" } ?: "Not provided",
                                             deliveryAddress = if (needsDelivery) deliveryAddress else "In-Store Pickup",
                                             pharmacistName = resolvedPharmacist,
                                             pharmacyName = resolvedBranchName

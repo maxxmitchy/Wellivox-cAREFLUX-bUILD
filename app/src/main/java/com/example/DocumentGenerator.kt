@@ -34,15 +34,12 @@ object DocumentGenerator {
         val resolvedPharmacyName = pharmacyName?.takeIf { it.isNotBlank() }
             ?: prefs.getString("cached_branch_name", null)?.takeIf { it.isNotBlank() }
             ?: prefs.getString("pharmacy_name", null)?.takeIf { it.isNotBlank() }
-            ?: "Careflux Pharmacy"
 
         val resolvedPharmacistName = pharmacistName?.takeIf { it.isNotBlank() }
             ?: prefs.getString("cached_user_name", null)?.takeIf { it.isNotBlank() }
-            ?: "Licensed Pharmacist"
 
         val resolvedBankName = bankName?.takeIf { it.isNotBlank() }
             ?: prefs.getString("branch_bank_name", null)?.takeIf { it.isNotBlank() }
-            ?: "Official Dispensary Account"
 
         val resolvedAccountName = accountName?.takeIf { it.isNotBlank() }
             ?: prefs.getString("branch_account_name", null)?.takeIf { it.isNotBlank() }
@@ -50,7 +47,11 @@ object DocumentGenerator {
 
         val resolvedAccountNumber = accountNumber?.takeIf { it.isNotBlank() }
             ?: prefs.getString("branch_account_number", null)?.takeIf { it.isNotBlank() }
-            ?: "Contact Pharmacy"
+
+        val resolvedBranchAddress = prefs.getString("branch_address", null)?.takeIf { it.isNotBlank() }
+        val resolvedBranchPhone = prefs.getString("branch_phone", null)?.takeIf { it.isNotBlank() }
+        val resolvedBranchEmail = prefs.getString("branch_email", null)?.takeIf { it.isNotBlank() }
+        val resolvedBranchWebsite = prefs.getString("branch_website", null)?.takeIf { it.isNotBlank() }
 
         val width = 1400
         val headerHeight = 450
@@ -64,9 +65,85 @@ object DocumentGenerator {
         
         val height = headerHeight + billToHeight + itemsHeight + totalsHeight + paymentHeight + footerHeight + 150
         
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        
+        val prefix = if (isInvoice) "invoice" else "receipt"
+        val pdfFileName = "${prefix}_${System.currentTimeMillis()}.pdf"
+        val pdfFile = File(context.filesDir, pdfFileName)
+
+        val pdfDocument = android.graphics.pdf.PdfDocument()
+        return try {
+            val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(width, height, 1).create()
+            val page = pdfDocument.startPage(pageInfo)
+
+            renderDocumentContent(
+                canvas = page.canvas,
+                width = width,
+                height = height,
+                isInvoice = isInvoice,
+                cartItems = cartItems,
+                deliveryFee = deliveryFee,
+                totalAmount = totalAmount,
+                customerName = customerName,
+                customerPhone = customerPhone,
+                deliveryAddress = deliveryAddress,
+                invoiceNo = invoiceNo,
+                orderId = orderId,
+                resolvedPharmacyName = resolvedPharmacyName,
+                resolvedPharmacistName = resolvedPharmacistName,
+                resolvedBankName = resolvedBankName,
+                resolvedAccountName = resolvedAccountName,
+                resolvedAccountNumber = resolvedAccountNumber,
+                resolvedBranchAddress = resolvedBranchAddress,
+                resolvedBranchPhone = resolvedBranchPhone,
+                resolvedBranchEmail = resolvedBranchEmail,
+                resolvedBranchWebsite = resolvedBranchWebsite,
+                tableHeaderHeight = tableHeaderHeight,
+                rowHeight = rowHeight
+            )
+
+            pdfDocument.finishPage(page)
+
+            FileOutputStream(pdfFile).use { outPdf ->
+                pdfDocument.writeTo(outPdf)
+                outPdf.flush()
+            }
+
+            val uri = FileProvider.getUriForFile(context, "${com.example.BuildConfig.APPLICATION_ID}.fileprovider", pdfFile)
+            Pair(uri, pdfFileName)
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Pair(null, null)
+        } finally {
+            try {
+                pdfDocument.close()
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun renderDocumentContent(
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        isInvoice: Boolean,
+        cartItems: List<CartItem>,
+        deliveryFee: Double,
+        totalAmount: Double,
+        customerName: String,
+        customerPhone: String,
+        deliveryAddress: String,
+        invoiceNo: String,
+        orderId: String,
+        resolvedPharmacyName: String?,
+        resolvedPharmacistName: String?,
+        resolvedBankName: String?,
+        resolvedAccountName: String?,
+        resolvedAccountNumber: String?,
+        resolvedBranchAddress: String?,
+        resolvedBranchPhone: String?,
+        resolvedBranchEmail: String?,
+        resolvedBranchWebsite: String?,
+        tableHeaderHeight: Int,
+        rowHeight: Int
+    ) {
         // Colors
         val colorWhite = Color.WHITE
         val colorDarkBlue = Color.parseColor("#0A2A66")
@@ -99,10 +176,12 @@ object DocumentGenerator {
         paintDarkBlueText.textSize = 56f
         canvas.drawText("CAREFLUX", margin + 100f, yPos - 10f, paintDarkBlueText)
         
-        paintLightBlueText.typeface = typeRegular
-        paintLightBlueText.textSize = 20f
-        paintLightBlueText.color = colorTextGray
-        canvas.drawText("DELIVERING ON BEHALF OF ${resolvedPharmacyName.uppercase()}", margin + 100f, yPos + 30f, paintLightBlueText)
+        if (!resolvedPharmacyName.isNullOrBlank()) {
+            paintLightBlueText.typeface = typeRegular
+            paintLightBlueText.textSize = 20f
+            paintLightBlueText.color = colorTextGray
+            canvas.drawText("DELIVERING ON BEHALF OF ${resolvedPharmacyName.uppercase()}", margin + 100f, yPos + 30f, paintLightBlueText)
+        }
         
         paintGrayText.typeface = typeRegular
         paintGrayText.textSize = 28f
@@ -140,14 +219,30 @@ object DocumentGenerator {
         yPos += 80f
         paintDarkText.textSize = 24f
         paintDarkText.typeface = typeRegular
-        val addressLine1 = "26A, Jasmine Road, Ikota GRA,"
-        val addressLine2 = "Ikota, Lekki, Lagos State, Nigeria."
-        canvas.drawText(addressLine1, margin + 40f, yPos, paintDarkText)
-        canvas.drawText(addressLine2, margin + 40f, yPos + 35f, paintDarkText)
-        
-        canvas.drawText("+234 814 757 8314", margin + 40f, yPos + 90f, paintDarkText)
-        canvas.drawText("hello@careflux.com", margin + 40f, yPos + 140f, paintDarkText)
-        canvas.drawText("www.careflux.com", margin + 40f, yPos + 190f, paintDarkText)
+        if (!resolvedBranchAddress.isNullOrBlank()) {
+            val addressParts = resolvedBranchAddress.split("\n", ",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (addressParts.size >= 2) {
+                canvas.drawText(addressParts[0], margin + 40f, yPos, paintDarkText)
+                canvas.drawText(addressParts.subList(1, addressParts.size).joinToString(", "), margin + 40f, yPos + 35f, paintDarkText)
+            } else {
+                canvas.drawText(resolvedBranchAddress, margin + 40f, yPos, paintDarkText)
+            }
+        } else {
+            canvas.drawText("Branch Address: Not available", margin + 40f, yPos, paintDarkText)
+        }
+
+        var contactY = yPos + 75f
+        if (!resolvedBranchPhone.isNullOrBlank()) {
+            canvas.drawText("Phone: $resolvedBranchPhone", margin + 40f, contactY, paintDarkText)
+            contactY += 35f
+        }
+        if (!resolvedBranchEmail.isNullOrBlank()) {
+            canvas.drawText("Email: $resolvedBranchEmail", margin + 40f, contactY, paintDarkText)
+            contactY += 35f
+        }
+        if (!resolvedBranchWebsite.isNullOrBlank()) {
+            canvas.drawText("Web: $resolvedBranchWebsite", margin + 40f, contactY, paintDarkText)
+        }
 
         // Info box on right
         val infoBoxTop = yPos - 10f
@@ -192,6 +287,9 @@ object DocumentGenerator {
         val boxBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorBgLight }
         val boxBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorBorder; style = Paint.Style.STROKE; strokeWidth = 2f }
         
+        val cleanCustomerName = customerName.ifBlank { "Not specified" }
+        val cleanCustomerPhone = customerPhone.takeIf { it.isNotBlank() && it != "+234 000 000 0000" } ?: "Not provided"
+
         if (hasDelivery) {
             val halfW = (width - (margin * 2) - 40f) / 2f
             val billRect = RectF(margin, yPos, margin + halfW, yPos + 220f)
@@ -210,8 +308,8 @@ object DocumentGenerator {
             canvas.drawText("DELIVERY DETAILS", delRect.left + 50f, delRect.top + 45f, paintDarkBlueText)
 
             paintDarkText.textSize = 24f
-            canvas.drawText(customerName, billRect.left + 50f, billRect.top + 100f, paintDarkText)
-            canvas.drawText(customerPhone, billRect.left + 50f, billRect.top + 140f, paintDarkText)
+            canvas.drawText(cleanCustomerName, billRect.left + 50f, billRect.top + 100f, paintDarkText)
+            canvas.drawText(cleanCustomerPhone, billRect.left + 50f, billRect.top + 140f, paintDarkText)
 
             canvas.drawText(deliveryAddress, delRect.left + 50f, delRect.top + 100f, paintDarkText)
         } else {
@@ -226,8 +324,8 @@ object DocumentGenerator {
             canvas.drawText("BILL TO", billRect.left + 50f, billRect.top + 45f, paintDarkBlueText)
 
             paintDarkText.textSize = 24f
-            canvas.drawText(customerName, billRect.left + 50f, billRect.top + 100f, paintDarkText)
-            canvas.drawText(customerPhone, billRect.left + 50f, billRect.top + 140f, paintDarkText)
+            canvas.drawText(cleanCustomerName, billRect.left + 50f, billRect.top + 100f, paintDarkText)
+            canvas.drawText(cleanCustomerPhone, billRect.left + 50f, billRect.top + 140f, paintDarkText)
         }
         
         // --- TABLE --- //
@@ -329,9 +427,13 @@ object DocumentGenerator {
             var nY = leftRect.top + 80f
             canvas.drawText("• Please review your order details carefully.", leftRect.left + 30f, nY, paintDarkText)
             nY += 35f
-            canvas.drawText("• Prescriptions have been verified by our pharmacist.", leftRect.left + 30f, nY, paintDarkText)
-            nY += 35f
-            canvas.drawText("• Careflux is delivering on behalf of $pharmacyName.", leftRect.left + 30f, nY, paintDarkText)
+            if (!resolvedPharmacistName.isNullOrBlank()) {
+                canvas.drawText("• Prescriptions verified by $resolvedPharmacistName.", leftRect.left + 30f, nY, paintDarkText)
+                nY += 35f
+            }
+            if (!resolvedPharmacyName.isNullOrBlank()) {
+                canvas.drawText("• Careflux is delivering on behalf of $resolvedPharmacyName.", leftRect.left + 30f, nY, paintDarkText)
+            }
             
         } else {
             canvas.drawText("TOTAL AMOUNT", rtL, rtY + 5f, totLblPaint)
@@ -351,9 +453,9 @@ object DocumentGenerator {
             val pVal = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTextDark; textSize = 20f; typeface = typeRegular }
             
             val trRows = listOf(
-                "Bank Name:" to "Providus Bank",
-                "Account No:" to "9647652247",
-                "Reference:" to orderId
+                "Reference:" to orderId,
+                "Bank Name:" to (resolvedBankName ?: "Not available"),
+                "Account No:" to (resolvedAccountNumber ?: "Not available")
             )
             trRows.forEach { (lbl, vv) ->
                 canvas.drawText(lbl, tL, trY, pLbl)
@@ -383,13 +485,13 @@ object DocumentGenerator {
             val pVal = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTextDark; textSize = 20f; typeface = typeRegular }
             
             canvas.drawText("Bank Name:", btLeft, by, pLbl)
-            canvas.drawText(resolvedBankName, btLeft + 180f, by, pVal)
+            canvas.drawText(resolvedBankName ?: "Not available", btLeft + 180f, by, pVal)
             by += 35f
             canvas.drawText("Account Name:", btLeft, by, pLbl)
-            canvas.drawText(resolvedAccountName, btLeft + 180f, by, pVal)
+            canvas.drawText(resolvedAccountName ?: "Not available", btLeft + 180f, by, pVal)
             by += 35f
             canvas.drawText("Account Number:", btLeft, by, pLbl)
-            canvas.drawText(resolvedAccountNumber, btLeft + 180f, by, Paint(pVal).apply { typeface = typeBold })
+            canvas.drawText(resolvedAccountNumber ?: "Not available", btLeft + 180f, by, Paint(pVal).apply { typeface = typeBold })
             
             // Draw a simple bank icon
             val iconX = margin
@@ -436,38 +538,46 @@ object DocumentGenerator {
         
         // Left - Pharmacist details
         paintDarkBlueText.textSize = 22f
-        canvas.drawText("PRESCRIPTION VERIFIED", footerRect.left + 30f, fY, paintDarkBlueText)
+        canvas.drawText("PRESCRIPTION DISPENSED", footerRect.left + 30f, fY, paintDarkBlueText)
         paintDarkText.textSize = 18f
-        canvas.drawText("Pharmacist: $resolvedPharmacistName", footerRect.left + 30f, fY + 35f, paintDarkText)
-        canvas.drawText("Dispensary: $resolvedPharmacyName", footerRect.left + 30f, fY + 65f, paintDarkText)
+        canvas.drawText("Pharmacist: ${resolvedPharmacistName ?: "Not available"}", footerRect.left + 30f, fY + 35f, paintDarkText)
+        canvas.drawText("Dispensary: ${resolvedPharmacyName ?: "Not available"}", footerRect.left + 30f, fY + 65f, paintDarkText)
 
-        // Draw cursive signature
-        val sigPath = Path().apply {
-            moveTo(footerRect.left + 30f, fY + 120f)
-            quadTo(footerRect.left + 70f, fY + 85f, footerRect.left + 110f, fY + 120f)
-            quadTo(footerRect.left + 140f, fY + 140f, footerRect.left + 180f, fY + 100f)
-            quadTo(footerRect.left + 200f, fY + 90f, footerRect.left + 220f, fY + 125f)
+        if (!resolvedPharmacistName.isNullOrBlank()) {
+            val sigPath = Path().apply {
+                moveTo(footerRect.left + 30f, fY + 120f)
+                quadTo(footerRect.left + 70f, fY + 85f, footerRect.left + 110f, fY + 120f)
+                quadTo(footerRect.left + 140f, fY + 140f, footerRect.left + 180f, fY + 100f)
+                quadTo(footerRect.left + 200f, fY + 90f, footerRect.left + 220f, fY + 125f)
+            }
+            val sigPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#0066CC")
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawPath(sigPath, sigPaint)
+        } else {
+            val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colorBorder
+                strokeWidth = 1.5f
+            }
+            canvas.drawLine(footerRect.left + 30f, fY + 120f, footerRect.left + 220f, fY + 120f, linePaint)
+            canvas.drawText("(Pharmacist Signature)", footerRect.left + 30f, fY + 145f, Paint(paintDarkText).apply { textSize = 14f; color = colorTextGray })
         }
-        val sigPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#0066CC")
-            style = Paint.Style.STROKE
-            strokeWidth = 3f
-            strokeCap = Paint.Cap.ROUND
-        }
-        canvas.drawPath(sigPath, sigPaint)
 
         // Middle - Need help
         val mx = footerRect.left + 450f
         canvas.drawText("NEED HELP?", mx, fY, paintDarkBlueText)
-        canvas.drawText("WhatsApp: +234 814 757 8314", mx, fY + 40f, paintDarkText)
-        canvas.drawText("Email: support@careflux.com", mx, fY + 70f, paintDarkText)
+        canvas.drawText("Phone: ${resolvedBranchPhone ?: "Not available"}", mx, fY + 40f, paintDarkText)
+        canvas.drawText("Email: ${resolvedBranchEmail ?: "Not available"}", mx, fY + 70f, paintDarkText)
 
         // Right - Features
         val rx = footerRect.right - 350f
         canvas.drawText("✓ Genuine Medicines", rx, fY, paintDarkText)
-        canvas.drawText("✓ Pharmacist Verified", rx, fY + 35f, paintDarkText)
-        canvas.drawText("✓ Secure Payments", rx, fY + 70f, paintDarkText)
-        canvas.drawText("✓ Fast Delivery", rx, fY + 105f, paintDarkText)
+        canvas.drawText("✓ Verified Inventory", rx, fY + 35f, paintDarkText)
+        canvas.drawText("✓ Direct Dispensary", rx, fY + 70f, paintDarkText)
+        canvas.drawText("✓ Tracked Dispense", rx, fY + 105f, paintDarkText)
 
         // End message
         yPos += 280f
@@ -475,33 +585,6 @@ object DocumentGenerator {
         canvas.drawText("Thank you for choosing Careflux.", margin, yPos, paintDarkBlueText)
         paintDarkText.textSize = 20f
         canvas.drawText("Your health and trust mean everything to us.", margin, yPos + 35f, paintDarkText)
-
-        // Save genuine PDF document
-        return try {
-            val prefix = if (isInvoice) "invoice" else "receipt"
-            val pdfFileName = "${prefix}_${System.currentTimeMillis()}.pdf"
-            val pdfFile = File(context.filesDir, pdfFileName)
-
-            val pdfDocument = android.graphics.pdf.PdfDocument()
-            val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(width, height, 1).create()
-            val page = pdfDocument.startPage(pageInfo)
-
-            page.canvas.drawBitmap(bitmap, 0f, 0f, null)
-            pdfDocument.finishPage(page)
-
-            val outPdf = FileOutputStream(pdfFile)
-            pdfDocument.writeTo(outPdf)
-            outPdf.flush()
-            outPdf.close()
-            pdfDocument.close()
-            bitmap.recycle()
-
-            val uri = FileProvider.getUriForFile(context, "${com.example.BuildConfig.APPLICATION_ID}.fileprovider", pdfFile)
-            Pair(uri, pdfFileName)
-        } catch(e: Exception) {
-            e.printStackTrace()
-            Pair(null, null)
-        }
     }
 
     private fun subtotal(items: List<CartItem>): Double {
@@ -521,11 +604,15 @@ object DocumentGenerator {
         val resolvedPharmacyName = pharmacyName?.takeIf { it.isNotBlank() }
             ?: prefs.getString("cached_branch_name", null)?.takeIf { it.isNotBlank() }
             ?: prefs.getString("pharmacy_name", null)?.takeIf { it.isNotBlank() }
-            ?: "Careflux Pharmacy"
 
         val resolvedPharmacistName = pharmacistName?.takeIf { it.isNotBlank() }
             ?: prefs.getString("cached_user_name", null)?.takeIf { it.isNotBlank() }
-            ?: "Licensed Pharmacist"
+
+        val resolvedBranchId = customer.branchId.takeIf { it.isNotBlank() }
+            ?: prefs.getString("cached_branch_id", null)?.takeIf { it.isNotBlank() }
+
+        val resolvedBranchPhone = prefs.getString("branch_phone", null)?.takeIf { it.isNotBlank() }
+        val resolvedBranchEmail = prefs.getString("branch_email", null)?.takeIf { it.isNotBlank() }
 
         val filteredMeds = medications.filter { med ->
             val timestamp = if (med.dateAdded > 0) med.dateAdded else med.nextRefillDate
@@ -535,8 +622,6 @@ object DocumentGenerator {
         }.sortedByDescending { if (it.dateAdded > 0) it.dateAdded else it.nextRefillDate }
 
         val sdfDate = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-        val sdfTime = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
-
         val dateFilterLabel = when {
             startDateMs != null && endDateMs != null -> "${sdfDate.format(Date(startDateMs))} - ${sdfDate.format(Date(endDateMs))}"
             startDateMs != null -> "From ${sdfDate.format(Date(startDateMs))}"
@@ -549,9 +634,6 @@ object DocumentGenerator {
 
         // Canvas Geometry & Metrics
         val width = 1400
-        val margin = 80f
-        val contentWidth = width - (2 * margin) // 1240f
-
         val headerHeight = 110f
         val titleBlockHeight = 110f
         val patientInfoHeight = 220f
@@ -563,8 +645,104 @@ object DocumentGenerator {
 
         val totalCanvasHeight = (headerHeight + titleBlockHeight + patientInfoHeight + statsHeight + tableContentHeight + footerHeight + 180f).toInt()
 
+        // 1. Direct PDF Generation onto PdfDocument.Page.canvas (No rasterized full-page bitmap)
+        var pdfFile: File? = null
+        var pdfUri: Uri? = null
+
+        val pdfDocument = android.graphics.pdf.PdfDocument()
+        try {
+            val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(width, totalCanvasHeight, 1).create()
+            val page = pdfDocument.startPage(pageInfo)
+            try {
+                renderPatientTreatmentHistoryToCanvas(
+                    canvas = page.canvas,
+                    customer = customer,
+                    filteredMeds = filteredMeds,
+                    dateFilterLabel = dateFilterLabel,
+                    totalRecords = totalRecords,
+                    totalCost = totalCost,
+                    resolvedPharmacyName = resolvedPharmacyName,
+                    resolvedPharmacistName = resolvedPharmacistName,
+                    resolvedBranchId = resolvedBranchId,
+                    resolvedBranchPhone = resolvedBranchPhone,
+                    resolvedBranchEmail = resolvedBranchEmail,
+                    width = width
+                )
+            } finally {
+                pdfDocument.finishPage(page)
+            }
+
+            val pFileName = "treatment_history_${customer.id}_${System.currentTimeMillis()}.pdf"
+            val pFile = File(context.filesDir, pFileName)
+            FileOutputStream(pFile).use { outPdf ->
+                pdfDocument.writeTo(outPdf)
+                outPdf.flush()
+            }
+            pdfFile = pFile
+            pdfUri = FileProvider.getUriForFile(context, "${com.example.BuildConfig.APPLICATION_ID}.fileprovider", pFile)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        } finally {
+            try {
+                pdfDocument.close()
+            } catch (_: Exception) {}
+        }
+
+        // 2. Separate PNG Generation strictly for in-app dialog image preview
+        val pngFileName = "treatment_history_${customer.id}_${System.currentTimeMillis()}.png"
+        val pngFile = File(context.filesDir, pngFileName)
         val bitmap = Bitmap.createBitmap(width, totalCanvasHeight, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
+        val bitmapCanvas = Canvas(bitmap)
+        renderPatientTreatmentHistoryToCanvas(
+            canvas = bitmapCanvas,
+            customer = customer,
+            filteredMeds = filteredMeds,
+            dateFilterLabel = dateFilterLabel,
+            totalRecords = totalRecords,
+            totalCost = totalCost,
+            resolvedPharmacyName = resolvedPharmacyName,
+            resolvedPharmacistName = resolvedPharmacistName,
+            resolvedBranchId = resolvedBranchId,
+            resolvedBranchPhone = resolvedBranchPhone,
+            resolvedBranchEmail = resolvedBranchEmail,
+            width = width
+        )
+        FileOutputStream(pngFile).use { outPng ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, outPng)
+            outPng.flush()
+        }
+        bitmap.recycle()
+        val pngUri = FileProvider.getUriForFile(context, "${com.example.BuildConfig.APPLICATION_ID}.fileprovider", pngFile)
+
+        return PatientHistoryPdfResult(
+            pdfUri = pdfUri ?: pngUri,
+            pdfFile = pdfFile ?: pngFile,
+            pngUri = pngUri,
+            pngFileName = pngFileName,
+            totalRecords = totalRecords,
+            totalCost = totalCost,
+            dateFilterLabel = dateFilterLabel
+        )
+    }
+
+    private fun renderPatientTreatmentHistoryToCanvas(
+        canvas: Canvas,
+        customer: com.example.data.Customer,
+        filteredMeds: List<com.example.data.CustomerMedication>,
+        dateFilterLabel: String,
+        totalRecords: Int,
+        totalCost: Double,
+        resolvedPharmacyName: String?,
+        resolvedPharmacistName: String?,
+        resolvedBranchId: String?,
+        resolvedBranchPhone: String?,
+        resolvedBranchEmail: String?,
+        width: Int
+    ) {
+        val margin = 80f
+        val contentWidth = width - (2 * margin)
+
+        val sdfTime = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
 
         // Modern Palette
         val colorWhite = Color.WHITE
@@ -594,17 +772,14 @@ object DocumentGenerator {
         // ------------------------------------------------------------------------
         // 1. TOP HEADER (BRAND LOGO + METADATA)
         // ------------------------------------------------------------------------
-        // Medical Cross Logo Icon
         val logoCenterX = margin + 35f
         val logoCenterY = yPos + 35f
         val logoPath = Path().apply {
-            // Rounded medical cross contour
             addRoundRect(RectF(logoCenterX - 28f, logoCenterY - 12f, logoCenterX + 28f, logoCenterY + 12f), 8f, 8f, Path.Direction.CW)
             addRoundRect(RectF(logoCenterX - 12f, logoCenterY - 28f, logoCenterX + 12f, logoCenterY + 28f), 8f, 8f, Path.Direction.CW)
         }
         canvas.drawPath(logoPath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealHeader; style = Paint.Style.FILL })
 
-        // Heartbeat line inside cross
         val pulsePath = Path().apply {
             moveTo(logoCenterX - 18f, logoCenterY)
             lineTo(logoCenterX - 8f, logoCenterY)
@@ -615,14 +790,12 @@ object DocumentGenerator {
         }
         canvas.drawPath(pulsePath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorWhite; style = Paint.Style.STROKE; strokeWidth = 3.5f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND })
 
-        // Brand Name
         paintTextDark.textSize = 34f
         canvas.drawText("CAREFLUX", margin + 80f, yPos + 30f, paintTextDark)
 
         val paintBrandSub = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealHeader; typeface = typeBold; textSize = 16f }
         canvas.drawText("CLINICAL PHARMACY", margin + 80f, yPos + 55f, paintBrandSub)
 
-        // Top Right Generated Date
         val metaDividerX = width - margin - 260f
         canvas.drawLine(metaDividerX, yPos + 10f, metaDividerX, yPos + 60f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorBorder; strokeWidth = 2f })
 
@@ -644,7 +817,6 @@ object DocumentGenerator {
         val reportRef = "REPORT-HIST-${customer.id}-${System.currentTimeMillis().toString().takeLast(5)}"
         canvas.drawText("NDPA Compliant Patient Record • Ref: $reportRef", margin, yPos + 110f, paintTextMuted)
 
-        // Right side Pill Container for Date Filter Scope
         val pillWidth = 420f
         val pillHeight = 85f
         val pillLeft = width - margin - pillWidth
@@ -654,11 +826,9 @@ object DocumentGenerator {
         canvas.drawRoundRect(pillRect, 24f, 24f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealLightBg; style = Paint.Style.FILL })
         canvas.drawRoundRect(pillRect, 24f, 24f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealLightBorder; style = Paint.Style.STROKE; strokeWidth = 2f })
 
-        // Calendar Icon inside Pill
         val calCx = pillLeft + 45f
         val calCy = pillTop + 42f
         canvas.drawCircle(calCx, calCy, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorWhite; style = Paint.Style.FILL })
-        // Calendar icon graphics
         canvas.drawRoundRect(RectF(calCx - 12f, calCy - 10f, calCx + 12f, calCy + 12f), 4f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealHeader; style = Paint.Style.STROKE; strokeWidth = 2.5f })
         canvas.drawLine(calCx - 12f, calCy - 3f, calCx + 12f, calCy - 3f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealHeader; strokeWidth = 2f })
 
@@ -671,33 +841,28 @@ object DocumentGenerator {
         yPos += 160f
 
         // ------------------------------------------------------------------------
-        // 3. PATIENT PROFILE CARD (CARD WITH AVATAR & 3 COLUMNS)
+        // 3. PATIENT PROFILE CARD
         // ------------------------------------------------------------------------
         val profileRect = RectF(margin, yPos, width - margin, yPos + 220f)
         canvas.drawRoundRect(profileRect, 20f, 20f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorCardBg; style = Paint.Style.FILL })
         canvas.drawRoundRect(profileRect, 20f, 20f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorBorder; style = Paint.Style.STROKE; strokeWidth = 1.5f })
 
-        // Avatar Icon Circle on Left
         val avCx = profileRect.left + 50f
         val avCy = profileRect.top + 50f
         canvas.drawCircle(avCx, avCy, 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealLightBg; style = Paint.Style.FILL })
-        // Person icon inside circle
         canvas.drawCircle(avCx, avCy - 8f, 9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealHeader; style = Paint.Style.STROKE; strokeWidth = 2.5f })
         val bodyPath = Path().apply {
             addArc(RectF(avCx - 16f, avCy + 2f, avCx + 16f, avCy + 26f), 180f, 180f)
         }
         canvas.drawPath(bodyPath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealHeader; style = Paint.Style.STROKE; strokeWidth = 2.5f })
 
-        // Section Title: PATIENT PROFILE
         val paintSecTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealHeader; typeface = typeBold; textSize = 18f }
         canvas.drawText("PATIENT PROFILE", profileRect.left + 95f, profileRect.top + 56f, paintSecTitle)
 
-        // 3 Columns Layout inside Profile Box
         val col1X = profileRect.left + 95f
         val col2X = profileRect.left + 480f
         val col3X = profileRect.left + 860f
 
-        // Vertical dividers inside Card
         canvas.drawLine(profileRect.left + 440f, profileRect.top + 80f, profileRect.left + 440f, profileRect.bottom - 30f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorBorder; strokeWidth = 1.5f })
         canvas.drawLine(profileRect.left + 820f, profileRect.top + 80f, profileRect.left + 820f, profileRect.bottom - 30f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorBorder; strokeWidth = 1.5f })
 
@@ -708,11 +873,11 @@ object DocumentGenerator {
         paintTextMuted.textSize = 15f
         canvas.drawText("Name", col1X, row1Y, paintTextMuted)
         paintTextDark.textSize = 21f
-        canvas.drawText(customer.name, col1X, row1Y + 28f, paintTextDark)
+        canvas.drawText(customer.name.ifBlank { "Not specified" }, col1X, row1Y + 28f, paintTextDark)
 
         canvas.drawText("Phone", col1X, row2Y, paintTextMuted)
         paintTextDark.textSize = 20f
-        canvas.drawText(customer.phoneNumber.ifBlank { "N/A" }, col1X, row2Y + 28f, paintTextDark)
+        canvas.drawText(customer.phoneNumber.ifBlank { "Not provided" }, col1X, row2Y + 28f, paintTextDark)
 
         // Column 2: Age/Gender & Email
         canvas.drawText("Age / Gender", col2X, row1Y, paintTextMuted)
@@ -721,13 +886,21 @@ object DocumentGenerator {
 
         canvas.drawText("Email", col2X, row2Y, paintTextMuted)
         paintTextDark.textSize = 19f
-        val truncatedEmail = if (customer.email.length > 28) customer.email.take(26) + "..." else customer.email.ifBlank { "N/A" }
+        val truncatedEmail = if (customer.email.length > 28) customer.email.take(26) + "..." else customer.email.ifBlank { "Not provided" }
         canvas.drawText(truncatedEmail, col2X, row2Y + 28f, paintTextDark)
 
         // Column 3: Location & NDPA Consent
         canvas.drawText("Location", col3X, row1Y, paintTextMuted)
         paintTextDark.textSize = 20f
-        val locationText = if (customer.city.isNotBlank()) "${customer.city}, ${customer.state}" else "Ikeja, Lagos"
+        val locationText = if (customer.city.isNotBlank() && customer.state.isNotBlank()) {
+            "${customer.city}, ${customer.state}"
+        } else if (customer.city.isNotBlank()) {
+            customer.city
+        } else if (customer.state.isNotBlank()) {
+            customer.state
+        } else {
+            "Not specified"
+        }
         canvas.drawText(locationText, col3X, row1Y + 28f, paintTextDark)
 
         canvas.drawText("NDPA Privacy Consent", col3X, row2Y, paintTextMuted)
@@ -737,10 +910,10 @@ object DocumentGenerator {
         yPos += 250f
 
         // ------------------------------------------------------------------------
-        // 4. METRIC KPI STAT CARDS (3 CARDS IN A ROW)
+        // 4. METRIC KPI STAT CARDS
         // ------------------------------------------------------------------------
         val kpiGap = 25f
-        val kpiCardWidth = (contentWidth - (2 * kpiGap)) / 3f // ~396f
+        val kpiCardWidth = (contentWidth - (2 * kpiGap)) / 3f
         val kpiHeight = 135f
 
         // Card 1: Total Meds Dispensed
@@ -751,7 +924,6 @@ object DocumentGenerator {
         val c1Cx = k1Rect.left + 50f
         val c1Cy = k1Rect.top + 67f
         canvas.drawCircle(c1Cx, c1Cy, 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealLightBg; style = Paint.Style.FILL })
-        // Pill Bottle Icon
         canvas.drawRoundRect(RectF(c1Cx - 10f, c1Cy - 12f, c1Cx + 10f, c1Cy + 14f), 4f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealHeader; style = Paint.Style.STROKE; strokeWidth = 2.5f })
         canvas.drawRect(RectF(c1Cx - 12f, c1Cy - 16f, c1Cx + 12f, c1Cy - 12f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealHeader; style = Paint.Style.FILL })
 
@@ -770,7 +942,6 @@ object DocumentGenerator {
         val c2Cx = k2Rect.left + 50f
         val c2Cy = k2Rect.top + 67f
         canvas.drawCircle(c2Cx, c2Cy, 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealLightBg; style = Paint.Style.FILL })
-        // Naira Symbol Icon
         val paintNaira = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealHeader; typeface = typeBold; textSize = 26f }
         canvas.drawText("₦", c2Cx - 10f, c2Cy + 9f, paintNaira)
 
@@ -787,7 +958,6 @@ object DocumentGenerator {
         val c3Cx = k3Rect.left + 50f
         val c3Cy = k3Rect.top + 67f
         canvas.drawCircle(c3Cx, c3Cy, 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorAmberLightBg; style = Paint.Style.FILL })
-        // Refresh / Cycle Icon
         val refreshPath = Path().apply {
             addArc(RectF(c3Cx - 14f, c3Cy - 14f, c3Cx + 14f, c3Cy + 14f), 45f, 270f)
         }
@@ -804,10 +974,8 @@ object DocumentGenerator {
         // ------------------------------------------------------------------------
         // 5. CHRONOLOGICAL TREATMENT & MEDICATION HISTORY TABLE
         // ------------------------------------------------------------------------
-        // Section Icon + Header Title
         val secIconX = margin + 18f
         val secIconY = yPos + 18f
-        // Clipboard icon
         canvas.drawRoundRect(RectF(secIconX - 12f, secIconY - 14f, secIconX + 12f, secIconY + 16f), 4f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealHeader; style = Paint.Style.STROKE; strokeWidth = 2.5f })
         canvas.drawRect(RectF(secIconX - 6f, secIconY - 17f, secIconX + 6f, secIconY - 12f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealHeader; style = Paint.Style.FILL })
 
@@ -816,8 +984,7 @@ object DocumentGenerator {
 
         yPos += 45f
 
-        // Table Header Row Box
-        val thRect = RectF(margin, yPos, width - margin, yPos + tableHeaderHeight)
+        val thRect = RectF(margin, yPos, width - margin, yPos + 65f)
         canvas.drawRoundRect(thRect, 12f, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealHeader; style = Paint.Style.FILL })
 
         val thPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorWhite; typeface = typeBold; textSize = 17f }
@@ -833,8 +1000,9 @@ object DocumentGenerator {
         canvas.drawText("COST (₦)", cCost, yPos + 40f, thPaint)
         canvas.drawText("CYCLE STATUS", cStatus, yPos + 40f, thPaint)
 
-        yPos += tableHeaderHeight
+        yPos += 65f
 
+        val rowHeight = 85f
         if (filteredMeds.isEmpty()) {
             val emptyRect = RectF(margin, yPos, width - margin, yPos + 120f)
             canvas.drawRect(emptyRect, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorCardBg; style = Paint.Style.FILL })
@@ -859,7 +1027,6 @@ object DocumentGenerator {
                 paintTextMedium.textSize = 19f
                 canvas.drawText(dateStr, cDate, yPos + 50f, paintTextMedium)
 
-                // Medication Name formatting
                 val rawMedName = med.medicationName
                 val hasSubName = rawMedName.contains("(") && rawMedName.contains(")")
                 if (hasSubName) {
@@ -890,18 +1057,15 @@ object DocumentGenerator {
         yPos += 50f
 
         // ------------------------------------------------------------------------
-        // 6. CLINICAL DATASET CERTIFICATION & NDPA SEAL FOOTER BOX
+        // 6. CLINICAL DATASET CERTIFICATION & FOOTER BOX
         // ------------------------------------------------------------------------
         val fRect = RectF(margin, yPos, width - margin, yPos + 190f)
         canvas.drawRoundRect(fRect, 20f, 20f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorCardBg; style = Paint.Style.FILL })
         canvas.drawRoundRect(fRect, 20f, 20f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorBorder; style = Paint.Style.STROKE; strokeWidth = 1.5f })
 
-        // Ribbon Seal Badge Icon on Left
         val sealCx = fRect.left + 70f
         val sealCy = fRect.top + 80f
-        // Badge Circle
         canvas.drawCircle(sealCx, sealCy, 32f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealPrimary; style = Paint.Style.FILL })
-        // Checkmark inside seal
         val checkPath = Path().apply {
             moveTo(sealCx - 12f, sealCy)
             lineTo(sealCx - 4f, sealCy + 9f)
@@ -909,7 +1073,6 @@ object DocumentGenerator {
         }
         canvas.drawPath(checkPath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorWhite; style = Paint.Style.STROKE; strokeWidth = 4f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND })
 
-        // Ribbon Tails below badge
         val ribbonPath1 = Path().apply {
             moveTo(sealCx - 18f, sealCy + 24f)
             lineTo(sealCx - 28f, sealCy + 55f)
@@ -925,77 +1088,31 @@ object DocumentGenerator {
         canvas.drawPath(ribbonPath1, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealHeader; style = Paint.Style.FILL })
         canvas.drawPath(ribbonPath2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTealHeader; style = Paint.Style.FILL })
 
-        // Col 1: Certification Info
         val fCol1X = fRect.left + 140f
         val fy = fRect.top + 45f
 
         paintSecTitle.textSize = 20f
-        canvas.drawText("CLINICAL DATASET CERTIFICATION & NDPA SEAL", fCol1X, fy, paintSecTitle)
+        canvas.drawText("CLINICAL DATASET CERTIFICATION", fCol1X, fy, paintSecTitle)
 
         paintTextMedium.textSize = 17f
-        canvas.drawText("Issued By: $resolvedPharmacyName", fCol1X, fy + 35f, paintTextMedium)
+        canvas.drawText("Issued By: ${resolvedPharmacyName ?: "Not available"}", fCol1X, fy + 35f, paintTextMedium)
         paintTextMuted.textSize = 16f
-        val branchCode = customer.branchId.ifBlank { prefs.getString("cached_branch_id", "CFX-DISP") ?: "CFX-DISP" }
-        canvas.drawText("Licensed Dispensary Node #$branchCode", fCol1X, fy + 65f, paintTextMuted)
-        canvas.drawText("Dispensing Pharmacist: $resolvedPharmacistName", fCol1X, fy + 95f, paintTextMuted)
+        val branchLine = if (!resolvedBranchId.isNullOrBlank()) "Branch Node #$resolvedBranchId" else "Branch Node: Not available"
+        canvas.drawText(branchLine, fCol1X, fy + 65f, paintTextMuted)
+        canvas.drawText("Dispensing Pharmacist: ${resolvedPharmacistName ?: "Not available"}", fCol1X, fy + 95f, paintTextMuted)
 
-        // Divider Line
         val fDivX = fRect.left + 720f
         canvas.drawLine(fDivX, fRect.top + 30f, fDivX, fRect.bottom - 30f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorBorder; strokeWidth = 1.5f })
 
-        // Col 2: Encryption & Support Line
         val fCol2X = fRect.left + 760f
         paintTextMuted.textSize = 16f
         canvas.drawText("This PDF document is encrypted & validated", fCol2X, fy + 15f, paintTextMuted)
         canvas.drawText("under NDPA 2023 regulations.", fCol2X, fy + 42f, paintTextMuted)
 
-        canvas.drawText("Support Line: +234 814 757 8314", fCol2X, fy + 82f, paintTextMuted)
-        canvas.drawText("Email: clinical@careflux.com", fCol2X, fy + 108f, paintTextMuted)
-
-        // Save Bitmap as PNG (for fast in-app preview)
-        val pngFileName = "treatment_history_${customer.id}_${System.currentTimeMillis()}.png"
-        val pngFile = File(context.filesDir, pngFileName)
-        val outPng = FileOutputStream(pngFile)
-        bitmap.compress(Bitmap.CompressFormat.PNG, 100, outPng)
-        outPng.flush()
-        outPng.close()
-        val pngUri = FileProvider.getUriForFile(context, "${com.example.BuildConfig.APPLICATION_ID}.fileprovider", pngFile)
-
-        // Save native PDF file using PdfDocument
-        var pdfFile: File? = null
-        var pdfUri: Uri? = null
-
-        try {
-            val pdfDocument = android.graphics.pdf.PdfDocument()
-            val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(width, totalCanvasHeight, 1).create()
-            val page = pdfDocument.startPage(pageInfo)
-
-            page.canvas.drawBitmap(bitmap, 0f, 0f, null)
-            pdfDocument.finishPage(page)
-
-            val pFileName = "treatment_history_${customer.id}_${System.currentTimeMillis()}.pdf"
-            val pFile = File(context.filesDir, pFileName)
-            val outPdf = FileOutputStream(pFile)
-            pdfDocument.writeTo(outPdf)
-            outPdf.flush()
-            outPdf.close()
-            pdfDocument.close()
-
-            pdfFile = pFile
-            pdfUri = FileProvider.getUriForFile(context, "${com.example.BuildConfig.APPLICATION_ID}.fileprovider", pFile)
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-
-        return PatientHistoryPdfResult(
-            pdfUri = pdfUri ?: pngUri,
-            pdfFile = pdfFile ?: pngFile,
-            pngUri = pngUri,
-            pngFileName = pngFileName,
-            totalRecords = totalRecords,
-            totalCost = totalCost,
-            dateFilterLabel = dateFilterLabel
-        )
+        val suppPhone = resolvedBranchPhone ?: "Not available"
+        val suppEmail = resolvedBranchEmail ?: "Not available"
+        canvas.drawText("Support Line: $suppPhone", fCol2X, fy + 82f, paintTextMuted)
+        canvas.drawText("Email: $suppEmail", fCol2X, fy + 108f, paintTextMuted)
     }
 }
 
