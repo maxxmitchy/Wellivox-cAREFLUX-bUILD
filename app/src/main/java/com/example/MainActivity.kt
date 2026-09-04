@@ -1581,92 +1581,17 @@ fun PharmacyRootScreen(
                         initialSubTab = activeSubTab,
                         highlightTaskId = highlightTaskId
                     )
-                    "cart" -> CartTabContent(
+                    "cart" -> com.example.ui.pos.DispenseScreen(
                         cartItems = cartItems,
                         deliveryFeeString = deliveryFeeString,
                         customers = customers,
                         onDeliveryFeeChange = { viewModel.setDeliveryFee(it) },
                         onRemoveItem = { viewModel.removeFromCart(it) },
+                        onQuantityChange = { id, qty -> viewModel.updateCartItemQuantity(id, qty) },
                         onNeedRefillChange = { id, need -> viewModel.updateCartItemNeedsRefill(id, need) },
-                        onCheckout = { customer, total, fileName, isInvoice, status, overrideReason, prescribingDoctor, prescriptionRef ->
-                            scope.launch {
-                                val checkoutResult = viewModel.completeCheckout(
-                                    cartItems = cartItems,
-                                    customer = customer,
-                                    overrideReason = overrideReason,
-                                    prescribingDoctor = prescribingDoctor,
-                                    prescriptionRef = prescriptionRef,
-                                    paymentStatus = status,
-                                    isInvoice = isInvoice
-                                )
-                                if (checkoutResult.isSuccess) {
-                                    val completedTx = checkoutResult.getOrNull()
-                                    if (fileName.isNotEmpty()) {
-                                        viewModel.addReceipt(
-                                            customerName = customer?.name ?: "Guest",
-                                            totalAmount = total,
-                                            imageFileName = fileName,
-                                            isInvoice = isInvoice,
-                                            paymentStatus = status,
-                                            clientTransactionId = completedTx?.clientTransactionId
-                                        )
-                                    }
-                                    if (customer != null) {
-                                        // Assign everything to customer treatment history on finalize
-                                        val nowMs = System.currentTimeMillis()
-                                        for (item in cartItems) {
-                                            val rawName = item.inventoryItem.name
-                                            val dosage = item.inventoryItem.dosage.trim()
-                                            val formattedName = if (dosage.isNotBlank() && !dosage.equals("N/A", ignoreCase = true) && !rawName.contains(dosage, ignoreCase = true)) {
-                                                "$rawName $dosage"
-                                            } else {
-                                                rawName
-                                            }
-                                            val cycleDays = if (item.needsRefill) 30 else 0
-                                            val nextRefill = if (item.needsRefill) nowMs + (30L * 24 * 60 * 60 * 1000) else nowMs
-                                            viewModel.addCustomerMedication(
-                                                customerId = customer.id,
-                                                invItemId = item.inventoryItem.id,
-                                                medName = formattedName,
-                                                customDosage = item.inventoryItem.dosage.ifBlank { "Standard Dosage" } + " (Qty: ${item.quantity})",
-                                                cost = item.inventoryItem.price * item.quantity,
-                                                cycleDays = cycleDays,
-                                                nextRefill = nextRefill,
-                                                dateAdded = nowMs
-                                            )
-                                        }
-                                        Toast.makeText(context, "Saved items to ${customer.name}'s treatment history", Toast.LENGTH_SHORT).show()
-                                        if (customer.phoneNumber.isNotEmpty()) {
-                                            val itemsSummary = cartItems.joinToString(", ") { "${it.inventoryItem.name} (x${it.quantity})" }
-                                            val result = viewModel.sendTwilioDispenseConfirmation(
-                                                patientName = customer.name,
-                                                phone = customer.phoneNumber,
-                                                itemsSummary = itemsSummary,
-                                                amount = total
-                                            )
-                                            when (result) {
-                                                is com.example.util.TwilioMessagingManager.DispatchResult.Success -> {
-                                                    Toast.makeText(context, "Dispense Receipt sent via ${result.channel}!", Toast.LENGTH_LONG).show()
-                                                }
-                                                is com.example.util.TwilioMessagingManager.DispatchResult.Blocked -> {
-                                                    android.util.Log.w("DispenseNotice", "Receipt blocked: ${result.reason}")
-                                                }
-                                                is com.example.util.TwilioMessagingManager.DispatchResult.Failed -> {
-                                                    android.util.Log.e("DispenseNotice", "Twilio receipt dispatch failed: ${result.error}")
-                                                }
-                                            }
-                                        }
-                                    }
-                                    viewModel.clearCart()
-                                    activeTab = "inventory"
-                                    Toast.makeText(context, "Checkout completed successfully!", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    val err = checkoutResult.exceptionOrNull()?.localizedMessage ?: "Checkout failed"
-                                    Toast.makeText(context, "Checkout Failed: $err. Stock was not modified.", Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        },
                         onClearCart = { viewModel.clearCartAndRestoreStock() },
+                        onNavigateToStock = { activeTab = "inventory" },
+                        inventory = inventory,
                         context = context,
                         viewModel = viewModel
                     )
