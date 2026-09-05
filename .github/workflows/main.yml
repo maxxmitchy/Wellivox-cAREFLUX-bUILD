@@ -3,6 +3,15 @@ name: Build Android APK
 on:
   push:
     branches: [ "main" ]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradle.properties"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle/libs.versions.toml"
+      - "**/*.gradle"
+      - "**/*.gradle.kts"
   workflow_dispatch: # This allows you to run the build manually
 
 jobs:
