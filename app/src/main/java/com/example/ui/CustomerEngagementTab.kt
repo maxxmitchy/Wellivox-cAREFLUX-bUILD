@@ -58,7 +58,10 @@ enum class CampaignType {
 }
 
 @Composable
-fun CustomerEngagementTab(viewModel: PharmacyViewModel) {
+fun CustomerEngagementTab(
+    viewModel: PharmacyViewModel,
+    onNavigateToWorkspace: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     
@@ -901,103 +904,59 @@ fun CustomerEngagementTab(viewModel: PharmacyViewModel) {
                                 
                                 Button(
                                     onClick = {
-                                        // Trigger dispatch simulation
                                         scope.launch {
                                             isSimulatingDispatch = true
                                             dispatchProgress = 0f
-                                            
-                                            // Process target list and trigger real ViewModel SMS entries
+
+                                            val branchId = viewModel.getActiveBranchId()
+                                            val userUid = viewModel.getCurrentUserUid()
+
+                                            if (branchId.isBlank() || userUid.isBlank()) {
+                                                isSimulatingDispatch = false
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "Authentication required: Active branch and verified user identity must be present before staging messages.",
+                                                    android.widget.Toast.LENGTH_LONG
+                                                ).show()
+                                                return@launch
+                                            }
+
+                                            // Process target list and stage as Drafts into the authoritative Communication Workspace
                                             val activeTargets = campaign.targetCustomers.filter { customer ->
                                                 val isIncluded = includedCustomers[customer.id] ?: true
                                                 val isFatigueExcluded = fatigueExcludedNames.contains(customer.name)
                                                 isIncluded && !isFatigueExcluded
                                             }
 
-                                            val batchMessageContent = "${campaign.title} • $templateText"
-
-                                            val isOnlineNow = viewModel.isOnline.value
-                                            val branchId = viewModel.getActiveBranchId().ifBlank { "BRANCH_DEFAULT" }
-                                            val userUid = viewModel.getCurrentUserUid().ifBlank { "USR_PHARMACIST_ACTIVE" }
-
-                                            var successCount = 0
+                                            var stagedCount = 0
                                             activeTargets.forEachIndexed { index, customer ->
                                                 val customizedText = templateText.replace("[Name]", customer.name)
                                                 val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(customer.phoneNumber)
                                                 val txId = "TX_${UUID.randomUUID().toString().take(12)}"
                                                 val globalId = "MSG_${UUID.randomUUID().toString().take(12)}"
 
-                                                if (isOnlineNow) {
-                                                    val request = com.example.transport.OutboundMessageRequest(
-                                                        globalId = globalId,
-                                                        clientTransactionId = txId,
-                                                        branchId = branchId,
-                                                        originatingUserUid = userUid,
-                                                        recipientPhone = cleanPhone,
-                                                        messageContent = customizedText,
-                                                        channel = "WhatsApp",
-                                                        messageType = campaign.type.name
-                                                    )
-                                                    try {
-                                                        val result = viewModel.repository.executeOutboundMessageDispatch(request)
-                                                        if (result is com.example.transport.TransportDispatchResult.Success) {
-                                                            successCount++
-                                                        }
-                                                    } catch (e: Exception) {
-                                                        e.printStackTrace()
-                                                    }
-                                                } else {
-                                                    // Device is offline: Queue locally in Outbox + Room. Never claim sent!
-                                                    val outboxPayload = org.json.JSONObject().apply {
-                                                        put("action", "INITIATE")
-                                                        put("globalId", globalId)
-                                                        put("clientTransactionId", txId)
-                                                        put("branchId", branchId)
-                                                        put("originatingUserUid", userUid)
-                                                        put("recipientPhone", cleanPhone)
-                                                        put("messageContent", customizedText)
-                                                        put("channel", "WhatsApp")
-                                                        put("messageType", campaign.type.name)
-                                                        put("deliveryStatus", "QUEUED")
-                                                        put("timestamp", System.currentTimeMillis())
-                                                    }
-                                                    val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                                                        entityType = "OUTBOUND_MESSAGE",
-                                                        entityId = globalId,
-                                                        operationType = "UPSERT",
-                                                        payloadJson = outboxPayload.toString(),
-                                                        branchId = branchId,
-                                                        clientTransactionId = txId,
-                                                        originatingUserUid = userUid
-                                                    )
-                                                    val logEntity = OutboundSmsLog(
-                                                        globalId = globalId,
-                                                        clientTransactionId = txId,
-                                                        branchId = branchId,
-                                                        originatingUserUid = userUid,
-                                                        recipientPhone = cleanPhone,
-                                                        messageContent = customizedText,
-                                                        deliveryStatus = "QUEUED",
-                                                        channel = "WhatsApp",
-                                                        messageType = campaign.type.name,
-                                                        timestamp = System.currentTimeMillis()
-                                                    )
-                                                    try {
-                                                        viewModel.repository.queueOutboundMessageOffline(
-                                                            messageLog = logEntity,
-                                                            branchId = branchId,
-                                                            userUid = userUid,
-                                                            clientTransactionId = txId,
-                                                            outboxRecord = outboxRecord
-                                                        )
-                                                    } catch (e: Exception) {
-                                                        e.printStackTrace()
-                                                    }
-                                                }
+                                                // Governed Lifecycle: All communications MUST enter as DRAFT requiring clinical review and approval
+                                                val draft = com.example.data.communication.CommunicationDraftItem(
+                                                    id = "DRAFT_CAMP_${UUID.randomUUID().toString().take(10)}",
+                                                    globalId = globalId,
+                                                    clientTransactionId = txId,
+                                                    branchId = branchId,
+                                                    originatingUserUid = userUid,
+                                                    customerId = customer.id,
+                                                    customerName = customer.name,
+                                                    phoneNumber = cleanPhone,
+                                                    messageContent = customizedText,
+                                                    channel = "WhatsApp",
+                                                    messageType = campaign.type.name,
+                                                    status = com.example.data.communication.CommunicationStatus.DRAFT
+                                                )
+                                                viewModel.saveCommunicationDraft(draft)
+                                                stagedCount++
                                                 dispatchProgress = (index + 1).toFloat() / activeTargets.size
                                             }
 
                                             isSimulatingDispatch = false
-                                            lastDispatchedCount = activeTargets.size
+                                            lastDispatchedCount = stagedCount
                                             lastDispatchedCampaignTitle = campaign.title
                                             selectedCampaign = null
                                             showDispatchSuccessOverlay = true
@@ -1009,8 +968,8 @@ fun CustomerEngagementTab(viewModel: PharmacyViewModel) {
                                     modifier = Modifier.height(36.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Icon(Icons.Filled.Send, null, modifier = Modifier.size(12.dp), tint = Color.Black)
-                                        Text("Dispatch Campaign", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Icon(Icons.Filled.Edit, null, modifier = Modifier.size(12.dp), tint = Color.Black)
+                                        Text("Stage in Communication Workspace", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -1021,7 +980,7 @@ fun CustomerEngagementTab(viewModel: PharmacyViewModel) {
         }
     }
 
-    // --- BROADCAST DISPATCH SUCCESS BANNER ---
+    // --- BROADCAST STAGE SUCCESS BANNER ---
     if (showDispatchSuccessOverlay) {
         Dialog(
             onDismissRequest = { showDispatchSuccessOverlay = false }
@@ -1046,23 +1005,36 @@ fun CustomerEngagementTab(viewModel: PharmacyViewModel) {
                         Icon(Icons.Filled.Check, "Success", tint = OKGreen, modifier = Modifier.size(24.dp))
                     }
                     
-                    Text("Campaign Dispatched", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TealTertiary)
+                    Text("Campaign Drafts Staged", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TealTertiary)
                     
                     Text(
-                        text = "Successfully sent $lastDispatchedCount packages for '$lastDispatchedCampaignTitle' over the Twilio Multi-Channel cloud gateway. Delivery logs added.",
+                        text = "Successfully staged $lastDispatchedCount messages for '$lastDispatchedCampaignTitle' as Drafts in the Communication Workspace. In accordance with clinical governance, all patient communications require clinical review and pharmacist approval prior to transmission.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SlateTextMedium,
                         lineHeight = 16.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                     
-                    Button(
+                    if (onNavigateToWorkspace != null) {
+                        Button(
+                            onClick = {
+                                showDispatchSuccessOverlay = false
+                                onNavigateToWorkspace()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth().height(36.dp)
+                        ) {
+                            Text("Open Communication Workspace", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    OutlinedButton(
                         onClick = { showDispatchSuccessOverlay = false },
-                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth().height(36.dp)
                     ) {
-                        Text("Done", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Done", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }

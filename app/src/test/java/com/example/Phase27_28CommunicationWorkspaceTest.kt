@@ -133,6 +133,7 @@ class Phase27_28CommunicationWorkspaceTest {
             channel = "SMS",
             messageType = "Refill Due",
             branchId = branchA,
+            originatingUserUid = pharmacistUid,
             status = CommunicationStatus.DRAFT
         )
         viewModel.saveCommunicationDraft(draft)
@@ -170,6 +171,7 @@ class Phase27_28CommunicationWorkspaceTest {
             channel = "SMS",
             messageType = "Refill Due",
             branchId = branchA,
+            originatingUserUid = pharmacistUid,
             status = CommunicationStatus.DRAFT
         )
         viewModel.saveCommunicationDraft(draft)
@@ -212,6 +214,7 @@ class Phase27_28CommunicationWorkspaceTest {
             channel = "SMS",
             messageType = "Clinical Follow-up",
             branchId = branchA,
+            originatingUserUid = pharmacistUid,
             status = CommunicationStatus.APPROVED,
             approvedByName = "Dr. Amaka Pharmacist"
         )
@@ -219,14 +222,16 @@ class Phase27_28CommunicationWorkspaceTest {
         ShadowLooper.idleMainLooper()
 
         var dispatchCompleted = false
+        var dispatchSuccess = false
         var resultMsg: String? = null
         viewModel.dispatchCommunication(draft.id) { success, msg ->
             dispatchCompleted = true
+            dispatchSuccess = success
             resultMsg = msg
         }
         waitForCondition { dispatchCompleted }
 
-        assertTrue("Dispatch should complete: $resultMsg", dispatchCompleted)
+        assertTrue("Dispatch should complete successfully: $resultMsg", dispatchSuccess)
 
         // Verify draft state updated to SENT
         val updatedDraft = viewModel.communicationDrafts.value.first { it.id == draft.id }
@@ -260,6 +265,7 @@ class Phase27_28CommunicationWorkspaceTest {
             channel = "WhatsApp",
             messageType = "General",
             branchId = branchA,
+            originatingUserUid = pharmacistUid,
             status = CommunicationStatus.APPROVED,
             approvedByName = "Dr. Amaka Pharmacist"
         )
@@ -267,14 +273,18 @@ class Phase27_28CommunicationWorkspaceTest {
         ShadowLooper.idleMainLooper()
 
         var dispatchCompleted = false
+        var dispatchSuccess = false
         var resultMsg: String? = null
         viewModel.dispatchCommunication(draft.id) { success, msg ->
             dispatchCompleted = true
+            dispatchSuccess = success
             resultMsg = msg
         }
         waitForCondition { dispatchCompleted }
 
-        assertTrue("Offline queuing should complete: $resultMsg", dispatchCompleted)
+        assertTrue("Dispatch callback must be invoked", dispatchCompleted)
+        assertFalse("Offline queueing does not report online dispatch success", dispatchSuccess)
+        assertTrue(resultMsg?.contains("queued in Outbox", ignoreCase = true) == true)
 
         // Verify draft state updated to OFFLINE_PENDING (never claimed as SENT!)
         val updatedDraft = viewModel.communicationDrafts.value.first { it.id == draft.id }
@@ -364,5 +374,225 @@ class Phase27_28CommunicationWorkspaceTest {
         assertTrue(allStatuses.contains(CommunicationStatus.DELIVERED))
         assertTrue(allStatuses.contains(CommunicationStatus.FAILED))
         assertTrue(allStatuses.contains(CommunicationStatus.OFFLINE_PENDING))
+    }
+
+    @Test
+    fun testMissingBranchIdentity_FailsClosed() = runBlocking {
+        // Unset active branch identity
+        viewModel.setActiveBranchIdForTesting("")
+
+        val draft = CommunicationDraftItem(
+            id = "DRAFT_TEST_NO_BRANCH",
+            customerId = 101,
+            customerName = "Tunde Adebayo",
+            phoneNumber = validPhone,
+            messageContent = "Test message missing branch context",
+            channel = "SMS",
+            messageType = "General",
+            branchId = "", // Missing branch lineage
+            status = CommunicationStatus.APPROVED,
+            approvedByName = "Dr. Amaka Pharmacist"
+        )
+        viewModel.saveCommunicationDraft(draft)
+        ShadowLooper.idleMainLooper()
+
+        var resultSuccess: Boolean? = null
+        var errorMsg: String? = null
+        viewModel.dispatchCommunication(draft.id) { success, msg ->
+            resultSuccess = success
+            errorMsg = msg
+        }
+        waitForCondition { resultSuccess != null }
+
+        assertFalse("Dispatch must fail closed without branch identity", resultSuccess == true)
+        assertTrue(errorMsg?.contains("branch", ignoreCase = true) == true)
+        assertEquals(0, mockMessagingProvider.dispatchedSmsRequests.size)
+    }
+
+    @Test
+    fun testMissingUserIdentity_FailsClosed() = runBlocking {
+        // Unset authenticated user identity
+        viewModel.setCurrentUserUidForTesting("")
+
+        val draft = CommunicationDraftItem(
+            id = "DRAFT_TEST_NO_USER",
+            customerId = 101,
+            customerName = "Tunde Adebayo",
+            phoneNumber = validPhone,
+            messageContent = "Test message missing authenticated user identity",
+            channel = "SMS",
+            messageType = "General",
+            branchId = branchA,
+            originatingUserUid = "", // Missing originating user lineage
+            status = CommunicationStatus.APPROVED,
+            approvedByName = "Dr. Amaka Pharmacist"
+        )
+        viewModel.saveCommunicationDraft(draft)
+        ShadowLooper.idleMainLooper()
+
+        var resultSuccess: Boolean? = null
+        var errorMsg: String? = null
+        viewModel.dispatchCommunication(draft.id) { success, msg ->
+            resultSuccess = success
+            errorMsg = msg
+        }
+        waitForCondition { resultSuccess != null }
+
+        assertFalse("Dispatch must fail closed without authenticated user identity", resultSuccess == true)
+        assertTrue(errorMsg?.contains("user", ignoreCase = true) == true || errorMsg?.contains("identity", ignoreCase = true) == true)
+        assertEquals(0, mockMessagingProvider.dispatchedSmsRequests.size)
+    }
+
+    @Test
+    fun testProviderFailure_RemainsFailed() = runBlocking {
+        viewModel.setOnlineForTesting(true)
+        mockMessagingProvider.simulatedBehavior = MockMessagingProvider.SimulatedBehavior.TRANSIENT_FAILURE
+
+        val draft = CommunicationDraftItem(
+            id = "DRAFT_TEST_FAIL",
+            customerId = 101,
+            customerName = "Tunde Adebayo",
+            phoneNumber = validPhone,
+            messageContent = "Clinical advisory under network outage",
+            channel = "SMS",
+            messageType = "General",
+            branchId = branchA,
+            originatingUserUid = pharmacistUid,
+            status = CommunicationStatus.APPROVED,
+            approvedByName = "Dr. Amaka Pharmacist"
+        )
+        viewModel.saveCommunicationDraft(draft)
+        ShadowLooper.idleMainLooper()
+
+        var dispatchFinished = false
+        var errorMsg: String? = null
+        viewModel.dispatchCommunication(draft.id) { success, msg ->
+            dispatchFinished = true
+            errorMsg = msg
+        }
+        waitForCondition { dispatchFinished }
+
+        val failedDraft = viewModel.communicationDrafts.value.first { it.id == draft.id }
+        assertEquals(CommunicationStatus.FAILED, failedDraft.status)
+        assertNotNull(failedDraft.errorMessage)
+        assertTrue(failedDraft.isRetryable)
+
+        // Verify Room log is recorded as TRANSIENT_FAILED and never claimed SENT
+        val logs = dao.getAllSmsLogs().first()
+        val latestLog = logs.firstOrNull { it.clientTransactionId == draft.clientTransactionId }
+        assertNotNull(latestLog)
+        assertNotEquals("SENT", latestLog?.deliveryStatus?.uppercase())
+    }
+
+    @Test
+    fun testRetryOccursOnlyForRetryableFailures() = runBlocking {
+        viewModel.setOnlineForTesting(true)
+
+        // 1. Insert permanent failure log in Room
+        val permanentFailedLog = OutboundSmsLog(
+            id = 991,
+            globalId = "MSG_PERM_FAIL",
+            clientTransactionId = "TX_PERM_FAIL",
+            branchId = branchA,
+            originatingUserUid = pharmacistUid,
+            recipientPhone = validPhone,
+            messageContent = "Permanent rejection notice",
+            deliveryStatus = "FAILED", // Permanent terminal failure
+            channel = "SMS",
+            retryCount = 0
+        )
+        dao.insertSmsLog(permanentFailedLog)
+
+        var retryPermanentSuccess: Boolean? = null
+        var retryPermanentMsg: String? = null
+        viewModel.retryCommunicationDispatch(991) { success, msg ->
+            retryPermanentSuccess = success
+            retryPermanentMsg = msg
+        }
+        waitForCondition { retryPermanentSuccess != null }
+
+        assertFalse("Retry on permanently failed message must be rejected", retryPermanentSuccess == true)
+        assertTrue(retryPermanentMsg?.contains("Cannot retry", ignoreCase = true) == true || retryPermanentMsg?.contains("failed", ignoreCase = true) == true)
+
+        // 2. Insert transient failure log in Room
+        val transientFailedLog = OutboundSmsLog(
+            id = 992,
+            globalId = "MSG_TRANSIENT_FAIL",
+            clientTransactionId = "TX_TRANSIENT_FAIL",
+            branchId = branchA,
+            originatingUserUid = pharmacistUid,
+            recipientPhone = validPhone,
+            messageContent = "Transient timeout notice",
+            deliveryStatus = "TRANSIENT_FAILED", // Retryable failure
+            channel = "SMS",
+            retryCount = 0
+        )
+        dao.insertSmsLog(transientFailedLog)
+
+        mockMessagingProvider.simulatedBehavior = MockMessagingProvider.SimulatedBehavior.SUCCESS
+        var retryTransientSuccess: Boolean? = null
+        viewModel.retryCommunicationDispatch(992) { success, _ ->
+            retryTransientSuccess = success
+        }
+        waitForCondition { retryTransientSuccess != null }
+
+        assertTrue("Retry on transient failure should succeed", retryTransientSuccess == true)
+        val retriedLog = dao.getSmsLogById(992)
+        assertEquals("SENT", retriedLog?.deliveryStatus?.uppercase())
+    }
+
+    @Test
+    fun testTemplateGeneration_DoesNotInventUnsupportedFacts() {
+        val presets = com.example.data.communication.ClinicalTemplatePreset.PRESETS
+        assertTrue(presets.isNotEmpty())
+
+        for (preset in presets) {
+            val text = preset.templateText
+            // Verify no unsupported operational or clinical assertions are baked into templates as fact
+            assertFalse("Template '${preset.id}' should not claim verified status as fact", text.contains("is verified", ignoreCase = true))
+            assertFalse("Template '${preset.id}' should not claim replenishment or reserved allocation without proof", text.contains("replenished", ignoreCase = true) && text.contains("reserved", ignoreCase = true))
+            assertFalse("Template '${preset.id}' should not claim consultation today without verification", text.contains("consultation today", ignoreCase = true))
+            assertFalse("Template '${preset.id}' should not claim rigid refill timeline as fact", text.contains("in the next 3 days", ignoreCase = true))
+        }
+    }
+
+    @Test
+    fun testMessageLineageAndIdempotencyPreserved() = runBlocking {
+        viewModel.setOnlineForTesting(true)
+        val customTxId = "TX_IDEMP_TEST_${UUID.randomUUID().toString().take(8)}"
+        val customGlobalId = "MSG_GLOBAL_${UUID.randomUUID().toString().take(8)}"
+
+        val draft = CommunicationDraftItem(
+            id = "DRAFT_LINEAGE_TEST",
+            globalId = customGlobalId,
+            clientTransactionId = customTxId,
+            customerId = 101,
+            customerName = "Tunde Adebayo",
+            phoneNumber = validPhone,
+            messageContent = "Lineage and idempotency verification.",
+            channel = "SMS",
+            messageType = "Refill Due",
+            branchId = branchA,
+            originatingUserUid = pharmacistUid,
+            status = CommunicationStatus.APPROVED,
+            approvedByName = "Dr. Amaka Pharmacist"
+        )
+        viewModel.saveCommunicationDraft(draft)
+        ShadowLooper.idleMainLooper()
+
+        var dispatchDone = false
+        viewModel.dispatchCommunication(draft.id) { _, _ -> dispatchDone = true }
+        waitForCondition { dispatchDone }
+
+        val dispatchedReq = mockMessagingProvider.dispatchedSmsRequests.firstOrNull { it.clientTransactionId == customTxId }
+        assertNotNull("Authoritative transport gateway must receive unchanged clientTransactionId", dispatchedReq)
+        assertEquals(customGlobalId, dispatchedReq?.globalId)
+        assertEquals(branchA, dispatchedReq?.branchId)
+        assertEquals(pharmacistUid, dispatchedReq?.originatingUserUid)
+
+        val recordedLog = dao.getAllSmsLogs().first().firstOrNull { it.clientTransactionId == customTxId }
+        assertNotNull(recordedLog)
+        assertEquals(branchA, recordedLog?.branchId)
+        assertEquals(pharmacistUid, recordedLog?.originatingUserUid)
     }
 }

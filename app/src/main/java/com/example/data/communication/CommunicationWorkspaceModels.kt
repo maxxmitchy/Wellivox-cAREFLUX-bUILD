@@ -84,7 +84,7 @@ data class CommunicationDraftItem(
     val providerMessageId: String? = null,
     val errorMessage: String? = null,
     val isRetryable: Boolean = false,
-    val costEstimate: String = "$0.0075",
+    val costEstimate: String = "Carrier Standard Rate",
     val outboundSmsLogId: Int? = null,
     val associatedAlertId: Int? = null,
     val createdAt: Long = System.currentTimeMillis(),
@@ -93,6 +93,7 @@ data class CommunicationDraftItem(
 
 /**
  * Standard Clinical Templates for Community Pharmacy Patient Engagement.
+ * Templates utilize placeholders only and do not assert unverified clinical or operational facts.
  */
 data class ClinicalTemplatePreset(
     val id: String,
@@ -106,51 +107,51 @@ data class ClinicalTemplatePreset(
         val PRESETS = listOf(
             ClinicalTemplatePreset(
                 id = "tmpl_refill_ready",
-                title = "Prescription Ready for Pickup",
+                title = "Prescription Ready Notice",
                 category = "Ready for Pickup",
                 channelRecommended = "SMS",
-                templateText = "Hello {NAME}, your prescription for {MED} is verified and ready for pickup at Careflux Pharmacy ({BRANCH}). Please bring your valid ID or prescription slip.",
-                description = "Notifies patient that dispensing and pharmacist verification are complete."
+                templateText = "Hello {NAME}, regarding your prescription for {MED} at Careflux Pharmacy ({BRANCH}): please visit our pharmacy for pickup. Please bring your valid ID or prescription slip.",
+                description = "Notification prompting patient for prescription collection."
             ),
             ClinicalTemplatePreset(
                 id = "tmpl_refill_due",
-                title = "Maintenance Refill Due Reminder",
+                title = "Maintenance Refill Reminder",
                 category = "Refill Due",
                 channelRecommended = "SMS",
-                templateText = "Hello {NAME}, your maintenance supply of {MED} at Careflux Pharmacy is due for refill in the next 3 days. Reply YES or call us to reserve your doses.",
-                description = "Proactive adherence prompt for chronic disease maintenance medications."
+                templateText = "Hello {NAME}, this is a reminder regarding your medication {MED} at Careflux Pharmacy ({BRANCH}). Please contact us to review your refill schedule or therapy continuity.",
+                description = "Adherence touchpoint for ongoing maintenance medications."
             ),
             ClinicalTemplatePreset(
                 id = "tmpl_adherence_check",
-                title = "Medication Adherence Check-in",
+                title = "Medication Therapy Check-in",
                 category = "Daily Remind",
                 channelRecommended = "WhatsApp",
-                templateText = "Hi {NAME}, this is Careflux Pharmacy checking in on your experience with {MED}. Remember to take your dose as directed. Reply if you have questions on side effects or administration.",
-                description = "Follow-up touchpoint for newly initiated pharmacotherapy."
+                templateText = "Hello {NAME}, Careflux Pharmacy ({BRANCH}) checking in regarding your medication {MED}. Please reach out to our pharmacist team if you have any questions regarding your administration or regimen.",
+                description = "Follow-up touchpoint for patient pharmacotherapy support."
             ),
             ClinicalTemplatePreset(
                 id = "tmpl_welfare_followup",
-                title = "Post-Consultation Welfare Follow-Up",
+                title = "Care Plan Welfare Follow-Up",
                 category = "Clinical Follow-up",
                 channelRecommended = "WhatsApp",
-                templateText = "Hello {NAME}, your Careflux clinical team is following up after your consultation today. Please monitor your symptom progression and reach out if your condition does not improve.",
-                description = "Clinical continuity of care following pharmacy triage or MTM session."
+                templateText = "Hello {NAME}, Careflux Pharmacy ({BRANCH}) is checking in regarding your care plan. Please feel free to reach out to our pharmacist team if you need clinical guidance or support.",
+                description = "Care continuity follow-up following a clinical interaction."
             ),
             ClinicalTemplatePreset(
                 id = "tmpl_stock_replenished",
-                title = "Medication Stock Shortage Update",
+                title = "Medication Stock Availability Update",
                 category = "Stock Shortage",
                 channelRecommended = "SMS",
-                templateText = "Hello {NAME}, great news! The medication {MED}, previously in shortage, has now been replenished at Careflux ({BRANCH}). We have reserved your requested allocation.",
-                description = "Resolution notification for patients impacted by drug supply shortages."
+                templateText = "Hello {NAME}, regarding your inquiry about {MED} at Careflux Pharmacy ({BRANCH}): please contact our pharmacist desk to check current inventory availability and options.",
+                description = "Follow-up update for patients inquiring about medication supply."
             ),
             ClinicalTemplatePreset(
                 id = "tmpl_general_care",
                 title = "General Clinical Care Advisory",
                 category = "General",
                 channelRecommended = "SMS",
-                templateText = "Hello {NAME}, this is an important health update from Careflux Pharmacy ({BRANCH}). Please contact our pharmacist desk at your earliest convenience regarding your care regimen.",
-                description = "Discreet clinical notice prompting direct patient dialogue."
+                templateText = "Hello {NAME}, this is a health update from Careflux Pharmacy ({BRANCH}). Please contact our pharmacist desk at your earliest convenience regarding your care regimen.",
+                description = "Clinical notice prompting direct patient dialogue."
             )
         )
     }

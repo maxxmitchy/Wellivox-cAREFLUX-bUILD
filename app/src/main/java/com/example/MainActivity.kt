@@ -1606,7 +1606,10 @@ fun PharmacyRootScreen(
                         viewModel = viewModel,
                         onNavigateBack = { activeTab = "dashboard" }
                     )
-                    "customer_engagement" -> com.example.ui.CustomerEngagementTab(viewModel = viewModel)
+                    "customer_engagement" -> com.example.ui.CustomerEngagementTab(
+                        viewModel = viewModel,
+                        onNavigateToWorkspace = { activeTab = "communication_workspace" }
+                    )
                     "ai_content_engine" -> {
                         val aiViewModel: com.example.ui.AIContentEngineViewModel = androidx.lifecycle.viewmodel.compose.viewModel {
                             com.example.ui.AIContentEngineViewModel(viewModel.repository)

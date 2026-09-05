@@ -159,8 +159,17 @@ object TwilioMessagingManager {
         messageType: String = "General",
         medicationIdOrKey: String = "general",
         forceOverrideQuietHours: Boolean = false,
-        templateContentSid: String? = null
+        templateContentSid: String? = null,
+        branchId: String = "",
+        userUid: String = ""
     ): DispatchResult = withContext(Dispatchers.IO) {
+
+        if (branchId.isBlank()) {
+            return@withContext DispatchResult.Failed("Authentication required: Active branch context is missing. Communication cannot be dispatched.")
+        }
+        if (userUid.isBlank()) {
+            return@withContext DispatchResult.Failed("Authentication required: Originating user identity is missing. Communication cannot be dispatched.")
+        }
 
         val cleanPhone = sanitizeE164Phone(rawPhone)
 
@@ -204,8 +213,6 @@ object TwilioMessagingManager {
 
         val globalId = "MSG_${UUID.randomUUID().toString().take(12)}"
         val txId = "TX_${UUID.randomUUID().toString().take(12)}"
-        val branchId = "BRANCH_DEFAULT"
-        val userUid = "USR_PHARMACIST_ACTIVE"
 
         val request = OutboundMessageRequest(
             globalId = globalId,
@@ -235,7 +242,7 @@ object TwilioMessagingManager {
             is TransportDispatchResult.Success -> {
                 val sid = dispatchResult.providerMessageId
                 val status = "sent"
-                val costEst = if (channelUsed == "WhatsApp") "$0.0050" else "$0.0075"
+                val costEst = if (channelUsed == "WhatsApp") "Standard WhatsApp Rate" else "Standard SMS Rate"
 
                 markDispatchRecord(context, cleanPhone, medicationIdOrKey, messageType)
                 incrementDailyMessageCount(context)

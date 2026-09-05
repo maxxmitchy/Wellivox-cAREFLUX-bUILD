@@ -5200,7 +5200,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         providerMessageId = if (obj.has("providerMessageId")) obj.optString("providerMessageId").takeIf { it.isNotBlank() } else null,
                         errorMessage = if (obj.has("errorMessage")) obj.optString("errorMessage").takeIf { it.isNotBlank() } else null,
                         isRetryable = obj.optBoolean("isRetryable", false),
-                        costEstimate = obj.optString("costEstimate", "$0.0075"),
+                        costEstimate = obj.optString("costEstimate", "Carrier Standard Rate"),
                         outboundSmsLogId = if (obj.has("outboundSmsLogId") && !obj.isNull("outboundSmsLogId")) obj.getInt("outboundSmsLogId") else null,
                         associatedAlertId = if (obj.has("associatedAlertId") && !obj.isNull("associatedAlertId")) obj.getInt("associatedAlertId") else null,
                         createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
@@ -5259,10 +5259,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun startNewCommunication(
         customer: com.example.data.Customer? = null,
         alert: com.example.data.CustomerAlert? = null,
-        template: com.example.data.communication.ClinicalTemplatePreset? = null
-    ) {
-        val branch = getActiveBranchId().ifBlank { "BRANCH_DEFAULT" }
-        val userUid = getCurrentUserUid().ifBlank { "USR_PHARMACIST_ACTIVE" }
+        template: com.example.data.communication.ClinicalTemplatePreset? = null,
+        onIdentityError: ((String) -> Unit)? = null
+    ): Boolean {
+        val branch = getActiveBranchId()
+        val userUid = getCurrentUserUid()
+
+        if (branch.isBlank()) {
+            val err = "Active branch context is missing. Select an active branch before initiating communication."
+            onIdentityError?.invoke(err)
+            return false
+        }
+        if (userUid.isBlank()) {
+            val err = "Authenticated user identity is missing. Please sign in to initiate communication."
+            onIdentityError?.invoke(err)
+            return false
+        }
+
         val customerName = customer?.name ?: alert?.customerName ?: ""
         val phone = customer?.phoneNumber ?: alert?.phoneNumber ?: ""
         val initialChannel = template?.channelRecommended ?: "SMS"
@@ -5274,7 +5287,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 .replace("{MED}", alert?.medicationName ?: "your medication")
                 .replace("{BRANCH}", branch)
         } else if (alert != null) {
-            "Hello $customerName, your prescription for ${alert.medicationName} is ready for pickup at Careflux Pharmacy ($branch)."
+            "Hello $customerName, regarding your prescription for ${alert.medicationName} at Careflux Pharmacy ($branch): please contact our pharmacist team."
         } else {
             ""
         }
@@ -5299,6 +5312,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             com.example.data.communication.CommunicationLifecycleStep.IDENTIFY
         }
         _communicationWorkspaceStep.value = nextStep
+        return true
     }
 
     fun saveCommunicationDraft(draft: com.example.data.communication.CommunicationDraftItem) {
@@ -5356,7 +5370,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             return
         }
         val draft = currentList[index]
-        val approverUid = getCurrentUserUid().ifBlank { "USR_PHARMACIST_ACTIVE" }
+        val approverUid = getCurrentUserUid()
+        if (approverUid.isBlank()) {
+            onResult(false, "Authentication required: Pharmacist must be authenticated to approve communication.")
+            return
+        }
         val approverName = _currentPharmacistName.value ?: "Staff Pharmacist"
 
         val updatedDraft = draft.copy(
@@ -5394,8 +5412,26 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
 
-            val branchId = getActiveBranchId().ifBlank { "BRANCH_DEFAULT" }
-            val userUid = getCurrentUserUid().ifBlank { "USR_PHARMACIST_ACTIVE" }
+            val branchId = getActiveBranchId()
+            val userUid = getCurrentUserUid()
+
+            if (branchId.isBlank()) {
+                onResult(false, "Active branch context is missing. Select an active branch before dispatching.")
+                return@launch
+            }
+            if (userUid.isBlank()) {
+                onResult(false, "Authenticated user identity is missing. Please sign in to dispatch messages.")
+                return@launch
+            }
+            if (draft.branchId.isBlank()) {
+                onResult(false, "Communication draft is missing authoritative branch lineage. Cannot dispatch.")
+                return@launch
+            }
+            if (draft.originatingUserUid.isBlank()) {
+                onResult(false, "Communication draft is missing authoritative originating user identity. Cannot dispatch.")
+                return@launch
+            }
+
             val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(draft.phoneNumber)
 
             // OFFLINE CHECK
@@ -5551,8 +5587,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun reconcileMessageDeliveryStatus(logId: Int, onResult: (String) -> Unit) {
         viewModelScope.launch {
             try {
-                val branchId = getActiveBranchId().ifBlank { "BRANCH_DEFAULT" }
-                val userUid = getCurrentUserUid().ifBlank { "USR_PHARMACIST_ACTIVE" }
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    onResult("Authentication required: Active branch and verified user identity must be present to reconcile status.")
+                    return@launch
+                }
                 val result = repository.reconcileDeliveryStatus(logId, userUid, branchId)
                 when (result) {
                     is com.example.transport.DeliveryStatusResult.StatusKnown -> {
@@ -5571,8 +5611,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun retryCommunicationDispatch(logId: Int, onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try {
-                val branchId = getActiveBranchId().ifBlank { "BRANCH_DEFAULT" }
-                val userUid = getCurrentUserUid().ifBlank { "USR_PHARMACIST_ACTIVE" }
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    onResult(false, "Authentication required: Active branch and verified user identity must be present to retry dispatch.")
+                    return@launch
+                }
                 val result = repository.retryFailedMessageDispatch(logId, userUid, branchId)
                 when (result) {
                     is com.example.transport.TransportDispatchResult.Success -> {
@@ -6475,6 +6519,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         forceOverrideQuietHours: Boolean = false,
         templateContentSid: String? = null
     ): com.example.util.TwilioMessagingManager.DispatchResult {
+        val branchId = getActiveBranchId()
+        val userUid = getCurrentUserUid()
+        if (branchId.isBlank() || userUid.isBlank()) {
+            return com.example.util.TwilioMessagingManager.DispatchResult.Failed(
+                "Authentication required: Active branch context and verified user identity must be present."
+            )
+        }
         return com.example.util.TwilioMessagingManager.dispatchMessage(
             context = getApplication(),
             dao = com.example.data.PharmacyDatabase.getDatabase(getApplication()).pharmacyDao(),
@@ -6483,7 +6534,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             messageType = messageType,
             medicationIdOrKey = medicationIdOrKey,
             forceOverrideQuietHours = forceOverrideQuietHours,
-            templateContentSid = templateContentSid
+            templateContentSid = templateContentSid,
+            branchId = branchId,
+            userUid = userUid
         )
     }
 

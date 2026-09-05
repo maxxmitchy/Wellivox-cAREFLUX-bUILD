@@ -206,8 +206,8 @@ fun CommunicationWorkspaceScreen(
                     )
                 }
                 2 -> {
-                    // Immutable Audit Trail View
-                    ImmutableAuditTrailView(
+                    // Communication Audit Trail View
+                    CommunicationAuditTrailView(
                         smsLogs = smsLogs,
                         drafts = drafts,
                         viewModel = viewModel,
@@ -923,8 +923,8 @@ fun ComposeMessageView(
     val coroutineScope = rememberCoroutineScope()
 
     val charCount = messageText.length
-    val smsSegments = (charCount / 160) + 1
-    val costEstimate = if (selectedChannel == "WhatsApp") "$0.0050 (~₦8)" else "${smsSegments * 0.0075} (~₦${smsSegments * 12})"
+    val smsSegments = if (charCount == 0) 1 else ((charCount - 1) / 160) + 1
+    val costEstimate = if (selectedChannel == "WhatsApp") "Standard WhatsApp Rate" else "$smsSegments SMS Segment${if (smsSegments > 1) "s" else ""} (Carrier Standard Rate)"
 
     Column(
         modifier = Modifier
@@ -1903,11 +1903,11 @@ fun QueueItemCard(
 }
 
 /**
- * Tab 3: Immutable Audit Trail View
+ * Tab 3: Communication Audit Trail View
  * Lists all historical communications stored in Room + Outbox.
  */
 @Composable
-fun ImmutableAuditTrailView(
+fun CommunicationAuditTrailView(
     smsLogs: List<OutboundSmsLog>,
     drafts: List<CommunicationDraftItem>,
     viewModel: PharmacyViewModel,
@@ -2079,7 +2079,8 @@ fun AuditLogItemCard(
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (log.deliveryStatus.equals("failed", ignoreCase = true)) {
+                    val isRetryable = log.deliveryStatus.equals("TRANSIENT_FAILED", ignoreCase = true) || log.deliveryStatus.equals("QUEUED", ignoreCase = true)
+                    if (isRetryable) {
                         TextButton(onClick = onRetry) {
                             Text("Retry", color = MaterialTheme.colorScheme.error)
                         }
@@ -2164,7 +2165,7 @@ fun AuditDetailDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Immutable Audit Record #${log.id}",
+                text = "Communication Audit Record #${log.id}",
                 fontWeight = FontWeight.Bold
             )
         },
