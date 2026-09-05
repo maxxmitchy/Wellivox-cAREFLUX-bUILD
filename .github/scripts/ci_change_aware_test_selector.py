@@ -2,7 +2,9 @@
 """Select focused CI suites from changed paths.
 
 The selector is deliberately conservative for application code and deliberately
-narrow for CI-only changes. It fails closed when Git cannot establish a diff.
+narrow for CI-only changes. It fails closed when Git cannot establish a diff,
+and it falls back to the complete defined validation matrix for any application
+file that is not confidently mapped to a narrower domain.
 """
 
 import argparse
@@ -53,6 +55,8 @@ DOMAIN_SUITES = {
     ],
 }
 
+ALL_SUITES = {suite for values in DOMAIN_SUITES.values() for suite in values}
+
 PATTERNS = {
     "INVENTORY": ["*Inventory*", "*inventory*", "*Batch*", "*batch*", "*Stock*", "*stock*", "*Outbox*", "*outbox*", "*Sync*", "*sync*", "app/src/main/java/com/example/ui/inventory/*"],
     "FINANCIAL": ["*Financial*", "*financial*", "*Ledger*", "*ledger*", "*Payment*", "*payment*", "*Pos*", "*pos*", "*POS*", "*Commerce*", "*commerce*", "*Dispense*", "*dispense*"],
@@ -101,15 +105,20 @@ def select_suites(changed_files: List[str]) -> Set[str]:
     files = [f for f in changed_files if not match_any(f, IGNORE_PATTERNS)]
     if not files or all(match_any(f, CI_CONTROL_PATTERNS) for f in files):
         return set()
-    selected: Set[str] = set()
     if any(match_any(f, CROSS_CUTTING_PATTERNS) for f in files):
-        for values in DOMAIN_SUITES.values():
-            selected.update(values)
-        return selected
+        return set(ALL_SUITES)
+
+    selected: Set[str] = set()
     for file_path in files:
+        file_matched = False
         for domain, patterns in PATTERNS.items():
             if match_any(file_path, patterns):
                 selected.update(DOMAIN_SUITES[domain])
+                file_matched = True
+        if not file_matched:
+            # Never silently skip an application change simply because the
+            # routing table has not learned its path yet.
+            return set(ALL_SUITES)
     return selected
 
 
@@ -123,7 +132,7 @@ def main() -> None:
     if args.domain:
         domain = args.domain.upper()
         if domain == "ALL":
-            suites = {suite for values in DOMAIN_SUITES.values() for suite in values}
+            suites = set(ALL_SUITES)
         elif domain in DOMAIN_SUITES:
             suites = set(DOMAIN_SUITES[domain])
         else:
