@@ -280,6 +280,30 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val suppliers: StateFlow<List<Supplier>>
     val purchaseOrders: StateFlow<List<PurchaseOrder>>
     val purchaseReceipts: StateFlow<List<PurchaseReceiptRecord>>
+    val outboxRecords: StateFlow<List<com.example.data.sync.SyncOutboxRecord>>
+
+    sealed class ExternalLookupStatus {
+        object Idle : ExternalLookupStatus()
+        data class InProgress(val phone: String) : ExternalLookupStatus()
+        data class Found(val count: Int, val patientName: String) : ExternalLookupStatus()
+        data class Unavailable(val reason: String) : ExternalLookupStatus()
+        data class NotFound(val phone: String) : ExternalLookupStatus()
+    }
+
+    private val _externalLookupState = kotlinx.coroutines.flow.MutableStateFlow<ExternalLookupStatus>(ExternalLookupStatus.Idle)
+    val externalLookupState: StateFlow<ExternalLookupStatus> = _externalLookupState.asStateFlow()
+    fun resetExternalLookupState() { _externalLookupState.value = ExternalLookupStatus.Idle }
+
+    sealed class PatientMutationState {
+        object Idle : PatientMutationState()
+        data class InProgress(val action: String) : PatientMutationState()
+        data class Success(val message: String) : PatientMutationState()
+        data class Failure(val error: String) : PatientMutationState()
+    }
+
+    private val _patientMutationState = kotlinx.coroutines.flow.MutableStateFlow<PatientMutationState>(PatientMutationState.Idle)
+    val patientMutationState: StateFlow<PatientMutationState> = _patientMutationState.asStateFlow()
+    fun clearPatientMutationState() { _patientMutationState.value = PatientMutationState.Idle }
     
     private val _lastFailedSmsLog = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.OutboundSmsLog?>(null)
     val lastFailedSmsLog: StateFlow<com.example.data.OutboundSmsLog?> = _lastFailedSmsLog.asStateFlow()
@@ -1093,6 +1117,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         purchaseReceipts = @OptIn(ExperimentalCoroutinesApi::class) _currentPharmacistBranchId.flatMapLatest { branch ->
             val b = branch ?: ""
             if (b.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.getPurchaseReceiptsByBranch(b)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+        outboxRecords = @OptIn(ExperimentalCoroutinesApi::class) _currentPharmacistBranchId.flatMapLatest { branch ->
+            val b = branch ?: ""
+            if (b.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.getOutboxRecordsForBranch(b)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -4051,7 +4084,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun checkAndAutoSyncExternalPatientByPhone(phone: String, onSyncComplete: () -> Unit = {}) {
         val cleanPhone = phone.trim().replace("[^0-9]".toRegex(), "")
-        if (cleanPhone.length < 10) return
+        if (cleanPhone.length < 10) {
+            _externalLookupState.value = ExternalLookupStatus.Idle
+            return
+        }
 
         viewModelScope.launch {
             // Check if already exists locally
@@ -4060,11 +4096,18 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
             if (localCust != null) {
                 // Already exists locally, no need to sync externally
+                _externalLookupState.value = ExternalLookupStatus.Idle
                 return@launch
             }
 
+            _externalLookupState.value = ExternalLookupStatus.InProgress(phone.trim())
+
             try {
                 val qRes = repository.getRemoteDocumentsWhereEquals("customers", "phoneNumber", phone.trim())
+                if (qRes.isFailure) {
+                    _externalLookupState.value = ExternalLookupStatus.Unavailable("External registry lookup unavailable. Working offline.")
+                    return@launch
+                }
                 val results = (qRes.getOrNull() ?: emptyList()).filter {
                     (it["syncedFromDevice"] as? String) != deviceId
                 }
@@ -4215,15 +4258,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         repository.insertClinicalInterventionAndOutbox(newInt, intOutbox)
                     }
 
+                    _externalLookupState.value = ExternalLookupStatus.Found(results.size, name)
                     android.widget.Toast.makeText(
                         getApplication(),
                         "Global Network Registry Sync complete! Patient '$name' history successfully imported.",
                         android.widget.Toast.LENGTH_LONG
                     ).show()
                     onSyncComplete()
+                } else {
+                    _externalLookupState.value = ExternalLookupStatus.NotFound(phone.trim())
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
+                _externalLookupState.value = ExternalLookupStatus.Unavailable("External registry lookup unavailable. Working offline.")
             }
         }
     }
@@ -4241,375 +4288,561 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         consentPrescriptionTracking: Boolean = true,
         consentSmsRefills: Boolean = false,
         consentCloudSync: Boolean = false,
-        consentChannel: String = "Verbal Consent"
+        consentChannel: String = "Verbal Consent",
+        onComplete: ((Boolean, String) -> Unit)? = null
     ) {
         viewModelScope.launch {
+            _patientMutationState.value = PatientMutationState.InProgress("Registering patient...")
+            if (name.trim().isBlank()) {
+                val err = "Error: Patient name cannot be blank."
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+                return@launch
+            }
+            if (phone.trim().isBlank()) {
+                val err = "Error: Patient phone number cannot be blank."
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+                return@launch
+            }
             if (!isCustomerPhoneUnique(phone)) {
+                val err = "Error: A customer with phone number '$phone' already exists!"
                 android.widget.Toast.makeText(
                     getApplication(),
-                    "Error: A customer with phone number '$phone' already exists!",
+                    err,
                     android.widget.Toast.LENGTH_LONG
                 ).show()
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
                 return@launch
             }
-            val newCust = Customer(
-                name = name.trim(),
-                phoneNumber = phone.trim(),
-                email = email.trim(),
-                notes = notes.trim(),
-                age = age,
-                gender = gender,
-                state = state.trim(),
-                lga = lga.trim(),
-                city = city.trim(),
-                consentPrescriptionTracking = consentPrescriptionTracking,
-                consentSmsRefills = consentSmsRefills,
-                consentCloudSync = consentCloudSync,
-                consentChannel = consentChannel,
-                consentLastUpdated = System.currentTimeMillis(),
-                branchId = getActiveBranchId(),
-                originatingUserUid = getCurrentUserUid()
-            )
-            val custMap = mapOf(
-                "name" to newCust.name,
-                "phoneNumber" to newCust.phoneNumber,
-                "email" to newCust.email,
-                "notes" to newCust.notes,
-                "age" to newCust.age,
-                "gender" to newCust.gender,
-                "state" to newCust.state,
-                "lga" to newCust.lga,
-                "city" to newCust.city,
-                "consentPrescriptionTracking" to newCust.consentPrescriptionTracking,
-                "consentSmsRefills" to newCust.consentSmsRefills,
-                "consentCloudSync" to newCust.consentCloudSync,
-                "consentChannel" to newCust.consentChannel,
-                "consentLastUpdated" to newCust.consentLastUpdated,
-                "branchId" to newCust.branchId,
-                "originatingUserUid" to newCust.originatingUserUid
-            )
-            val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                branchId = newCust.branchId,
-                entityType = "CUSTOMER",
-                entityId = "0",
-                operationType = "UPSERT",
-                payloadJson = org.json.JSONObject(custMap).toString(),
-                originatingUserUid = newCust.originatingUserUid
-            )
-            val insertedId = repository.insertCustomerAndOutbox(newCust, outboxRecord)
-            val finalCust = newCust.copy(id = insertedId.toInt())
-            parseCustomerNotesForAlerts(finalCust)
-            syncCustomerToBranch(finalCust)
-            triggerImmediateSync()
-        }
-    }
-    
-    fun updateCustomer(customer: Customer) {
-        viewModelScope.launch { 
-            if (!isCustomerPhoneUnique(customer.phoneNumber, customer.id)) {
-                android.widget.Toast.makeText(
-                    getApplication(),
-                    "Error: Another customer is already registered with phone number '${customer.phoneNumber}'!",
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
-                return@launch
-            }
-            if (customer.branchId.isBlank() || customer.originatingUserUid.isBlank()) {
-                android.util.Log.w("PharmacyViewModel", "Cannot update customer ${customer.id}: missing immutable branchId or originatingUserUid lineage.")
-                android.widget.Toast.makeText(getApplication(), "Cannot update record missing branch lineage", android.widget.Toast.LENGTH_LONG).show()
-                return@launch
-            }
-            val custBranchId = customer.branchId
-            val userUid = customer.originatingUserUid
-            val custMap = mapOf(
-                "id" to customer.id,
-                "name" to customer.name,
-                "phoneNumber" to customer.phoneNumber,
-                "email" to customer.email,
-                "notes" to customer.notes,
-                "age" to customer.age,
-                "gender" to customer.gender,
-                "state" to customer.state,
-                "lga" to customer.lga,
-                "city" to customer.city,
-                "consentPrescriptionTracking" to customer.consentPrescriptionTracking,
-                "consentSmsRefills" to customer.consentSmsRefills,
-                "consentCloudSync" to customer.consentCloudSync,
-                "consentChannel" to customer.consentChannel,
-                "consentLastUpdated" to customer.consentLastUpdated,
-                "branchId" to custBranchId,
-                "originatingUserUid" to userUid
-            )
-            val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                branchId = custBranchId,
-                entityType = "CUSTOMER",
-                entityId = customer.id.toString(),
-                operationType = "UPSERT",
-                payloadJson = org.json.JSONObject(custMap).toString(),
-                originatingUserUid = userUid
-            )
-            repository.updateCustomerAndOutbox(customer, outboxRecord) 
-            parseCustomerNotesForAlerts(customer)
-            syncCustomerToBranch(customer)
-            triggerImmediateSync()
-        }
-    }
-    
-    fun deleteCustomer(customer: Customer) {
-        viewModelScope.launch { 
-            if (customer.branchId.isBlank() || customer.originatingUserUid.isBlank()) {
-                android.util.Log.e("PharmacyViewModel", "Cannot delete customer ${customer.id}: missing lineage. Failing closed.")
-                return@launch
-            }
-            val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                branchId = customer.branchId,
-                entityType = "CUSTOMER",
-                entityId = customer.id.toString(),
-                operationType = "DELETE",
-                payloadJson = "{}",
-                originatingUserUid = customer.originatingUserUid
-            )
-            repository.deleteCustomerAndOutbox(customer, outboxRecord)
-            // Cleanup orphans since no ForeignKeys cascade
-            customerMedications.value.filter { it.customerId == customer.id }.forEach { med ->
-                if (med.branchId.isNotBlank() && med.originatingUserUid.isNotBlank()) {
-                    val medOutbox = com.example.data.sync.SyncOutboxRecord(
-                        branchId = med.branchId,
-                        entityType = "CUSTOMER_MEDICATION",
-                        entityId = med.id.toString(),
-                        operationType = "DELETE",
-                        payloadJson = "{}",
-                        originatingUserUid = med.originatingUserUid
-                    )
-                    repository.deleteCustomerMedicationAndOutbox(med, medOutbox)
-                }
-            }
-            clinicalInterventions.value.filter { it.customerId == customer.id }.forEach { inter ->
-                if (inter.branchId.isNotBlank() && inter.originatingUserUid.isNotBlank()) {
-                    val interOutbox = com.example.data.sync.SyncOutboxRecord(
-                        branchId = inter.branchId,
-                        entityType = "INTERVENTION",
-                        entityId = inter.id.toString(),
-                        operationType = "DELETE",
-                        payloadJson = "{}",
-                        originatingUserUid = inter.originatingUserUid
-                    )
-                    repository.deleteClinicalInterventionAndOutbox(inter, interOutbox)
-                }
-            }
-            triggerImmediateSync()
-        }
-    }
-    
-    fun addCustomerMedication(customerId: Int, invItemId: Int, medName: String, customDosage: String, cost: Double, cycleDays: Int, nextRefill: Long, dateAdded: Long = System.currentTimeMillis()) {
-        viewModelScope.launch {
-            var finalName = medName.trim()
-            if (invItemId > 0) {
-                val invItem = inventoryItems.value.find { it.id == invItemId }
-                if (invItem != null) {
-                    val stockDosage = invItem.dosage.trim()
-                    if (stockDosage.isNotBlank() && !stockDosage.equals("N/A", ignoreCase = true) && !finalName.contains(stockDosage, ignoreCase = true)) {
-                        finalName = "$finalName $stockDosage"
-                    }
-                }
-            }
-            val medBranchId = getActiveBranchId()
+            val activeBranch = getActiveBranchId()
             val userUid = getCurrentUserUid()
-            val med = CustomerMedication(
-                customerId = customerId,
-                inventoryItemId = invItemId,
-                medicationName = finalName,
-                customDosage = customDosage,
-                cost = cost,
-                cycleDays = cycleDays,
-                nextRefillDate = nextRefill,
-                dateAdded = dateAdded,
-                branchId = medBranchId,
-                originatingUserUid = userUid
-            )
-            val medMap = mapOf(
-                "customerId" to med.customerId,
-                "inventoryItemId" to med.inventoryItemId,
-                "medicationName" to med.medicationName,
-                "customDosage" to med.customDosage,
-                "cost" to med.cost,
-                "cycleDays" to med.cycleDays,
-                "nextRefillDate" to med.nextRefillDate,
-                "branchId" to medBranchId,
-                "originatingUserUid" to userUid
-            )
-            val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                branchId = medBranchId,
-                entityType = "CUSTOMER_MEDICATION",
-                entityId = "0",
-                operationType = "UPSERT",
-                payloadJson = org.json.JSONObject(medMap).toString(),
-                originatingUserUid = userUid
-            )
-            val insertedId = repository.insertCustomerMedicationAndOutbox(med, outboxRecord)
-            syncCustomerMedicationToBranch(med.copy(id = insertedId.toInt()))
-            triggerImmediateSync()
-        }
-    }
-    
-    fun updateCustomerMedication(med: CustomerMedication) {
-        viewModelScope.launch { 
-            if (med.branchId.isBlank() || med.originatingUserUid.isBlank()) {
-                android.util.Log.w("PharmacyViewModel", "Cannot update medication ${med.id}: missing immutable branchId or originatingUserUid lineage.")
-                android.widget.Toast.makeText(getApplication(), "Cannot update record missing branch lineage", android.widget.Toast.LENGTH_LONG).show()
+            if (activeBranch.isBlank() || userUid.isBlank()) {
+                val err = "Authorization failure: missing active branch lineage."
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
                 return@launch
             }
-            val medBranchId = med.branchId
-            val userUid = med.originatingUserUid
-            val medMap = mapOf(
-                "id" to med.id,
-                "customerId" to med.customerId,
-                "inventoryItemId" to med.inventoryItemId,
-                "medicationName" to med.medicationName,
-                "customDosage" to med.customDosage,
-                "cost" to med.cost,
-                "cycleDays" to med.cycleDays,
-                "nextRefillDate" to med.nextRefillDate,
-                "branchId" to medBranchId,
-                "originatingUserUid" to userUid
-            )
-            val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                branchId = medBranchId,
-                entityType = "CUSTOMER_MEDICATION",
-                entityId = med.id.toString(),
-                operationType = "UPSERT",
-                payloadJson = org.json.JSONObject(medMap).toString(),
-                originatingUserUid = userUid
-            )
-            repository.updateCustomerMedicationAndOutbox(med, outboxRecord) 
-            syncCustomerMedicationToBranch(med)
-            triggerImmediateSync()
+            try {
+                val newCust = Customer(
+                    name = name.trim(),
+                    phoneNumber = phone.trim(),
+                    email = email.trim(),
+                    notes = notes.trim(),
+                    age = age,
+                    gender = gender,
+                    state = state.trim(),
+                    lga = lga.trim(),
+                    city = city.trim(),
+                    consentPrescriptionTracking = consentPrescriptionTracking,
+                    consentSmsRefills = consentSmsRefills,
+                    consentCloudSync = consentCloudSync,
+                    consentChannel = consentChannel,
+                    consentLastUpdated = System.currentTimeMillis(),
+                    branchId = activeBranch,
+                    originatingUserUid = userUid
+                )
+                val custMap = mapOf(
+                    "name" to newCust.name,
+                    "phoneNumber" to newCust.phoneNumber,
+                    "email" to newCust.email,
+                    "notes" to newCust.notes,
+                    "age" to newCust.age,
+                    "gender" to newCust.gender,
+                    "state" to newCust.state,
+                    "lga" to newCust.lga,
+                    "city" to newCust.city,
+                    "consentPrescriptionTracking" to newCust.consentPrescriptionTracking,
+                    "consentSmsRefills" to newCust.consentSmsRefills,
+                    "consentCloudSync" to newCust.consentCloudSync,
+                    "consentChannel" to newCust.consentChannel,
+                    "consentLastUpdated" to newCust.consentLastUpdated,
+                    "branchId" to newCust.branchId,
+                    "originatingUserUid" to newCust.originatingUserUid
+                )
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = newCust.branchId,
+                    entityType = "CUSTOMER",
+                    entityId = "0",
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(custMap).toString(),
+                    originatingUserUid = newCust.originatingUserUid
+                )
+                val insertedId = repository.insertCustomerAndOutbox(newCust, outboxRecord)
+                val finalCust = newCust.copy(id = insertedId.toInt())
+                _patientMutationState.value = PatientMutationState.Success("Patient registered successfully.")
+                onComplete?.invoke(true, "Patient registered successfully.")
+
+                parseCustomerNotesForAlerts(finalCust)
+                syncCustomerToBranch(finalCust)
+                triggerImmediateSync()
+            } catch (e: Exception) {
+                val err = "Failed to register patient: ${e.message ?: "Unknown error"}"
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+            }
         }
     }
 
-    fun deleteCustomerMedication(med: CustomerMedication) {
+    fun updateCustomer(customer: Customer, onComplete: ((Boolean, String) -> Unit)? = null) {
         viewModelScope.launch { 
-            if (med.branchId.isBlank() || med.originatingUserUid.isBlank()) {
-                android.util.Log.e("PharmacyViewModel", "Cannot delete medication ${med.id}: missing lineage. Failing closed.")
+            _patientMutationState.value = PatientMutationState.InProgress("Updating patient profile...")
+            if (customer.name.trim().isBlank()) {
+                val err = "Patient name cannot be blank."
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
                 return@launch
             }
-            val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                branchId = med.branchId,
-                entityType = "CUSTOMER_MEDICATION",
-                entityId = med.id.toString(),
-                operationType = "DELETE",
-                payloadJson = "{}",
-                originatingUserUid = med.originatingUserUid
-            )
-            repository.deleteCustomerMedicationAndOutbox(med, outboxRecord)
-            triggerImmediateSync()
+            if (!isCustomerPhoneUnique(customer.phoneNumber, customer.id)) {
+                val msg = "Error: Another customer is already registered with phone number '${customer.phoneNumber}'!"
+                android.widget.Toast.makeText(
+                    getApplication(),
+                    msg,
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+                _patientMutationState.value = PatientMutationState.Failure(msg)
+                onComplete?.invoke(false, msg)
+                return@launch
+            }
+            if (customer.branchId.isBlank() || customer.originatingUserUid.isBlank()) {
+                val err = "Cannot update record missing branch lineage"
+                android.util.Log.w("PharmacyViewModel", "Cannot update customer ${customer.id}: missing immutable branchId or originatingUserUid lineage.")
+                android.widget.Toast.makeText(getApplication(), err, android.widget.Toast.LENGTH_LONG).show()
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+                return@launch
+            }
+            try {
+                val custBranchId = customer.branchId
+                val userUid = customer.originatingUserUid
+                val custMap = mapOf(
+                    "id" to customer.id,
+                    "name" to customer.name,
+                    "phoneNumber" to customer.phoneNumber,
+                    "email" to customer.email,
+                    "notes" to customer.notes,
+                    "age" to customer.age,
+                    "gender" to customer.gender,
+                    "state" to customer.state,
+                    "lga" to customer.lga,
+                    "city" to customer.city,
+                    "consentPrescriptionTracking" to customer.consentPrescriptionTracking,
+                    "consentSmsRefills" to customer.consentSmsRefills,
+                    "consentCloudSync" to customer.consentCloudSync,
+                    "consentChannel" to customer.consentChannel,
+                    "consentLastUpdated" to customer.consentLastUpdated,
+                    "branchId" to custBranchId,
+                    "originatingUserUid" to userUid
+                )
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = custBranchId,
+                    entityType = "CUSTOMER",
+                    entityId = customer.id.toString(),
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(custMap).toString(),
+                    originatingUserUid = userUid
+                )
+                repository.updateCustomerAndOutbox(customer, outboxRecord) 
+                _patientMutationState.value = PatientMutationState.Success("Patient updated successfully.")
+                onComplete?.invoke(true, "Patient updated successfully.")
+
+                parseCustomerNotesForAlerts(customer)
+                syncCustomerToBranch(customer)
+                triggerImmediateSync()
+            } catch (e: Exception) {
+                val err = "Failed to update patient: ${e.message ?: "Unknown error"}"
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+            }
+        }
+    }
+    
+    fun deleteCustomer(customer: Customer, onComplete: ((Boolean, String) -> Unit)? = null) {
+        viewModelScope.launch { 
+            _patientMutationState.value = PatientMutationState.InProgress("Deleting patient...")
+            if (customer.branchId.isBlank() || customer.originatingUserUid.isBlank()) {
+                val err = "Cannot delete customer ${customer.id}: missing lineage. Failing closed."
+                android.util.Log.e("PharmacyViewModel", err)
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+                return@launch
+            }
+            try {
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = customer.branchId,
+                    entityType = "CUSTOMER",
+                    entityId = customer.id.toString(),
+                    operationType = "DELETE",
+                    payloadJson = "{}",
+                    originatingUserUid = customer.originatingUserUid
+                )
+                repository.deleteCustomerAndOutbox(customer, outboxRecord)
+                // Cleanup orphans since no ForeignKeys cascade
+                customerMedications.value.filter { it.customerId == customer.id }.forEach { med ->
+                    if (med.branchId.isNotBlank() && med.originatingUserUid.isNotBlank()) {
+                        val medOutbox = com.example.data.sync.SyncOutboxRecord(
+                            branchId = med.branchId,
+                            entityType = "CUSTOMER_MEDICATION",
+                            entityId = med.id.toString(),
+                            operationType = "DELETE",
+                            payloadJson = "{}",
+                            originatingUserUid = med.originatingUserUid
+                        )
+                        repository.deleteCustomerMedicationAndOutbox(med, medOutbox)
+                    }
+                }
+                clinicalInterventions.value.filter { it.customerId == customer.id }.forEach { inter ->
+                    if (inter.branchId.isNotBlank() && inter.originatingUserUid.isNotBlank()) {
+                        val interOutbox = com.example.data.sync.SyncOutboxRecord(
+                            branchId = inter.branchId,
+                            entityType = "INTERVENTION",
+                            entityId = inter.id.toString(),
+                            operationType = "DELETE",
+                            payloadJson = "{}",
+                            originatingUserUid = inter.originatingUserUid
+                        )
+                        repository.deleteClinicalInterventionAndOutbox(inter, interOutbox)
+                    }
+                }
+                _patientMutationState.value = PatientMutationState.Success("Patient deleted successfully.")
+                onComplete?.invoke(true, "Patient deleted successfully.")
+                triggerImmediateSync()
+            } catch (e: Exception) {
+                val err = "Failed to delete patient: ${e.message ?: "Unknown error"}"
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+            }
+        }
+    }
+    
+    fun addCustomerMedication(
+        customerId: Int,
+        invItemId: Int,
+        medName: String,
+        customDosage: String,
+        cost: Double,
+        cycleDays: Int,
+        nextRefill: Long,
+        dateAdded: Long = System.currentTimeMillis(),
+        onComplete: ((Boolean, String) -> Unit)? = null
+    ) {
+        viewModelScope.launch {
+            _patientMutationState.value = PatientMutationState.InProgress("Adding medication to patient profile...")
+            if (medName.trim().isBlank()) {
+                val err = "Medication name cannot be blank."
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+                return@launch
+            }
+            if (customerId <= 0) {
+                val err = "Invalid patient ID for medication."
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+                return@launch
+            }
+            val medBranchId = getActiveBranchId()
+            val userUid = getCurrentUserUid()
+            if (medBranchId.isBlank() || userUid.isBlank()) {
+                val err = "Authorization failure: missing branch lineage."
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+                return@launch
+            }
+            try {
+                var finalName = medName.trim()
+                if (invItemId > 0) {
+                    val invItem = inventoryItems.value.find { it.id == invItemId }
+                    if (invItem != null) {
+                        val stockDosage = invItem.dosage.trim()
+                        if (stockDosage.isNotBlank() && !stockDosage.equals("N/A", ignoreCase = true) && !finalName.contains(stockDosage, ignoreCase = true)) {
+                            finalName = "$finalName $stockDosage"
+                        }
+                    }
+                }
+                val med = CustomerMedication(
+                    customerId = customerId,
+                    inventoryItemId = invItemId,
+                    medicationName = finalName,
+                    customDosage = customDosage,
+                    cost = cost,
+                    cycleDays = cycleDays,
+                    nextRefillDate = nextRefill,
+                    dateAdded = dateAdded,
+                    branchId = medBranchId,
+                    originatingUserUid = userUid
+                )
+                val medMap = mapOf(
+                    "customerId" to med.customerId,
+                    "inventoryItemId" to med.inventoryItemId,
+                    "medicationName" to med.medicationName,
+                    "customDosage" to med.customDosage,
+                    "cost" to med.cost,
+                    "cycleDays" to med.cycleDays,
+                    "nextRefillDate" to med.nextRefillDate,
+                    "branchId" to medBranchId,
+                    "originatingUserUid" to userUid
+                )
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = medBranchId,
+                    entityType = "CUSTOMER_MEDICATION",
+                    entityId = "0",
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(medMap).toString(),
+                    originatingUserUid = userUid
+                )
+                val insertedId = repository.insertCustomerMedicationAndOutbox(med, outboxRecord)
+                syncCustomerMedicationToBranch(med.copy(id = insertedId.toInt()))
+                _patientMutationState.value = PatientMutationState.Success("Medication added successfully.")
+                onComplete?.invoke(true, "Medication added successfully.")
+                triggerImmediateSync()
+            } catch (e: Exception) {
+                val err = "Failed to add medication: ${e.message ?: "Unknown error"}"
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+            }
+        }
+    }
+    
+    fun updateCustomerMedication(
+        med: CustomerMedication,
+        onComplete: ((Boolean, String) -> Unit)? = null
+    ) {
+        viewModelScope.launch { 
+            _patientMutationState.value = PatientMutationState.InProgress("Updating medication...")
+            if (med.branchId.isBlank() || med.originatingUserUid.isBlank()) {
+                val err = "Cannot update medication ${med.id}: missing branch lineage."
+                android.util.Log.w("PharmacyViewModel", err)
+                android.widget.Toast.makeText(getApplication(), "Cannot update record missing branch lineage", android.widget.Toast.LENGTH_LONG).show()
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+                return@launch
+            }
+            try {
+                val medBranchId = med.branchId
+                val userUid = med.originatingUserUid
+                val medMap = mapOf(
+                    "id" to med.id,
+                    "customerId" to med.customerId,
+                    "inventoryItemId" to med.inventoryItemId,
+                    "medicationName" to med.medicationName,
+                    "customDosage" to med.customDosage,
+                    "cost" to med.cost,
+                    "cycleDays" to med.cycleDays,
+                    "nextRefillDate" to med.nextRefillDate,
+                    "branchId" to medBranchId,
+                    "originatingUserUid" to userUid
+                )
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = medBranchId,
+                    entityType = "CUSTOMER_MEDICATION",
+                    entityId = med.id.toString(),
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(medMap).toString(),
+                    originatingUserUid = userUid
+                )
+                repository.updateCustomerMedicationAndOutbox(med, outboxRecord) 
+                syncCustomerMedicationToBranch(med)
+                _patientMutationState.value = PatientMutationState.Success("Medication updated successfully.")
+                onComplete?.invoke(true, "Medication updated successfully.")
+                triggerImmediateSync()
+            } catch (e: Exception) {
+                val err = "Failed to update medication: ${e.message ?: "Unknown error"}"
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+            }
+        }
+    }
+
+    fun deleteCustomerMedication(
+        med: CustomerMedication,
+        onComplete: ((Boolean, String) -> Unit)? = null
+    ) {
+        viewModelScope.launch { 
+            _patientMutationState.value = PatientMutationState.InProgress("Removing medication...")
+            if (med.branchId.isBlank() || med.originatingUserUid.isBlank()) {
+                val err = "Cannot delete medication ${med.id}: missing lineage. Failing closed."
+                android.util.Log.e("PharmacyViewModel", err)
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+                return@launch
+            }
+            try {
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = med.branchId,
+                    entityType = "CUSTOMER_MEDICATION",
+                    entityId = med.id.toString(),
+                    operationType = "DELETE",
+                    payloadJson = "{}",
+                    originatingUserUid = med.originatingUserUid
+                )
+                repository.deleteCustomerMedicationAndOutbox(med, outboxRecord)
+                _patientMutationState.value = PatientMutationState.Success("Medication removed successfully.")
+                onComplete?.invoke(true, "Medication removed successfully.")
+                triggerImmediateSync()
+            } catch (e: Exception) {
+                val err = "Failed to delete medication: ${e.message ?: "Unknown error"}"
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+            }
         }
     }
 
     // --- Clinical Intervention Actions ---
-    fun addClinicalIntervention(customerId: Int, presentation: String, testResults: String, recommendation: String) {
+    fun addClinicalIntervention(
+        customerId: Int,
+        presentation: String,
+        testResults: String,
+        recommendation: String,
+        onComplete: ((Boolean, String) -> Unit)? = null
+    ) {
         viewModelScope.launch {
+            _patientMutationState.value = PatientMutationState.InProgress("Documenting clinical intervention...")
+            if (presentation.trim().isBlank()) {
+                val err = "Error: Clinical presentation cannot be blank."
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+                return@launch
+            }
+            if (customerId <= 0) {
+                val err = "Error: Invalid patient ID for intervention."
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+                return@launch
+            }
             val interBranchId = getActiveBranchId()
             val userUid = getCurrentUserUid()
-            val inter = ClinicalIntervention(
-                customerId = customerId,
-                presentation = presentation,
-                testResults = testResults,
-                recommendation = recommendation,
-                branchId = interBranchId,
-                originatingUserUid = userUid
-            )
-            val interMap = mapOf(
-                "customerId" to inter.customerId,
-                "presentation" to inter.presentation,
-                "testResults" to inter.testResults,
-                "recommendation" to inter.recommendation,
-                "currentStatus" to inter.currentStatus,
-                "branchId" to interBranchId,
-                "originatingUserUid" to userUid
-            )
-            val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                branchId = interBranchId,
-                entityType = "INTERVENTION",
-                entityId = "0",
-                operationType = "UPSERT",
-                payloadJson = org.json.JSONObject(interMap).toString(),
-                originatingUserUid = userUid
-            )
-            val insertedId = repository.insertClinicalInterventionAndOutbox(inter, outboxRecord)
-            val finalInter = inter.copy(id = insertedId.toInt())
-            syncClinicalInterventionToBranch(finalInter)
-            triggerImmediateSync()
-
-            // Automate follow-up reminders for Day 3, 7, and 14
-            val customer = repository.getCustomerById(customerId)
-            if (customer != null) {
-                val sdf = java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault())
-                val nowL = System.currentTimeMillis()
-                
-                val day3 = nowL + (3L * 24 * 60 * 60 * 1000)
-                val day7 = nowL + (7L * 24 * 60 * 60 * 1000)
-                val day14 = nowL + (14L * 24 * 60 * 60 * 1000)
-
-                val alert3 = CustomerAlert(
-                    customerName = customer.name,
-                    phoneNumber = customer.phoneNumber,
-                    medicationName = "Clinical Follow-up (Day 3)",
-                    alertType = "Check-in",
-                    status = "Pending",
-                    scheduledTime = sdf.format(java.util.Date(day3))
+            if (interBranchId.isBlank() || userUid.isBlank()) {
+                val err = "Authorization failure: missing branch lineage."
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+                return@launch
+            }
+            try {
+                val inter = ClinicalIntervention(
+                    customerId = customerId,
+                    presentation = presentation.trim(),
+                    testResults = testResults.trim(),
+                    recommendation = recommendation.trim(),
+                    branchId = interBranchId,
+                    originatingUserUid = userUid
                 )
-                val alert7 = CustomerAlert(
-                    customerName = customer.name,
-                    phoneNumber = customer.phoneNumber,
-                    medicationName = "Clinical Follow-up (Day 7)",
-                    alertType = "Check-in",
-                    status = "Pending",
-                    scheduledTime = sdf.format(java.util.Date(day7))
+                val interMap = mapOf(
+                    "customerId" to inter.customerId,
+                    "presentation" to inter.presentation,
+                    "testResults" to inter.testResults,
+                    "recommendation" to inter.recommendation,
+                    "currentStatus" to inter.currentStatus,
+                    "branchId" to interBranchId,
+                    "originatingUserUid" to userUid
                 )
-                val alert14 = CustomerAlert(
-                    customerName = customer.name,
-                    phoneNumber = customer.phoneNumber,
-                    medicationName = "Clinical Follow-up (Day 14)",
-                    alertType = "Check-in",
-                    status = "Pending",
-                    scheduledTime = sdf.format(java.util.Date(day14))
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = interBranchId,
+                    entityType = "INTERVENTION",
+                    entityId = "0",
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(interMap).toString(),
+                    originatingUserUid = userUid
                 )
+                val insertedId = repository.insertClinicalInterventionAndOutbox(inter, outboxRecord)
+                val finalInter = inter.copy(id = insertedId.toInt())
+                syncClinicalInterventionToBranch(finalInter)
 
-                repository.insertCustomerAlert(alert3)
-                repository.insertCustomerAlert(alert7)
-                repository.insertCustomerAlert(alert14)
+                // Automate follow-up reminders for Day 3, 7, and 14
+                val customer = repository.getCustomerById(customerId)
+                if (customer != null) {
+                    val sdf = java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault())
+                    val nowL = System.currentTimeMillis()
+                    
+                    val day3 = nowL + (3L * 24 * 60 * 60 * 1000)
+                    val day7 = nowL + (7L * 24 * 60 * 60 * 1000)
+                    val day14 = nowL + (14L * 24 * 60 * 60 * 1000)
+
+                    val alert3 = CustomerAlert(
+                        customerName = customer.name,
+                        phoneNumber = customer.phoneNumber,
+                        medicationName = "Clinical Follow-up (Day 3)",
+                        alertType = "Check-in",
+                        status = "Pending",
+                        scheduledTime = sdf.format(java.util.Date(day3))
+                    )
+                    val alert7 = CustomerAlert(
+                        customerName = customer.name,
+                        phoneNumber = customer.phoneNumber,
+                        medicationName = "Clinical Follow-up (Day 7)",
+                        alertType = "Check-in",
+                        status = "Pending",
+                        scheduledTime = sdf.format(java.util.Date(day7))
+                    )
+                    val alert14 = CustomerAlert(
+                        customerName = customer.name,
+                        phoneNumber = customer.phoneNumber,
+                        medicationName = "Clinical Follow-up (Day 14)",
+                        alertType = "Check-in",
+                        status = "Pending",
+                        scheduledTime = sdf.format(java.util.Date(day14))
+                    )
+
+                    repository.insertCustomerAlert(alert3)
+                    repository.insertCustomerAlert(alert7)
+                    repository.insertCustomerAlert(alert14)
+                }
+
+                _patientMutationState.value = PatientMutationState.Success("Clinical intervention documented successfully.")
+                onComplete?.invoke(true, "Clinical intervention documented successfully.")
+                triggerImmediateSync()
+            } catch (e: Exception) {
+                val err = "Failed to document clinical intervention: ${e.message ?: "Unknown error"}"
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
             }
         }
     }
 
-    fun updateClinicalInterventionStatus(intervention: ClinicalIntervention, newStatus: String) {
+    fun updateClinicalInterventionStatus(
+        intervention: ClinicalIntervention,
+        newStatus: String,
+        onComplete: ((Boolean, String) -> Unit)? = null
+    ) {
         viewModelScope.launch {
+            _patientMutationState.value = PatientMutationState.InProgress("Updating intervention status...")
             if (intervention.branchId.isBlank() || intervention.originatingUserUid.isBlank()) {
-                android.util.Log.w("PharmacyViewModel", "Cannot update intervention ${intervention.id}: missing immutable branchId or originatingUserUid lineage.")
+                val err = "Cannot update intervention ${intervention.id}: missing immutable branchId or originatingUserUid lineage."
+                android.util.Log.w("PharmacyViewModel", err)
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
                 return@launch
             }
-            val updated = intervention.copy(currentStatus = newStatus)
-            val interMap = mapOf(
-                "id" to updated.id,
-                "customerId" to updated.customerId,
-                "presentation" to updated.presentation,
-                "testResults" to updated.testResults,
-                "recommendation" to updated.recommendation,
-                "currentStatus" to updated.currentStatus,
-                "branchId" to updated.branchId,
-                "originatingUserUid" to updated.originatingUserUid
-            )
-            val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                branchId = updated.branchId,
-                entityType = "INTERVENTION",
-                entityId = updated.id.toString(),
-                operationType = "UPSERT",
-                payloadJson = org.json.JSONObject(interMap).toString(),
-                originatingUserUid = updated.originatingUserUid
-            )
-            repository.updateClinicalInterventionAndOutbox(updated, outboxRecord)
-            syncClinicalInterventionToBranch(updated)
+            try {
+                val updated = intervention.copy(currentStatus = newStatus)
+                val interMap = mapOf(
+                    "id" to updated.id,
+                    "customerId" to updated.customerId,
+                    "presentation" to updated.presentation,
+                    "testResults" to updated.testResults,
+                    "recommendation" to updated.recommendation,
+                    "currentStatus" to updated.currentStatus,
+                    "branchId" to updated.branchId,
+                    "originatingUserUid" to updated.originatingUserUid
+                )
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = updated.branchId,
+                    entityType = "INTERVENTION",
+                    entityId = updated.id.toString(),
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(interMap).toString(),
+                    originatingUserUid = updated.originatingUserUid
+                )
+                repository.updateClinicalInterventionAndOutbox(updated, outboxRecord)
+                syncClinicalInterventionToBranch(updated)
+                _patientMutationState.value = PatientMutationState.Success("Intervention status updated.")
+                onComplete?.invoke(true, "Intervention status updated.")
+                triggerImmediateSync()
+            } catch (e: Exception) {
+                val err = "Failed to update intervention: ${e.message ?: "Unknown error"}"
+                _patientMutationState.value = PatientMutationState.Failure(err)
+                onComplete?.invoke(false, err)
+            }
         }
     }
 

@@ -76,6 +76,8 @@ fun CustomersTabContent(
     var activeSubTab by remember { mutableStateOf(defaultSubTab) } // 0 = Patient Ledger, 1 = Refill Command Center, 2 = Clinical Follow-ups
     var customerToDelete by remember { mutableStateOf<Customer?>(null) }
     val customTemplates by viewModel.customTemplates.collectAsStateWithLifecycle()
+    val patientMutationState by viewModel.patientMutationState.collectAsStateWithLifecycle()
+    val externalLookupState by viewModel.externalLookupState.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(initialSubTab) {
@@ -107,8 +109,8 @@ fun CustomersTabContent(
     if (customerToDelete != null) {
         AlertDialog(
             onDismissRequest = { customerToDelete = null },
-            title = { Text("Delete Customer") },
-            text = { Text("Are you sure you want to delete ${customerToDelete?.name}? This action cannot be undone and will also remove their prescriptions.") },
+            title = { Text("Delete Patient") },
+            text = { Text("Are you sure you want to delete patient record for ${customerToDelete?.name}? This action cannot be undone and will also remove their active prescriptions.") },
             confirmButton = {
                 TextButton(onClick = {
                     customerToDelete?.let { onDeleteCustomer(it) }
@@ -133,8 +135,11 @@ fun CustomersTabContent(
             val inPhone = customer.phoneNumber.contains(searchQuery)
             val inNotes = customer.notes.contains(searchQuery, ignoreCase = true)
             val inMeds = customerMeds.any { it.customerId == customer.id && it.medicationName.contains(searchQuery, ignoreCase = true) }
+            val inLocation = customer.city.contains(searchQuery, ignoreCase = true) ||
+                             customer.lga.contains(searchQuery, ignoreCase = true) ||
+                             customer.state.contains(searchQuery, ignoreCase = true)
             
-            inName || inPhone || inNotes || inMeds
+            inName || inPhone || inNotes || inMeds || inLocation
         }
     }
 
@@ -152,14 +157,16 @@ fun CustomersTabContent(
                     .padding(end = 16.dp)
             ) {
                 Text(
-                    text = "Customer Ledger",
+                    text = "Patient & Clinical Care Workspace",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Manage patients and WhatsApp refills.",
+                    text = "FIND → UNDERSTAND → ACT → DOCUMENT → FOLLOW UP",
                     style = MaterialTheme.typography.bodySmall,
-                    color = SlateTextMedium
+                    color = SlateTextMedium,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
 
@@ -168,7 +175,9 @@ fun CustomersTabContent(
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier.align(Alignment.CenterVertically)
+                modifier = Modifier
+                    .align(Alignment.CenterVertically)
+                    .testTag("add_patient_button")
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
@@ -238,8 +247,9 @@ fun CustomersTabContent(
                 onValueChange = { searchQuery = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
-                placeholder = { Text("Search by name or phone...", color = SlateTextMedium, fontSize = 14.sp) },
+                    .height(52.dp)
+                    .testTag("patient_search_field"),
+                placeholder = { Text("Search patients by name, phone, notes, or medications...", color = SlateTextMedium, fontSize = 13.sp) },
                 leadingIcon = {
                     Icon(Icons.Filled.Search, contentDescription = "Search", tint = SlateTextMedium, modifier = Modifier.size(20.dp))
                 },
@@ -260,57 +270,337 @@ fun CustomersTabContent(
                 )
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-        LaunchedEffect(searchQuery) {
-            val cleanPhone = searchQuery.trim().replace("[^0-9]".toRegex(), "")
-            if (cleanPhone.length >= 10) {
-                viewModel.checkAndAutoSyncExternalPatientByPhone(searchQuery)
+            // Patient Mutation Lifecycle Feedback Banner
+            PatientMutationLifecycleBanner(
+                state = patientMutationState,
+                onDismiss = { viewModel.clearPatientMutationState() }
+            )
+
+            // External Registry Lookup Status Banner
+            ExternalLookupStatusBanner(
+                status = externalLookupState,
+                onDismiss = { viewModel.resetExternalLookupState() }
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            LaunchedEffect(searchQuery) {
+                val cleanPhone = searchQuery.trim().replace("[^0-9]".toRegex(), "")
+                if (cleanPhone.length >= 10) {
+                    viewModel.checkAndAutoSyncExternalPatientByPhone(searchQuery)
+                }
             }
-        }
 
-        if (filteredCustomers.isEmpty()) {
-            EmptyCustomerPlaceholder()
+            if (filteredCustomers.isEmpty()) {
+                EmptyCustomerPlaceholder()
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) {
+                    items(filteredCustomers) { customer ->
+                        val meds = customerMeds.filter { it.customerId == customer.id }
+                        val interventions = clinicalInterventions.filter { it.customerId == customer.id }
+                        CustomerCard(
+                            customer = customer,
+                            medications = meds,
+                            inventoryMeds = inventoryMeds,
+                            interventions = interventions,
+                            onEditClick = { onEditCustomerClick(customer) },
+                            onDeleteClick = { customerToDelete = customer },
+                            onAddMedClick = { onAddPrescriptionClick(customer) },
+                            onDelMedClick = { onDeletePrescription(it) },
+                            onAddInterventionClick = { onAddInterventionClick(customer) },
+                            viewModel = viewModel,
+                            context = context
+                        )
+                    }
+                }
+            }
+        } else if (activeSubTab == 1) {
+            RefillCommandCenter(
+                customers = customers,
+                customerMeds = customerMeds,
+                viewModel = viewModel,
+                context = context
+            )
         } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.weight(1f).fillMaxWidth()
+            ClinicalFollowUpsQueue(
+                customers = customers,
+                clinicalInterventions = clinicalInterventions,
+                viewModel = viewModel,
+                context = context
+            )
+        }
+    }
+}
+
+@Composable
+fun PatientMutationLifecycleBanner(
+    state: PharmacyViewModel.PatientMutationState,
+    onDismiss: () -> Unit
+) {
+    when (state) {
+        is PharmacyViewModel.PatientMutationState.InProgress -> {
+            Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = TealSurface),
+                border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
             ) {
-                items(filteredCustomers) { customer ->
-                    val meds = customerMeds.filter { it.customerId == customer.id }
-                    val interventions = clinicalInterventions.filter { it.customerId == customer.id }
-                    CustomerCard(
-                        customer = customer,
-                        medications = meds,
-                        inventoryMeds = inventoryMeds,
-                        interventions = interventions,
-                        onEditClick = { onEditCustomerClick(customer) },
-                        onDeleteClick = { customerToDelete = customer },
-                        onAddMedClick = { onAddPrescriptionClick(customer) },
-                        onDelMedClick = { onDeletePrescription(it) },
-                        onAddInterventionClick = { onAddInterventionClick(customer) },
-                        viewModel = viewModel,
-                        context = context
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = TealPrimary
+                    )
+                    Text(
+                        text = state.action,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TealTertiary,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
         }
-    } else if (activeSubTab == 1) {
-        RefillCommandCenter(
-            customers = customers,
-            customerMeds = customerMeds,
-            viewModel = viewModel,
-            context = context
-        )
-    } else {
-        ClinicalFollowUpsQueue(
-            customers = customers,
-            clinicalInterventions = clinicalInterventions,
-            viewModel = viewModel,
-            context = context
-        )
+        is PharmacyViewModel.PatientMutationState.Success -> {
+            Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = OKGreen.copy(alpha = 0.08f)),
+                border = BorderStroke(1.dp, OKGreen.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = OKGreen,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = state.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OKGreen,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(20.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Dismiss",
+                            tint = OKGreen,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+        is PharmacyViewModel.PatientMutationState.Failure -> {
+            Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Error,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = state.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(20.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Dismiss",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+        is PharmacyViewModel.PatientMutationState.Idle -> {}
     }
 }
+
+@Composable
+fun ExternalLookupStatusBanner(
+    status: PharmacyViewModel.ExternalLookupStatus,
+    onDismiss: () -> Unit
+) {
+    when (status) {
+        is PharmacyViewModel.ExternalLookupStatus.InProgress -> {
+            Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = TealSurface),
+                border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = TealPrimary
+                    )
+                    Text(
+                        text = "Searching external patient registry for ${status.phone}...",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TealPrimary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+        is PharmacyViewModel.ExternalLookupStatus.Found -> {
+            Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = OKGreen.copy(alpha = 0.08f)),
+                border = BorderStroke(1.dp, OKGreen.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CloudDownload,
+                        contentDescription = null,
+                        tint = OKGreen,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Found & imported ${status.patientName} (${status.count} record${if (status.count > 1) "s" else ""}) from external network.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OKGreen,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(20.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Dismiss",
+                            tint = OKGreen,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+            }
+        }
+        is PharmacyViewModel.ExternalLookupStatus.Unavailable -> {
+            Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                border = BorderStroke(1.dp, SlateBorderLight),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CloudOff,
+                        contentDescription = null,
+                        tint = SlateTextMedium,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "External registry unavailable (${status.reason}). Operating in offline mode.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SlateTextMedium,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(20.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Dismiss",
+                            tint = SlateTextMedium,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+            }
+        }
+        is PharmacyViewModel.ExternalLookupStatus.NotFound -> {
+            Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight),
+                border = BorderStroke(1.dp, SlateBorderLight),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Info,
+                        contentDescription = null,
+                        tint = SlateTextMedium,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "No remote record found for ${status.phone}. Patient can be registered locally.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SlateTextMedium,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(20.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Dismiss",
+                            tint = SlateTextMedium,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+            }
+        }
+        is PharmacyViewModel.ExternalLookupStatus.Idle -> {}
+    }
 }
 
 @Composable
@@ -422,6 +712,7 @@ fun CustomerCard(
         colors = CardDefaults.cardColors(containerColor = TealSurface),
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("patient_card_${customer.id}")
             .border(
                 width = 1.dp,
                 color = SlateBorderLight,
@@ -447,7 +738,7 @@ fun CustomerCard(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Person,
-                        contentDescription = "Customer",
+                        contentDescription = "Patient",
                         tint = TealPrimary,
                         modifier = Modifier.size(24.dp)
                     )
@@ -610,6 +901,31 @@ fun CustomerCard(
                                         style = MaterialTheme.typography.labelSmall, 
                                         fontWeight = FontWeight.Bold, 
                                         color = MaterialTheme.colorScheme.error,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+
+                        val hasPendingFollowUp = remember(interventions) {
+                            interventions.any { it.currentStatus == "Pending" }
+                        }
+                        if (hasPendingFollowUp) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFFFFF3E0))
+                                    .border(BorderStroke(0.5.dp, Color(0xFFFF9800)), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Icon(Icons.Filled.NotificationsActive, contentDescription = "Follow-up", tint = Color(0xFFE65100), modifier = Modifier.size(11.dp))
+                                    Text(
+                                        text = "Follow-up Due", 
+                                        style = MaterialTheme.typography.labelSmall, 
+                                        fontWeight = FontWeight.Bold, 
+                                        color = Color(0xFFE65100),
                                         maxLines = 1,
                                         softWrap = false
                                     )
@@ -896,7 +1212,9 @@ fun CustomerCard(
                         ),
                         border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.2f)),
                         shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.height(32.dp)
+                        modifier = Modifier
+                            .height(32.dp)
+                            .testTag("add_med_button")
                     )
                 }
 
@@ -1322,6 +1640,313 @@ fun CustomerCard(
                 if (expanded) {
                     Spacer(modifier = Modifier.height(16.dp))
                     HorizontalDivider(color = SlateBorderLight)
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Clinical Care Records & Documentation Section
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SlateBorderLight),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Assignment,
+                                        contentDescription = null,
+                                        tint = TealTertiary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Clinical Care & Consults (${interventions.size})",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TealTertiary
+                                    )
+                                }
+                                AssistChip(
+                                    onClick = onAddInterventionClick,
+                                    label = { Text("Document Care", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) },
+                                    leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = TealPrimary.copy(alpha = 0.08f),
+                                        labelColor = TealPrimary,
+                                        leadingIconContentColor = TealPrimary
+                                    ),
+                                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.2f)),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .height(32.dp)
+                                        .testTag("add_intervention_button")
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            if (interventions.isEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(SlateBackgroundLight, RoundedCornerShape(8.dp))
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Filled.Info, contentDescription = null, tint = SlateTextMedium, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "No clinical interventions logged. Document patient consultations, lab tests, or therapy changes.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SlateTextMedium
+                                    )
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    interventions.forEach { intervention ->
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                            border = BorderStroke(0.5.dp, SlateBorderLight)
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = intervention.presentation.ifBlank { "Clinical Consultation" },
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = TealTertiary,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    val statusColor = when (intervention.currentStatus) {
+                                                        "Resolved" -> OKGreen
+                                                        "In-Progress", "Feeling Better" -> TealPrimary
+                                                        else -> Color(0xFFE65100)
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .background(statusColor.copy(alpha = 0.12f))
+                                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = intervention.currentStatus,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = statusColor
+                                                        )
+                                                    }
+                                                }
+
+                                                if (intervention.testResults.isNotBlank()) {
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Text(
+                                                        text = "Lab / Diagnostic: ${intervention.testResults}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = SlateTextMedium
+                                                    )
+                                                }
+
+                                                if (intervention.recommendation.isNotBlank()) {
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Text(
+                                                        text = "Action / Plan: ${intervention.recommendation}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = TealTertiary
+                                                    )
+                                                }
+
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    val sdf = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+                                                    Text(
+                                                        text = "Logged: ${sdf.format(Date(intervention.dateAdded))}",
+                                                        fontSize = 10.sp,
+                                                        color = SlateTextMedium
+                                                    )
+
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        if (intervention.currentStatus != "In-Progress" && intervention.currentStatus != "Resolved") {
+                                                            TextButton(
+                                                                onClick = { viewModel.updateClinicalInterventionStatus(intervention, "In-Progress") },
+                                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                                                modifier = Modifier.height(26.dp)
+                                                            ) {
+                                                                Text("Set In-Progress", fontSize = 10.sp, color = TealPrimary, fontWeight = FontWeight.SemiBold)
+                                                            }
+                                                        }
+                                                        if (intervention.currentStatus != "Resolved") {
+                                                            TextButton(
+                                                                onClick = { viewModel.updateClinicalInterventionStatus(intervention, "Resolved") },
+                                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                                                modifier = Modifier.height(26.dp)
+                                                            ) {
+                                                                Text("Resolve", fontSize = 10.sp, color = OKGreen, fontWeight = FontWeight.Bold)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Refill & Care Follow-up Timeline Section
+                    val activeMedsWithDates = medications.filter { it.nextRefillDate > 0 }
+                    val earliestRefill = activeMedsWithDates.minByOrNull { it.nextRefillDate }
+                    val pendingInterventions = interventions.filter { it.currentStatus != "Resolved" }
+
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SlateBorderLight),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AccessTime,
+                                    contentDescription = null,
+                                    tint = TealTertiary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Care Timeline & Follow-ups",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TealTertiary
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            // Refill timeline row
+                            if (earliestRefill != null) {
+                                val now = System.currentTimeMillis()
+                                val diffDays = ((earliestRefill.nextRefillDate - now) / (1000L * 60 * 60 * 24)).toInt()
+                                val (statusText, statusBg, statusColor) = when {
+                                    diffDays < 0 -> Triple("Overdue by ${-diffDays} day(s)", WarningRed.copy(alpha = 0.1f), WarningRed)
+                                    diffDays == 0 -> Triple("Due today", Color(0xFFFF9800).copy(alpha = 0.15f), Color(0xFFE65100))
+                                    diffDays <= 7 -> Triple("Due in $diffDays day(s)", TealSurface, TealPrimary)
+                                    else -> Triple("Due in $diffDays days", SlateBackgroundLight, SlateTextMedium)
+                                }
+                                val sdfDate = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(statusBg, RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = "Next Refill: ${earliestRefill.medicationName}",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TealTertiary
+                                        )
+                                        Text(
+                                            text = "Due: ${sdfDate.format(Date(earliestRefill.nextRefillDate))}",
+                                            fontSize = 10.sp,
+                                            color = SlateTextMedium
+                                        )
+                                    }
+                                    Text(
+                                        text = statusText,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = statusColor
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = "No scheduled refills.",
+                                    fontSize = 10.sp,
+                                    color = SlateTextMedium
+                                )
+                            }
+
+                            if (pendingInterventions.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "Active Clinical Follow-up Protocol (Day 3/7/14)",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TealTertiary
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                pendingInterventions.forEach { pi ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 2.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = pi.presentation.take(24),
+                                            fontSize = 10.sp,
+                                            color = SlateTextMedium,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        // Day 3 pill
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(if (pi.followUpDay3Sent) OKGreen.copy(alpha = 0.15f) else Color(0xFFFF9800).copy(alpha = 0.15f))
+                                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = if (pi.followUpDay3Sent) "Day 3 ✓" else "Day 3 Pending",
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (pi.followUpDay3Sent) OKGreen else Color(0xFFE65100)
+                                            )
+                                        }
+                                        // Day 7 pill
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(if (pi.followUpDay7Sent) OKGreen.copy(alpha = 0.15f) else Color(0xFFFF9800).copy(alpha = 0.15f))
+                                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = if (pi.followUpDay7Sent) "Day 7 ✓" else "Day 7 Pending",
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (pi.followUpDay7Sent) OKGreen else Color(0xFFE65100)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(12.dp))
 
                     PatientIntelligencePreviewCard(

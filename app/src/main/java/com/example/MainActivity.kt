@@ -2289,7 +2289,7 @@ fun TabSelector(
                         .testTag("tab_branch_team")
                 )
                 TabButton(
-                    title = "Customers",
+                    title = "Patients",
                     icon = Icons.Filled.PeopleAlt,
                     isActive = activeTab == "customers",
                     onClick = { onTabSelected("customers") },
