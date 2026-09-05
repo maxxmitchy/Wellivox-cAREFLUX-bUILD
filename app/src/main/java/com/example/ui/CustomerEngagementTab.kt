@@ -915,25 +915,85 @@ fun CustomerEngagementTab(viewModel: PharmacyViewModel) {
 
                                             val batchMessageContent = "${campaign.title} • $templateText"
 
-                                            // Simulate progress increments
-                                            for (i in 1..10) {
-                                                kotlinx.coroutines.delay(180L)
-                                                dispatchProgress = i / 10f
-                                            }
+                                            val isOnlineNow = viewModel.isOnline.value
+                                            val branchId = viewModel.getActiveBranchId().ifBlank { "BRANCH_DEFAULT" }
+                                            val userUid = viewModel.getCurrentUserUid().ifBlank { "USR_PHARMACIST_ACTIVE" }
 
-                                            // Log entries in real database via PharmacyViewModel
-                                            activeTargets.forEach { customer ->
+                                            var successCount = 0
+                                            activeTargets.forEachIndexed { index, customer ->
                                                 val customizedText = templateText.replace("[Name]", customer.name)
-                                                val log = OutboundSmsLog(
-                                                    recipientPhone = customer.phoneNumber,
-                                                    messageContent = customizedText,
-                                                    deliveryStatus = "Delivered",
-                                                    gatewayUsed = "Twilio Multi-Channel",
-                                                    channel = "WhatsApp",
-                                                    messageType = campaign.type.name,
-                                                    timestamp = System.currentTimeMillis()
-                                                )
-                                                viewModel.insertCustomSmsLog(log)
+                                                val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(customer.phoneNumber)
+                                                val txId = "TX_${UUID.randomUUID().toString().take(12)}"
+                                                val globalId = "MSG_${UUID.randomUUID().toString().take(12)}"
+
+                                                if (isOnlineNow) {
+                                                    val request = com.example.transport.OutboundMessageRequest(
+                                                        globalId = globalId,
+                                                        clientTransactionId = txId,
+                                                        branchId = branchId,
+                                                        originatingUserUid = userUid,
+                                                        recipientPhone = cleanPhone,
+                                                        messageContent = customizedText,
+                                                        channel = "WhatsApp",
+                                                        messageType = campaign.type.name
+                                                    )
+                                                    try {
+                                                        val result = viewModel.repository.executeOutboundMessageDispatch(request)
+                                                        if (result is com.example.transport.TransportDispatchResult.Success) {
+                                                            successCount++
+                                                        }
+                                                    } catch (e: Exception) {
+                                                        e.printStackTrace()
+                                                    }
+                                                } else {
+                                                    // Device is offline: Queue locally in Outbox + Room. Never claim sent!
+                                                    val outboxPayload = org.json.JSONObject().apply {
+                                                        put("action", "INITIATE")
+                                                        put("globalId", globalId)
+                                                        put("clientTransactionId", txId)
+                                                        put("branchId", branchId)
+                                                        put("originatingUserUid", userUid)
+                                                        put("recipientPhone", cleanPhone)
+                                                        put("messageContent", customizedText)
+                                                        put("channel", "WhatsApp")
+                                                        put("messageType", campaign.type.name)
+                                                        put("deliveryStatus", "QUEUED")
+                                                        put("timestamp", System.currentTimeMillis())
+                                                    }
+                                                    val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                                                        entityType = "OUTBOUND_MESSAGE",
+                                                        entityId = globalId,
+                                                        operationType = "UPSERT",
+                                                        payloadJson = outboxPayload.toString(),
+                                                        branchId = branchId,
+                                                        clientTransactionId = txId,
+                                                        originatingUserUid = userUid
+                                                    )
+                                                    val logEntity = OutboundSmsLog(
+                                                        globalId = globalId,
+                                                        clientTransactionId = txId,
+                                                        branchId = branchId,
+                                                        originatingUserUid = userUid,
+                                                        recipientPhone = cleanPhone,
+                                                        messageContent = customizedText,
+                                                        deliveryStatus = "QUEUED",
+                                                        channel = "WhatsApp",
+                                                        messageType = campaign.type.name,
+                                                        timestamp = System.currentTimeMillis()
+                                                    )
+                                                    try {
+                                                        viewModel.repository.queueOutboundMessageOffline(
+                                                            messageLog = logEntity,
+                                                            branchId = branchId,
+                                                            userUid = userUid,
+                                                            clientTransactionId = txId,
+                                                            outboxRecord = outboxRecord
+                                                        )
+                                                    } catch (e: Exception) {
+                                                        e.printStackTrace()
+                                                    }
+                                                }
+                                                dispatchProgress = (index + 1).toFloat() / activeTargets.size
                                             }
 
                                             isSimulatingDispatch = false

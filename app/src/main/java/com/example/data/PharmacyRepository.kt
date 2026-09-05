@@ -7,16 +7,25 @@ import com.example.data.sync.SyncResult
 import kotlinx.coroutines.flow.Flow
 
 class PharmacyRepository(
-    private val pharmacyDao: PharmacyDao,
+    val pharmacyDao: PharmacyDao,
     val remoteDataSource: RemoteDataSource = testRemoteDataSource ?: FirestoreRemoteDataSourceImpl()
 ) {
+
+    var testMessagingTransportGateway: com.example.transport.MessagingTransportGateway? = null
 
     companion object {
         @Volatile
         private var testRemoteDataSource: RemoteDataSource? = null
 
+        @Volatile
+        private var testMessagingTransportGateway: com.example.transport.MessagingTransportGateway? = null
+
         fun setTestRemoteDataSource(source: RemoteDataSource?) {
             testRemoteDataSource = source
+        }
+
+        fun setTestMessagingTransportGateway(gateway: com.example.transport.MessagingTransportGateway?) {
+            testMessagingTransportGateway = gateway
         }
     }
 
@@ -613,6 +622,49 @@ class PharmacyRepository(
 
     // --- Outbound SMS Logs ---
     val allSmsLogs: Flow<List<OutboundSmsLog>> = pharmacyDao.getAllSmsLogs()
+
+    fun getSmsLogsForBranch(branchId: String): Flow<List<OutboundSmsLog>> = pharmacyDao.getSmsLogsForBranch(branchId)
+
+    suspend fun getSmsLogById(id: Int): OutboundSmsLog? = pharmacyDao.getSmsLogById(id)
+
+    suspend fun getSmsLogByClientTxId(clientTxId: String): OutboundSmsLog? = pharmacyDao.getSmsLogByClientTransactionId(clientTxId)
+
+    suspend fun getSmsLogByGlobalId(globalId: String): OutboundSmsLog? = pharmacyDao.getSmsLogByGlobalId(globalId)
+
+    val messagingTransportManager: com.example.transport.CarefluxMessagingTransportManager by lazy {
+        com.example.transport.CarefluxMessagingTransportManager(
+            dao = pharmacyDao,
+            transportGateway = testMessagingTransportGateway ?: Companion.testMessagingTransportGateway ?: com.example.transport.CarefluxBackendMessagingTransport()
+        )
+    }
+
+    suspend fun executeOutboundMessageDispatch(request: com.example.transport.OutboundMessageRequest): com.example.transport.TransportDispatchResult {
+        return messagingTransportManager.executeOutboundMessageDispatch(request)
+    }
+
+    suspend fun reconcileDeliveryStatus(logId: Int, userUid: String, branchId: String): com.example.transport.DeliveryStatusResult {
+        return messagingTransportManager.reconcileDeliveryStatus(logId, userUid, branchId)
+    }
+
+    suspend fun retryFailedMessageDispatch(logId: Int, userUid: String, branchId: String): com.example.transport.TransportDispatchResult {
+        return messagingTransportManager.retryTransientFailure(logId = logId, userUid = userUid, branchId = branchId)
+    }
+
+    suspend fun queueOutboundMessageOffline(
+        messageLog: OutboundSmsLog,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        return pharmacyDao.executeOutboundMessageInitiateTransaction(
+            messageLog = messageLog,
+            branchId = branchId,
+            userUid = userUid,
+            clientTransactionId = clientTransactionId,
+            outboxRecord = outboxRecord
+        )
+    }
 
     suspend fun insertSmsLog(log: OutboundSmsLog): Long {
         return pharmacyDao.insertSmsLog(log)

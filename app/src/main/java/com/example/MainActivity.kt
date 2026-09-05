@@ -598,6 +598,16 @@ fun PharmacyRootScreen(
                 )
                 if (isMessagingEnabled) {
                     androidx.compose.material3.NavigationDrawerItem(
+                        label = { Text("Communication Workspace", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                        selected = activeTab == "communication_workspace",
+                        onClick = {
+                            activeTab = "communication_workspace"
+                            scope.launch { drawerState.close() }
+                        },
+                        icon = { Icon(Icons.Filled.Forum, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
+                    )
+                    androidx.compose.material3.NavigationDrawerItem(
                         label = { Text("Customer Engagement", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
                         selected = activeTab == "customer_engagement",
                         onClick = {
@@ -1592,6 +1602,10 @@ fun PharmacyRootScreen(
                         isUserAdmin = isUserAdmin
                     )
                     "analytics" -> com.example.ui.AnalyticsTab(viewModel = viewModel, isUserAdmin = isUserAdmin)
+                    "communication_workspace" -> com.example.ui.communication.CommunicationWorkspaceScreen(
+                        viewModel = viewModel,
+                        onNavigateBack = { activeTab = "dashboard" }
+                    )
                     "customer_engagement" -> com.example.ui.CustomerEngagementTab(viewModel = viewModel)
                     "ai_content_engine" -> {
                         val aiViewModel: com.example.ui.AIContentEngineViewModel = androidx.lifecycle.viewmodel.compose.viewModel {

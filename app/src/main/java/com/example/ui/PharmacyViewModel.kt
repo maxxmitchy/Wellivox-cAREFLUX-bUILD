@@ -189,6 +189,22 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     val customTemplates: StateFlow<List<WhatsAppTemplate>> = _customTemplates.asStateFlow()
 
+    // --- Communication & Messaging Workspace ---
+    private val _communicationDrafts = kotlinx.coroutines.flow.MutableStateFlow<List<com.example.data.communication.CommunicationDraftItem>>(emptyList())
+    val communicationDrafts: StateFlow<List<com.example.data.communication.CommunicationDraftItem>> = _communicationDrafts.asStateFlow()
+
+    private val _communicationWorkspaceStep = kotlinx.coroutines.flow.MutableStateFlow(com.example.data.communication.CommunicationLifecycleStep.IDENTIFY)
+    val communicationWorkspaceStep: StateFlow<com.example.data.communication.CommunicationLifecycleStep> = _communicationWorkspaceStep.asStateFlow()
+
+    private val _activeCommunicationDraft = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.communication.CommunicationDraftItem?>(null)
+    val activeCommunicationDraft: StateFlow<com.example.data.communication.CommunicationDraftItem?> = _activeCommunicationDraft.asStateFlow()
+
+    private val _communicationFilterStatus = kotlinx.coroutines.flow.MutableStateFlow("ALL")
+    val communicationFilterStatus: StateFlow<String> = _communicationFilterStatus.asStateFlow()
+
+    private val _communicationSearchQuery = kotlinx.coroutines.flow.MutableStateFlow("")
+    val communicationSearchQuery: StateFlow<String> = _communicationSearchQuery.asStateFlow()
+
     private val _aiInsightsResponse = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.AIResponse?>(null)
     val aiInsightsResponse: kotlinx.coroutines.flow.StateFlow<com.example.data.AIResponse?> = _aiInsightsResponse.asStateFlow()
 
@@ -910,6 +926,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
 
         loadTemplates()
+        loadCommunicationDrafts()
 
         viewModelScope.launch {
             repository.allInventoryItems.collect {
@@ -5129,6 +5146,478 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         val current = _customTemplates.value.toMutableList()
         current.remove(template)
         saveTemplates(current)
+    }
+
+    // --- Communication & Messaging Workspace Operations ---
+
+    fun setCommunicationWorkspaceStep(step: com.example.data.communication.CommunicationLifecycleStep) {
+        _communicationWorkspaceStep.value = step
+    }
+
+    fun setActiveCommunicationDraft(draft: com.example.data.communication.CommunicationDraftItem?) {
+        _activeCommunicationDraft.value = draft
+    }
+
+    fun setCommunicationFilterStatus(status: String) {
+        _communicationFilterStatus.value = status
+    }
+
+    fun setCommunicationSearchQuery(query: String) {
+        _communicationSearchQuery.value = query
+    }
+
+    fun loadCommunicationDrafts() {
+        try {
+            val jsonString = prefs.getString("cached_communication_drafts_v1", "[]") ?: "[]"
+            val array = org.json.JSONArray(jsonString)
+            val list = mutableListOf<com.example.data.communication.CommunicationDraftItem>()
+            for (i in 0 until array.length()) {
+                val obj = array.getJSONObject(i)
+                list.add(
+                    com.example.data.communication.CommunicationDraftItem(
+                        id = obj.optString("id"),
+                        clientTransactionId = obj.optString("clientTransactionId"),
+                        globalId = obj.optString("globalId"),
+                        branchId = obj.optString("branchId"),
+                        originatingUserUid = obj.optString("originatingUserUid"),
+                        customerId = if (obj.has("customerId") && !obj.isNull("customerId")) obj.getInt("customerId") else null,
+                        customerName = obj.optString("customerName"),
+                        phoneNumber = obj.optString("phoneNumber"),
+                        channel = obj.optString("channel", "SMS"),
+                        messageType = obj.optString("messageType", "Refill Due"),
+                        messageContent = obj.optString("messageContent"),
+                        templateContentSid = if (obj.has("templateContentSid")) obj.optString("templateContentSid").takeIf { it.isNotBlank() } else null,
+                        templateVariablesJson = if (obj.has("templateVariablesJson")) obj.optString("templateVariablesJson").takeIf { it.isNotBlank() } else null,
+                        status = try {
+                            com.example.data.communication.CommunicationStatus.valueOf(obj.optString("status", "DRAFT"))
+                        } catch (e: Exception) {
+                            com.example.data.communication.CommunicationStatus.DRAFT
+                        },
+                        approvalNotes = if (obj.has("approvalNotes")) obj.optString("approvalNotes").takeIf { it.isNotBlank() } else null,
+                        approvedByUid = if (obj.has("approvedByUid")) obj.optString("approvedByUid").takeIf { it.isNotBlank() } else null,
+                        approvedByName = if (obj.has("approvedByName")) obj.optString("approvedByName").takeIf { it.isNotBlank() } else null,
+                        approvedAt = if (obj.has("approvedAt")) obj.optLong("approvedAt").takeIf { it > 0 } else null,
+                        providerMessageId = if (obj.has("providerMessageId")) obj.optString("providerMessageId").takeIf { it.isNotBlank() } else null,
+                        errorMessage = if (obj.has("errorMessage")) obj.optString("errorMessage").takeIf { it.isNotBlank() } else null,
+                        isRetryable = obj.optBoolean("isRetryable", false),
+                        costEstimate = obj.optString("costEstimate", "$0.0075"),
+                        outboundSmsLogId = if (obj.has("outboundSmsLogId") && !obj.isNull("outboundSmsLogId")) obj.getInt("outboundSmsLogId") else null,
+                        associatedAlertId = if (obj.has("associatedAlertId") && !obj.isNull("associatedAlertId")) obj.getInt("associatedAlertId") else null,
+                        createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
+                    )
+                )
+            }
+            _communicationDrafts.value = list
+        } catch (e: Exception) {
+            e.printStackTrace()
+            _communicationDrafts.value = emptyList()
+        }
+    }
+
+    private fun saveCommunicationDrafts(drafts: List<com.example.data.communication.CommunicationDraftItem>) {
+        try {
+            val array = org.json.JSONArray()
+            drafts.forEach { draft ->
+                val obj = org.json.JSONObject().apply {
+                    put("id", draft.id)
+                    put("clientTransactionId", draft.clientTransactionId)
+                    put("globalId", draft.globalId)
+                    put("branchId", draft.branchId)
+                    put("originatingUserUid", draft.originatingUserUid)
+                    draft.customerId?.let { put("customerId", it) }
+                    put("customerName", draft.customerName)
+                    put("phoneNumber", draft.phoneNumber)
+                    put("channel", draft.channel)
+                    put("messageType", draft.messageType)
+                    put("messageContent", draft.messageContent)
+                    draft.templateContentSid?.let { put("templateContentSid", it) }
+                    draft.templateVariablesJson?.let { put("templateVariablesJson", it) }
+                    put("status", draft.status.name)
+                    draft.approvalNotes?.let { put("approvalNotes", it) }
+                    draft.approvedByUid?.let { put("approvedByUid", it) }
+                    draft.approvedByName?.let { put("approvedByName", it) }
+                    draft.approvedAt?.let { put("approvedAt", it) }
+                    draft.providerMessageId?.let { put("providerMessageId", it) }
+                    draft.errorMessage?.let { put("errorMessage", it) }
+                    put("isRetryable", draft.isRetryable)
+                    put("costEstimate", draft.costEstimate)
+                    draft.outboundSmsLogId?.let { put("outboundSmsLogId", it) }
+                    draft.associatedAlertId?.let { put("associatedAlertId", it) }
+                    put("createdAt", draft.createdAt)
+                    put("updatedAt", draft.updatedAt)
+                }
+                array.put(obj)
+            }
+            prefs.edit().putString("cached_communication_drafts_v1", array.toString()).apply()
+            _communicationDrafts.value = drafts
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    fun startNewCommunication(
+        customer: com.example.data.Customer? = null,
+        alert: com.example.data.CustomerAlert? = null,
+        template: com.example.data.communication.ClinicalTemplatePreset? = null
+    ) {
+        val branch = getActiveBranchId().ifBlank { "BRANCH_DEFAULT" }
+        val userUid = getCurrentUserUid().ifBlank { "USR_PHARMACIST_ACTIVE" }
+        val customerName = customer?.name ?: alert?.customerName ?: ""
+        val phone = customer?.phoneNumber ?: alert?.phoneNumber ?: ""
+        val initialChannel = template?.channelRecommended ?: "SMS"
+        val messageType = alert?.alertType ?: template?.category ?: "Refill Due"
+
+        val initialContent = if (template != null) {
+            template.templateText
+                .replace("{NAME}", customerName.ifBlank { "Patient" })
+                .replace("{MED}", alert?.medicationName ?: "your medication")
+                .replace("{BRANCH}", branch)
+        } else if (alert != null) {
+            "Hello $customerName, your prescription for ${alert.medicationName} is ready for pickup at Careflux Pharmacy ($branch)."
+        } else {
+            ""
+        }
+
+        val newDraft = com.example.data.communication.CommunicationDraftItem(
+            branchId = branch,
+            originatingUserUid = userUid,
+            customerId = customer?.id,
+            customerName = customerName,
+            phoneNumber = phone,
+            channel = initialChannel,
+            messageType = messageType,
+            messageContent = initialContent,
+            associatedAlertId = alert?.id,
+            status = com.example.data.communication.CommunicationStatus.DRAFT
+        )
+
+        _activeCommunicationDraft.value = newDraft
+        val nextStep = if (customer != null || alert != null) {
+            com.example.data.communication.CommunicationLifecycleStep.REVIEW
+        } else {
+            com.example.data.communication.CommunicationLifecycleStep.IDENTIFY
+        }
+        _communicationWorkspaceStep.value = nextStep
+    }
+
+    fun saveCommunicationDraft(draft: com.example.data.communication.CommunicationDraftItem) {
+        val currentList = _communicationDrafts.value.toMutableList()
+        val index = currentList.indexOfFirst { it.id == draft.id }
+        val updatedDraft = draft.copy(
+            updatedAt = System.currentTimeMillis()
+        )
+        if (index >= 0) {
+            currentList[index] = updatedDraft
+        } else {
+            currentList.add(0, updatedDraft)
+        }
+        saveCommunicationDrafts(currentList)
+        _activeCommunicationDraft.value = updatedDraft
+    }
+
+    fun submitDraftForApproval(draftId: String, onResult: (Boolean, String) -> Unit) {
+        val currentList = _communicationDrafts.value.toMutableList()
+        val index = currentList.indexOfFirst { it.id == draftId }
+        if (index < 0) {
+            onResult(false, "Draft not found.")
+            return
+        }
+        val draft = currentList[index]
+        if (draft.messageContent.isBlank()) {
+            onResult(false, "Cannot submit empty message for approval.")
+            return
+        }
+        if (draft.phoneNumber.isBlank()) {
+            onResult(false, "Cannot submit message without recipient phone number.")
+            return
+        }
+
+        val updatedDraft = draft.copy(
+            status = com.example.data.communication.CommunicationStatus.AWAITING_APPROVAL,
+            updatedAt = System.currentTimeMillis()
+        )
+        currentList[index] = updatedDraft
+        saveCommunicationDrafts(currentList)
+        _activeCommunicationDraft.value = updatedDraft
+        _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.APPROVE
+        onResult(true, "Draft submitted for clinical approval.")
+    }
+
+    fun approveCommunication(
+        draftId: String,
+        notes: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        val currentList = _communicationDrafts.value.toMutableList()
+        val index = currentList.indexOfFirst { it.id == draftId }
+        if (index < 0) {
+            onResult(false, "Draft not found.")
+            return
+        }
+        val draft = currentList[index]
+        val approverUid = getCurrentUserUid().ifBlank { "USR_PHARMACIST_ACTIVE" }
+        val approverName = _currentPharmacistName.value ?: "Staff Pharmacist"
+
+        val updatedDraft = draft.copy(
+            status = com.example.data.communication.CommunicationStatus.APPROVED,
+            approvalNotes = notes.trim().ifBlank { null },
+            approvedByUid = approverUid,
+            approvedByName = approverName,
+            approvedAt = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
+        currentList[index] = updatedDraft
+        saveCommunicationDrafts(currentList)
+        _activeCommunicationDraft.value = updatedDraft
+        _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.SEND
+        logAuditTrail("COMMUNICATION_APPROVAL", "Draft approved by $approverName for patient '${draft.customerName}'")
+        onResult(true, "Message clinically approved by $approverName. Ready for explicit dispatch.")
+    }
+
+    fun dispatchCommunication(
+        draftId: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val currentList = _communicationDrafts.value.toMutableList()
+            val index = currentList.indexOfFirst { it.id == draftId }
+            if (index < 0) {
+                onResult(false, "Draft not found.")
+                return@launch
+            }
+            val draft = currentList[index]
+
+            // Strict Gate: Must be explicitly APPROVED before external send!
+            if (draft.status != com.example.data.communication.CommunicationStatus.APPROVED) {
+                onResult(false, "Message must be in APPROVED status before external dispatch.")
+                return@launch
+            }
+
+            val branchId = getActiveBranchId().ifBlank { "BRANCH_DEFAULT" }
+            val userUid = getCurrentUserUid().ifBlank { "USR_PHARMACIST_ACTIVE" }
+            val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(draft.phoneNumber)
+
+            // OFFLINE CHECK
+            if (!_isOnline.value) {
+                // When offline: Atomically queue locally in Room and Outbox. NEVER claim sent!
+                val outboxPayload = org.json.JSONObject().apply {
+                    put("action", "INITIATE")
+                    put("globalId", draft.globalId)
+                    put("clientTransactionId", draft.clientTransactionId)
+                    put("branchId", branchId)
+                    put("originatingUserUid", userUid)
+                    put("recipientPhone", cleanPhone)
+                    put("messageContent", draft.messageContent)
+                    put("channel", draft.channel)
+                    put("messageType", draft.messageType)
+                    put("templateContentSid", draft.templateContentSid ?: "")
+                    put("templateVariablesJson", draft.templateVariablesJson ?: "")
+                    put("deliveryStatus", "QUEUED")
+                    put("timestamp", System.currentTimeMillis())
+                }
+
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    entityType = "OUTBOUND_MESSAGE",
+                    entityId = draft.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = outboxPayload.toString(),
+                    branchId = branchId,
+                    clientTransactionId = draft.clientTransactionId,
+                    originatingUserUid = userUid
+                )
+
+                val logEntity = com.example.data.OutboundSmsLog(
+                    globalId = draft.globalId,
+                    clientTransactionId = draft.clientTransactionId,
+                    branchId = branchId,
+                    originatingUserUid = userUid,
+                    recipientPhone = cleanPhone,
+                    messageContent = draft.messageContent,
+                    deliveryStatus = "QUEUED",
+                    channel = draft.channel,
+                    messageType = draft.messageType,
+                    templateContentSid = draft.templateContentSid,
+                    templateVariablesJson = draft.templateVariablesJson,
+                    timestamp = System.currentTimeMillis()
+                )
+
+                try {
+                    val logId = repository.queueOutboundMessageOffline(
+                        messageLog = logEntity,
+                        branchId = branchId,
+                        userUid = userUid,
+                        clientTransactionId = draft.clientTransactionId,
+                        outboxRecord = outboxRecord
+                    )
+
+                    val updatedDraft = draft.copy(
+                        status = com.example.data.communication.CommunicationStatus.OFFLINE_PENDING,
+                        outboundSmsLogId = logId.toInt(),
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    currentList[index] = updatedDraft
+                    saveCommunicationDrafts(currentList)
+                    _activeCommunicationDraft.value = updatedDraft
+                    _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.VERIFY
+                    onResult(false, "Device is offline. Message queued in Outbox for automatic transmission when connection is restored. (Never claimed as sent).")
+                } catch (e: Exception) {
+                    onResult(false, "Offline queueing failed: ${e.localizedMessage}")
+                }
+                return@launch
+            }
+
+            // ONLINE: Set status to SENDING
+            val sendingDraft = draft.copy(
+                status = com.example.data.communication.CommunicationStatus.SENDING,
+                updatedAt = System.currentTimeMillis()
+            )
+            currentList[index] = sendingDraft
+            saveCommunicationDrafts(currentList)
+            _activeCommunicationDraft.value = sendingDraft
+
+            val request = com.example.transport.OutboundMessageRequest(
+                globalId = draft.globalId,
+                clientTransactionId = draft.clientTransactionId,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                recipientPhone = cleanPhone,
+                messageContent = draft.messageContent,
+                channel = draft.channel,
+                messageType = draft.messageType,
+                templateContentSid = draft.templateContentSid,
+                templateVariablesJson = draft.templateVariablesJson
+            )
+
+            try {
+                val result = repository.executeOutboundMessageDispatch(request)
+                when (result) {
+                    is com.example.transport.TransportDispatchResult.Success -> {
+                        val finalDraft = draft.copy(
+                            status = com.example.data.communication.CommunicationStatus.SENT,
+                            providerMessageId = result.providerMessageId,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                        currentList[index] = finalDraft
+                        saveCommunicationDrafts(currentList)
+                        _activeCommunicationDraft.value = finalDraft
+                        _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.VERIFY
+                        logAuditTrail("COMMUNICATION_DISPATCH", "Message sent to $cleanPhone via ${result.channel} (SID: ${result.providerMessageId})")
+                        onResult(true, "Dispatched successfully via ${result.channel} (Provider Ref: ${result.providerMessageId})")
+                    }
+                    is com.example.transport.TransportDispatchResult.Blocked -> {
+                        val finalDraft = draft.copy(
+                            status = com.example.data.communication.CommunicationStatus.FAILED,
+                            errorMessage = result.reason,
+                            isRetryable = false,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                        currentList[index] = finalDraft
+                        saveCommunicationDrafts(currentList)
+                        _activeCommunicationDraft.value = finalDraft
+                        _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.VERIFY
+                        onResult(false, "Dispatch blocked: ${result.reason}")
+                    }
+                    is com.example.transport.TransportDispatchResult.Failed -> {
+                        val finalDraft = draft.copy(
+                            status = com.example.data.communication.CommunicationStatus.FAILED,
+                            errorMessage = result.error,
+                            isRetryable = result.isRetryable,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                        currentList[index] = finalDraft
+                        saveCommunicationDrafts(currentList)
+                        _activeCommunicationDraft.value = finalDraft
+                        _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.VERIFY
+                        onResult(false, "Dispatch failed: ${result.error}")
+                    }
+                }
+            } catch (e: Exception) {
+                val finalDraft = draft.copy(
+                    status = com.example.data.communication.CommunicationStatus.FAILED,
+                    errorMessage = e.message ?: "Unknown dispatch error",
+                    isRetryable = true,
+                    updatedAt = System.currentTimeMillis()
+                )
+                currentList[index] = finalDraft
+                saveCommunicationDrafts(currentList)
+                _activeCommunicationDraft.value = finalDraft
+                _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.VERIFY
+                onResult(false, "Dispatch exception: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun reconcileMessageDeliveryStatus(logId: Int, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val branchId = getActiveBranchId().ifBlank { "BRANCH_DEFAULT" }
+                val userUid = getCurrentUserUid().ifBlank { "USR_PHARMACIST_ACTIVE" }
+                val result = repository.reconcileDeliveryStatus(logId, userUid, branchId)
+                when (result) {
+                    is com.example.transport.DeliveryStatusResult.StatusKnown -> {
+                        onResult("Delivery status updated: ${result.status} (Raw: ${result.rawStatus})")
+                    }
+                    is com.example.transport.DeliveryStatusResult.StatusUnknown -> {
+                        onResult("Status lookup unknown: ${result.reason}")
+                    }
+                }
+            } catch (e: Exception) {
+                onResult("Reconciliation error: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun retryCommunicationDispatch(logId: Int, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val branchId = getActiveBranchId().ifBlank { "BRANCH_DEFAULT" }
+                val userUid = getCurrentUserUid().ifBlank { "USR_PHARMACIST_ACTIVE" }
+                val result = repository.retryFailedMessageDispatch(logId, userUid, branchId)
+                when (result) {
+                    is com.example.transport.TransportDispatchResult.Success -> {
+                        onResult(true, "Retry succeeded! Dispatched via ${result.channel} (${result.providerMessageId})")
+                    }
+                    is com.example.transport.TransportDispatchResult.Blocked -> {
+                        onResult(false, "Retry blocked: ${result.reason}")
+                    }
+                    is com.example.transport.TransportDispatchResult.Failed -> {
+                        onResult(false, "Retry failed: ${result.error}")
+                    }
+                }
+            } catch (e: Exception) {
+                onResult(false, "Retry error: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun deleteCommunicationDraft(draftId: String) {
+        val currentList = _communicationDrafts.value.toMutableList()
+        currentList.removeAll { it.id == draftId }
+        saveCommunicationDrafts(currentList)
+        if (_activeCommunicationDraft.value?.id == draftId) {
+            _activeCommunicationDraft.value = null
+            _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.AUDIT
+        }
+    }
+
+    // Testing and verification helpers for Communication Workspace
+    fun setOnlineForTesting(online: Boolean) {
+        _isOnline.value = online
+    }
+
+    fun setActiveBranchIdForTesting(branchId: String) {
+        _currentPharmacistBranchId.value = branchId
+        prefs.edit().putString("cached_branch_id", branchId).apply()
+    }
+
+    fun setCurrentPharmacistNameForTesting(name: String) {
+        _currentPharmacistName.value = name
+        prefs.edit().putString("cached_pharmacist_name", name).apply()
+    }
+
+    fun setCurrentUserUidForTesting(uid: String) {
+        prefs.edit().putString("cached_uid", uid).apply()
     }
 
     // --- Pharmacy Triage Operations ---
