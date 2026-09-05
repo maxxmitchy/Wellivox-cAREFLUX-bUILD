@@ -54,11 +54,7 @@ DOMAIN_SUITES = {
 }
 
 PATTERNS = {
-    "INVENTORY": [
-        "*Inventory*", "*inventory*", "*Batch*", "*batch*", "*Stock*", "*stock*",
-        "*Outbox*", "*outbox*", "*Sync*", "*sync*",
-        "app/src/main/java/com/example/ui/inventory/*",
-    ],
+    "INVENTORY": ["*Inventory*", "*inventory*", "*Batch*", "*batch*", "*Stock*", "*stock*", "*Outbox*", "*outbox*", "*Sync*", "*sync*", "app/src/main/java/com/example/ui/inventory/*"],
     "FINANCIAL": ["*Financial*", "*financial*", "*Ledger*", "*ledger*", "*Payment*", "*payment*", "*Pos*", "*pos*", "*POS*", "*Commerce*", "*commerce*", "*Dispense*", "*dispense*"],
     "PATIENTS_CLINICAL": ["*Customer*", "*customer*", "*Patient*", "*patient*", "*Clinical*", "*clinical*", "*Alert*", "*alert*", "app/src/main/java/com/example/ui/CustomersTab.kt", "app/src/main/java/com/example/data/Customer.kt", "app/src/main/java/com/example/data/CustomerMedication.kt", "app/src/main/java/com/example/data/ClinicalIntervention.kt", "app/src/main/java/com/example/data/CustomerAlert.kt"],
     "UI": ["app/src/main/java/com/example/ui/*", "app/src/main/java/com/example/ui/theme/*", "app/src/main/java/com/example/MainActivity.kt", "app/src/test/java/com/example/*ScreenshotTest.kt"],
@@ -67,8 +63,6 @@ PATTERNS = {
     "PHASE_27_22": ["*Phase27_22*", "*ExternalMessaging*", "*external*", "*Twilio*", "*Infobip*", "*AfricasTalking*", "*sms*", "*Sms*"],
 }
 
-# Changes here require broad application validation, but not automatically the
-# complete historical suite. The full suite remains an explicit/manual gate.
 CROSS_CUTTING_PATTERNS = [
     "app/src/main/java/com/example/data/PharmacyRepository.kt",
     "app/src/main/java/com/example/data/PharmacyDao.kt",
@@ -78,21 +72,12 @@ CROSS_CUTTING_PATTERNS = [
     "gradle/libs.versions.toml",
 ]
 
-CI_CONTROL_PATTERNS = [
-    ".github/workflows/*",
-    ".github/scripts/*",
-]
-
+CI_CONTROL_PATTERNS = [".github/workflows/*", ".github/scripts/*"]
 IGNORE_PATTERNS = ["*.md", "*.txt", "*.png", "*.jpg", "*.jpeg", "*.svg", ".gitignore", "metadata.json"]
 
 
 def match_any(file_path: str, patterns: List[str]) -> bool:
-    return any(
-        fnmatch.fnmatch(file_path, pattern)
-        or fnmatch.fnmatch(os.path.basename(file_path), pattern)
-        or (pattern.strip("*") and pattern.strip("*") in file_path)
-        for pattern in patterns
-    )
+    return any(fnmatch.fnmatch(file_path, pattern) or fnmatch.fnmatch(os.path.basename(file_path), pattern) or (pattern.strip("*") and pattern.strip("*") in file_path) for pattern in patterns)
 
 
 def get_changed_files(base_ref: str = None) -> List[str]:
@@ -100,8 +85,10 @@ def get_changed_files(base_ref: str = None) -> List[str]:
     if base_ref:
         commands.append(["git", "diff", "--name-only", f"{base_ref}...HEAD"])
     else:
-        commands.append(["git", "diff", "--name-only", "HEAD~1...HEAD"])
-        commands.append(["git", "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"])
+        commands.extend([
+            ["git", "diff", "--name-only", "HEAD~1...HEAD"],
+            ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"],
+        ])
     for command in commands:
         result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         if result.returncode == 0:
@@ -112,16 +99,12 @@ def get_changed_files(base_ref: str = None) -> List[str]:
 
 def select_suites(changed_files: List[str]) -> Set[str]:
     files = [f for f in changed_files if not match_any(f, IGNORE_PATTERNS)]
-    if not files:
-        return set()
-    # CI-only edits validate the selector/workflow harness itself; they must not
-    # fan out into the application regression matrix.
-    if all(match_any(f, CI_CONTROL_PATTERNS) for f in files):
+    if not files or all(match_any(f, CI_CONTROL_PATTERNS) for f in files):
         return set()
     selected: Set[str] = set()
     if any(match_any(f, CROSS_CUTTING_PATTERNS) for f in files):
-        for domain in DOMAIN_SUITES:
-            selected.update(DOMAIN_SUITES[domain])
+        for values in DOMAIN_SUITES.values():
+            selected.update(values)
         return selected
     for file_path in files:
         for domain, patterns in PATTERNS.items():
