@@ -5398,6 +5398,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         // Invalidate APPROVED state if any approval-bound fields were modified
         val wasApproved = oldDraft?.status == com.example.data.communication.CommunicationStatus.APPROVED
         val boundFieldsChanged = oldDraft != null && (
+            oldDraft.globalId != draft.globalId ||
             oldDraft.phoneNumber != draft.phoneNumber ||
             oldDraft.messageContent != draft.messageContent ||
             oldDraft.channel != draft.channel ||
@@ -5408,6 +5409,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         )
 
         val updatedDraft = if (wasApproved && boundFieldsChanged) {
+            draft.copy(
+                status = com.example.data.communication.CommunicationStatus.DRAFT,
+                approvalId = null,
+                approvalNotes = null,
+                approvedByUid = null,
+                approvedByName = null,
+                approvedAt = null,
+                updatedAt = System.currentTimeMillis()
+            )
+        } else if (draft.status == com.example.data.communication.CommunicationStatus.APPROVED && draft.approvalId.isNullOrBlank()) {
             draft.copy(
                 status = com.example.data.communication.CommunicationStatus.DRAFT,
                 approvalId = null,
@@ -5494,11 +5505,21 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
 
-            val branchId = getActiveBranchId().ifBlank { draft.branchId }
-            if (branchId.isBlank()) {
+            // 2. Branch Context Fail-Closed Verification
+            val activeBranchId = _currentPharmacistBranchId.value?.takeIf { it.isNotBlank() } ?: ""
+            if (activeBranchId.isBlank()) {
                 onResult(false, "Active branch context is missing. Cannot approve without branch authorization.")
                 return@launch
             }
+            if (draft.branchId.isBlank()) {
+                onResult(false, "Draft branch lineage is missing. Cannot approve without authoritative branch lineage.")
+                return@launch
+            }
+            if (activeBranchId != draft.branchId) {
+                onResult(false, "Inconsistent branch context: Active branch '$activeBranchId' does not match draft branch '${draft.branchId}'.")
+                return@launch
+            }
+            val branchId = draft.branchId
 
             if (draft.messageContent.isBlank() || draft.phoneNumber.isBlank()) {
                 onResult(false, "Draft must have valid recipient phone and message content before approval.")
@@ -5571,24 +5592,39 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
             val draft = currentList[index]
 
-            // Strict Gate: Must be explicitly APPROVED before external send!
-            if (draft.status != com.example.data.communication.CommunicationStatus.APPROVED) {
-                onResult(false, "Message must be in APPROVED status before external dispatch.")
+            // Strict Gate: Must be explicitly APPROVED with authoritative approvalId before external send!
+            if (draft.status != com.example.data.communication.CommunicationStatus.APPROVED || draft.approvalId.isNullOrBlank()) {
+                onResult(false, "Message must be in APPROVED status with valid clinical approval before external dispatch.")
                 return@launch
             }
 
-            val branchId = draft.branchId.ifBlank { getActiveBranchId() }
-            val currentUser = authRepository.getCurrentUser()
-            val userUid = draft.originatingUserUid.ifBlank { currentUser?.uid ?: getCurrentUserUid() }
-
-            if (branchId.isBlank() || draft.branchId.isBlank()) {
+            // Branch Context Fail-Closed Verification
+            val activeBranchId = _currentPharmacistBranchId.value?.takeIf { it.isNotBlank() } ?: ""
+            if (activeBranchId.isBlank()) {
                 onResult(false, "Active branch context is missing. Select an active branch before dispatching.")
                 return@launch
             }
-            if ((currentUser == null && userUid.isBlank()) || draft.originatingUserUid.isBlank()) {
+            if (draft.branchId.isBlank()) {
+                onResult(false, "Draft branch lineage is missing. Cannot dispatch without authoritative branch lineage.")
+                return@launch
+            }
+            if (activeBranchId != draft.branchId) {
+                onResult(false, "Inconsistent branch context: Active branch '$activeBranchId' does not match draft branch '${draft.branchId}'.")
+                return@launch
+            }
+            val branchId = draft.branchId
+
+            // Authenticated User Verification (No local/cached fallback)
+            val currentUser = authRepository.getCurrentUser()
+            if (currentUser == null || currentUser.uid.isBlank()) {
                 onResult(false, "Authenticated user identity is missing. Please sign in to dispatch messages.")
                 return@launch
             }
+            if (draft.originatingUserUid.isBlank()) {
+                onResult(false, "Originating user lineage is missing. Cannot dispatch without user lineage.")
+                return@launch
+            }
+            val userUid = currentUser.uid
 
             val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(draft.phoneNumber)
 
