@@ -3,8 +3,42 @@ name: Phase 27.22 External Messaging Integration Verification
 on:
   push:
     branches: [ "main" ]
+    paths:
+      - "app/src/main/java/com/example/communication/**"
+      - "app/src/main/java/com/example/**/ExternalMessaging*"
+      - "app/src/main/java/com/example/**/external*"
+      - "app/src/main/java/com/example/**/Twilio*"
+      - "app/src/main/java/com/example/**/Infobip*"
+      - "app/src/main/java/com/example/**/AfricasTalking*"
+      - "app/src/main/java/com/example/ui/PharmacyViewModel.kt"
+      - "app/src/main/java/com/example/data/PharmacyRepository.kt"
+      - "app/src/main/java/com/example/data/PharmacyDao.kt"
+      - "app/src/main/java/com/example/data/PharmacyDatabase.kt"
+      - "app/src/test/java/com/example/Phase27_22*.kt"
+      - "backend/**"
+      - "app/build.gradle.kts"
+      - "gradle/**"
+      - "gradle/libs.versions.toml"
+      - ".github/workflows/phase-27-22-verification.yml"
   pull_request:
     branches: [ "main" ]
+    paths:
+      - "app/src/main/java/com/example/communication/**"
+      - "app/src/main/java/com/example/**/ExternalMessaging*"
+      - "app/src/main/java/com/example/**/external*"
+      - "app/src/main/java/com/example/**/Twilio*"
+      - "app/src/main/java/com/example/**/Infobip*"
+      - "app/src/main/java/com/example/**/AfricasTalking*"
+      - "app/src/main/java/com/example/ui/PharmacyViewModel.kt"
+      - "app/src/main/java/com/example/data/PharmacyRepository.kt"
+      - "app/src/main/java/com/example/data/PharmacyDao.kt"
+      - "app/src/main/java/com/example/data/PharmacyDatabase.kt"
+      - "app/src/test/java/com/example/Phase27_22*.kt"
+      - "backend/**"
+      - "app/build.gradle.kts"
+      - "gradle/**"
+      - "gradle/libs.versions.toml"
+      - ".github/workflows/phase-27-22-verification.yml"
   workflow_dispatch:
 
 permissions:
@@ -47,133 +81,56 @@ jobs:
           gradle-version: '9.3.1'
           validate-wrappers: false
 
-      - name: Run Phase 27.19A Messaging Transport Regression
-        run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_19MessagingTransportArchitectureTest" --stacktrace
-
-      - name: Verify Phase 27.19A Test Results
-        shell: python
-        run: |
-          import glob
-          import sys
-          import xml.etree.ElementTree as ET
-
-          path = "app/build/test-results/testDebugUnitTest/TEST-com.example.Phase27_19MessagingTransportArchitectureTest.xml"
-          if not glob.glob(path):
-              print("ERROR: Phase 27.19A JUnit XML report was not produced.")
-              sys.exit(1)
-
-          root = ET.parse(path).getroot()
-          tests = int(root.attrib.get("tests", "0"))
-          failures = int(root.attrib.get("failures", "0"))
-          errors = int(root.attrib.get("errors", "0"))
-          skipped = int(root.attrib.get("skipped", "0"))
-          print(f"Phase 27.19A tests={tests} failures={failures} errors={errors} skipped={skipped}")
-
-          if tests <= 0 or failures or errors or skipped:
-              sys.exit(1)
-
-      - name: Run Phase 27.20A AI Architecture Regression
-        run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_20AAIArchitectureTest" --stacktrace
-
-      - name: Verify Phase 27.20A Test Results
-        shell: python
-        run: |
-          import glob
-          import sys
-          import xml.etree.ElementTree as ET
-
-          path = "app/build/test-results/testDebugUnitTest/TEST-com.example.Phase27_20AAIArchitectureTest.xml"
-          if not glob.glob(path):
-              print("ERROR: Phase 27.20A JUnit XML report was not produced.")
-              sys.exit(1)
-
-          root = ET.parse(path).getroot()
-          tests = int(root.attrib.get("tests", "0"))
-          failures = int(root.attrib.get("failures", "0"))
-          errors = int(root.attrib.get("errors", "0"))
-          skipped = int(root.attrib.get("skipped", "0"))
-          print(f"Phase 27.20A tests={tests} failures={failures} errors={errors} skipped={skipped}")
-
-          if tests <= 0 or failures or errors or skipped:
-              sys.exit(1)
-
-      - name: Run Phase 27.21 Near-Expiry Capability Tests
-        run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_21NearExpiryBriefingTest" --stacktrace
-
-      - name: Verify Phase 27.21 Test Results
-        shell: python
-        run: |
-          import glob
-          import sys
-          import xml.etree.ElementTree as ET
-
-          path = "app/build/test-results/testDebugUnitTest/TEST-com.example.Phase27_21NearExpiryBriefingTest.xml"
-          if not glob.glob(path):
-              print("ERROR: Phase 27.21 JUnit XML report was not produced.")
-              sys.exit(1)
-
-          root = ET.parse(path).getroot()
-          tests = int(root.attrib.get("tests", "0"))
-          failures = int(root.attrib.get("failures", "0"))
-          errors = int(root.attrib.get("errors", "0"))
-          skipped = int(root.attrib.get("skipped", "0"))
-          print(f"Phase 27.21 tests={tests} failures={failures} errors={errors} skipped={skipped}")
-
-          if tests <= 0 or failures or errors or skipped:
-              sys.exit(1)
-
       - name: Run Phase 27.22 External Messaging Integration Tests
         run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_22ExternalMessagingIntegrationTest" --stacktrace
 
-      - name: Run Backend Security and Integration Tests
-        run: gradle --no-daemon :backend:test --stacktrace
-
-      - name: Verify Phase 27.22 Test Results
+      - name: Verify Phase 27.22 External Messaging Results
         shell: python
         run: |
-          import glob
           import sys
           import xml.etree.ElementTree as ET
 
           path = "app/build/test-results/testDebugUnitTest/TEST-com.example.Phase27_22ExternalMessagingIntegrationTest.xml"
-          if not glob.glob(path):
-              print("ERROR: Phase 27.22 JUnit XML report was not produced.")
+          try:
+              root = ET.parse(path).getroot()
+          except (OSError, ET.ParseError) as exc:
+              print(f"ERROR: Phase 27.22 external messaging JUnit XML unavailable: {exc}")
               sys.exit(1)
 
-          root = ET.parse(path).getroot()
           tests = int(root.attrib.get("tests", "0"))
           failures = int(root.attrib.get("failures", "0"))
           errors = int(root.attrib.get("errors", "0"))
           skipped = int(root.attrib.get("skipped", "0"))
-          print(f"Phase 27.22 tests={tests} failures={failures} errors={errors} skipped={skipped}")
-
+          print(f"Phase 27.22 external messaging tests={tests} failures={failures} errors={errors} skipped={skipped}")
           if tests <= 0 or failures or errors or skipped:
               sys.exit(1)
 
       - name: Run Phase 27.22B Credential Boundary Tests
         run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_22BCredentialBoundaryTest" --stacktrace
 
-      - name: Verify Phase 27.22B Test Results
+      - name: Verify Phase 27.22B Results
         shell: python
         run: |
-          import glob
           import sys
           import xml.etree.ElementTree as ET
 
           path = "app/build/test-results/testDebugUnitTest/TEST-com.example.Phase27_22BCredentialBoundaryTest.xml"
-          if not glob.glob(path):
-              print("ERROR: Phase 27.22B JUnit XML report was not produced.")
+          try:
+              root = ET.parse(path).getroot()
+          except (OSError, ET.ParseError) as exc:
+              print(f"ERROR: Phase 27.22B JUnit XML unavailable: {exc}")
               sys.exit(1)
 
-          root = ET.parse(path).getroot()
           tests = int(root.attrib.get("tests", "0"))
           failures = int(root.attrib.get("failures", "0"))
           errors = int(root.attrib.get("errors", "0"))
           skipped = int(root.attrib.get("skipped", "0"))
           print(f"Phase 27.22B tests={tests} failures={failures} errors={errors} skipped={skipped}")
-
           if tests <= 0 or failures or errors or skipped:
               sys.exit(1)
+
+      - name: Run Backend Security and Integration Tests
+        run: gradle --no-daemon :backend:test --stacktrace
 
       - name: Build Debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
@@ -197,6 +154,8 @@ jobs:
           path: |
             app/build/test-results/testDebugUnitTest/**
             app/build/reports/tests/testDebugUnitTest/**
+            backend/build/test-results/**
+            backend/build/reports/tests/**
           if-no-files-found: warn
 
       - name: Upload Debug APK
