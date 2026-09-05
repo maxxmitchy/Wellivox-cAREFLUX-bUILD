@@ -69,7 +69,7 @@ jobs:
         with:
           python-version: '3.x'
       - name: Validate Selector Harness
-        run: python -m unittest .github/scripts/test_ci_change_aware_selector.py -v
+        run: python -m unittest discover -s .github/scripts -p 'test_ci_change_aware_selector.py' -v
       - name: Select Relevant Test Suites
         id: selector
         env:
@@ -89,7 +89,12 @@ jobs:
             else
               changed="$(git diff --name-only HEAD~1...HEAD 2>/dev/null || git diff-tree --no-commit-id --name-only -r HEAD)"
             fi
-            args="$(python .github/scripts/ci_change_aware_test_selector.py --files $changed --gradle-args | paste -sd ' ' -)"
+            if [[ -n "$changed" ]]; then
+              read -r -a changed_array <<< "$(printf '%s\n' "$changed" | tr '\n' ' ')"
+              args="$(python .github/scripts/ci_change_aware_test_selector.py --files "${changed_array[@]}" --gradle-args | paste -sd ' ' -)"
+            else
+              args=""
+            fi
             if [[ -n "$args" ]]; then has_tests=true; else has_tests=false; fi
             ci_only=true
             needs_build=false
@@ -200,7 +205,7 @@ jobs:
         with:
           python-version: '3.x'
       - name: Validate Selector Harness
-        run: python -m unittest .github/scripts/test_ci_change_aware_selector.py -v
+        run: python -m unittest discover -s .github/scripts -p 'test_ci_change_aware_selector.py' -v
       - name: Validate Workflow Structure
         shell: python
         run: |
