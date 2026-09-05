@@ -2,7 +2,7 @@ name: Change-Aware Validation
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [main]
     paths:
       - "app/**"
       - "backend/**"
@@ -11,11 +11,9 @@ on:
       - "settings.gradle.kts"
       - "build.gradle.kts"
       - "gradle/libs.versions.toml"
-      - ".github/scripts/**"
-      - ".github/workflows/change-aware-validation.yml"
-      - ".github/workflows/full-regression.yml"
+      - ".github/**"
   pull_request:
-    branches: [ "main" ]
+    branches: [main]
     paths:
       - "app/**"
       - "backend/**"
@@ -24,43 +22,107 @@ on:
       - "settings.gradle.kts"
       - "build.gradle.kts"
       - "gradle/libs.versions.toml"
-      - ".github/scripts/**"
-      - ".github/workflows/change-aware-validation.yml"
-      - ".github/workflows/full-regression.yml"
+      - ".github/**"
   workflow_dispatch:
     inputs:
-      explicit_domain:
-        description: "INVENTORY, FINANCIAL, PATIENTS_CLINICAL, UI, PHASE_27_19A, PHASE_27_21, PHASE_27_22, ALL, or AUTO"
-        required: false
-        default: "AUTO"
+      domain:
+        description: "Focused domain to validate manually"
+        required: true
+        default: UI
+        type: choice
+        options: [UI, INVENTORY, FINANCIAL, PATIENTS_CLINICAL, PHASE_27_19A, PHASE_27_21, PHASE_27_22, ALL]
 
 permissions:
   contents: read
 
 concurrency:
-  group: change-aware-${{ github.ref }}
+  group: change-aware-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   GRADLE_VERSION: "9.3.1"
 
 jobs:
+  select:
+    name: Select Relevant Validation
+    runs-on: ubuntu-latest
+    outputs:
+      test_args: ${{ steps.selector.outputs.test_args }}
+      has_tests: ${{ steps.selector.outputs.has_tests }}
+      needs_build: ${{ steps.selector.outputs.needs_build }}
+      ci_only: ${{ steps.selector.outputs.ci_only }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Validate Selector Harness
+        run: |
+          cd .github/scripts
+          python -m unittest test_ci_change_aware_selector.py -v
+      - name: Select Relevant Test Suites
+        id: selector
+        env:
+          MANUAL_DOMAIN: ${{ github.event_name == 'workflow_dispatch' && inputs.domain || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$MANUAL_DOMAIN" ]]; then
+            args="$(python .github/scripts/ci_change_aware_test_selector.py --domain "$MANUAL_DOMAIN" --gradle-args)"
+            has_tests=true
+            ci_only=false
+            needs_build=true
+          else
+            python .github/scripts/ci_change_aware_test_selector.py > /tmp/selected.txt
+            args="$(python .github/scripts/ci_change_aware_test_selector.py --gradle-args)"
+            if grep -q '^No targeted' /tmp/selected.txt; then
+              has_tests=false
+              args=""
+            else
+              has_tests=true
+            fi
+            changed="$(git diff --name-only HEAD~1...HEAD 2>/dev/null || git diff-tree --no-commit-id --name-only -r HEAD)"
+            ci_only=true
+            needs_build=false
+            while IFS= read -r file; do
+              [[ -z "$file" ]] && continue
+              case "$file" in
+                .github/*|*.md|*.txt|*.png|*.jpg|*.jpeg|*.svg|.gitignore|metadata.json) ;;
+                *) ci_only=false; needs_build=true ;;
+              esac
+            done <<< "$changed"
+          fi
+          {
+            echo "test_args<<EOF"
+            printf '%s\n' "$args"
+            echo "EOF"
+            echo "has_tests=$has_tests"
+            echo "needs_build=$needs_build"
+            echo "ci_only=$ci_only"
+          } >> "$GITHUB_OUTPUT"
+          echo "Selected test args: ${args:-<none>}"
+          echo "has_tests=$has_tests needs_build=$needs_build ci_only=$ci_only"
+
   validate:
-    name: Change-Aware Test Validation
+    name: Focused Application Validation
+    needs: select
+    if: needs.select.outputs.has_tests == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           java-version: "21"
           distribution: temurin
           cache: gradle
-
       - name: Create ephemeral CI signing keystore
         shell: bash
         run: |
@@ -68,75 +130,48 @@ jobs:
           keytool -genkeypair -alias upload -keyalg RSA -keysize 2048 -validity 1 \
             -storetype PKCS12 -keystore "$GITHUB_WORKSPACE/my-upload-key.p12" \
             -storepass changeit -keypass changeit \
-            -dname "CN=Careflux CI, OU=Verification, O=Careflux, C=NG"
+            -dname "CN=Careflux CI, OU=ChangeAware, O=Careflux, C=NG"
           echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.p12" >> "$GITHUB_ENV"
           echo "STORE_PASSWORD=changeit" >> "$GITHUB_ENV"
           echo "KEY_PASSWORD=changeit" >> "$GITHUB_ENV"
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
           validate-wrappers: false
-
-      - name: Select Relevant Test Suites
-        id: selector
-        shell: bash
-        run: |
-          set -euo pipefail
-          explicit="${{ github.event.inputs.explicit_domain || 'AUTO' }}"
-          if [ "$explicit" != "AUTO" ] && [ -n "$explicit" ]; then
-            test_args="$(python3 .github/scripts/ci_change_aware_test_selector.py --domain "$explicit" --gradle-args)"
-          else
-            if [ "${{ github.event_name }}" = "pull_request" ]; then
-              base_ref="origin/${{ github.base_ref }}"
-            else
-              base_ref="HEAD~1"
-            fi
-            test_args="$(python3 .github/scripts/ci_change_aware_test_selector.py --base "$base_ref" --gradle-args)"
-          fi
-          printf 'Selected test arguments: %s\n' "$test_args"
-          {
-            echo 'test_args<<EOF'
-            printf '%s\n' "$test_args"
-            echo 'EOF'
-          } >> "$GITHUB_OUTPUT"
-
       - name: Execute Targeted Tests
-        if: steps.selector.outputs.test_args != ''
-        shell: bash
         env:
-          TEST_ARGS: ${{ steps.selector.outputs.test_args }}
+          TEST_ARGS: ${{ needs.select.outputs.test_args }}
+        shell: bash
         run: |
           set -euo pipefail
+          # TEST_ARGS contains one --tests=<class> token per selected suite;
+          # expanding it unquoted intentionally lets Gradle receive each token.
           gradle --no-daemon :app:testDebugUnitTest $TEST_ARGS --stacktrace
-
       - name: Verify Clean Test Results
-        if: steps.selector.outputs.test_args != ''
         shell: python
         run: |
-          import glob
-          import sys
-          import xml.etree.ElementTree as ET
-          xml_files = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
-          if not xml_files:
-              print("ERROR: targeted validation ran but produced no JUnit XML")
+          import glob, sys, xml.etree.ElementTree as ET
+          files = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
+          if not files:
+              print("ERROR: no JUnit XML reports were produced")
               sys.exit(1)
-          totals = [0, 0, 0, 0]
-          for path in xml_files:
+          total = failures = errors = skipped = 0
+          for path in files:
               root = ET.parse(path).getroot()
-              totals[0] += int(root.attrib.get("tests", "0"))
-              totals[1] += int(root.attrib.get("failures", "0"))
-              totals[2] += int(root.attrib.get("errors", "0"))
-              totals[3] += int(root.attrib.get("skipped", "0"))
-          print(f"targeted tests={totals[0]} failures={totals[1]} errors={totals[2]} skipped={totals[3]}")
-          if totals[0] <= 0 or any(totals[1:]):
+              total += int(root.attrib.get("tests", "0"))
+              failures += int(root.attrib.get("failures", "0"))
+              errors += int(root.attrib.get("errors", "0"))
+              skipped += int(root.attrib.get("skipped", "0"))
+          print(f"FOCUSED SUITE: total={total} failures={failures} errors={errors} skipped={skipped}")
+          if total <= 0 or failures or errors or skipped:
               sys.exit(1)
-
       - name: Build Debug APK
-        if: contains(steps.selector.outputs.test_args, 'com.example.') || github.event_name == 'workflow_dispatch'
+        if: needs.select.outputs.needs_build == 'true'
         run: gradle --no-daemon :app:assembleDebug --stacktrace
-
+      - name: Verify APK
+        if: needs.select.outputs.needs_build == 'true'
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
       - name: Upload Test Reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -146,10 +181,36 @@ jobs:
             app/build/test-results/testDebugUnitTest/**
             app/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: ignore
-
       - name: Upload Debug APK
-        if: success() && (contains(steps.selector.outputs.test_args, 'com.example.') || github.event_name == 'workflow_dispatch')
+        if: success() && needs.select.outputs.needs_build == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: change-aware-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+  ci-only:
+    name: CI-Only Validation
+    needs: select
+    if: needs.select.outputs.ci_only == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Validate Selector Harness
+        run: python -m unittest .github/scripts/test_ci_change_aware_selector.py -v
+      - name: Validate Workflow YAML
+        shell: python
+        run: |
+          import pathlib
+          import sys
+          text = pathlib.Path('.github/workflows/change-aware-validation.yml').read_text()
+          required = ['workflow_dispatch:', 'Validate Selector Harness', 'Execute Targeted Tests', 'Verify Clean Test Results']
+          missing = [item for item in required if item not in text]
+          if missing:
+              print('Missing required workflow markers:', missing)
+              sys.exit(1)
+          print('CI workflow structural checks passed')
