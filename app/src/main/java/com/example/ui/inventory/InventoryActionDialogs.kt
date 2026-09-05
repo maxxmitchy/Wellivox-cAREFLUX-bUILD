@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -30,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -71,7 +73,16 @@ fun ReceiveStockDialog(
     item: InventoryItem,
     batches: List<InventoryBatch>,
     onDismiss: () -> Unit,
-    onConfirm: (quantity: Int, batchNumber: String, expiryDate: Long, supplier: String, costPrice: Double, price: Double, notes: String) -> Unit
+    onConfirm: (
+        quantity: Int,
+        batchNumber: String,
+        expiryDate: Long,
+        supplier: String,
+        costPrice: Double,
+        price: Double,
+        notes: String,
+        onResult: (Boolean, String) -> Unit
+    ) -> Unit
 ) {
     var quantityStr by remember { mutableStateOf("") }
     var batchNumber by remember { mutableStateOf(item.batchNumber.ifBlank { "LOT-${System.currentTimeMillis() % 100000}" }) }
@@ -79,8 +90,14 @@ fun ReceiveStockDialog(
     var costPriceStr by remember { mutableStateOf("") }
     var sellingPriceStr by remember { mutableStateOf(if (item.price > 0) item.price.toString() else "") }
     var notes by remember { mutableStateOf("Standard Goods Receipt") }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+    val sdf = remember {
+        SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).apply {
+            isLenient = false
+        }
+    }
     val defaultExpiryStr = if (item.expiryDate > 0) sdf.format(Date(item.expiryDate)) else ""
     var expiryDateStr by remember { mutableStateOf(defaultExpiryStr) }
 
@@ -88,18 +105,32 @@ fun ReceiveStockDialog(
     val costPrice = costPriceStr.toDoubleOrNull() ?: 0.0
     val sellingPrice = sellingPriceStr.toDoubleOrNull() ?: item.price
 
-    val parsedExpiryMs = remember(expiryDateStr) {
-        try {
-            if (expiryDateStr.isNotBlank()) sdf.parse(expiryDateStr.trim())?.time ?: 0L else 0L
-        } catch (_: Exception) {
-            0L
+    val parsedExpiry = remember(expiryDateStr) {
+        if (expiryDateStr.isBlank()) {
+            Pair(true, 0L)
+        } else {
+            try {
+                val date = sdf.parse(expiryDateStr.trim())
+                if (date != null) Pair(true, date.time) else Pair(false, 0L)
+            } catch (_: Exception) {
+                Pair(false, 0L)
+            }
         }
     }
+    val isExpiryValid = parsedExpiry.first
+    val parsedExpiryMs = parsedExpiry.second
 
-    val isValid = qty > 0 && batchNumber.isNotBlank()
+    val isQtyValid = qty > 0
+    val isBatchValid = batchNumber.isNotBlank()
+    val isCostValid = costPriceStr.isBlank() || (costPriceStr.toDoubleOrNull() != null && costPrice >= 0.0)
+    val isSellingValid = sellingPriceStr.isBlank() || (sellingPriceStr.toDoubleOrNull() != null && sellingPrice >= 0.0)
+
+    val isValid = isQtyValid && isBatchValid && isExpiryValid && isCostValid && isSellingValid
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (!isSubmitting) onDismiss()
+        },
         title = {
             Column {
                 Text(
@@ -121,6 +152,35 @@ fun ReceiveStockDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (errorMessage != null) {
+                    Surface(
+                        color = Color(0xFFFDE8E8),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, Color(0xFFF8B4B4)),
+                        modifier = Modifier.fillMaxWidth().testTag("receive_error_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.ErrorOutline,
+                                contentDescription = "Intake error",
+                                tint = Color(0xFFC81E1E),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = errorMessage!!,
+                                style = CarefluxTheme.typography.metadata,
+                                color = Color(0xFF9B1C1C)
+                            )
+                        }
+                    }
+                }
+
                 // Current stock position summary
                 Surface(
                     color = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.4f),
@@ -153,10 +213,14 @@ fun ReceiveStockDialog(
                 // Quantity Input
                 OutlinedTextField(
                     value = quantityStr,
-                    onValueChange = { quantityStr = it.filter { ch -> ch.isDigit() } },
+                    onValueChange = {
+                        quantityStr = it.filter { ch -> ch.isDigit() }
+                        errorMessage = null
+                    },
                     label = { Text("Quantity Received *") },
                     placeholder = { Text("e.g. 50") },
                     singleLine = true,
+                    isError = quantityStr.isNotBlank() && !isQtyValid,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().testTag("receive_qty_input")
                 )
@@ -164,19 +228,30 @@ fun ReceiveStockDialog(
                 // Batch Number
                 OutlinedTextField(
                     value = batchNumber,
-                    onValueChange = { batchNumber = it },
+                    onValueChange = {
+                        batchNumber = it
+                        errorMessage = null
+                    },
                     label = { Text("Batch / Lot Number *") },
                     singleLine = true,
+                    isError = batchNumber.isBlank(),
                     modifier = Modifier.fillMaxWidth().testTag("receive_batch_input")
                 )
 
                 // Expiry Date (YYYY-MM-DD)
                 OutlinedTextField(
                     value = expiryDateStr,
-                    onValueChange = { expiryDateStr = it },
+                    onValueChange = {
+                        expiryDateStr = it
+                        errorMessage = null
+                    },
                     label = { Text("Expiry Date (YYYY-MM-DD)") },
                     placeholder = { Text("2026-12-31") },
                     singleLine = true,
+                    isError = !isExpiryValid,
+                    supportingText = if (!isExpiryValid) {
+                        { Text("Format must be YYYY-MM-DD", color = Color(0xFFC81E1E)) }
+                    } else null,
                     modifier = Modifier.fillMaxWidth().testTag("receive_expiry_input")
                 )
 
@@ -200,6 +275,7 @@ fun ReceiveStockDialog(
                         onValueChange = { costPriceStr = it },
                         label = { Text("Cost (₦)") },
                         singleLine = true,
+                        isError = !isCostValid,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
                     )
@@ -208,6 +284,7 @@ fun ReceiveStockDialog(
                         onValueChange = { sellingPriceStr = it },
                         label = { Text("Selling (₦)") },
                         singleLine = true,
+                        isError = !isSellingValid,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
                     )
@@ -226,21 +303,47 @@ fun ReceiveStockDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (isValid) {
-                        onConfirm(qty, batchNumber.trim(), parsedExpiryMs, supplier.trim(), costPrice, sellingPrice, notes.trim())
+                    if (isValid && !isSubmitting) {
+                        isSubmitting = true
+                        errorMessage = null
+                        onConfirm(
+                            qty,
+                            batchNumber.trim(),
+                            parsedExpiryMs,
+                            supplier.trim(),
+                            costPrice,
+                            sellingPrice,
+                            notes.trim()
+                        ) { success, msg ->
+                            isSubmitting = false
+                            if (!success) {
+                                errorMessage = msg
+                            }
+                        }
                     }
                 },
-                enabled = isValid,
+                enabled = isValid && !isSubmitting,
                 modifier = Modifier
                     .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
                     .testTag("confirm_receive_button")
             ) {
-                Text("Confirm Receive")
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = CarefluxTheme.colors.onPrimary,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Receiving...")
+                } else {
+                    Text("Confirm Receive")
+                }
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
+                enabled = !isSubmitting,
                 modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
             ) {
                 Text("Cancel")

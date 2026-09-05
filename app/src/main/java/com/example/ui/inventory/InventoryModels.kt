@@ -40,7 +40,9 @@ data class ItemStockStatus(
     val nearestExpiryDate: Long?,
     val activeBatchCount: Int,
     val totalBatchQuantity: Int,
-    val hasBatchDiscrepancy: Boolean
+    val hasBatchDiscrepancy: Boolean,
+    val hasExpiredBatch: Boolean = false,
+    val hasExpiringBatch: Boolean = false
 )
 
 object InventoryEvaluation {
@@ -66,11 +68,18 @@ object InventoryEvaluation {
         val batchExpiries = activeBatches.map { it.expiryDate }.filter { it > 0 }
         val candidateExpiries = if (batchExpiries.isNotEmpty()) batchExpiries else if (item.expiryDate > 0) listOf(item.expiryDate) else emptyList()
 
-        val isExpired = candidateExpiries.any { it in 1 until now }
-        val nearestExpiryDate = candidateExpiries.filter { it > now }.minOrNull()
-            ?: candidateExpiries.minOrNull()
+        val allExpired = candidateExpiries.isNotEmpty() && candidateExpiries.all { it in 1 until now }
+        val hasExpiredBatch = candidateExpiries.any { it in 1 until now }
+        val isExpired = allExpired
 
-        val isExpiringSoon = !isExpired && nearestExpiryDate != null && nearestExpiryDate in now..(now + NINETY_DAYS_MS)
+        // Nearest valid future expiry if available, otherwise earliest expiry
+        val validFutureExpiries = candidateExpiries.filter { it > now }
+        val nearestExpiryDate = validFutureExpiries.minOrNull() ?: candidateExpiries.minOrNull()
+
+        // Expiring soon check: all valid batches expiring soon vs some batches expiring soon
+        val allExpiringSoon = !isExpired && candidateExpiries.isNotEmpty() && candidateExpiries.all { it in now..(now + NINETY_DAYS_MS) }
+        val hasExpiringBatch = !isExpired && candidateExpiries.any { it in now..(now + NINETY_DAYS_MS) }
+        val isExpiringSoon = allExpiringSoon
 
         val isOverdueReconciliation = item.lastReconciledAt < (now - FOURTEEN_DAYS_MS)
         val needsReview = isOverdueReconciliation || hasBatchDiscrepancy
@@ -78,8 +87,10 @@ object InventoryEvaluation {
         val label = when {
             isOutOfStock -> "Out of Stock"
             isExpired -> "Expired"
+            hasExpiredBatch -> "Has Expired Batch"
             isLowStock -> "Low Stock"
             isExpiringSoon -> "Expiring Soon"
+            hasExpiringBatch -> "Batch Expiring Soon"
             needsReview -> "Needs Review"
             else -> "In Stock"
         }
@@ -94,7 +105,9 @@ object InventoryEvaluation {
             nearestExpiryDate = nearestExpiryDate,
             activeBatchCount = activeBatchCount,
             totalBatchQuantity = totalBatchQuantity,
-            hasBatchDiscrepancy = hasBatchDiscrepancy
+            hasBatchDiscrepancy = hasBatchDiscrepancy,
+            hasExpiredBatch = hasExpiredBatch,
+            hasExpiringBatch = hasExpiringBatch
         )
     }
 
@@ -106,8 +119,8 @@ object InventoryEvaluation {
             AttentionFilter.ALL -> true
             AttentionFilter.LOW_STOCK -> status.isLowStock
             AttentionFilter.OUT_OF_STOCK -> status.isOutOfStock
-            AttentionFilter.EXPIRING -> status.isExpiringSoon
-            AttentionFilter.EXPIRED -> status.isExpired
+            AttentionFilter.EXPIRING -> status.isExpiringSoon || status.hasExpiringBatch
+            AttentionFilter.EXPIRED -> status.isExpired || status.hasExpiredBatch
             AttentionFilter.NEEDS_REVIEW -> status.needsReview
         }
     }

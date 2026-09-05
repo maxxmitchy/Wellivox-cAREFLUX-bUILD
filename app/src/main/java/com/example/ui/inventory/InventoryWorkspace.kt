@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Inventory2
@@ -34,6 +35,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -117,8 +120,8 @@ fun InventoryWorkspace(
             val eval = InventoryEvaluation.evaluateItem(item, itemB, now)
             if (eval.isLowStock) low++
             if (eval.isOutOfStock) outOfStock++
-            if (eval.isExpiringSoon) expiring++
-            if (eval.isExpired) expired++
+            if (eval.isExpiringSoon || eval.hasExpiringBatch) expiring++
+            if (eval.isExpired || eval.hasExpiredBatch) expired++
             if (eval.needsReview) needsReview++
         }
 
@@ -281,7 +284,7 @@ fun InventoryWorkspace(
                 CarefluxSearchField(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
-                    placeholder = "Search medicine, brand, generic or batch",
+                    placeholder = "Search medicine, brand, dosage or batch",
                     onScanClick = null, // No fake scan button
                     testTag = "inventory_search_field"
                 )
@@ -348,50 +351,69 @@ fun InventoryWorkspace(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (selectedCategory != null) {
-                        Surface(
-                            color = CarefluxTheme.colors.primary.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(6.dp),
-                            modifier = Modifier.padding(end = 4.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
+                        InputChip(
+                            selected = true,
+                            onClick = { selectedCategory = null },
+                            label = {
                                 Text(
                                     text = selectedCategory!!,
                                     style = CarefluxTheme.typography.metadata,
-                                    fontWeight = FontWeight.Bold,
-                                    color = CarefluxTheme.colors.primary
+                                    fontWeight = FontWeight.Bold
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "✕",
-                                    style = CarefluxTheme.typography.metadata,
-                                    modifier = Modifier.defaultMinSize(minWidth = 24.dp, minHeight = 24.dp).padding(2.dp),
-                                    color = CarefluxTheme.colors.primary
+                            },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Clear category filter",
+                                    modifier = Modifier.size(16.dp)
                                 )
-                            }
-                        }
+                            },
+                            colors = InputChipDefaults.inputChipColors(
+                                selectedContainerColor = CarefluxTheme.colors.primary.copy(alpha = 0.15f),
+                                selectedLabelColor = CarefluxTheme.colors.primary,
+                                selectedTrailingIconColor = CarefluxTheme.colors.primary
+                            ),
+                            border = InputChipDefaults.inputChipBorder(
+                                enabled = true,
+                                selected = true,
+                                borderColor = CarefluxTheme.colors.primary.copy(alpha = 0.3f)
+                            ),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                                .testTag("clear_category_filter")
+                        )
                     }
 
                     availableCategories.forEach { category ->
                         val isCatSelected = selectedCategory.equals(category, ignoreCase = true)
-                        Surface(
-                            color = if (isCatSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.4f),
-                            shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                        FilterChip(
+                            selected = isCatSelected,
+                            onClick = {
+                                selectedCategory = if (isCatSelected) null else category
+                            },
+                            label = {
+                                Text(
+                                    text = category,
+                                    style = CarefluxTheme.typography.metadata,
+                                    fontSize = 11.sp
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = CarefluxTheme.colors.primary,
+                                selectedLabelColor = CarefluxTheme.colors.onPrimary,
+                                containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.4f),
+                                labelColor = CarefluxTheme.colors.onSurfaceVariant
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isCatSelected,
+                                borderColor = CarefluxTheme.colors.outlineVariant,
+                                selectedBorderColor = CarefluxTheme.colors.primary
+                            ),
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 32.dp)
-                        ) {
-                            Text(
-                                text = category,
-                                style = CarefluxTheme.typography.metadata,
-                                fontSize = 11.sp,
-                                color = if (isCatSelected) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
-                                modifier = Modifier
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                            )
-                        }
+                                .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                                .testTag("category_filter_${category.lowercase().replace(" ", "_")}")
+                        )
                     }
                 }
 
@@ -538,7 +560,7 @@ fun InventoryWorkspace(
             item = item,
             batches = batchesByItem[item.id] ?: emptyList(),
             onDismiss = { itemForReceiveDialog = null },
-            onConfirm = { qty, batchNumber, expiryDate, supplier, costPrice, sellingPrice, notes ->
+            onConfirm = { qty, batchNumber, expiryDate, supplier, costPrice, sellingPrice, notes, onResult ->
                 viewModel.receiveStockBatch(
                     item = item,
                     quantity = qty,
@@ -550,8 +572,11 @@ fun InventoryWorkspace(
                     notes = notes
                 ) { success, msg ->
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    onResult(success, msg)
+                    if (success) {
+                        itemForReceiveDialog = null
+                    }
                 }
-                itemForReceiveDialog = null
             }
         )
     }

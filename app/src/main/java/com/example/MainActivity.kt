@@ -4316,7 +4316,7 @@ fun EditStockQuantityDialog(
                     letterSpacing = 1.sp
                 )
                 Text(
-                    text = "Log immutable transactions for transfers, returns, or spoilage write-offs.",
+                    text = "Log inventory transactions for transfers, returns, or spoilage write-offs.",
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

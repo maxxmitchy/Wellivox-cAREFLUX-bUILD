@@ -2106,7 +2106,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         newQuantity: Int,
         reason: String = "Quick stock increment (+10)",
         targetBatchId: Int? = null,
-        targetBatchGlobalId: String? = null
+        targetBatchGlobalId: String? = null,
+        onComplete: ((Boolean, String) -> Unit)? = null
     ) {
         viewModelScope.launch {
             val oldQty = item.stockQuantity
@@ -2115,6 +2116,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             if (delta != 0) {
                 if (item.branchId.isBlank() || item.originatingUserUid.isBlank()) {
                     android.util.Log.e("PharmacyViewModel", "updateStockLevel failed closed: missing lineage on item ${item.id}")
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(false, "Stock update failed closed: missing branch or user lineage")
+                    }
                     return@launch
                 }
                 val itemBranchId = item.branchId
@@ -2129,6 +2133,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     if (byId == null || byGlobal == null || byId.id != byGlobal.id) {
                         android.util.Log.e("PharmacyViewModel", "updateStockLevel failed closed: conflicting batch ID ($targetBatchId) and global ID ($targetBatchGlobalId)")
                         android.widget.Toast.makeText(getApplication(), "Conflicting batch identification", android.widget.Toast.LENGTH_LONG).show()
+                        withContext(Dispatchers.Main) {
+                            onComplete?.invoke(false, "Conflicting batch identification")
+                        }
                         return@launch
                     }
                 }
@@ -2247,6 +2254,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
+                withContext(Dispatchers.Main) {
+                    onComplete?.invoke(true, "Stock updated successfully")
+                }
+            } else {
+                withContext(Dispatchers.Main) {
+                    onComplete?.invoke(true, "No change in quantity")
+                }
             }
         }
     }
@@ -2255,7 +2269,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         item: InventoryItem,
         quantity: Int,
         batchNumber: String,
-        expiryDate: Long,
+        expiryDate: Long = 0L,
         supplier: String = "",
         costPrice: Double = 0.0,
         price: Double = item.price,
@@ -2272,21 +2286,26 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
                 val activeBranch = getActiveBranchId()
                 val itemBranchId = item.branchId.ifBlank { activeBranch }
-                if (itemBranchId.isBlank()) {
+                val currentUserUid = getCurrentUserUid()
+                val effectiveUserUid = item.originatingUserUid.ifBlank { currentUserUid }
+
+                if (itemBranchId.isBlank() || effectiveUserUid.isBlank()) {
                     withContext(Dispatchers.Main) {
-                        onComplete?.invoke(false, "Active branch not configured.")
+                        onComplete?.invoke(false, "Stock intake failed closed: missing authoritative branch or user lineage.")
                     }
                     return@launch
                 }
-                val userUid = item.originatingUserUid.ifBlank { prefs.getString("cached_uid", "") ?: "staff-pharmacist" }
-                val userName = _currentPharmacistName.value ?: "Staff Pharmacist"
-                val currentBranchName = _currentPharmacistBranchName.value ?: "Careflux"
+                val currentBranchName = _currentPharmacistBranchName.value?.takeIf { it.isNotBlank() } ?: itemBranchId
+                val userName = _currentPharmacistName.value?.takeIf { it.isNotBlank() }
+                    ?: authRepository.getCurrentUser()?.displayName?.takeIf { it.isNotBlank() }
+                    ?: effectiveUserUid
                 val now = System.currentTimeMillis()
 
                 val existingBatches = repository.getBatchesForItemAndBranchDirect(item.id, itemBranchId)
+                val activeBatches = existingBatches.filter { it.status == com.example.data.BatchStatus.ACTIVE }
                 val cleanBatchNum = batchNumber.trim().ifBlank { "LOT-${now % 100000}" }
-                val existingBatch = existingBatches.find { 
-                    it.status == com.example.data.BatchStatus.ACTIVE && it.batchNumber.equals(cleanBatchNum, ignoreCase = true) 
+                val existingBatch = activeBatches.find { 
+                    it.batchNumber.equals(cleanBatchNum, ignoreCase = true) 
                 }
 
                 val batchToPersist: com.example.data.InventoryBatch
@@ -2297,14 +2316,21 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         supplier = supplier.ifBlank { existingBatch.supplier },
                         costPrice = if (costPrice > 0) costPrice else existingBatch.costPrice,
                         price = if (price > 0) price else existingBatch.price,
-                        updatedAt = now
+                        updatedAt = now,
+                        branchId = itemBranchId,
+                        originatingUserUid = effectiveUserUid
                     )
                 } else {
+                    val initialBatchQty = if (activeBatches.isEmpty() && item.stockQuantity > 0) {
+                        item.stockQuantity + quantity
+                    } else {
+                        quantity
+                    }
                     batchToPersist = com.example.data.InventoryBatch(
                         id = 0,
                         inventoryItemId = item.id,
                         batchNumber = cleanBatchNum,
-                        stockQuantity = quantity,
+                        stockQuantity = initialBatchQty,
                         expiryDate = expiryDate,
                         supplier = supplier.ifBlank { item.supplier },
                         costPrice = costPrice,
@@ -2312,16 +2338,22 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         status = com.example.data.BatchStatus.ACTIVE,
                         receivedAt = now,
                         branchId = itemBranchId,
-                        originatingUserUid = userUid,
+                        originatingUserUid = effectiveUserUid,
                         globalId = java.util.UUID.randomUUID().toString()
                     )
                 }
 
+                val otherBatches = activeBatches.filter { it.id != batchToPersist.id }
+                val newTotalStock = batchToPersist.stockQuantity + otherBatches.sumOf { it.stockQuantity }
+
                 val updatedItem = item.copy(
+                    stockQuantity = newTotalStock,
                     batchNumber = cleanBatchNum,
                     expiryDate = if (expiryDate > 0) expiryDate else item.expiryDate,
                     supplier = supplier.ifBlank { item.supplier },
                     price = if (price > 0) price else item.price,
+                    branchId = itemBranchId,
+                    originatingUserUid = effectiveUserUid,
                     lastUpdated = now
                 )
 
@@ -2360,7 +2392,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "salesStrategy" to updatedItem.salesStrategy,
                     "lastUpdated" to updatedItem.lastUpdated,
                     "branchId" to itemBranchId,
-                    "originatingUserUid" to userUid,
+                    "originatingUserUid" to effectiveUserUid,
                     "imageUri" to (updatedItem.imageUri ?: "")
                 )
 
@@ -2370,13 +2402,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     entityId = updatedItem.id.toString(),
                     operationType = "UPSERT",
                     payloadJson = org.json.JSONObject(map).toString(),
-                    originatingUserUid = userUid
+                    originatingUserUid = effectiveUserUid
                 )
 
                 repository.executeInventoryBatchMutationTransaction(updatedItem, listOf(batchToPersist), ledgerEntry, outboxRecord)
                 syncEntityToFirestore("branch_inventory", updatedItem.id.toString(), map)
 
-                logAuditTrail("STOCK_INTAKE", "Received $quantity units for ${item.name} (${item.dosage}) Batch: $cleanBatchNum")
+                logAuditTrail("STOCK_INTAKE", "Received $quantity units for ${item.name} (${item.dosage}) Batch: $cleanBatchNum. Total stock: $newTotalStock")
                 withContext(Dispatchers.Main) {
                     onComplete?.invoke(true, "Successfully received $quantity units for ${item.name} (Batch $cleanBatchNum)")
                 }

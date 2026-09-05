@@ -75,12 +75,17 @@ fun InventoryItemCard(
             Color(0xFFC81E1E),
             Color(0xFFF8B4B4)
         )
+        status.hasExpiredBatch -> Triple(
+            Color(0xFFFEF3C7),
+            Color(0xFF991B1B),
+            Color(0xFFFCA5A5)
+        )
         status.isLowStock -> Triple(
             Color(0xFFFEF08A).copy(alpha = 0.6f),
             Color(0xFF854D0E),
             Color(0xFFFACC15)
         )
-        status.isExpiringSoon -> Triple(
+        status.isExpiringSoon || status.hasExpiringBatch -> Triple(
             Color(0xFFFEF3C7),
             Color(0xFFB45309),
             Color(0xFFFCD34D)
@@ -249,8 +254,8 @@ fun InventoryItemCard(
                     Text(
                         text = if (status.isExpired) "Expired $expiryStr" else "Exp: $expiryStr",
                         style = CarefluxTheme.typography.metadata,
-                        color = if (status.isExpired || status.isExpiringSoon) statusFg else CarefluxTheme.colors.onSurfaceVariant,
-                        fontWeight = if (status.isExpired || status.isExpiringSoon) FontWeight.SemiBold else FontWeight.Normal
+                        color = if (status.isExpired || status.isExpiringSoon || status.hasExpiredBatch || status.hasExpiringBatch) statusFg else CarefluxTheme.colors.onSurfaceVariant,
+                        fontWeight = if (status.isExpired || status.isExpiringSoon || status.hasExpiredBatch || status.hasExpiringBatch) FontWeight.SemiBold else FontWeight.Normal
                     )
                 }
 

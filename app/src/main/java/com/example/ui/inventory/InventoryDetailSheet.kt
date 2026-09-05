@@ -587,7 +587,7 @@ fun InventoryDetailSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Stock Movement Ledger",
+                            text = "Historical Inventory Movements",
                             style = CarefluxTheme.typography.sectionTitle,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
