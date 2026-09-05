@@ -102,12 +102,45 @@ data class OutboundMessageRequest(
 }
 
 /**
+ * Result of a message approval request through a transport adapter.
+ */
+sealed class TransportApprovalResult {
+    data class Success(
+        val approvalId: String,
+        val messageGlobalId: String,
+        val approvedByPharmacistUid: String,
+        val approvedAtTimestamp: Long
+    ) : TransportApprovalResult()
+
+    data class Failed(
+        val error: String,
+        val errorCode: String? = null
+    ) : TransportApprovalResult()
+}
+
+/**
  * Abstraction for messaging transport adapters.
  */
 interface MessagingTransportGateway {
     suspend fun dispatchSms(request: OutboundMessageRequest): TransportDispatchResult
     suspend fun dispatchWhatsApp(request: OutboundMessageRequest): TransportDispatchResult
     suspend fun queryDeliveryStatus(providerMessageId: String): DeliveryStatusResult
+
+    suspend fun requestApproval(
+        messageGlobalId: String,
+        branchId: String,
+        recipientPhone: String,
+        messageContent: String,
+        channel: String = "SMS",
+        messageType: String = "General",
+        templateContentSid: String? = null,
+        templateVariablesJson: String? = null,
+        forceOverrideQuietHours: Boolean = false,
+        notes: String? = null
+    ): TransportApprovalResult = TransportApprovalResult.Failed(
+        error = "Approval not supported by gateway adapter",
+        errorCode = "UNSUPPORTED"
+    )
 }
 
 /**

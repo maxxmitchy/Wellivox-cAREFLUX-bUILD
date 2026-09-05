@@ -32,6 +32,7 @@ class MockMessagingProvider(
     val smsCallCount = AtomicInteger(0)
     val whatsAppCallCount = AtomicInteger(0)
     val queryStatusCallCount = AtomicInteger(0)
+    val approvalCallCount = AtomicInteger(0)
 
     val dispatchedSmsRequests = mutableListOf<OutboundMessageRequest>()
     val dispatchedWhatsAppRequests = mutableListOf<OutboundMessageRequest>()
@@ -41,6 +42,7 @@ class MockMessagingProvider(
         smsCallCount.set(0)
         whatsAppCallCount.set(0)
         queryStatusCallCount.set(0)
+        approvalCallCount.set(0)
         dispatchedSmsRequests.clear()
         dispatchedWhatsAppRequests.clear()
         messageStatusStore.clear()
@@ -185,6 +187,37 @@ class MockMessagingProvider(
                 errorCode = "20003",
                 provider = PROVIDER_NAME,
                 errorCategory = MessagingErrorCategory.AUTHENTICATION_FAILURE
+            )
+        }
+    }
+
+    override suspend fun requestApproval(
+        messageGlobalId: String,
+        branchId: String,
+        recipientPhone: String,
+        messageContent: String,
+        channel: String,
+        messageType: String,
+        templateContentSid: String?,
+        templateVariablesJson: String?,
+        forceOverrideQuietHours: Boolean,
+        notes: String?
+    ): TransportApprovalResult {
+        approvalCallCount.incrementAndGet()
+        return when (simulatedBehavior) {
+            SimulatedBehavior.AUTHENTICATION_FAILURE -> TransportApprovalResult.Failed(
+                error = "Unauthenticated: Pharmacist token required for approval.",
+                errorCode = "UNAUTHENTICATED"
+            )
+            SimulatedBehavior.PERMANENT_FAILURE, SimulatedBehavior.PROVIDER_REJECTED -> TransportApprovalResult.Failed(
+                error = "Approval rejected by clinical policy",
+                errorCode = "APPROVAL_REJECTED"
+            )
+            else -> TransportApprovalResult.Success(
+                approvalId = "APPR_MOCK_" + java.util.UUID.randomUUID().toString().replace("-", "").take(12),
+                messageGlobalId = messageGlobalId,
+                approvedByPharmacistUid = "MOCK_APPROVER",
+                approvedAtTimestamp = System.currentTimeMillis()
             )
         }
     }

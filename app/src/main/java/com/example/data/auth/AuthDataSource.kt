@@ -2,6 +2,7 @@ package com.example.data.auth
 
 interface AuthDataSource {
     fun getCurrentUser(): AuthUser?
+    suspend fun getIdToken(forceRefresh: Boolean = false): String?
     suspend fun signInWithEmailAndPassword(email: String, pass: String): Result<AuthUser>
     suspend fun createUserWithEmailAndPassword(email: String, pass: String): Result<AuthUser>
     suspend fun signInWithGoogleIdToken(idToken: String): Result<AuthUser>

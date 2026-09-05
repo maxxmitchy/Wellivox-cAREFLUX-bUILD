@@ -37,6 +37,7 @@ import com.example.data.communication.CommunicationLifecycleStep
 import com.example.data.communication.CommunicationStatus
 import com.example.ui.PharmacyViewModel
 import com.example.util.TwilioMessagingManager
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -197,7 +198,16 @@ fun CommunicationWorkspaceScreen(
                         snackbarHostState = snackbarHostState,
                         onOpenDraftInWorkflow = { draft, step ->
                             viewModel.setActiveCommunicationDraft(draft)
-                            viewModel.setCommunicationWorkspaceStep(step)
+                            if (viewModel.canNavigateToStep(step)) {
+                                viewModel.setCommunicationWorkspaceStep(step)
+                            } else {
+                                val fallbackStep = if (draft.status == CommunicationStatus.AWAITING_APPROVAL || draft.status == CommunicationStatus.APPROVED) {
+                                    CommunicationLifecycleStep.APPROVE
+                                } else {
+                                    CommunicationLifecycleStep.COMPOSE
+                                }
+                                viewModel.setCommunicationWorkspaceStep(fallbackStep)
+                            }
                             activeTabMode = 0
                         },
                         onViewDraftDetails = { draft ->
@@ -262,13 +272,20 @@ fun SteppedWorkflowView(
     onSwitchToAudit: () -> Unit,
     onSwitchToQueue: () -> Unit
 ) {
+    val coroutineScope = rememberCoroutineScope()
+
     Column(modifier = Modifier.fillMaxSize()) {
         // Lifecycle Progress Stepper Bar
         LifecycleStepIndicator(
             currentStep = currentStep,
+            viewModel = viewModel,
             onStepClicked = { step ->
-                // Allow moving backwards or to allowed steps
-                if (step.stepNumber <= currentStep.stepNumber || activeDraft != null) {
+                if (!viewModel.canNavigateToStep(step)) {
+                    val warning = viewModel.getStepPrerequisiteWarning(step) ?: "Prerequisites not met for ${step.title} step."
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(warning)
+                    }
+                } else {
                     viewModel.setCommunicationWorkspaceStep(step)
                 }
             }
@@ -361,6 +378,7 @@ fun SteppedWorkflowView(
 @Composable
 fun LifecycleStepIndicator(
     currentStep: CommunicationLifecycleStep,
+    viewModel: PharmacyViewModel,
     onStepClicked: (CommunicationLifecycleStep) -> Unit
 ) {
     val steps = CommunicationLifecycleStep.values().filter { it != CommunicationLifecycleStep.AUDIT }
@@ -375,6 +393,7 @@ fun LifecycleStepIndicator(
         items(steps) { step ->
             val isCurrent = step == currentStep
             val isCompleted = step.stepNumber < currentStep.stepNumber
+            val isAllowed = viewModel.canNavigateToStep(step)
 
             FilterChip(
                 selected = isCurrent,
@@ -383,7 +402,8 @@ fun LifecycleStepIndicator(
                     Text(
                         text = "${step.stepNumber}. ${step.title}",
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
+                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                        color = if (!isAllowed && !isCurrent) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f) else Color.Unspecified
                     )
                 },
                 leadingIcon = {
@@ -399,6 +419,13 @@ fun LifecycleStepIndicator(
                             Icons.Default.RadioButtonChecked,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    } else if (!isAllowed) {
+                        Icon(
+                            Icons.Default.Lock,
+                            contentDescription = "Step locked: prerequisites not met",
+                            tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
                             modifier = Modifier.size(16.dp)
                         )
                     } else {
@@ -1266,7 +1293,9 @@ fun ApproveMessageView(
             Button(
                 onClick = {
                     viewModel.approveCommunication(draft.id, approvalNotes) { success, msg ->
-                        // Advanced to SEND step
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(msg)
+                        }
                     }
                 },
                 enabled = signOffConfirmed,
@@ -1324,36 +1353,80 @@ fun SendDispatchView(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Approval Confirmation Badge
-        Surface(
-            color = Color(0xFFEEF2FF),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        val isAuthoritativelyApproved = draft.status == CommunicationStatus.APPROVED
+
+        if (!isAuthoritativelyApproved) {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    Icons.Default.Verified,
-                    contentDescription = null,
-                    tint = Color(0xFF4F46E5),
-                    modifier = Modifier.size(24.dp)
-                )
-                Column {
-                    Text(
-                        text = "Status: APPROVED by ${draft.approvedByName ?: "Staff Pharmacist"}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF3730A3)
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(24.dp)
                     )
-                    draft.approvalNotes?.let {
+                    Column {
                         Text(
-                            text = "Clinical note: $it",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF4338CA)
+                            text = "Clinical Approval Required",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer
                         )
+                        Text(
+                            text = "This message has not yet received clinical sign-off. Return to the Approval step to obtain clinical approval before dispatching.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+        } else {
+            // Approval Confirmation Badge
+            Surface(
+                color = Color(0xFFEEF2FF),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Verified,
+                        contentDescription = null,
+                        tint = Color(0xFF4F46E5),
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Status: APPROVED by ${draft.approvedByName ?: "Staff Pharmacist"}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF3730A3)
+                        )
+                        draft.approvalId?.takeIf { it.isNotBlank() }?.let {
+                            Text(
+                                text = "Approval ID: $it",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = Color(0xFF4338CA)
+                            )
+                        }
+                        draft.approvalNotes?.let {
+                            Text(
+                                text = "Clinical note: $it",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF4338CA)
+                            )
+                        }
                     }
                 }
             }
@@ -1443,9 +1516,12 @@ fun SendDispatchView(
                 isDispatching = true
                 viewModel.dispatchCommunication(draft.id) { success, message ->
                     isDispatching = false
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(message)
+                    }
                 }
             },
-            enabled = !isDispatching,
+            enabled = !isDispatching && isAuthoritativelyApproved,
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (isOnline) Color(0xFF2563EB) else Color(0xFFD97706)
             ),
@@ -1878,11 +1954,20 @@ fun QueueItemCard(
                             }
                         }
                         CommunicationStatus.APPROVED -> {
-                            Button(
-                                onClick = { onOpen(CommunicationLifecycleStep.SEND) },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB))
-                            ) {
-                                Text("Dispatch")
+                            if (!draft.approvalId.isNullOrBlank()) {
+                                Button(
+                                    onClick = { onOpen(CommunicationLifecycleStep.SEND) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB))
+                                ) {
+                                    Text("Dispatch")
+                                }
+                            } else {
+                                Button(
+                                    onClick = { onOpen(CommunicationLifecycleStep.APPROVE) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
+                                ) {
+                                    Text("Sign-Off")
+                                }
                             }
                         }
                         CommunicationStatus.OFFLINE_PENDING, CommunicationStatus.QUEUED -> {

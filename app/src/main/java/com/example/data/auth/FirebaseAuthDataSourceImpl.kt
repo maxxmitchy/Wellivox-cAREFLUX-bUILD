@@ -35,6 +35,14 @@ class FirebaseAuthDataSourceImpl(
         }
     }
 
+    override suspend fun getIdToken(forceRefresh: Boolean): String? {
+        return try {
+            auth?.currentUser?.getIdToken(forceRefresh)?.await()?.token
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     override suspend fun signInWithEmailAndPassword(email: String, pass: String): Result<AuthUser> {
         val firebaseAuth = auth ?: return Result.failure(IllegalStateException("Firebase Auth is not available"))
         return try {

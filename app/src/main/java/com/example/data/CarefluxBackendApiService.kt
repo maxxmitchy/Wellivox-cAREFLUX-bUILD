@@ -63,6 +63,32 @@ data class BackendSendMessageApiResponse(
 )
 
 @JsonClass(generateAdapter = true)
+data class BackendApprovalApiRequest(
+    @Json(name = "messageGlobalId") val messageGlobalId: String,
+    @Json(name = "branchId") val branchId: String,
+    @Json(name = "recipientPhone") val recipientPhone: String = "",
+    @Json(name = "messageContent") val messageContent: String = "",
+    @Json(name = "channel") val channel: String = "SMS",
+    @Json(name = "messageType") val messageType: String = "General",
+    @Json(name = "templateContentSid") val templateContentSid: String? = null,
+    @Json(name = "templateVariablesJson") val templateVariablesJson: String? = null,
+    @Json(name = "forceOverrideQuietHours") val forceOverrideQuietHours: Boolean = false,
+    @Json(name = "messagePayloadHash") val messagePayloadHash: String? = null,
+    @Json(name = "notes") val notes: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class BackendApprovalApiResponse(
+    @Json(name = "success") val success: Boolean,
+    @Json(name = "approvalId") val approvalId: String? = null,
+    @Json(name = "messageGlobalId") val messageGlobalId: String? = null,
+    @Json(name = "approvedByPharmacistUid") val approvedByPharmacistUid: String? = null,
+    @Json(name = "approvedAtTimestamp") val approvedAtTimestamp: Long? = null,
+    @Json(name = "error") val error: String? = null,
+    @Json(name = "errorCode") val errorCode: String? = null
+)
+
+@JsonClass(generateAdapter = true)
 data class BackendDeliveryStatusApiResponse(
     @Json(name = "providerMessageId") val providerMessageId: String,
     @Json(name = "status") val status: String,
@@ -85,6 +111,16 @@ interface CarefluxBackendApiService {
         @Header("Authorization") authHeader: String,
         @Path("providerMessageId") providerMessageId: String
     ): BackendDeliveryStatusApiResponse
+
+    @POST("messaging/approve")
+    suspend fun approveMessage(
+        @Header("Authorization") authHeader: String,
+        @Body request: BackendApprovalApiRequest
+    ): BackendApprovalApiResponse = BackendApprovalApiResponse(
+        success = false,
+        error = "Not implemented in default mock",
+        errorCode = "UNIMPLEMENTED"
+    )
 }
 
 object CarefluxBackendRetrofitClient {

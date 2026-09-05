@@ -370,4 +370,37 @@ class CarefluxMessagingTransportManager(
         }
         return false
     }
+
+    suspend fun executeMessageApproval(
+        messageGlobalId: String,
+        branchId: String,
+        originatingUserUid: String,
+        recipientPhone: String,
+        messageContent: String,
+        channel: String = "SMS",
+        messageType: String = "General",
+        templateContentSid: String? = null,
+        templateVariablesJson: String? = null,
+        forceOverrideQuietHours: Boolean = false,
+        notes: String? = null
+    ): TransportApprovalResult = withContext(Dispatchers.IO) {
+        if (!isRecipientAuthorizedForBranch(recipientPhone, branchId)) {
+            return@withContext TransportApprovalResult.Failed(
+                error = "Recipient $recipientPhone is not authorized for branch $branchId",
+                errorCode = "UNAUTHORIZED_RECIPIENT"
+            )
+        }
+        transportGateway.requestApproval(
+            messageGlobalId = messageGlobalId,
+            branchId = branchId,
+            recipientPhone = recipientPhone,
+            messageContent = messageContent,
+            channel = channel,
+            messageType = messageType,
+            templateContentSid = templateContentSid,
+            templateVariablesJson = templateVariablesJson,
+            forceOverrideQuietHours = forceOverrideQuietHours,
+            notes = notes
+        )
+    }
 }

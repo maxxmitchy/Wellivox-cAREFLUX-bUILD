@@ -5150,8 +5150,81 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     // --- Communication & Messaging Workspace Operations ---
 
-    fun setCommunicationWorkspaceStep(step: com.example.data.communication.CommunicationLifecycleStep) {
+    fun canNavigateToStep(targetStep: com.example.data.communication.CommunicationLifecycleStep): Boolean {
+        val currentDraft = _activeCommunicationDraft.value
+        return when (targetStep) {
+            com.example.data.communication.CommunicationLifecycleStep.IDENTIFY -> true
+            com.example.data.communication.CommunicationLifecycleStep.REVIEW -> {
+                currentDraft != null && (currentDraft.customerName.isNotBlank() || currentDraft.phoneNumber.isNotBlank() || currentDraft.customerId != null)
+            }
+            com.example.data.communication.CommunicationLifecycleStep.COMPOSE -> {
+                currentDraft != null && currentDraft.phoneNumber.isNotBlank()
+            }
+            com.example.data.communication.CommunicationLifecycleStep.APPROVE -> {
+                currentDraft != null && currentDraft.phoneNumber.isNotBlank() && currentDraft.messageContent.isNotBlank()
+            }
+            com.example.data.communication.CommunicationLifecycleStep.SEND -> {
+                currentDraft != null && currentDraft.status == com.example.data.communication.CommunicationStatus.APPROVED && !currentDraft.approvalId.isNullOrBlank()
+            }
+            com.example.data.communication.CommunicationLifecycleStep.VERIFY -> {
+                currentDraft != null && currentDraft.status in listOf(
+                    com.example.data.communication.CommunicationStatus.SENT,
+                    com.example.data.communication.CommunicationStatus.DELIVERED,
+                    com.example.data.communication.CommunicationStatus.OFFLINE_PENDING,
+                    com.example.data.communication.CommunicationStatus.FAILED,
+                    com.example.data.communication.CommunicationStatus.QUEUED,
+                    com.example.data.communication.CommunicationStatus.SENDING
+                )
+            }
+            com.example.data.communication.CommunicationLifecycleStep.AUDIT -> true
+        }
+    }
+
+    fun getStepPrerequisiteWarning(targetStep: com.example.data.communication.CommunicationLifecycleStep): String? {
+        val currentDraft = _activeCommunicationDraft.value
+        return when (targetStep) {
+            com.example.data.communication.CommunicationLifecycleStep.REVIEW -> {
+                if (currentDraft == null || (currentDraft.customerName.isBlank() && currentDraft.phoneNumber.isBlank())) {
+                    "Please identify a recipient before reviewing."
+                } else null
+            }
+            com.example.data.communication.CommunicationLifecycleStep.COMPOSE -> {
+                if (currentDraft == null || currentDraft.phoneNumber.isBlank()) {
+                    "Recipient details required before composing."
+                } else null
+            }
+            com.example.data.communication.CommunicationLifecycleStep.APPROVE -> {
+                if (currentDraft == null || currentDraft.messageContent.isBlank() || currentDraft.phoneNumber.isBlank()) {
+                    "Message content and recipient phone number required before requesting approval."
+                } else null
+            }
+            com.example.data.communication.CommunicationLifecycleStep.SEND -> {
+                if (currentDraft == null || currentDraft.status != com.example.data.communication.CommunicationStatus.APPROVED || currentDraft.approvalId.isNullOrBlank()) {
+                    "Message must be clinically signed and approved before proceeding to dispatch."
+                } else null
+            }
+            com.example.data.communication.CommunicationLifecycleStep.VERIFY -> {
+                if (currentDraft == null || currentDraft.status !in listOf(
+                        com.example.data.communication.CommunicationStatus.SENT,
+                        com.example.data.communication.CommunicationStatus.DELIVERED,
+                        com.example.data.communication.CommunicationStatus.OFFLINE_PENDING,
+                        com.example.data.communication.CommunicationStatus.FAILED,
+                        com.example.data.communication.CommunicationStatus.QUEUED,
+                        com.example.data.communication.CommunicationStatus.SENDING
+                    )) {
+                    "Verification is only available after dispatch is initiated."
+                } else null
+            }
+            else -> null
+        }
+    }
+
+    fun setCommunicationWorkspaceStep(step: com.example.data.communication.CommunicationLifecycleStep): Boolean {
+        if (!canNavigateToStep(step)) {
+            return false
+        }
         _communicationWorkspaceStep.value = step
+        return true
     }
 
     fun setActiveCommunicationDraft(draft: com.example.data.communication.CommunicationDraftItem?) {
@@ -5193,6 +5266,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         } catch (e: Exception) {
                             com.example.data.communication.CommunicationStatus.DRAFT
                         },
+                        approvalId = if (obj.has("approvalId")) obj.optString("approvalId").takeIf { it.isNotBlank() } else null,
                         approvalNotes = if (obj.has("approvalNotes")) obj.optString("approvalNotes").takeIf { it.isNotBlank() } else null,
                         approvedByUid = if (obj.has("approvedByUid")) obj.optString("approvedByUid").takeIf { it.isNotBlank() } else null,
                         approvedByName = if (obj.has("approvedByName")) obj.optString("approvedByName").takeIf { it.isNotBlank() } else null,
@@ -5234,6 +5308,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     draft.templateContentSid?.let { put("templateContentSid", it) }
                     draft.templateVariablesJson?.let { put("templateVariablesJson", it) }
                     put("status", draft.status.name)
+                    draft.approvalId?.let { put("approvalId", it) }
                     draft.approvalNotes?.let { put("approvalNotes", it) }
                     draft.approvedByUid?.let { put("approvedByUid", it) }
                     draft.approvedByName?.let { put("approvedByName", it) }
@@ -5318,9 +5393,34 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun saveCommunicationDraft(draft: com.example.data.communication.CommunicationDraftItem) {
         val currentList = _communicationDrafts.value.toMutableList()
         val index = currentList.indexOfFirst { it.id == draft.id }
-        val updatedDraft = draft.copy(
-            updatedAt = System.currentTimeMillis()
+        val oldDraft = if (index >= 0) currentList[index] else null
+
+        // Invalidate APPROVED state if any approval-bound fields were modified
+        val wasApproved = oldDraft?.status == com.example.data.communication.CommunicationStatus.APPROVED
+        val boundFieldsChanged = oldDraft != null && (
+            oldDraft.phoneNumber != draft.phoneNumber ||
+            oldDraft.messageContent != draft.messageContent ||
+            oldDraft.channel != draft.channel ||
+            oldDraft.messageType != draft.messageType ||
+            oldDraft.templateContentSid != draft.templateContentSid ||
+            oldDraft.templateVariablesJson != draft.templateVariablesJson ||
+            oldDraft.branchId != draft.branchId
         )
+
+        val updatedDraft = if (wasApproved && boundFieldsChanged) {
+            draft.copy(
+                status = com.example.data.communication.CommunicationStatus.DRAFT,
+                approvalId = null,
+                approvalNotes = null,
+                approvedByUid = null,
+                approvedByName = null,
+                approvedAt = null,
+                updatedAt = System.currentTimeMillis()
+            )
+        } else {
+            draft.copy(updatedAt = System.currentTimeMillis())
+        }
+
         if (index >= 0) {
             currentList[index] = updatedDraft
         } else {
@@ -5328,6 +5428,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
         saveCommunicationDrafts(currentList)
         _activeCommunicationDraft.value = updatedDraft
+
+        if (wasApproved && boundFieldsChanged && _communicationWorkspaceStep.value == com.example.data.communication.CommunicationLifecycleStep.SEND) {
+            _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.APPROVE
+        }
     }
 
     fun submitDraftForApproval(draftId: String, onResult: (Boolean, String) -> Unit) {
@@ -5363,34 +5467,95 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         notes: String,
         onResult: (Boolean, String) -> Unit
     ) {
-        val currentList = _communicationDrafts.value.toMutableList()
-        val index = currentList.indexOfFirst { it.id == draftId }
-        if (index < 0) {
-            onResult(false, "Draft not found.")
-            return
-        }
-        val draft = currentList[index]
-        val approverUid = getCurrentUserUid()
-        if (approverUid.isBlank()) {
-            onResult(false, "Authentication required: Pharmacist must be authenticated to approve communication.")
-            return
-        }
-        val approverName = _currentPharmacistName.value ?: "Staff Pharmacist"
+        viewModelScope.launch {
+            val currentList = _communicationDrafts.value.toMutableList()
+            val index = currentList.indexOfFirst { it.id == draftId }
+            if (index < 0) {
+                onResult(false, "Draft not found.")
+                return@launch
+            }
+            val draft = currentList[index]
 
-        val updatedDraft = draft.copy(
-            status = com.example.data.communication.CommunicationStatus.APPROVED,
-            approvalNotes = notes.trim().ifBlank { null },
-            approvedByUid = approverUid,
-            approvedByName = approverName,
-            approvedAt = System.currentTimeMillis(),
-            updatedAt = System.currentTimeMillis()
-        )
-        currentList[index] = updatedDraft
-        saveCommunicationDrafts(currentList)
-        _activeCommunicationDraft.value = updatedDraft
-        _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.SEND
-        logAuditTrail("COMMUNICATION_APPROVAL", "Draft approved by $approverName for patient '${draft.customerName}'")
-        onResult(true, "Message clinically approved by $approverName. Ready for explicit dispatch.")
+            // 1. Authenticated Session Verification
+            val currentUser = authRepository.getCurrentUser()
+            val approverUid = currentUser?.uid ?: getCurrentUserUid()
+            if (currentUser == null && approverUid.isBlank()) {
+                onResult(false, "Authentication required: Active pharmacist session required to approve communication.")
+                return@launch
+            }
+
+            val sessionToken = try {
+                authRepository.getIdToken()
+            } catch (e: Exception) {
+                null
+            }
+            if (sessionToken.isNullOrBlank()) {
+                onResult(false, "Authentication required: Valid session credential required for clinical approval.")
+                return@launch
+            }
+
+            val branchId = getActiveBranchId().ifBlank { draft.branchId }
+            if (branchId.isBlank()) {
+                onResult(false, "Active branch context is missing. Cannot approve without branch authorization.")
+                return@launch
+            }
+
+            if (draft.messageContent.isBlank() || draft.phoneNumber.isBlank()) {
+                onResult(false, "Draft must have valid recipient phone and message content before approval.")
+                return@launch
+            }
+
+            val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(draft.phoneNumber)
+            val approverName = _currentPharmacistName.value ?: "Staff Pharmacist"
+
+            // 2. Call Authoritative Backend Approval Endpoint
+            val approvalResult = repository.requestOutboundMessageApproval(
+                messageGlobalId = draft.globalId,
+                branchId = branchId,
+                originatingUserUid = approverUid,
+                recipientPhone = cleanPhone,
+                messageContent = draft.messageContent,
+                channel = draft.channel,
+                messageType = draft.messageType,
+                templateContentSid = draft.templateContentSid,
+                templateVariablesJson = draft.templateVariablesJson,
+                forceOverrideQuietHours = false,
+                notes = notes.trim().ifBlank { null }
+            )
+
+            when (approvalResult) {
+                is com.example.transport.TransportApprovalResult.Success -> {
+                    val updatedDraft = draft.copy(
+                        status = com.example.data.communication.CommunicationStatus.APPROVED,
+                        approvalId = approvalResult.approvalId,
+                        approvalNotes = notes.trim().ifBlank { null },
+                        approvedByUid = approvalResult.approvedByPharmacistUid.ifBlank { approverUid },
+                        approvedByName = approverName,
+                        approvedAt = approvalResult.approvedAtTimestamp,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    currentList[index] = updatedDraft
+                    saveCommunicationDrafts(currentList)
+                    _activeCommunicationDraft.value = updatedDraft
+                    _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.SEND
+                    logAuditTrail(
+                        "COMMUNICATION_APPROVAL",
+                        "Draft approved by $approverName for patient '${draft.customerName}' (Ref: ${approvalResult.approvalId})"
+                    )
+                    onResult(
+                        true,
+                        "Message clinically approved by $approverName (Ref: ${approvalResult.approvalId}). Ready for explicit dispatch."
+                    )
+                }
+                is com.example.transport.TransportApprovalResult.Failed -> {
+                    logAuditTrail(
+                        "COMMUNICATION_APPROVAL_FAILED",
+                        "Approval rejected by backend: ${approvalResult.error} (${approvalResult.errorCode})"
+                    )
+                    onResult(false, "Clinical approval rejected: ${approvalResult.error}")
+                }
+            }
+        }
     }
 
     fun dispatchCommunication(
@@ -5412,23 +5577,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
 
-            val branchId = getActiveBranchId()
-            val userUid = getCurrentUserUid()
+            val branchId = draft.branchId.ifBlank { getActiveBranchId() }
+            val currentUser = authRepository.getCurrentUser()
+            val userUid = draft.originatingUserUid.ifBlank { currentUser?.uid ?: getCurrentUserUid() }
 
-            if (branchId.isBlank()) {
+            if (branchId.isBlank() || draft.branchId.isBlank()) {
                 onResult(false, "Active branch context is missing. Select an active branch before dispatching.")
                 return@launch
             }
-            if (userUid.isBlank()) {
+            if ((currentUser == null && userUid.isBlank()) || draft.originatingUserUid.isBlank()) {
                 onResult(false, "Authenticated user identity is missing. Please sign in to dispatch messages.")
-                return@launch
-            }
-            if (draft.branchId.isBlank()) {
-                onResult(false, "Communication draft is missing authoritative branch lineage. Cannot dispatch.")
-                return@launch
-            }
-            if (draft.originatingUserUid.isBlank()) {
-                onResult(false, "Communication draft is missing authoritative originating user identity. Cannot dispatch.")
                 return@launch
             }
 
@@ -5662,6 +5820,21 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun setCurrentUserUidForTesting(uid: String) {
         prefs.edit().putString("cached_uid", uid).apply()
+        if (uid.isNotBlank()) {
+            com.example.data.auth.AuthRepository.setTestCurrentUser(
+                com.example.data.auth.AuthUser(
+                    uid = uid,
+                    email = "$uid@careflux.internal",
+                    displayName = _currentPharmacistName.value ?: "Staff Pharmacist",
+                    isEmailVerified = true
+                )
+            )
+            com.example.data.auth.AuthRepository.setSessionTokenProvider {
+                "TEST_BEARER_TOKEN_$uid"
+            }
+        } else {
+            com.example.data.auth.AuthRepository.clearTestOverrides()
+        }
     }
 
     // --- Pharmacy Triage Operations ---

@@ -631,10 +631,37 @@ class PharmacyRepository(
 
     suspend fun getSmsLogByGlobalId(globalId: String): OutboundSmsLog? = pharmacyDao.getSmsLogByGlobalId(globalId)
 
-    val messagingTransportManager: com.example.transport.CarefluxMessagingTransportManager by lazy {
-        com.example.transport.CarefluxMessagingTransportManager(
+    val messagingTransportManager: com.example.transport.CarefluxMessagingTransportManager
+        get() = com.example.transport.CarefluxMessagingTransportManager(
             dao = pharmacyDao,
             transportGateway = testMessagingTransportGateway ?: Companion.testMessagingTransportGateway ?: com.example.transport.CarefluxBackendMessagingTransport()
+        )
+
+    suspend fun requestOutboundMessageApproval(
+        messageGlobalId: String,
+        branchId: String,
+        originatingUserUid: String,
+        recipientPhone: String,
+        messageContent: String,
+        channel: String = "SMS",
+        messageType: String = "General",
+        templateContentSid: String? = null,
+        templateVariablesJson: String? = null,
+        forceOverrideQuietHours: Boolean = false,
+        notes: String? = null
+    ): com.example.transport.TransportApprovalResult {
+        return messagingTransportManager.executeMessageApproval(
+            messageGlobalId = messageGlobalId,
+            branchId = branchId,
+            originatingUserUid = originatingUserUid,
+            recipientPhone = recipientPhone,
+            messageContent = messageContent,
+            channel = channel,
+            messageType = messageType,
+            templateContentSid = templateContentSid,
+            templateVariablesJson = templateVariablesJson,
+            forceOverrideQuietHours = forceOverrideQuietHours,
+            notes = notes
         )
     }
 

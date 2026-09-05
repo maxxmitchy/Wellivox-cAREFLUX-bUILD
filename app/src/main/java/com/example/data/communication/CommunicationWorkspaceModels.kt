@@ -77,6 +77,7 @@ data class CommunicationDraftItem(
     val templateContentSid: String? = null,
     val templateVariablesJson: String? = null,
     val status: CommunicationStatus = CommunicationStatus.DRAFT,
+    val approvalId: String? = null,
     val approvalNotes: String? = null,
     val approvedByUid: String? = null,
     val approvedByName: String? = null,
