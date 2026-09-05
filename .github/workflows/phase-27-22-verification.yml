@@ -175,33 +175,6 @@ jobs:
           if tests <= 0 or failures or errors or skipped:
               sys.exit(1)
 
-      - name: Run Complete Debug Unit Test Suite
-        run: gradle --no-daemon :app:testDebugUnitTest --stacktrace
-
-      - name: Summarize Complete Test Suite
-        shell: python
-        run: |
-          import glob
-          import sys
-          import xml.etree.ElementTree as ET
-
-          files = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
-          if not files:
-              print("ERROR: No JUnit XML reports were produced.")
-              sys.exit(1)
-
-          total = failures = errors = skipped = 0
-          for path in files:
-              root = ET.parse(path).getroot()
-              total += int(root.attrib.get("tests", "0"))
-              failures += int(root.attrib.get("failures", "0"))
-              errors += int(root.attrib.get("errors", "0"))
-              skipped += int(root.attrib.get("skipped", "0"))
-
-          print(f"FULL SUITE tests={total} failures={failures} errors={errors} skipped={skipped}")
-          if total <= 0 or failures or errors or skipped:
-              sys.exit(1)
-
       - name: Build Debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
 

@@ -1,0 +1,152 @@
+name: Change-Aware Validation
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+    inputs:
+      explicit_domain:
+        description: 'Explicit domain to validate (INVENTORY, FINANCIAL, PHASE_27_19A, PHASE_27_21, PHASE_27_22, ALL, or AUTO)'
+        required: false
+        default: 'AUTO'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: change-aware-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Change-Aware Test Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Create ephemeral CI signing keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          keytool -genkeypair \
+            -alias upload \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 1 \
+            -storetype JKS \
+            -keystore "$GITHUB_WORKSPACE/my-upload-key.jks" \
+            -storepass changeit \
+            -keypass changeit \
+            -dname "CN=Careflux CI, OU=Verification, O=Careflux, C=NG"
+          echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=changeit" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=changeit" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+          validate-wrappers: false
+
+      - name: Select Relevant Test Suites
+        id: selector
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXPLICIT="${{ github.event.inputs.explicit_domain || 'AUTO' }}"
+          
+          if [ "$EXPLICIT" != "AUTO" ] && [ -n "$EXPLICIT" ]; then
+            echo "Running explicit domain selection: $EXPLICIT"
+            TEST_ARGS=$(python3 .github/scripts/ci_change_aware_test_selector.py --domain "$EXPLICIT" --gradle-args)
+          else
+            BASE_REF=""
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              BASE_REF="origin/${{ github.base_ref }}"
+            else
+              BASE_REF="HEAD~1"
+            fi
+            echo "Detecting changes relative to: $BASE_REF"
+            TEST_ARGS=$(python3 .github/scripts/ci_change_aware_test_selector.py --base "$BASE_REF" --gradle-args || true)
+          fi
+
+          echo "Selected test arguments: $TEST_ARGS"
+          echo "test_args=$TEST_ARGS" >> "$GITHUB_OUTPUT"
+
+      - name: Execute Targeted Tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          TEST_ARGS="${{ steps.selector.outputs.test_args }}"
+          if [ -z "$TEST_ARGS" ]; then
+            echo "No relevant code changes detected. Skipping unit test execution."
+          else
+            echo "Executing targeted validation suite: $TEST_ARGS"
+            gradle --no-daemon :app:testDebugUnitTest $TEST_ARGS --stacktrace
+          fi
+
+      - name: Verify Clean Test Results
+        shell: python
+        run: |
+          import glob
+          import sys
+          import xml.etree.ElementTree as ET
+
+          xml_files = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
+          test_args = "${{ steps.selector.outputs.test_args }}".strip()
+          
+          if not test_args:
+              print("No tests targeted for this change.")
+              sys.exit(0)
+
+          if not xml_files:
+              print("ERROR: Expected test results XML, but none found.")
+              sys.exit(1)
+
+          total_tests = failures = errors = skipped = 0
+          for path in xml_files:
+              root = ET.parse(path).getroot()
+              total_tests += int(root.attrib.get("tests", "0"))
+              failures += int(root.attrib.get("failures", "0"))
+              errors += int(root.attrib.get("errors", "0"))
+              skipped += int(root.attrib.get("skipped", "0"))
+
+          print(f"Executed {total_tests} targeted tests: failures={failures}, errors={errors}, skipped={skipped}")
+          if total_tests <= 0:
+              print("ERROR: Expected tests to execute, but 0 ran.")
+              sys.exit(1)
+          if failures > 0 or errors > 0 or skipped > 0:
+              print("ERROR: Targeted tests did not pass cleanly.")
+              sys.exit(1)
+
+      - name: Build Debug APK
+        run: gradle --no-daemon :app:assembleDebug --stacktrace
+
+      - name: Upload Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: change-aware-test-reports
+          path: |
+            app/build/test-results/testDebugUnitTest/**
+            app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: warn
+
+      - name: Upload Debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: change-aware-debug-apk
+          path: app/build/outputs/apk/debug/*.apk

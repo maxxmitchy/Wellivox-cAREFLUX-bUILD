@@ -2182,12 +2182,18 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 if (targetBatch == null) {
                     android.util.Log.e("PharmacyViewModel", "updateStockLevel failed closed: deterministic batch resolution required for item ${item.id}")
                     android.widget.Toast.makeText(getApplication(), "Stock adjustment requires selecting a specific matching batch.", android.widget.Toast.LENGTH_LONG).show()
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(false, "Stock adjustment requires selecting a specific matching batch.")
+                    }
                     return@launch
                 }
 
                 val newQty = targetBatch.stockQuantity + delta
                 if (newQty < 0) {
                     android.widget.Toast.makeText(getApplication(), "Adjustment failed: Batch stock cannot be negative ($newQty)", android.widget.Toast.LENGTH_LONG).show()
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(false, "Adjustment failed: Batch stock cannot be negative ($newQty)")
+                    }
                     return@launch
                 }
                 val mutatedBatch = targetBatch.copy(stockQuantity = newQty)
@@ -2243,7 +2249,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     originatingUserUid = itemUserUid
                 )
 
-                repository.executeInventoryBatchMutationTransaction(updatedItem, listOf(mutatedBatch), ledgerEntry, outboxRecord)
+                try {
+                    repository.executeInventoryBatchMutationTransaction(updatedItem, listOf(mutatedBatch), ledgerEntry, outboxRecord)
+                } catch (e: Exception) {
+                    android.util.Log.e("PharmacyViewModel", "updateStockLevel transaction failed: ${e.message}", e)
+                    withContext(Dispatchers.Main) {
+                        onComplete?.invoke(false, "Stock update failed: ${e.localizedMessage}")
+                    }
+                    return@launch
+                }
                 syncEntityToFirestore("branch_inventory", updatedItem.id.toString(), map)
                 
                 val isManager = _currentPharmacistRole.value == "Branch Manager" || isCurrentUserAdmin()
@@ -2273,7 +2287,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 )
                 
                 try {
-                    repository.addRemoteDocument("branch_audit_logs", auditMap)
+                    viewModelScope.launch(Dispatchers.IO) {
+                        try {
+                            repository.addRemoteDocument("branch_audit_logs", auditMap)
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                        }
+                    }
                     repository.insertAdminAuditLog(
                         com.example.data.AdminAuditLog(
                             adminName = "$userName ($userRole)",
