@@ -242,33 +242,58 @@ fun CustomersTabContent(
         Spacer(modifier = Modifier.height(8.dp))
 
         if (activeSubTab == 0) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("patient_search_field"),
-                placeholder = { Text("Search patients by name, phone, notes, or medications...", color = SlateTextMedium, fontSize = 13.sp) },
-                leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = "Search", tint = SlateTextMedium, modifier = Modifier.size(20.dp))
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = SlateTextMedium, modifier = Modifier.size(18.dp))
+            val cleanPhone = searchQuery.trim().replace("[^0-9]".toRegex(), "")
+            val canExplicitLookup = cleanPhone.length >= 10
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .testTag("patient_search_field"),
+                    placeholder = { Text("Search patients by name, phone, notes, or medications...", color = SlateTextMedium, fontSize = 13.sp) },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Search, contentDescription = "Search", tint = SlateTextMedium, modifier = Modifier.size(20.dp))
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = SlateTextMedium, modifier = Modifier.size(18.dp))
+                            }
                         }
-                    }
-                },
-                shape = RoundedCornerShape(14.dp),
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedBorderColor = UnfocusedTextFieldBorder,
-                    focusedBorderColor = TealPrimary,
-                    unfocusedContainerColor = SlateBackgroundLight,
-                    focusedContainerColor = TealSurface
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedBorderColor = UnfocusedTextFieldBorder,
+                        focusedBorderColor = TealPrimary,
+                        unfocusedContainerColor = SlateBackgroundLight,
+                        focusedContainerColor = TealSurface
+                    )
                 )
-            )
+
+                if (canExplicitLookup) {
+                    Button(
+                        onClick = {
+                            viewModel.checkAndAutoSyncExternalPatientByPhone(searchQuery)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.height(52.dp).testTag("explicit_external_lookup_button")
+                    ) {
+                        Icon(Icons.Filled.CloudDownload, contentDescription = "External Lookup", modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Lookup", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(6.dp))
 
@@ -285,13 +310,6 @@ fun CustomersTabContent(
             )
 
             Spacer(modifier = Modifier.height(4.dp))
-
-            LaunchedEffect(searchQuery) {
-                val cleanPhone = searchQuery.trim().replace("[^0-9]".toRegex(), "")
-                if (cleanPhone.length >= 10) {
-                    viewModel.checkAndAutoSyncExternalPatientByPhone(searchQuery)
-                }
-            }
 
             if (filteredCustomers.isEmpty()) {
                 EmptyCustomerPlaceholder()
@@ -983,7 +1001,7 @@ fun CustomerCard(
                     IconButton(onClick = { showGeneralWhatsAppMenu = true }, modifier = Modifier.size(32.dp)) {
                         Icon(
                             imageVector = Icons.Filled.Message,
-                            contentDescription = "WhatsApp Customer",
+                            contentDescription = "WhatsApp Patient",
                             tint = OKGreen,
                             modifier = Modifier.size(18.dp)
                         )
@@ -2271,7 +2289,7 @@ fun sendWhatsAppWalletReminder(context: Context, customer: Customer, med: Custom
 
 fun sendEmailWalletReminder(context: Context, customer: Customer, med: CustomerMedication, dateStr: String) {
     if (customer.email.isBlank()) {
-        Toast.makeText(context, "Customer email not provided.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "Patient email not provided.", Toast.LENGTH_SHORT).show()
         return
     }
     val subject = "Refill Reminder: ${med.medicationName}"
@@ -2309,14 +2327,14 @@ fun EmptyCustomerPlaceholder() {
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "Customer list is empty.",
+            text = "Patient list is empty.",
             style = MaterialTheme.typography.titleMedium,
             color = TealTertiary,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Tap 'Add Customer' to start managing your patients.",
+            text = "Tap 'Add Patient' to start managing your patients.",
             style = MaterialTheme.typography.bodySmall,
             color = SlateTextMedium,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
