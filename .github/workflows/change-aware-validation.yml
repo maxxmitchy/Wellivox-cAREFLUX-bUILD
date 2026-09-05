@@ -3,12 +3,30 @@ name: Change-Aware Validation
 on:
   push:
     branches: [ "main" ]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradle.properties"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle/libs.versions.toml"
+      - ".github/scripts/**"
+      - ".github/workflows/**"
   pull_request:
     branches: [ "main" ]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradle.properties"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle/libs.versions.toml"
+      - ".github/scripts/**"
+      - ".github/workflows/**"
   workflow_dispatch:
     inputs:
       explicit_domain:
-        description: 'Explicit domain to validate (INVENTORY, FINANCIAL, PHASE_27_19A, PHASE_27_21, PHASE_27_22, ALL, or AUTO)'
+        description: 'Explicit domain to validate (INVENTORY, FINANCIAL, PATIENTS_CLINICAL, UI, PHASE_27_19A, PHASE_27_21, PHASE_27_22, ALL, or AUTO)'
         required: false
         default: 'AUTO'
 
@@ -67,19 +85,18 @@ jobs:
         run: |
           set -euo pipefail
           EXPLICIT="${{ github.event.inputs.explicit_domain || 'AUTO' }}"
-          
+
           if [ "$EXPLICIT" != "AUTO" ] && [ -n "$EXPLICIT" ]; then
             echo "Running explicit domain selection: $EXPLICIT"
             TEST_ARGS=$(python3 .github/scripts/ci_change_aware_test_selector.py --domain "$EXPLICIT" --gradle-args)
           else
-            BASE_REF=""
             if [ "${{ github.event_name }}" = "pull_request" ]; then
               BASE_REF="origin/${{ github.base_ref }}"
             else
               BASE_REF="HEAD~1"
             fi
             echo "Detecting changes relative to: $BASE_REF"
-            TEST_ARGS=$(python3 .github/scripts/ci_change_aware_test_selector.py --base "$BASE_REF" --gradle-args || true)
+            TEST_ARGS=$(python3 .github/scripts/ci_change_aware_test_selector.py --base "$BASE_REF" --gradle-args)
           fi
 
           echo "Selected test arguments: $TEST_ARGS"
@@ -91,7 +108,8 @@ jobs:
           set -euo pipefail
           TEST_ARGS="${{ steps.selector.outputs.test_args }}"
           if [ -z "$TEST_ARGS" ]; then
-            echo "No relevant code changes detected. Skipping unit test execution."
+            echo "No targeted unit-test suites selected for this change."
+            echo "Application build remains mandatory for application/configuration changes."
           else
             echo "Executing targeted validation suite: $TEST_ARGS"
             gradle --no-daemon :app:testDebugUnitTest $TEST_ARGS --stacktrace
@@ -104,15 +122,14 @@ jobs:
           import sys
           import xml.etree.ElementTree as ET
 
-          xml_files = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
           test_args = "${{ steps.selector.outputs.test_args }}".strip()
-          
           if not test_args:
-              print("No tests targeted for this change.")
+              print("No targeted unit-test suites were selected; skipping JUnit result validation.")
               sys.exit(0)
 
+          xml_files = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
           if not xml_files:
-              print("ERROR: Expected test results XML, but none found.")
+              print("ERROR: Expected targeted JUnit XML results, but none were produced.")
               sys.exit(1)
 
           total_tests = failures = errors = skipped = 0
@@ -125,7 +142,7 @@ jobs:
 
           print(f"Executed {total_tests} targeted tests: failures={failures}, errors={errors}, skipped={skipped}")
           if total_tests <= 0:
-              print("ERROR: Expected tests to execute, but 0 ran.")
+              print("ERROR: Expected targeted tests to execute, but 0 ran.")
               sys.exit(1)
           if failures > 0 or errors > 0 or skipped > 0:
               print("ERROR: Targeted tests did not pass cleanly.")
