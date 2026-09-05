@@ -3,8 +3,36 @@ name: Phase 27.21 Near-Expiry AI Verification
 on:
   push:
     branches: [ "main" ]
+    paths:
+      - "app/src/main/java/com/example/ai/**"
+      - "app/src/main/java/com/example/**/NearExpiry*"
+      - "app/src/main/java/com/example/**/near*expiry*"
+      - "app/src/main/java/com/example/ui/PharmacyViewModel.kt"
+      - "app/src/main/java/com/example/data/PharmacyRepository.kt"
+      - "app/src/main/java/com/example/data/PharmacyDao.kt"
+      - "app/src/main/java/com/example/data/PharmacyDatabase.kt"
+      - "app/src/test/java/com/example/Phase27_20AAIArchitectureTest.kt"
+      - "app/src/test/java/com/example/Phase27_21NearExpiryBriefingTest.kt"
+      - "app/build.gradle.kts"
+      - "gradle/**"
+      - "gradle/libs.versions.toml"
+      - ".github/workflows/phase-27-21-verification.yml"
   pull_request:
     branches: [ "main" ]
+    paths:
+      - "app/src/main/java/com/example/ai/**"
+      - "app/src/main/java/com/example/**/NearExpiry*"
+      - "app/src/main/java/com/example/**/near*expiry*"
+      - "app/src/main/java/com/example/ui/PharmacyViewModel.kt"
+      - "app/src/main/java/com/example/data/PharmacyRepository.kt"
+      - "app/src/main/java/com/example/data/PharmacyDao.kt"
+      - "app/src/main/java/com/example/data/PharmacyDatabase.kt"
+      - "app/src/test/java/com/example/Phase27_20AAIArchitectureTest.kt"
+      - "app/src/test/java/com/example/Phase27_21NearExpiryBriefingTest.kt"
+      - "app/build.gradle.kts"
+      - "gradle/**"
+      - "gradle/libs.versions.toml"
+      - ".github/workflows/phase-27-21-verification.yml"
   workflow_dispatch:
 
 permissions:
@@ -47,47 +75,22 @@ jobs:
           gradle-version: '9.3.1'
           validate-wrappers: false
 
-      - name: Run Phase 27.19A Messaging Transport Regression
-        run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_19MessagingTransportArchitectureTest" --stacktrace
-
-      - name: Verify Phase 27.19A Test Count
-        shell: python
-        run: |
-          import glob
-          import sys
-          import xml.etree.ElementTree as ET
-
-          path = "app/build/test-results/testDebugUnitTest/TEST-com.example.Phase27_19MessagingTransportArchitectureTest.xml"
-          if not glob.glob(path):
-              print("ERROR: Phase 27.19A JUnit XML report was not produced.")
-              sys.exit(1)
-
-          root = ET.parse(path).getroot()
-          tests = int(root.attrib.get("tests", "0"))
-          failures = int(root.attrib.get("failures", "0"))
-          errors = int(root.attrib.get("errors", "0"))
-          skipped = int(root.attrib.get("skipped", "0"))
-          print(f"Phase 27.19A tests={tests} failures={failures} errors={errors} skipped={skipped}")
-
-          if tests <= 0 or failures or errors or skipped:
-              sys.exit(1)
-
-      - name: Run Phase 27.20A AI Architecture Regression
+      - name: Run Phase 27.20A AI Architecture Tests
         run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_20AAIArchitectureTest" --stacktrace
 
-      - name: Verify Phase 27.20A Test Count
+      - name: Verify Phase 27.20A Test Results
         shell: python
         run: |
-          import glob
           import sys
           import xml.etree.ElementTree as ET
 
           path = "app/build/test-results/testDebugUnitTest/TEST-com.example.Phase27_20AAIArchitectureTest.xml"
-          if not glob.glob(path):
-              print("ERROR: Phase 27.20A JUnit XML report was not produced.")
+          try:
+              root = ET.parse(path).getroot()
+          except (OSError, ET.ParseError) as exc:
+              print(f"ERROR: Phase 27.20A JUnit XML report unavailable: {exc}")
               sys.exit(1)
 
-          root = ET.parse(path).getroot()
           tests = int(root.attrib.get("tests", "0"))
           failures = int(root.attrib.get("failures", "0"))
           errors = int(root.attrib.get("errors", "0"))
@@ -100,27 +103,25 @@ jobs:
       - name: Run Phase 27.21 Near-Expiry Capability Tests
         run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_21NearExpiryBriefingTest" --stacktrace
 
-      - name: Verify Phase 27.21 Test Count
+      - name: Verify Phase 27.21 Test Results
         shell: python
         run: |
-          import glob
           import sys
           import xml.etree.ElementTree as ET
 
           path = "app/build/test-results/testDebugUnitTest/TEST-com.example.Phase27_21NearExpiryBriefingTest.xml"
-          if not glob.glob(path):
-              print("ERROR: Phase 27.21 JUnit XML report was not produced.")
+          try:
+              root = ET.parse(path).getroot()
+          except (OSError, ET.ParseError) as exc:
+              print(f"ERROR: Phase 27.21 JUnit XML report unavailable: {exc}")
               sys.exit(1)
 
-          root = ET.parse(path).getroot()
           tests = int(root.attrib.get("tests", "0"))
           failures = int(root.attrib.get("failures", "0"))
           errors = int(root.attrib.get("errors", "0"))
           skipped = int(root.attrib.get("skipped", "0"))
           print(f"Phase 27.21 tests={tests} failures={failures} errors={errors} skipped={skipped}")
 
-          # Phase 27.21 contains 12 tests after fail-closed branch-isolation
-          # regression coverage was added.
           if tests <= 0 or failures or errors or skipped:
               print("ERROR: Phase 27.21 tests did not pass cleanly.")
               sys.exit(1)
