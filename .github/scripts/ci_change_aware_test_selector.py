@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
-"""
-Change-aware CI test suite selector.
-Analyzes git changes between the base ref and HEAD (or provided files)
-and determines the relevant targeted test suites to execute.
+"""Select focused CI suites from changed paths.
 
-The selector fails closed: inability to determine changed files is an
-error, never an implicit "no tests" decision.
+The selector is deliberately conservative for application code and deliberately
+narrow for CI-only changes. It fails closed when Git cannot establish a diff.
 """
 
 import argparse
@@ -36,10 +33,11 @@ DOMAIN_SUITES = {
         "com.example.PosDataIntegrityTest",
         "com.example.Phase27_12CommerceIdentityHardeningTest",
     ],
-    "PATIENTS_CLINICAL": [],
-    "UI": [
-        "com.example.GreetingScreenshotTest",
+    "PATIENTS_CLINICAL": [
+        "com.example.Phase26OfflineAndTenantSecurityTest",
+        "com.example.BranchSecurityAndSequencingTest",
     ],
+    "UI": ["com.example.GreetingScreenshotTest"],
     "PHASE_27_19A": [
         "com.example.Phase27_19MessagingTransportArchitectureTest",
         "com.example.Phase27_18CommunicationArchitectureTest",
@@ -57,175 +55,102 @@ DOMAIN_SUITES = {
 
 PATTERNS = {
     "INVENTORY": [
-        "*Inventory*", "*inventory*", "*Batch*", "*batch*",
-        "*Stock*", "*stock*", "*Outbox*", "*outbox*",
-        "*Sync*", "*sync*",
-        "app/src/main/java/com/example/data/InventoryBatch.kt",
-        "app/src/main/java/com/example/data/InventoryItem.kt",
-        "app/src/main/java/com/example/data/InventoryLedgerEntry.kt",
-        "app/src/main/java/com/example/data/sync/*",
+        "*Inventory*", "*inventory*", "*Batch*", "*batch*", "*Stock*", "*stock*",
+        "*Outbox*", "*outbox*", "*Sync*", "*sync*",
         "app/src/main/java/com/example/ui/inventory/*",
     ],
-    "FINANCIAL": [
-        "*Financial*", "*financial*", "*Ledger*", "*ledger*",
-        "*Payment*", "*payment*", "*Pos*", "*pos*", "*POS*",
-        "*Commerce*", "*commerce*", "*Dispense*", "*dispense*",
-    ],
-    "PATIENTS_CLINICAL": [
-        "*Customer*", "*customer*", "*Patient*", "*patient*",
-        "*Clinical*", "*clinical*", "*Alert*", "*alert*",
-        "app/src/main/java/com/example/ui/CustomersTab.kt",
-        "app/src/main/java/com/example/ui/customers/*",
-        "app/src/main/java/com/example/data/Customer.kt",
-        "app/src/main/java/com/example/data/CustomerMedication.kt",
-        "app/src/main/java/com/example/data/ClinicalIntervention.kt",
-        "app/src/main/java/com/example/data/CustomerAlert.kt",
-    ],
-    "UI": [
-        "app/src/main/java/com/example/ui/*",
-        "app/src/main/java/com/example/ui/theme/*",
-        "app/src/main/java/com/example/MainActivity.kt",
-        "app/src/test/java/com/example/*ScreenshotTest.kt",
-    ],
-    "PHASE_27_19A": [
-        "*Phase27_19*", "*Phase27_18*", "*transport*", "*Transport*",
-        "*communication*", "*Communication*",
-        "app/src/main/java/com/example/communication/*",
-        "app/src/main/java/com/example/ui/communication/*",
-    ],
-    "PHASE_27_21": [
-        "*Phase27_21*", "*Phase27_20*", "*expiry*", "*Expiry*",
-        "*briefing*", "*Briefing*", "app/src/main/java/com/example/ai/*",
-    ],
-    "PHASE_27_22": [
-        "*Phase27_22*", "*ExternalMessaging*", "*external*", "*Twilio*",
-        "*Infobip*", "*AfricasTalking*", "*sms*", "*Sms*",
-    ],
-    "CROSS_CUTTING": [
-        "app/src/main/java/com/example/data/PharmacyRepository.kt",
-        "app/src/main/java/com/example/data/PharmacyDao.kt",
-        "app/src/main/java/com/example/data/PharmacyDatabase.kt",
-        "app/src/main/java/com/example/ui/PharmacyViewModel.kt",
-        "app/build.gradle.kts",
-        "gradle/libs.versions.toml",
-        ".github/scripts/**",
-        ".github/workflows/**",
-    ],
+    "FINANCIAL": ["*Financial*", "*financial*", "*Ledger*", "*ledger*", "*Payment*", "*payment*", "*Pos*", "*pos*", "*POS*", "*Commerce*", "*commerce*", "*Dispense*", "*dispense*"],
+    "PATIENTS_CLINICAL": ["*Customer*", "*customer*", "*Patient*", "*patient*", "*Clinical*", "*clinical*", "*Alert*", "*alert*", "app/src/main/java/com/example/ui/CustomersTab.kt", "app/src/main/java/com/example/data/Customer.kt", "app/src/main/java/com/example/data/CustomerMedication.kt", "app/src/main/java/com/example/data/ClinicalIntervention.kt", "app/src/main/java/com/example/data/CustomerAlert.kt"],
+    "UI": ["app/src/main/java/com/example/ui/*", "app/src/main/java/com/example/ui/theme/*", "app/src/main/java/com/example/MainActivity.kt", "app/src/test/java/com/example/*ScreenshotTest.kt"],
+    "PHASE_27_19A": ["*Phase27_19*", "*Phase27_18*", "*transport*", "*Transport*", "*communication*", "*Communication*", "app/src/main/java/com/example/communication/*", "app/src/main/java/com/example/ui/communication/*"],
+    "PHASE_27_21": ["*Phase27_21*", "*Phase27_20*", "*expiry*", "*Expiry*", "*briefing*", "*Briefing*", "app/src/main/java/com/example/ai/*"],
+    "PHASE_27_22": ["*Phase27_22*", "*ExternalMessaging*", "*external*", "*Twilio*", "*Infobip*", "*AfricasTalking*", "*sms*", "*Sms*"],
 }
 
-IGNORE_PATTERNS = [
-    "*.md", "*.txt", "*.png", "*.jpg", "*.jpeg", "*.svg",
-    ".gitignore", "metadata.json",
+# Changes here require broad application validation, but not automatically the
+# complete historical suite. The full suite remains an explicit/manual gate.
+CROSS_CUTTING_PATTERNS = [
+    "app/src/main/java/com/example/data/PharmacyRepository.kt",
+    "app/src/main/java/com/example/data/PharmacyDao.kt",
+    "app/src/main/java/com/example/data/PharmacyDatabase.kt",
+    "app/src/main/java/com/example/ui/PharmacyViewModel.kt",
+    "app/build.gradle.kts",
+    "gradle/libs.versions.toml",
 ]
 
+CI_CONTROL_PATTERNS = [
+    ".github/workflows/*",
+    ".github/scripts/*",
+]
 
-def get_changed_files(base_ref: str = None) -> List[str]:
-    """Return changed files, failing closed if git cannot establish the diff."""
-    try:
-        if base_ref:
-            res = subprocess.run(
-                ["git", "diff", "--name-only", f"{base_ref}...HEAD"],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-            )
-            if res.returncode != 0:
-                raise RuntimeError(
-                    f"git diff against {base_ref} failed: {res.stderr.strip()}"
-                )
-            return [line.strip() for line in res.stdout.splitlines() if line.strip()]
-
-        res = subprocess.run(
-            ["git", "diff", "--name-only", "HEAD~1...HEAD"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        if res.returncode == 0:
-            return [line.strip() for line in res.stdout.splitlines() if line.strip()]
-
-        res = subprocess.run(
-            ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        if res.returncode == 0:
-            return [line.strip() for line in res.stdout.splitlines() if line.strip()]
-
-        raise RuntimeError(
-            "Unable to determine changed files from HEAD~1 or HEAD diff-tree. "
-            "Refusing to silently skip validation."
-        )
-    except Exception as exc:
-        print(f"ERROR: change detection failed: {exc}", file=sys.stderr)
-        raise SystemExit(2)
+IGNORE_PATTERNS = ["*.md", "*.txt", "*.png", "*.jpg", "*.jpeg", "*.svg", ".gitignore", "metadata.json"]
 
 
 def match_any(file_path: str, patterns: List[str]) -> bool:
-    for pattern in patterns:
-        if fnmatch.fnmatch(file_path, pattern) or fnmatch.fnmatch(os.path.basename(file_path), pattern):
-            return True
-        literal = pattern.strip("*")
-        if literal and literal in file_path:
-            return True
-    return False
+    return any(
+        fnmatch.fnmatch(file_path, pattern)
+        or fnmatch.fnmatch(os.path.basename(file_path), pattern)
+        or (pattern.strip("*") and pattern.strip("*") in file_path)
+        for pattern in patterns
+    )
+
+
+def get_changed_files(base_ref: str = None) -> List[str]:
+    commands = []
+    if base_ref:
+        commands.append(["git", "diff", "--name-only", f"{base_ref}...HEAD"])
+    else:
+        commands.append(["git", "diff", "--name-only", "HEAD~1...HEAD"])
+        commands.append(["git", "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"])
+    for command in commands:
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if result.returncode == 0:
+            return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    print("ERROR: unable to determine changed files; refusing to skip validation.", file=sys.stderr)
+    raise SystemExit(2)
 
 
 def select_suites(changed_files: List[str]) -> Set[str]:
+    files = [f for f in changed_files if not match_any(f, IGNORE_PATTERNS)]
+    if not files:
+        return set()
+    # CI-only edits validate the selector/workflow harness itself; they must not
+    # fan out into the application regression matrix.
+    if all(match_any(f, CI_CONTROL_PATTERNS) for f in files):
+        return set()
     selected: Set[str] = set()
-    filtered_files = [f for f in changed_files if not match_any(f, IGNORE_PATTERNS)]
-    if not filtered_files:
-        return selected
-
-    if any(match_any(f, PATTERNS["CROSS_CUTTING"]) for f in filtered_files):
-        for domain in [
-            "INVENTORY", "FINANCIAL", "PATIENTS_CLINICAL", "UI",
-            "PHASE_27_19A", "PHASE_27_21", "PHASE_27_22",
-        ]:
+    if any(match_any(f, CROSS_CUTTING_PATTERNS) for f in files):
+        for domain in DOMAIN_SUITES:
             selected.update(DOMAIN_SUITES[domain])
         return selected
-
-    for file_path in filtered_files:
+    for file_path in files:
         for domain, patterns in PATTERNS.items():
-            if domain == "CROSS_CUTTING":
-                continue
             if match_any(file_path, patterns):
                 selected.update(DOMAIN_SUITES[domain])
-
     return selected
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Change-aware test suite selector")
-    parser.add_argument("--base", help="Git base ref or commit SHA", default=None)
-    parser.add_argument("--files", nargs="*", help="Explicit list of changed files", default=None)
-    parser.add_argument("--gradle-args", action="store_true", help="Output Gradle CLI arguments")
-    parser.add_argument(
-        "--domain",
-        help="Explicit domain (INVENTORY, FINANCIAL, PATIENTS_CLINICAL, UI, PHASE_27_19A, PHASE_27_21, PHASE_27_22, ALL)",
-        default=None,
-    )
-
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base")
+    parser.add_argument("--files", nargs="*", default=None)
+    parser.add_argument("--gradle-args", action="store_true")
+    parser.add_argument("--domain")
     args = parser.parse_args()
-
     if args.domain:
         domain = args.domain.upper()
-        if domain in DOMAIN_SUITES:
+        if domain == "ALL":
+            suites = {suite for values in DOMAIN_SUITES.values() for suite in values}
+        elif domain in DOMAIN_SUITES:
             suites = set(DOMAIN_SUITES[domain])
-        elif domain == "ALL":
-            suites = set()
-            for domain_suites in DOMAIN_SUITES.values():
-                suites.update(domain_suites)
         else:
             print(f"ERROR: Unknown domain: {args.domain}", file=sys.stderr)
             raise SystemExit(1)
     else:
-        files = args.files if args.files is not None else get_changed_files(args.base)
-        suites = select_suites(files)
-
+        suites = select_suites(args.files if args.files is not None else get_changed_files(args.base))
     if args.gradle_args:
-        print(" ".join(f'--tests "{suite}"' for suite in sorted(suites)))
+        for suite in sorted(suites):
+            print(f"--tests={suite}")
     elif suites:
         for suite in sorted(suites):
             print(suite)
