@@ -105,11 +105,18 @@ def select_suites(changed_files: List[str]) -> Set[str]:
     files = [f for f in changed_files if not match_any(f, IGNORE_PATTERNS)]
     if not files or all(match_any(f, CI_CONTROL_PATTERNS) for f in files):
         return set()
-    if any(match_any(f, CROSS_CUTTING_PATTERNS) for f in files):
+
+    # CI-control files are intentionally ignored once an application change is
+    # present; they must not contaminate application-domain routing.
+    application_files = [f for f in files if not match_any(f, CI_CONTROL_PATTERNS)]
+    if not application_files:
+        return set()
+
+    if any(match_any(f, CROSS_CUTTING_PATTERNS) for f in application_files):
         return set(ALL_SUITES)
 
     selected: Set[str] = set()
-    for file_path in files:
+    for file_path in application_files:
         file_matched = False
         for domain, patterns in PATTERNS.items():
             if match_any(file_path, patterns):
