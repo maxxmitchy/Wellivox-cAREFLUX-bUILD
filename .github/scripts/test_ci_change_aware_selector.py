@@ -3,7 +3,7 @@
 
 import unittest
 
-from ci_change_aware_test_selector import DOMAIN_SUITES, select_suites
+from ci_change_aware_test_selector import ALL_SUITES, DOMAIN_SUITES, select_suites
 
 
 class ChangeAwareSelectorTest(unittest.TestCase):
@@ -35,8 +35,11 @@ class ChangeAwareSelectorTest(unittest.TestCase):
 
     def test_cross_cutting_application_change_is_broad_but_not_empty(self):
         suites = select_suites(["app/src/main/java/com/example/ui/PharmacyViewModel.kt"])
-        expected = {suite for values in DOMAIN_SUITES.values() for suite in values}
-        self.assertEqual(suites, expected)
+        self.assertEqual(suites, ALL_SUITES)
+
+    def test_unmapped_application_change_fails_closed_to_all_suites(self):
+        suites = select_suites(["app/src/main/java/com/example/security/NewAuthorizationBoundary.kt"])
+        self.assertEqual(suites, ALL_SUITES)
 
 
 if __name__ == "__main__":
