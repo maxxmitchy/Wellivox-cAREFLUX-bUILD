@@ -24,14 +24,21 @@ class AuthRepository(
         }
     }
 
-    fun getCurrentUser(): AuthUser? = testCurrentUser ?: authDataSource.getCurrentUser()
+    fun getCurrentUser(): AuthUser? {
+        if (com.example.BuildConfig.DEBUG && testCurrentUser != null) {
+            return testCurrentUser
+        }
+        return authDataSource.getCurrentUser()
+    }
 
     suspend fun getIdToken(forceRefresh: Boolean = false): String? {
-        val custom = customSessionTokenProvider?.invoke()
-        if (!custom.isNullOrBlank()) return custom
-        val testUser = testCurrentUser
-        if (testUser != null) {
-            return "TEST_SESSION_TOKEN_${testUser.uid}"
+        if (com.example.BuildConfig.DEBUG) {
+            val custom = customSessionTokenProvider?.invoke()
+            if (!custom.isNullOrBlank()) return custom
+            val testUser = testCurrentUser
+            if (testUser != null) {
+                return "TEST_SESSION_TOKEN_${testUser.uid}"
+            }
         }
         return authDataSource.getIdToken(forceRefresh)
     }

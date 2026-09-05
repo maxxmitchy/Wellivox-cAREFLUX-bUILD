@@ -216,6 +216,7 @@ class Phase27_28CommunicationWorkspaceTest {
             branchId = branchA,
             originatingUserUid = pharmacistUid,
             status = CommunicationStatus.APPROVED,
+            approvalId = "APPR_MOCK_TEST_03",
             approvedByName = "Dr. Amaka Pharmacist"
         )
         viewModel.saveCommunicationDraft(draft)
@@ -267,6 +268,7 @@ class Phase27_28CommunicationWorkspaceTest {
             branchId = branchA,
             originatingUserUid = pharmacistUid,
             status = CommunicationStatus.APPROVED,
+            approvalId = "APPR_MOCK_TEST_04",
             approvedByName = "Dr. Amaka Pharmacist"
         )
         viewModel.saveCommunicationDraft(draft)
@@ -320,7 +322,9 @@ class Phase27_28CommunicationWorkspaceTest {
             channel = "SMS",
             messageType = "Clinical Follow-up",
             branchId = branchA,
+            originatingUserUid = pharmacistUid,
             status = CommunicationStatus.APPROVED,
+            approvalId = "APPR_MOCK_TEST_05",
             approvedByName = "Dr. Amaka Pharmacist"
         )
         viewModel.saveCommunicationDraft(draft)
@@ -391,6 +395,7 @@ class Phase27_28CommunicationWorkspaceTest {
             messageType = "General",
             branchId = "", // Missing branch lineage
             status = CommunicationStatus.APPROVED,
+            approvalId = "APPR_MOCK_NO_BRANCH",
             approvedByName = "Dr. Amaka Pharmacist"
         )
         viewModel.saveCommunicationDraft(draft)
@@ -425,6 +430,7 @@ class Phase27_28CommunicationWorkspaceTest {
             branchId = branchA,
             originatingUserUid = "", // Missing originating user lineage
             status = CommunicationStatus.APPROVED,
+            approvalId = "APPR_MOCK_NO_USER",
             approvedByName = "Dr. Amaka Pharmacist"
         )
         viewModel.saveCommunicationDraft(draft)
@@ -459,6 +465,7 @@ class Phase27_28CommunicationWorkspaceTest {
             branchId = branchA,
             originatingUserUid = pharmacistUid,
             status = CommunicationStatus.APPROVED,
+            approvalId = "APPR_MOCK_FAIL",
             approvedByName = "Dr. Amaka Pharmacist"
         )
         viewModel.saveCommunicationDraft(draft)
@@ -575,6 +582,7 @@ class Phase27_28CommunicationWorkspaceTest {
             branchId = branchA,
             originatingUserUid = pharmacistUid,
             status = CommunicationStatus.APPROVED,
+            approvalId = "APPR_MOCK_LINEAGE",
             approvedByName = "Dr. Amaka Pharmacist"
         )
         viewModel.saveCommunicationDraft(draft)
@@ -594,5 +602,238 @@ class Phase27_28CommunicationWorkspaceTest {
         assertNotNull(recordedLog)
         assertEquals(branchA, recordedLog?.branchId)
         assertEquals(pharmacistUid, recordedLog?.originatingUserUid)
+    }
+
+    @Test
+    fun testApprovedDraft_FieldMutation_InvalidatesApprovalToDraft() = runBlocking {
+        // 1. Setup an APPROVED draft with authoritative approvalId
+        val draft = CommunicationDraftItem(
+            id = "DRAFT_MUTATION_TEST",
+            customerId = 101,
+            customerName = "Tunde Adebayo",
+            phoneNumber = validPhone,
+            messageContent = "Your blood pressure medication is approved for dispatch.",
+            channel = "SMS",
+            messageType = "Clinical Follow-up",
+            branchId = branchA,
+            originatingUserUid = pharmacistUid,
+            status = CommunicationStatus.APPROVED,
+            approvalId = "APPR_INITIAL_123",
+            approvalNotes = "Clinically verified",
+            approvedByName = "Dr. Amaka Pharmacist",
+            approvedByUid = pharmacistUid,
+            approvedAt = System.currentTimeMillis()
+        )
+        viewModel.saveCommunicationDraft(draft)
+        viewModel.setCommunicationWorkspaceStepForTesting(CommunicationLifecycleStep.SEND)
+        ShadowLooper.idleMainLooper()
+
+        val initialStored = viewModel.communicationDrafts.value.first { it.id == draft.id }
+        assertEquals(CommunicationStatus.APPROVED, initialStored.status)
+        assertEquals("APPR_INITIAL_123", initialStored.approvalId)
+        assertEquals(CommunicationLifecycleStep.SEND, viewModel.communicationWorkspaceStep.value)
+
+        // 2. Mutate an approval-bound field (messageContent)
+        val modifiedDraft = initialStored.copy(
+            messageContent = "TAMPERED: Modified message content without re-approval."
+        )
+        viewModel.saveCommunicationDraft(modifiedDraft)
+        ShadowLooper.idleMainLooper()
+
+        // 3. Verify approval is invalidated and state resets to DRAFT
+        val postMutationDraft = viewModel.communicationDrafts.value.first { it.id == draft.id }
+        assertEquals("Mutation of messageContent must invalidate approval to DRAFT", CommunicationStatus.DRAFT, postMutationDraft.status)
+        assertNull("approvalId must be cleared", postMutationDraft.approvalId)
+        assertNull("approvalNotes must be cleared", postMutationDraft.approvalNotes)
+        assertNull("approvedByName must be cleared", postMutationDraft.approvedByName)
+        assertNull("approvedByUid must be cleared", postMutationDraft.approvedByUid)
+        assertNull("approvedAt must be cleared", postMutationDraft.approvedAt)
+        assertEquals("Workspace step must revert back to APPROVE", CommunicationLifecycleStep.APPROVE, viewModel.communicationWorkspaceStep.value)
+
+        // 4. Attempting to dispatch this invalidated draft must fail closed
+        var dispatchSuccess: Boolean? = null
+        var dispatchMsg: String? = null
+        viewModel.dispatchCommunication(draft.id) { success, msg ->
+            dispatchSuccess = success
+            dispatchMsg = msg
+        }
+        waitForCondition { dispatchSuccess != null }
+
+        assertFalse("Dispatching mutated/invalidated draft must fail", dispatchSuccess == true)
+        assertTrue(dispatchMsg?.contains("APPROVED", ignoreCase = true) == true)
+        assertEquals(0, mockMessagingProvider.dispatchedSmsRequests.size)
+    }
+
+    @Test
+    fun testApprovedDraft_PhoneNumberMutation_InvalidatesApprovalToDraft() = runBlocking {
+        val draft = CommunicationDraftItem(
+            id = "DRAFT_PHONE_MUTATION_TEST",
+            customerId = 101,
+            customerName = "Tunde Adebayo",
+            phoneNumber = validPhone,
+            messageContent = "Appointment confirmation.",
+            channel = "SMS",
+            messageType = "General",
+            branchId = branchA,
+            originatingUserUid = pharmacistUid,
+            status = CommunicationStatus.APPROVED,
+            approvalId = "APPR_PHONE_TEST_01",
+            approvedByName = "Dr. Amaka Pharmacist"
+        )
+        viewModel.saveCommunicationDraft(draft)
+        ShadowLooper.idleMainLooper()
+
+        // Mutate recipient phone number
+        val modifiedDraft = draft.copy(phoneNumber = "+2348099999999")
+        viewModel.saveCommunicationDraft(modifiedDraft)
+        ShadowLooper.idleMainLooper()
+
+        val postMutation = viewModel.communicationDrafts.value.first { it.id == draft.id }
+        assertEquals(CommunicationStatus.DRAFT, postMutation.status)
+        assertNull(postMutation.approvalId)
+    }
+
+    @Test
+    fun testAuthoritativeApprovalRequired_CannotDispatchWithoutApprovalId() = runBlocking {
+        viewModel.setOnlineForTesting(true)
+
+        // Directly injecting APPROVED status without approvalId must be rejected
+        val illegitimateDraft = CommunicationDraftItem(
+            id = "DRAFT_NO_APPROVAL_ID",
+            customerId = 101,
+            customerName = "Tunde Adebayo",
+            phoneNumber = validPhone,
+            messageContent = "Bypassing approval endpoint.",
+            channel = "SMS",
+            messageType = "General",
+            branchId = branchA,
+            originatingUserUid = pharmacistUid,
+            status = CommunicationStatus.APPROVED,
+            approvalId = null // Missing authoritative approval
+        )
+        viewModel.saveCommunicationDraft(illegitimateDraft)
+        ShadowLooper.idleMainLooper()
+
+        // saveCommunicationDraft must demote this to DRAFT
+        val stored = viewModel.communicationDrafts.value.first { it.id == illegitimateDraft.id }
+        assertEquals("Draft lacking approvalId cannot be stored as APPROVED", CommunicationStatus.DRAFT, stored.status)
+
+        var dispatchSuccess: Boolean? = null
+        var dispatchMsg: String? = null
+        viewModel.dispatchCommunication(illegitimateDraft.id) { success, msg ->
+            dispatchSuccess = success
+            dispatchMsg = msg
+        }
+        waitForCondition { dispatchSuccess != null }
+
+        assertFalse("Cannot dispatch without valid approvalId", dispatchSuccess == true)
+        assertEquals(0, mockMessagingProvider.dispatchedSmsRequests.size)
+    }
+
+    @Test
+    fun testBranchMismatch_FailsClosed() = runBlocking {
+        viewModel.setOnlineForTesting(true)
+        viewModel.setActiveBranchIdForTesting(branchA)
+
+        // Draft belongs to a different branch than active branch
+        val mismatchedDraft = CommunicationDraftItem(
+            id = "DRAFT_BRANCH_MISMATCH",
+            customerId = 101,
+            customerName = "Tunde Adebayo",
+            phoneNumber = validPhone,
+            messageContent = "Branch authorization test.",
+            channel = "SMS",
+            messageType = "General",
+            branchId = "BRANCH_TEST_B", // Mismatch with branchA!
+            originatingUserUid = pharmacistUid,
+            status = CommunicationStatus.AWAITING_APPROVAL
+        )
+        viewModel.saveCommunicationDraft(mismatchedDraft)
+        ShadowLooper.idleMainLooper()
+
+        // 1. Approval must fail closed due to branch context mismatch
+        var approveSuccess: Boolean? = null
+        var approveMsg: String? = null
+        viewModel.approveCommunication(mismatchedDraft.id, "Attempting approval across branch boundary") { success, msg ->
+            approveSuccess = success
+            approveMsg = msg
+        }
+        waitForCondition { approveSuccess != null }
+
+        assertFalse("Cross-branch approval must fail closed", approveSuccess == true)
+        assertTrue(approveMsg?.contains("branch", ignoreCase = true) == true)
+
+        // 2. Dispatch must also fail closed due to branch context mismatch
+        val approvedMismatched = mismatchedDraft.copy(
+            status = CommunicationStatus.APPROVED,
+            approvalId = "APPR_FAKE_01"
+        )
+        viewModel.saveCommunicationDraft(approvedMismatched)
+        ShadowLooper.idleMainLooper()
+
+        var dispatchSuccess: Boolean? = null
+        var dispatchMsg: String? = null
+        viewModel.dispatchCommunication(approvedMismatched.id) { success, msg ->
+            dispatchSuccess = success
+            dispatchMsg = msg
+        }
+        waitForCondition { dispatchSuccess != null }
+
+        assertFalse("Cross-branch dispatch must fail closed", dispatchSuccess == true)
+        assertTrue(dispatchMsg?.contains("branch", ignoreCase = true) == true)
+        assertEquals(0, mockMessagingProvider.dispatchedSmsRequests.size)
+    }
+
+    @Test
+    fun testUnauthenticatedSession_RejectsApprovalAndDispatch() = runBlocking {
+        // Clear all auth overrides to simulate logged-out session
+        com.example.data.auth.AuthRepository.clearTestOverrides()
+
+        val draft = CommunicationDraftItem(
+            id = "DRAFT_UNAUTH_TEST",
+            customerId = 101,
+            customerName = "Tunde Adebayo",
+            phoneNumber = validPhone,
+            messageContent = "Unauthenticated clinical action test.",
+            channel = "SMS",
+            messageType = "General",
+            branchId = branchA,
+            originatingUserUid = pharmacistUid,
+            status = CommunicationStatus.AWAITING_APPROVAL
+        )
+        viewModel.saveCommunicationDraft(draft)
+        ShadowLooper.idleMainLooper()
+
+        // 1. Approval must fail closed without authenticated session
+        var approveSuccess: Boolean? = null
+        var approveMsg: String? = null
+        viewModel.approveCommunication(draft.id, "Unauthenticated note") { success, msg ->
+            approveSuccess = success
+            approveMsg = msg
+        }
+        waitForCondition { approveSuccess != null }
+
+        assertFalse("Approval must fail closed without authenticated user", approveSuccess == true)
+        assertTrue(approveMsg?.contains("Authentication", ignoreCase = true) == true)
+
+        // 2. Dispatch must fail closed without authenticated session
+        val approvedDraft = draft.copy(
+            status = CommunicationStatus.APPROVED,
+            approvalId = "APPR_VALID_123"
+        )
+        viewModel.saveCommunicationDraft(approvedDraft)
+        ShadowLooper.idleMainLooper()
+
+        var dispatchSuccess: Boolean? = null
+        var dispatchMsg: String? = null
+        viewModel.dispatchCommunication(approvedDraft.id) { success, msg ->
+            dispatchSuccess = success
+            dispatchMsg = msg
+        }
+        waitForCondition { dispatchSuccess != null }
+
+        assertFalse("Dispatch must fail closed without authenticated user", dispatchSuccess == true)
+        assertTrue(dispatchMsg?.contains("identity", ignoreCase = true) == true || dispatchMsg?.contains("Authentication", ignoreCase = true) == true)
+        assertEquals(0, mockMessagingProvider.dispatchedSmsRequests.size)
     }
 }

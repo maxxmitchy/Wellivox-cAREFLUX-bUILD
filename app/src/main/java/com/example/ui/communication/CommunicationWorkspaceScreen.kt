@@ -1353,7 +1353,7 @@ fun SendDispatchView(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        val isAuthoritativelyApproved = draft.status == CommunicationStatus.APPROVED
+        val isAuthoritativelyApproved = draft.status == CommunicationStatus.APPROVED && !draft.approvalId.isNullOrBlank()
 
         if (!isAuthoritativelyApproved) {
             Surface(

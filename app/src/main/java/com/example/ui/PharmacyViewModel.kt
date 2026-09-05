@@ -5808,6 +5808,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         _isOnline.value = online
     }
 
+    fun setCommunicationWorkspaceStepForTesting(step: com.example.data.communication.CommunicationLifecycleStep) {
+        _communicationWorkspaceStep.value = step
+    }
+
     fun setActiveBranchIdForTesting(branchId: String) {
         _currentPharmacistBranchId.value = branchId
         prefs.edit().putString("cached_branch_id", branchId).apply()
