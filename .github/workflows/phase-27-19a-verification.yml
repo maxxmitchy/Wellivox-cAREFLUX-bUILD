@@ -1,11 +1,36 @@
-# Fresh CI verification trigger for Phase 27.19A
 name: Phase 27.19A Independent Verification
 
 on:
   push:
     branches: [ "main" ]
+    paths:
+      - "app/src/main/java/com/example/communication/**"
+      - "app/src/main/java/com/example/ui/communication/**"
+      - "app/src/main/java/com/example/ui/PharmacyViewModel.kt"
+      - "app/src/main/java/com/example/data/PharmacyRepository.kt"
+      - "app/src/main/java/com/example/data/PharmacyDao.kt"
+      - "app/src/main/java/com/example/data/PharmacyDatabase.kt"
+      - "app/src/test/java/com/example/Phase27_19MessagingTransportArchitectureTest.kt"
+      - "app/src/test/java/com/example/Phase27_18CommunicationArchitectureTest.kt"
+      - "app/build.gradle.kts"
+      - "gradle/**"
+      - "gradle/libs.versions.toml"
+      - ".github/workflows/phase-27-19a-verification.yml"
   pull_request:
     branches: [ "main" ]
+    paths:
+      - "app/src/main/java/com/example/communication/**"
+      - "app/src/main/java/com/example/ui/communication/**"
+      - "app/src/main/java/com/example/ui/PharmacyViewModel.kt"
+      - "app/src/main/java/com/example/data/PharmacyRepository.kt"
+      - "app/src/main/java/com/example/data/PharmacyDao.kt"
+      - "app/src/main/java/com/example/data/PharmacyDatabase.kt"
+      - "app/src/test/java/com/example/Phase27_19MessagingTransportArchitectureTest.kt"
+      - "app/src/test/java/com/example/Phase27_18CommunicationArchitectureTest.kt"
+      - "app/build.gradle.kts"
+      - "gradle/**"
+      - "gradle/libs.versions.toml"
+      - ".github/workflows/phase-27-19a-verification.yml"
   workflow_dispatch:
 
 permissions:
@@ -69,7 +94,7 @@ jobs:
       - name: Run Phase 27.19A Architecture Tests
         run: gradle --no-daemon :app:testDebugUnitTest --tests "com.example.Phase27_19MessagingTransportArchitectureTest" --stacktrace
 
-      - name: Verify Phase 27.19A Test Count
+      - name: Verify Phase 27.19A Test Results
         shell: python
         run: |
           import glob
@@ -90,7 +115,7 @@ jobs:
           print(f"Phase 27.19A tests={tests} failures={failures} errors={errors} skipped={skipped}")
 
           if tests <= 0:
-              print(f"ERROR: Expected Phase 27.19A tests to execute; found {tests}.")
+              print("ERROR: Expected Phase 27.19A tests to execute; found 0.")
               sys.exit(1)
           if failures != 0 or errors != 0 or skipped != 0:
               print(f"ERROR: Phase 27.19A test suite did not pass cleanly (failures={failures}, errors={errors}, skipped={skipped}).")
