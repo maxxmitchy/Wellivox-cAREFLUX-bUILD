@@ -36,12 +36,7 @@ DOMAIN_SUITES = {
         "com.example.PosDataIntegrityTest",
         "com.example.Phase27_12CommerceIdentityHardeningTest",
     ],
-    "PATIENTS_CLINICAL": [
-        # There is currently no dedicated patient UI/clinical JUnit suite in
-        # the repository. Keep the domain explicit so those changes are not
-        # silently classified as unrelated; the workflow still enforces the
-        # application build for such changes.
-    ],
+    "PATIENTS_CLINICAL": [],
     "UI": [
         "com.example.GreetingScreenshotTest",
     ],
@@ -113,6 +108,8 @@ PATTERNS = {
         "app/src/main/java/com/example/ui/PharmacyViewModel.kt",
         "app/build.gradle.kts",
         "gradle/libs.versions.toml",
+        ".github/scripts/**",
+        ".github/workflows/**",
     ],
 }
 
@@ -182,8 +179,6 @@ def select_suites(changed_files: List[str]) -> Set[str]:
         return selected
 
     if any(match_any(f, PATTERNS["CROSS_CUTTING"]) for f in filtered_files):
-        # Shared repository/VM/database/build boundaries can affect every
-        # previously hardened domain. Include UI smoke coverage as well.
         for domain in [
             "INVENTORY", "FINANCIAL", "PATIENTS_CLINICAL", "UI",
             "PHASE_27_19A", "PHASE_27_21", "PHASE_27_22",
@@ -231,12 +226,11 @@ def main() -> None:
 
     if args.gradle_args:
         print(" ".join(f'--tests "{suite}"' for suite in sorted(suites)))
+    elif suites:
+        for suite in sorted(suites):
+            print(suite)
     else:
-        if suites:
-            for suite in sorted(suites):
-                print(suite)
-        else:
-            print("No targeted unit-test suites selected.")
+        print("No targeted unit-test suites selected.")
 
 
 if __name__ == "__main__":
