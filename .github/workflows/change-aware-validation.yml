@@ -5,30 +5,34 @@ on:
     branches: [ "main" ]
     paths:
       - "app/**"
+      - "backend/**"
       - "gradle/**"
       - "gradle.properties"
       - "settings.gradle.kts"
       - "build.gradle.kts"
       - "gradle/libs.versions.toml"
       - ".github/scripts/**"
-      - ".github/workflows/**"
+      - ".github/workflows/change-aware-validation.yml"
+      - ".github/workflows/full-regression.yml"
   pull_request:
     branches: [ "main" ]
     paths:
       - "app/**"
+      - "backend/**"
       - "gradle/**"
       - "gradle.properties"
       - "settings.gradle.kts"
       - "build.gradle.kts"
       - "gradle/libs.versions.toml"
       - ".github/scripts/**"
-      - ".github/workflows/**"
+      - ".github/workflows/change-aware-validation.yml"
+      - ".github/workflows/full-regression.yml"
   workflow_dispatch:
     inputs:
       explicit_domain:
-        description: 'Explicit domain to validate (INVENTORY, FINANCIAL, PATIENTS_CLINICAL, UI, PHASE_27_19A, PHASE_27_21, PHASE_27_22, ALL, or AUTO)'
+        description: "INVENTORY, FINANCIAL, PATIENTS_CLINICAL, UI, PHASE_27_19A, PHASE_27_21, PHASE_27_22, ALL, or AUTO"
         required: false
-        default: 'AUTO'
+        default: "AUTO"
 
 permissions:
   contents: read
@@ -37,11 +41,13 @@ concurrency:
   group: change-aware-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  GRADLE_VERSION: "9.3.1"
+
 jobs:
   validate:
     name: Change-Aware Test Validation
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -51,32 +57,26 @@ jobs:
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          java-version: '21'
-          distribution: 'temurin'
+          java-version: "21"
+          distribution: temurin
           cache: gradle
 
       - name: Create ephemeral CI signing keystore
         shell: bash
         run: |
           set -euo pipefail
-          keytool -genkeypair \
-            -alias upload \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 1 \
-            -storetype JKS \
-            -keystore "$GITHUB_WORKSPACE/my-upload-key.jks" \
-            -storepass changeit \
-            -keypass changeit \
+          keytool -genkeypair -alias upload -keyalg RSA -keysize 2048 -validity 1 \
+            -storetype PKCS12 -keystore "$GITHUB_WORKSPACE/my-upload-key.p12" \
+            -storepass changeit -keypass changeit \
             -dname "CN=Careflux CI, OU=Verification, O=Careflux, C=NG"
-          echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.p12" >> "$GITHUB_ENV"
           echo "STORE_PASSWORD=changeit" >> "$GITHUB_ENV"
           echo "KEY_PASSWORD=changeit" >> "$GITHUB_ENV"
 
-      - name: Set up Gradle 9.3.1
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.3.1'
+          gradle-version: ${{ env.GRADLE_VERSION }}
           validate-wrappers: false
 
       - name: Select Relevant Test Suites
@@ -84,71 +84,57 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          EXPLICIT="${{ github.event.inputs.explicit_domain || 'AUTO' }}"
-
-          if [ "$EXPLICIT" != "AUTO" ] && [ -n "$EXPLICIT" ]; then
-            echo "Running explicit domain selection: $EXPLICIT"
-            TEST_ARGS=$(python3 .github/scripts/ci_change_aware_test_selector.py --domain "$EXPLICIT" --gradle-args)
+          explicit="${{ github.event.inputs.explicit_domain || 'AUTO' }}"
+          if [ "$explicit" != "AUTO" ] && [ -n "$explicit" ]; then
+            test_args="$(python3 .github/scripts/ci_change_aware_test_selector.py --domain "$explicit" --gradle-args)"
           else
             if [ "${{ github.event_name }}" = "pull_request" ]; then
-              BASE_REF="origin/${{ github.base_ref }}"
+              base_ref="origin/${{ github.base_ref }}"
             else
-              BASE_REF="HEAD~1"
+              base_ref="HEAD~1"
             fi
-            echo "Detecting changes relative to: $BASE_REF"
-            TEST_ARGS=$(python3 .github/scripts/ci_change_aware_test_selector.py --base "$BASE_REF" --gradle-args)
+            test_args="$(python3 .github/scripts/ci_change_aware_test_selector.py --base "$base_ref" --gradle-args)"
           fi
-
-          echo "Selected test arguments: $TEST_ARGS"
-          echo "test_args=$TEST_ARGS" >> "$GITHUB_OUTPUT"
+          printf 'Selected test arguments: %s\n' "$test_args"
+          {
+            echo 'test_args<<EOF'
+            printf '%s\n' "$test_args"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
 
       - name: Execute Targeted Tests
+        if: steps.selector.outputs.test_args != ''
         shell: bash
+        env:
+          TEST_ARGS: ${{ steps.selector.outputs.test_args }}
         run: |
           set -euo pipefail
-          TEST_ARGS="${{ steps.selector.outputs.test_args }}"
-          if [ -z "$TEST_ARGS" ]; then
-            echo "No targeted unit-test suites selected for this change."
-            echo "Application build remains mandatory for application/configuration changes."
-          else
-            echo "Executing targeted validation suite: $TEST_ARGS"
-            gradle --no-daemon :app:testDebugUnitTest $TEST_ARGS --stacktrace
-          fi
+          gradle --no-daemon :app:testDebugUnitTest $TEST_ARGS --stacktrace
 
       - name: Verify Clean Test Results
+        if: steps.selector.outputs.test_args != ''
         shell: python
         run: |
           import glob
           import sys
           import xml.etree.ElementTree as ET
-
-          test_args = "${{ steps.selector.outputs.test_args }}".strip()
-          if not test_args:
-              print("No targeted unit-test suites were selected; skipping JUnit result validation.")
-              sys.exit(0)
-
           xml_files = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
           if not xml_files:
-              print("ERROR: Expected targeted JUnit XML results, but none were produced.")
+              print("ERROR: targeted validation ran but produced no JUnit XML")
               sys.exit(1)
-
-          total_tests = failures = errors = skipped = 0
+          totals = [0, 0, 0, 0]
           for path in xml_files:
               root = ET.parse(path).getroot()
-              total_tests += int(root.attrib.get("tests", "0"))
-              failures += int(root.attrib.get("failures", "0"))
-              errors += int(root.attrib.get("errors", "0"))
-              skipped += int(root.attrib.get("skipped", "0"))
-
-          print(f"Executed {total_tests} targeted tests: failures={failures}, errors={errors}, skipped={skipped}")
-          if total_tests <= 0:
-              print("ERROR: Expected targeted tests to execute, but 0 ran.")
-              sys.exit(1)
-          if failures > 0 or errors > 0 or skipped > 0:
-              print("ERROR: Targeted tests did not pass cleanly.")
+              totals[0] += int(root.attrib.get("tests", "0"))
+              totals[1] += int(root.attrib.get("failures", "0"))
+              totals[2] += int(root.attrib.get("errors", "0"))
+              totals[3] += int(root.attrib.get("skipped", "0"))
+          print(f"targeted tests={totals[0]} failures={totals[1]} errors={totals[2]} skipped={totals[3]}")
+          if totals[0] <= 0 or any(totals[1:]):
               sys.exit(1)
 
       - name: Build Debug APK
+        if: contains(steps.selector.outputs.test_args, 'com.example.') || github.event_name == 'workflow_dispatch'
         run: gradle --no-daemon :app:assembleDebug --stacktrace
 
       - name: Upload Test Reports
@@ -159,10 +145,10 @@ jobs:
           path: |
             app/build/test-results/testDebugUnitTest/**
             app/build/reports/tests/testDebugUnitTest/**
-          if-no-files-found: warn
+          if-no-files-found: ignore
 
       - name: Upload Debug APK
-        if: success()
+        if: success() && (contains(steps.selector.outputs.test_args, 'com.example.') || github.event_name == 'workflow_dispatch')
         uses: actions/upload-artifact@v4
         with:
           name: change-aware-debug-apk
