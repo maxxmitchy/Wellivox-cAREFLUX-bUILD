@@ -1,25 +1,28 @@
 name: Apply Phase B Slice 2
 
 on:
-  push:
-    branches:
-      - uiux-phase-b-slice-2-patient-workspace
+  pull_request:
+    types: [opened, synchronize]
+    branches: [main]
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   apply:
+    if: github.event.pull_request.head.ref == 'uiux-phase-b-slice-2-patient-workspace'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
       - name: Apply Patient Workspace UI completion
         run: |
           python3 <<'PY'
           from pathlib import Path
           p = Path('app/src/main/java/com/example/ui/PatientWorkspaceScreen.kt')
           s = p.read_text()
-
           old = '''    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -45,7 +48,6 @@ jobs:
         }
 
         Spacer(Modifier.height(12.dp))'''
-
           new = '''    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -96,11 +98,8 @@ jobs:
         }
 
         Spacer(Modifier.height(12.dp))'''
-
-          if old not in s:
-              raise SystemExit('Expected Patient Workspace header block was not found')
+          if old not in s: raise SystemExit('Expected Patient Workspace header block was not found')
           s = s.replace(old, new, 1)
-
           old_search = '''            modifier = Modifier.fillMaxWidth().height(56.dp).testTag("patient_workspace_search"),
             singleLine = true,
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search patients") },'''
@@ -108,38 +107,25 @@ jobs:
             singleLine = true,
             label = { Text("Find a patient") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search patients") },'''
-          if old_search not in s:
-              raise SystemExit('Expected patient search block was not found')
+          if old_search not in s: raise SystemExit('Expected patient search block was not found')
           s = s.replace(old_search, new_search, 1)
           s = s.replace('placeholder = { Text("Search name, phone or medication") },', 'placeholder = { Text("Name, phone number, or medication") },', 1)
-
           marker = '@Composable\nprivate fun PatientFilterChip'
           helper = '''@Composable
 private fun PatientOverviewMetric(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            value,
-            style = MaterialTheme.typography.titleMedium,
-            color = TealPrimary,
-            fontWeight = FontWeight.Bold
-        )
+        Text(value, style = MaterialTheme.typography.titleMedium, color = TealPrimary, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(2.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = SlateTextMedium,
-            maxLines = 1
-        )
+        Text(label, style = MaterialTheme.typography.labelSmall, color = SlateTextMedium, maxLines = 1)
     }
 }
 
 '''
-          if marker not in s:
-              raise SystemExit('Expected PatientFilterChip marker was not found')
+          if marker not in s: raise SystemExit('Expected PatientFilterChip marker was not found')
           s = s.replace(marker, helper + marker, 1)
           p.write_text(s)
           PY
-      - name: Commit and remove maintenance workflow
+      - name: Commit UI change and remove maintenance workflow
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -147,4 +133,4 @@ private fun PatientOverviewMetric(label: String, value: String) {
           git commit -m "UI/UX-07 complete Patient Workspace visual hierarchy"
           git rm .github/workflows/apply-slice2.yml
           git commit -m "chore: remove temporary slice workflow"
-          git push origin HEAD
+          git push origin HEAD:${{ github.event.pull_request.head.ref }}
