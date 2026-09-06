@@ -198,7 +198,9 @@ class Phase27_6MutationAndAuthHardeningTest {
             payloadJson = "{}",
             originatingUserUid = "USER_DEL"
         )
-        dao.insertCustomerAndOutbox(customer, outboxInsert)
+        runBlocking {
+            dao.insertCustomerAndOutbox(customer, outboxInsert)
+        }
 
         // Room suspend work resumes on the Robolectric main looper. Do not block that
         // looper with runBlocking; explicitly pump it until the operation's callback
@@ -218,7 +220,9 @@ class Phase27_6MutationAndAuthHardeningTest {
         val result = completion.getCompleted()
         assertTrue("Patient deletion must complete successfully: ${result.second}", result.first)
 
-        val outboxRecords = dao.getOutboxRecordsForBranch("BRANCH_TEST").first()
+        val outboxRecords = runBlocking {
+            dao.getOutboxRecordsForBranch("BRANCH_TEST").first()
+        }
         val deleteOutbox = outboxRecords.find { it.entityId == "505" && it.operationType == "DELETE" }
         assertNotNull("Durable DELETE outbox record must be created", deleteOutbox)
         assertEquals("CUSTOMER", deleteOutbox?.entityType)
