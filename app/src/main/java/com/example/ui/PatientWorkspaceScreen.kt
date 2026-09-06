@@ -3,15 +3,23 @@ package com.example.ui
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.EventNote
+import androidx.compose.material.icons.filled.Medication
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,7 +44,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** UI/UX-07.2 presentation layer for the Patient workspace. */
+/**
+ * UI/UX-07.2 presentation layer for the Patient workspace.
+ *
+ * This screen deliberately stays on top of the existing customer/patient,
+ * medication, clinical-intervention and external-lookup paths. It does not
+ * introduce a second repository, sync engine or clinical rule engine.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PatientWorkspaceScreen(
@@ -56,12 +70,13 @@ fun PatientWorkspaceScreen(
     context: Context
 ) {
     var query by remember { mutableStateOf(targetCustomerQuery ?: "") }
-    var selected by remember { mutableStateOf<Customer?>(null) }
+    var selectedPatient by remember { mutableStateOf<Customer?>(null) }
     var filter by remember {
         mutableStateOf(
             when (initialSubTab) {
                 "refill_reminders", "refill", "refills", "reminders", "refill_queue" -> PatientFilter.REFILLS
                 "interventions", "clinical", "clinical_followups", "followups" -> PatientFilter.FOLLOW_UP
+                "attention" -> PatientFilter.ATTENTION
                 else -> PatientFilter.ALL
             }
         )
@@ -70,10 +85,20 @@ fun PatientWorkspaceScreen(
     val externalLookupState by viewModel.externalLookupState.collectAsStateWithLifecycle()
     val now = System.currentTimeMillis()
     val horizon = 7L * 24L * 60L * 60L * 1000L
-    fun meds(patient: Customer) = customerMeds.filter { it.customerId == patient.id }
-    fun interventions(patient: Customer) = clinicalInterventions.filter { it.customerId == patient.id }
-    fun refill(patient: Customer) = meds(patient).any { it.cycleDays > 0 && it.nextRefillDate <= now + horizon }
-    fun followUp(patient: Customer) = interventions(patient).any { it.currentStatus.equals("Pending", ignoreCase = true) }
+
+    fun medications(patient: Customer): List<CustomerMedication> =
+        customerMeds.filter { it.customerId == patient.id }
+
+    fun interventions(patient: Customer): List<ClinicalIntervention> =
+        clinicalInterventions.filter { it.customerId == patient.id }
+
+    fun needsRefillAttention(patient: Customer): Boolean = medications(patient).any {
+        it.cycleDays > 0 && it.nextRefillDate > 0L && it.nextRefillDate <= now + horizon
+    }
+
+    fun hasPendingFollowUp(patient: Customer): Boolean = interventions(patient).any {
+        it.currentStatus.equals("Pending", ignoreCase = true)
+    }
 
     LaunchedEffect(targetCustomerQuery, customers) {
         if (!targetCustomerQuery.isNullOrBlank()) {
@@ -84,25 +109,25 @@ fun PatientWorkspaceScreen(
                     it.phoneNumber.contains(targetCustomerQuery, ignoreCase = true)
             }
             query = match?.name ?: targetCustomerQuery
-            if (match != null) selected = match
+            if (match != null) selectedPatient = match
         }
     }
 
-    val refillCount = customers.count(::refill)
-    val followUpCount = customers.count(::followUp)
-    val attentionCount = customers.count { refill(it) || followUp(it) }
+    val refillCount = customers.count(::needsRefillAttention)
+    val followUpCount = customers.count(::hasPendingFollowUp)
+    val attentionCount = customers.count { needsRefillAttention(it) || hasPendingFollowUp(it) }
+    val normalizedQuery = query.trim()
     val patients = customers.filter { patient ->
-        val normalizedQuery = query.trim()
         val searchMatch = normalizedQuery.isBlank() ||
             patient.name.contains(normalizedQuery, ignoreCase = true) ||
             patient.phoneNumber.contains(normalizedQuery, ignoreCase = true) ||
             patient.notes.contains(normalizedQuery, ignoreCase = true) ||
-            meds(patient).any { it.medicationName.contains(normalizedQuery, ignoreCase = true) }
+            medications(patient).any { it.medicationName.contains(normalizedQuery, ignoreCase = true) }
         val filterMatch = when (filter) {
             PatientFilter.ALL -> true
-            PatientFilter.ATTENTION -> refill(patient) || followUp(patient)
-            PatientFilter.REFILLS -> refill(patient)
-            PatientFilter.FOLLOW_UP -> followUp(patient)
+            PatientFilter.ATTENTION -> needsRefillAttention(patient) || hasPendingFollowUp(patient)
+            PatientFilter.REFILLS -> needsRefillAttention(patient)
+            PatientFilter.FOLLOW_UP -> hasPendingFollowUp(patient)
         }
         searchMatch && filterMatch
     }
@@ -130,6 +155,7 @@ fun PatientWorkspaceScreen(
                 Text("Add Patient", fontWeight = FontWeight.SemiBold)
             }
         }
+
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = query,
@@ -153,6 +179,9 @@ fun PatientWorkspaceScreen(
                 focusedContainerColor = TealSurface
             )
         )
+
+        // External registry access is always explicit. Typing a phone number
+        // never starts a remote lookup by itself.
         val cleanPhone = query.filter(Char::isDigit)
         if (cleanPhone.length >= 10) {
             Spacer(Modifier.height(6.dp))
@@ -178,6 +207,7 @@ fun PatientWorkspaceScreen(
             PatientFilterChip("Refills $refillCount", filter == PatientFilter.REFILLS, { filter = PatientFilter.REFILLS }, "patient_filter_refills")
             PatientFilterChip("Follow-ups $followUpCount", filter == PatientFilter.FOLLOW_UP, { filter = PatientFilter.FOLLOW_UP }, "patient_filter_followups")
         }
+
         PatientMutationLifecycleBanner(state = mutationState, onDismiss = { viewModel.clearPatientMutationState() })
         ExternalLookupStatusBanner(status = externalLookupState, onDismiss = { viewModel.resetExternalLookupState() })
 
@@ -192,10 +222,10 @@ fun PatientWorkspaceScreen(
                 items(patients, key = { it.id }) { patient ->
                     PatientWorkspaceCard(
                         patient = patient,
-                        medications = meds(patient),
-                        refillAttention = refill(patient),
-                        followUp = followUp(patient),
-                        onOpen = { selected = patient },
+                        medications = medications(patient),
+                        refillAttention = needsRefillAttention(patient),
+                        followUp = hasPendingFollowUp(patient),
+                        onOpen = { selectedPatient = patient },
                         onEdit = { onEditCustomerClick(patient) },
                         onAddMedication = { onAddPrescriptionClick(patient) },
                         onAddIntervention = { onAddInterventionClick(patient) }
@@ -205,17 +235,17 @@ fun PatientWorkspaceScreen(
         }
     }
 
-    selected?.let { patient ->
+    selectedPatient?.let { patient ->
         PatientWorkspaceDetailSheet(
             patient = patient,
-            medications = meds(patient),
+            medications = medications(patient),
             interventions = interventions(patient),
-            refillAttention = refill(patient),
-            onDismiss = { selected = null },
-            onEdit = { selected = null; onEditCustomerClick(patient) },
+            refillAttention = needsRefillAttention(patient),
+            onDismiss = { selectedPatient = null },
+            onEdit = { selectedPatient = null; onEditCustomerClick(patient) },
             onAddMedication = { onAddPrescriptionClick(patient) },
             onAddIntervention = { onAddInterventionClick(patient) },
-            onDelete = { selected = null; onDeleteCustomer(patient) }
+            onDelete = { selectedPatient = null; onDeleteCustomer(patient) }
         )
     }
 }
@@ -227,7 +257,7 @@ private fun PatientFilterChip(label: String, selected: Boolean, onClick: () -> U
     AssistChip(
         onClick = onClick,
         label = { Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
-        modifier = Modifier.height(40.dp).testTag(tag),
+        modifier = Modifier.height(48.dp).testTag(tag),
         colors = AssistChipDefaults.assistChipColors(
             containerColor = if (selected) TealSurface else SlateBackgroundLight,
             labelColor = if (selected) TealPrimary else SlateTextMedium
@@ -248,7 +278,7 @@ private fun PatientWorkspaceCard(
     onAddIntervention: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).testTag("patient_card_${patient.id}"),
+        modifier = Modifier.fillMaxWidth().testTag("patient_card_${patient.id}"),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.7f))
@@ -270,16 +300,22 @@ private fun PatientWorkspaceCard(
                     )
                     if (patient.phoneNumber.isNotBlank()) Text(patient.phoneNumber, style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
                 }
-                TextButton(onClick = onEdit, modifier = Modifier.height(48.dp)) { Text("Open") }
+                TextButton(onClick = onOpen, modifier = Modifier.height(48.dp).testTag("patient_open_${patient.id}")) { Text("Open") }
             }
+
             if (medications.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Medication, contentDescription = null, modifier = Modifier.size(17.dp), tint = SlateTextMedium)
                     Spacer(Modifier.width(6.dp))
-                    Text("${medications.size} active medication${if (medications.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
+                    Text(
+                        "${medications.size} medication record${if (medications.size == 1) "" else "s"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SlateTextMedium
+                    )
                 }
             }
+
             if (refillAttention || followUp) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -287,11 +323,13 @@ private fun PatientWorkspaceCard(
                     if (followUp) PatientStatusBadge(Icons.Filled.EventNote, "Follow-up")
                 }
             }
+
             Spacer(Modifier.height(8.dp))
             HorizontalDivider()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onAddMedication, modifier = Modifier.height(48.dp)) { Text("Add medication") }
                 TextButton(onClick = onAddIntervention, modifier = Modifier.height(48.dp)) { Text("Record care") }
+                TextButton(onClick = onEdit, modifier = Modifier.height(48.dp)) { Text("Edit") }
             }
         }
     }
@@ -305,7 +343,7 @@ private fun PatientStatusBadge(icon: androidx.compose.ui.graphics.vector.ImageVe
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = TealPrimary)
         Spacer(Modifier.width(4.dp))
-        Text(text = label, fontSize = 11.sp, color = TealPrimary, fontWeight = FontWeight.SemiBold)
+        Text(label, fontSize = 11.sp, color = TealPrimary, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -331,12 +369,7 @@ private fun PatientWorkspaceEmptyState(onAddPatient: () -> Unit) {
             modifier = Modifier.padding(horizontal = 24.dp)
         )
         Spacer(Modifier.height(16.dp))
-        Button(
-            onClick = onAddPatient,
-            modifier = Modifier.height(48.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
-        ) {
+        Button(onClick = onAddPatient, modifier = Modifier.height(48.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)) {
             Icon(Icons.Filled.Add, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text("Add Patient")
@@ -367,7 +400,8 @@ private fun PatientWorkspaceNoResults(query: String, filter: PatientFilter, onCl
         Text(
             text = if (query.isBlank()) "There are no patients in this queue right now." else "Try another name, phone number or medication.",
             style = MaterialTheme.typography.bodySmall,
-            color = SlateTextMedium
+            color = SlateTextMedium,
+            textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(10.dp))
         TextButton(onClick = onClear, modifier = Modifier.height(48.dp)) { Text("Clear filters") }
@@ -387,8 +421,13 @@ private fun PatientWorkspaceDetailSheet(
     onAddIntervention: () -> Unit,
     onDelete: () -> Unit
 ) {
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag("patient_detail_sheet")) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(scrollState).padding(horizontal = 20.dp).navigationBarsPadding()
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier.size(48.dp).background(TealSurface, RoundedCornerShape(14.dp)),
@@ -398,37 +437,42 @@ private fun PatientWorkspaceDetailSheet(
                 Column(Modifier.weight(1f)) {
                     Text(patient.name.ifBlank { "Unnamed patient" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     if (patient.phoneNumber.isNotBlank()) Text(patient.phoneNumber, color = SlateTextMedium)
-                    if (patient.age > 0 || patient.gender.isNotBlank()) {
-                        val demographics = listOfNotNull(
-                            patient.age.takeIf { it > 0 }?.let { "$it yrs" },
-                            patient.gender.takeIf { it.isNotBlank() }
-                        ).joinToString(" • ")
-                        if (demographics.isNotBlank()) Text(demographics, color = SlateTextMedium)
-                    }
+                    val demographics = listOfNotNull(
+                        patient.age.takeIf { it > 0 }?.let { "$it yrs" },
+                        patient.gender.takeIf { it.isNotBlank() }
+                    ).joinToString(" • ")
+                    if (demographics.isNotBlank()) Text(demographics, color = SlateTextMedium)
                 }
                 IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, contentDescription = "Close patient details") }
             }
+
             Spacer(Modifier.height(14.dp))
             if (refillAttention) { PatientStatusBadge(Icons.Filled.CalendarMonth, "Refill attention"); Spacer(Modifier.height(10.dp)) }
+
             if (patient.allergies.isNotBlank()) {
                 Text("Allergies", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 Text(patient.allergies, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(12.dp))
             }
+
             if (patient.notes.isNotBlank()) {
                 Text("Notes", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(4.dp)); Text(patient.notes); Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(4.dp))
+                Text(patient.notes)
+                Spacer(Modifier.height(12.dp))
             }
+
             Text("Medications", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
             if (medications.isEmpty()) {
                 Text("No medication records yet.", color = SlateTextMedium)
             } else {
-                medications.take(5).forEach { medication ->
+                medications.take(8).forEach { medication ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight)) {
                         Column(Modifier.padding(10.dp)) {
                             Text(medication.medicationName, fontWeight = FontWeight.SemiBold)
+                            if (medication.customDosage.isNotBlank()) Text(medication.customDosage, style = MaterialTheme.typography.bodySmall)
                             if (medication.nextRefillDate > 0L) {
                                 Text(
                                     "Next refill: ${SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(medication.nextRefillDate))}",
@@ -440,8 +484,9 @@ private fun PatientWorkspaceDetailSheet(
                     }
                     Spacer(Modifier.height(6.dp))
                 }
-                if (medications.size > 5) Text("+ ${medications.size - 5} more medication records", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
+                if (medications.size > 8) Text("+ ${medications.size - 8} more medication records", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
             }
+
             Spacer(Modifier.height(14.dp))
             Text("Clinical follow-up", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
@@ -449,6 +494,7 @@ private fun PatientWorkspaceDetailSheet(
                 if (interventions.any { it.currentStatus.equals("Pending", ignoreCase = true) }) "Follow-up is pending." else "No pending follow-up recorded.",
                 color = SlateTextMedium
             )
+
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onAddMedication, modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)) { Text("Medication") }
@@ -456,9 +502,25 @@ private fun PatientWorkspaceDetailSheet(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onEdit, modifier = Modifier.height(48.dp)) { Text("Edit patient") }
-                TextButton(onClick = onDelete, modifier = Modifier.height(48.dp)) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { showDeleteConfirmation = true }, modifier = Modifier.height(48.dp)) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             }
             Spacer(Modifier.height(20.dp))
         }
+    }
+
+    if (showDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            title = { Text("Delete patient?") },
+            text = { Text("This will use the existing patient deletion flow. Make sure you intend to remove ${patient.name.ifBlank { "this patient" }}.") },
+            confirmButton = {
+                TextButton(onClick = { showDeleteConfirmation = false; onDelete() }, modifier = Modifier.height(48.dp)) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmation = false }, modifier = Modifier.height(48.dp)) { Text("Cancel") }
+            }
+        )
     }
 }
