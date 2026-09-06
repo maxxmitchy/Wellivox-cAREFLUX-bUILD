@@ -1558,7 +1558,7 @@ fun PharmacyRootScreen(
                         onLogVolumeClick = { showLogVolumeDialog = true },
                         onDeleteVolume = { viewModel.deletePrescriptionVolume(it) }
                     )
-                    "customers" -> CustomersTabContent(
+                    "customers" -> PatientWorkspaceScreen(
                         customers = customers,
                         customerMeds = customerMeds,
                         inventoryMeds = inventory,

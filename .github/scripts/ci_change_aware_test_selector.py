@@ -36,6 +36,7 @@ DOMAIN_SUITES = {
         "com.example.Phase27_12CommerceIdentityHardeningTest",
     ],
     "PATIENTS_CLINICAL": [
+        "com.example.Phase27_17CustomerClinicalArchitectureTest",
         "com.example.Phase26OfflineAndTenantSecurityTest",
         "com.example.BranchSecurityAndSequencingTest",
     ],
@@ -106,8 +107,6 @@ def select_suites(changed_files: List[str]) -> Set[str]:
     if not files or all(match_any(f, CI_CONTROL_PATTERNS) for f in files):
         return set()
 
-    # CI-control files are intentionally ignored once an application change is
-    # present; they must not contaminate application-domain routing.
     application_files = [f for f in files if not match_any(f, CI_CONTROL_PATTERNS)]
     if not application_files:
         return set()
@@ -123,8 +122,6 @@ def select_suites(changed_files: List[str]) -> Set[str]:
                 selected.update(DOMAIN_SUITES[domain])
                 file_matched = True
         if not file_matched:
-            # Never silently skip an application change simply because the
-            # routing table has not learned its path yet.
             return set(ALL_SUITES)
     return selected
 
