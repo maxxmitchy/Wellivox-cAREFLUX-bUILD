@@ -1576,6 +1576,13 @@ fun PharmacyRootScreen(
                         onAddPrescriptionClick = { selectedCustForMed = it },
                         onDeletePrescription = { viewModel.deleteCustomerMedication(it) },
                         onAddInterventionClick = { selectedCustForIntervention = it },
+                        onMessagePatient = if (isMessagingEnabled) { patient ->
+                            val staged = viewModel.startNewCommunication(
+                                customer = patient,
+                                onIdentityError = { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
+                            )
+                            if (staged) activeTab = "communication_workspace"
+                        } else null,
                         viewModel = viewModel,
                         context = context
                     )

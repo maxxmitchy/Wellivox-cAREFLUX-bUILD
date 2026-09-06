@@ -70,6 +70,7 @@ fun PatientWorkspaceScreen(
     onAddPrescriptionClick: (Customer) -> Unit,
     onDeletePrescription: (CustomerMedication) -> Unit,
     onAddInterventionClick: (Customer) -> Unit,
+    onMessagePatient: ((Customer) -> Unit)? = null,
     viewModel: PharmacyViewModel,
     context: Context
 ) {
@@ -289,6 +290,8 @@ fun PatientWorkspaceScreen(
             onEdit = { selectedPatient = null; onEditCustomerClick(patient) },
             onAddMedication = { onAddPrescriptionClick(patient) },
             onAddIntervention = { onAddInterventionClick(patient) },
+            onMessage = { onMessagePatient?.invoke(patient) },
+            onDeleteMedication = { onDeletePrescription(it) },
             onDelete = { selectedPatient = null; onDeleteCustomer(patient) }
         )
     }
@@ -468,9 +471,12 @@ private fun PatientWorkspaceDetailSheet(
     onEdit: () -> Unit,
     onAddMedication: () -> Unit,
     onAddIntervention: () -> Unit,
+    onMessage: () -> Unit,
+    onDeleteMedication: (CustomerMedication) -> Unit,
     onDelete: () -> Unit
 ) {
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var medicationToDelete by remember { mutableStateOf<CustomerMedication?>(null) }
     val scrollState = rememberScrollState()
 
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag("patient_detail_sheet")) {
@@ -527,6 +533,14 @@ private fun PatientWorkspaceDetailSheet(
                                     color = SlateTextMedium
                                 )
                             }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(
+                                    onClick = { medicationToDelete = medication },
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
                         }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -574,12 +588,33 @@ private fun PatientWorkspaceDetailSheet(
                 Button(onClick = onAddMedication, modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)) { Text("Medication") }
                 Button(onClick = onAddIntervention, modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)) { Text("Record care") }
             }
+            TextButton(onClick = onMessage, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Message patient") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onEdit, modifier = Modifier.height(48.dp)) { Text("Edit patient") }
                 TextButton(onClick = { showDeleteConfirmation = true }, modifier = Modifier.height(48.dp)) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             }
             Spacer(Modifier.height(20.dp))
         }
+    }
+
+    medicationToDelete?.let { medication ->
+        AlertDialog(
+            onDismissRequest = { medicationToDelete = null },
+            title = { Text("Remove medication record?") },
+            text = { Text("Remove ${medication.medicationName} from this patient's medication records? This uses the existing deletion flow.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        medicationToDelete = null
+                        onDeleteMedication(medication)
+                    },
+                    modifier = Modifier.height(48.dp)
+                ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { medicationToDelete = null }, modifier = Modifier.height(48.dp)) { Text("Cancel") }
+            }
+        )
     }
 
     if (showDeleteConfirmation) {
