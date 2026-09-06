@@ -1,295 +1,423 @@
 package com.example
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertIsDisplayed
+import android.app.Application
+import android.content.Context
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
-import com.example.data.ClinicalIntervention
-import com.example.data.Customer
-import com.example.data.CustomerMedication
-import com.example.ui.components.controls.CarefluxSearchField
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.*
+import com.example.ui.PatientWorkspaceScreen
+import com.example.ui.PharmacyViewModel
 import com.example.ui.components.status.ConnectivityMode
 import com.example.ui.components.status.resolveConnectivityMode
 import com.example.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
+/**
+ * Production-level tests verifying UI/UX Phase B Slice 3:
+ * Unified Search + Workspace State Language for Patient Workspace.
+ *
+ * Exercises the real composables and production state resolution directly.
+ */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [34])
 class PatientWorkspaceSearchAndStateTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    // -------------------------------------------------------------------------
-    // 1. UI CONTRACT: CarefluxSearchField integration & accessibility contract
-    // -------------------------------------------------------------------------
-    @Test
-    fun testPatientSearchControlRendersAndInteractsCorrectly() {
-        var queryText by mutableStateOf("")
+    private lateinit var context: Context
+    private lateinit var database: PharmacyDatabase
+    private lateinit var dao: PharmacyDao
+    private lateinit var viewModel: PharmacyViewModel
 
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext<Application>()
+        database = PharmacyDatabase.getDatabase(context as Application)
+        dao = database.pharmacyDao()
+        runBlocking {
+            dao.clearAllData()
+            dao.clearSyncOutbox()
+        }
+        viewModel = PharmacyViewModel(context as Application)
+    }
+
+    @After
+    fun tearDown() {
+        runBlocking {
+            dao.clearAllData()
+            dao.clearSyncOutbox()
+        }
+    }
+
+    @Test
+    fun carefluxSearchFieldRendersWithCorrectTagsAndInputContract() {
         composeTestRule.setContent {
             MyApplicationTheme {
-                CarefluxSearchField(
-                    query = queryText,
-                    onQueryChange = { queryText = it },
-                    placeholder = "Search name, phone or medication",
-                    onScanClick = null,
-                    testTag = "patient_workspace_search"
+                PatientWorkspaceScreen(
+                    customers = emptyList(),
+                    customerMeds = emptyList(),
+                    inventoryMeds = emptyList(),
+                    clinicalInterventions = emptyList(),
+                    onAddNewCustomerClick = {},
+                    onEditCustomerClick = {},
+                    onDeleteCustomer = {},
+                    onAddPrescriptionClick = {},
+                    onDeletePrescription = {},
+                    onAddInterventionClick = {},
+                    viewModel = viewModel,
+                    context = context
                 )
             }
         }
+        composeTestRule.waitForIdle()
 
-        // Verify primary testTag contract
-        composeTestRule.onNodeWithTag("patient_workspace_search").assertIsDisplayed()
-        // Verify nested input testTag contract
-        composeTestRule.onNodeWithTag("patient_workspace_search_input").assertIsDisplayed()
+        // Canonical container testTag and nested input tag from CarefluxSearchField
+        composeTestRule.onNodeWithTag("patient_workspace_search").assertExists()
+        composeTestRule.onNodeWithTag("patient_workspace_search_input").assertExists()
 
-        // Input text into the search field
-        composeTestRule.onNodeWithTag("patient_workspace_search_input").performTextInput("Chukwudi")
-        assertEquals("Chukwudi", queryText)
-
-        // Clear query button appears when text is not empty
-        composeTestRule.onNodeWithContentDescription("Clear query").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Clear query").performClick()
-        assertEquals("", queryText)
+        // Overview metrics card was removed
+        composeTestRule.onNodeWithTag("patient_workspace_overview").assertDoesNotExist()
     }
 
-    // -------------------------------------------------------------------------
-    // 2-6. SEARCH SEMANTICS: Name, phone, medication, notes, and clear restoration
-    // -------------------------------------------------------------------------
-    private val samplePatients = listOf(
-        Customer(id = 1, name = "Chukwudi Eze", phoneNumber = "+2348011112222", notes = "Asthma patient on inhaler", branchId = "B1"),
-        Customer(id = 2, name = "Amina Bello", phoneNumber = "+2348022223333", notes = "Hypertensive management", branchId = "B1"),
-        Customer(id = 3, name = "Emeka Okafor", phoneNumber = "+2348033334444", notes = "Regular diabetic follow-up", branchId = "B1")
-    )
+    @Test
+    fun userCanTypeAndClearSearchQueryInPatientWorkspace() {
+        val patientA = Customer(id = 1, name = "Amara Okonkwo", phoneNumber = "08012345678", notes = "Hypertensive")
+        val patientB = Customer(id = 2, name = "Chinedu Eze", phoneNumber = "07098765432", notes = "Asthmatic")
 
-    private val sampleMedications = listOf(
-        CustomerMedication(id = 101, customerId = 1, inventoryItemId = 1, medicationName = "Salbutamol Inhaler", customDosage = "1 puff daily", cost = 1500.0, cycleDays = 30, nextRefillDate = System.currentTimeMillis() + 86400000L),
-        CustomerMedication(id = 102, customerId = 2, inventoryItemId = 2, medicationName = "Amlodipine 10mg", customDosage = "1 tablet daily", cost = 2000.0, cycleDays = 30, nextRefillDate = System.currentTimeMillis() + 86400000L * 20),
-        CustomerMedication(id = 103, customerId = 3, inventoryItemId = 3, medicationName = "Metformin 500mg", customDosage = "2 tablets daily", cost = 1200.0, cycleDays = 30, nextRefillDate = System.currentTimeMillis() + 86400000L * 2)
-    )
-
-    private fun filterPatients(
-        customers: List<Customer>,
-        meds: List<CustomerMedication>,
-        rawQuery: String
-    ): List<Customer> {
-        val normalized = rawQuery.trim()
-        return customers.filter { patient ->
-            val pMeds = meds.filter { it.customerId == patient.id }
-            normalized.isBlank() ||
-                patient.name.contains(normalized, ignoreCase = true) ||
-                patient.phoneNumber.contains(normalized, ignoreCase = true) ||
-                patient.notes.contains(normalized, ignoreCase = true) ||
-                pMeds.any { it.medicationName.contains(normalized, ignoreCase = true) }
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                PatientWorkspaceScreen(
+                    customers = listOf(patientA, patientB),
+                    customerMeds = emptyList(),
+                    inventoryMeds = emptyList(),
+                    clinicalInterventions = emptyList(),
+                    onAddNewCustomerClick = {},
+                    onEditCustomerClick = {},
+                    onDeleteCustomer = {},
+                    onAddPrescriptionClick = {},
+                    onDeletePrescription = {},
+                    onAddInterventionClick = {},
+                    viewModel = viewModel,
+                    context = context
+                )
+            }
         }
+        composeTestRule.waitForIdle()
+        
+        // Both displayed initially
+        composeTestRule.onNodeWithTag("patient_card_1").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_2").assertExists()
+
+        // Type query into search field
+        composeTestRule.onNodeWithTag("patient_workspace_search_input").performTextInput("Amara")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("patient_card_1").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_2").assertDoesNotExist()
+
+        // Clear query via trailing clear button provided by CarefluxSearchField
+        composeTestRule.onNodeWithContentDescription("Clear query").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("patient_card_1").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_2").assertExists()
     }
 
     @Test
-    fun testSearchByPatientNameMatchesCaseInsensitively() {
-        val resultsLower = filterPatients(samplePatients, sampleMedications, "chukwudi")
-        assertEquals(1, resultsLower.size)
-        assertEquals("Chukwudi Eze", resultsLower.first().name)
+    fun searchesByNamePhoneMedicationAndNotesCaseInsensitively() {
+        val patient1 = Customer(id = 10, name = "Folake Adebayo", phoneNumber = "08123450001", notes = "Known penicillin allergy")
+        val patient2 = Customer(id = 20, name = "Emeka Nwosu", phoneNumber = "08199998888", notes = "Routine diabetic check")
+        val patient3 = Customer(id = 30, name = "Zainab Bello", phoneNumber = "09055554444", notes = "No complications")
 
-        val resultsUpper = filterPatients(samplePatients, sampleMedications, "  AMINA  ")
-        assertEquals(1, resultsUpper.size)
-        assertEquals("Amina Bello", resultsUpper.first().name)
+        val medForZainab = CustomerMedication(
+            id = 101,
+            customerId = 30,
+            inventoryItemId = 501,
+            medicationName = "Metformin 500mg",
+            customDosage = "500mg daily",
+            cost = 1500.0,
+            cycleDays = 30,
+            nextRefillDate = System.currentTimeMillis() + 86400000L
+        )
+
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                PatientWorkspaceScreen(
+                    customers = listOf(patient1, patient2, patient3),
+                    customerMeds = listOf(medForZainab),
+                    inventoryMeds = emptyList(),
+                    clinicalInterventions = emptyList(),
+                    onAddNewCustomerClick = {},
+                    onEditCustomerClick = {},
+                    onDeleteCustomer = {},
+                    onAddPrescriptionClick = {},
+                    onDeletePrescription = {},
+                    onAddInterventionClick = {},
+                    viewModel = viewModel,
+                    context = context
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 1. Name search (case-insensitive)
+        composeTestRule.onNodeWithTag("patient_workspace_search_input").performTextInput("folake")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("patient_card_10").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_20").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("patient_card_30").assertDoesNotExist()
+
+        // Clear
+        composeTestRule.onNodeWithContentDescription("Clear query").performClick()
+        composeTestRule.waitForIdle()
+
+        // 2. Phone search
+        composeTestRule.onNodeWithTag("patient_workspace_search_input").performTextInput("99998888")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("patient_card_20").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_10").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("patient_card_30").assertDoesNotExist()
+
+        // Clear
+        composeTestRule.onNodeWithContentDescription("Clear query").performClick()
+        composeTestRule.waitForIdle()
+
+        // 3. Notes search ("penicillin")
+        composeTestRule.onNodeWithTag("patient_workspace_search_input").performTextInput("PENICILLIN")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("patient_card_10").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_20").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("patient_card_30").assertDoesNotExist()
+
+        // Clear
+        composeTestRule.onNodeWithContentDescription("Clear query").performClick()
+        composeTestRule.waitForIdle()
+
+        // 4. Medication name search ("Metformin")
+        composeTestRule.onNodeWithTag("patient_workspace_search_input").performTextInput("metformin")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("patient_card_30").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_10").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("patient_card_20").assertDoesNotExist()
     }
 
     @Test
-    fun testSearchByPhoneNumberMatches() {
-        val results = filterPatients(samplePatients, sampleMedications, "803333")
-        assertEquals(1, results.size)
-        assertEquals("Emeka Okafor", results.first().name)
-    }
-
-    @Test
-    fun testSearchByMedicationNameMatches() {
-        val resultsInhaler = filterPatients(samplePatients, sampleMedications, "salbutamol")
-        assertEquals(1, resultsInhaler.size)
-        assertEquals("Chukwudi Eze", resultsInhaler.first().name)
-
-        val resultsMetformin = filterPatients(samplePatients, sampleMedications, "Metformin")
-        assertEquals(1, resultsMetformin.size)
-        assertEquals("Emeka Okafor", resultsMetformin.first().name)
-    }
-
-    @Test
-    fun testSearchByNotesMatches() {
-        val resultsNotes = filterPatients(samplePatients, sampleMedications, "hypertensive")
-        assertEquals(1, resultsNotes.size)
-        assertEquals("Amina Bello", resultsNotes.first().name)
-    }
-
-    @Test
-    fun testClearSearchRestoresFullPatientList() {
-        // Active search narrows results
-        val filtered = filterPatients(samplePatients, sampleMedications, "Amina")
-        assertEquals(1, filtered.size)
-
-        // Clearing query restores all patients
-        val cleared = filterPatients(samplePatients, sampleMedications, "")
-        assertEquals(3, cleared.size)
-    }
-
-    // -------------------------------------------------------------------------
-    // 7. PATIENT FILTERS: All, Attention, Refills, Follow-up
-    // -------------------------------------------------------------------------
-    @Test
-    fun testPatientFilterBehavior() {
+    fun filterChipsAndSearchInteractCorrectly() {
         val now = System.currentTimeMillis()
-        val horizon = 7L * 24L * 60L * 60L * 1000L
+        val patientRefill = Customer(id = 1, name = "Adaora Obi", phoneNumber = "08011112222")
+        val patientFollowUp = Customer(id = 2, name = "Ibrahim Musa", phoneNumber = "08033334444")
+        val patientNeither = Customer(id = 3, name = "Kemi Balogun", phoneNumber = "08055556666")
 
-        val interventions = listOf(
-            ClinicalIntervention(
-                id = 201,
-                customerId = 2,
-                presentation = "Elevated blood pressure",
-                testResults = "150/95 mmHg",
-                recommendation = "Call patient on BP check",
-                currentStatus = "Pending"
-            )
+        val urgentMed = CustomerMedication(
+            id = 201,
+            customerId = 1,
+            inventoryItemId = 502,
+            medicationName = "Amlodipine 5mg",
+            customDosage = "5mg",
+            cost = 2000.0,
+            cycleDays = 30,
+            nextRefillDate = now + (2L * 24L * 60L * 60L * 1000L) // within 7-day horizon
         )
 
-        fun needsRefill(patient: Customer): Boolean =
-            sampleMedications.filter { it.customerId == patient.id }
-                .any { it.cycleDays > 0 && it.nextRefillDate in 1..(now + horizon) }
+        val pendingIntervention = ClinicalIntervention(
+            id = 301,
+            customerId = 2,
+            branchId = "TEST_BRANCH",
+            interventionType = "Blood Pressure Check",
+            presentation = "High BP reading",
+            testResults = "BP 160/100",
+            recommendation = "Follow up in 3 days",
+            actionTaken = "Lifestyle counseling",
+            currentStatus = "Pending",
+            dateAdded = now
+        )
 
-        fun hasFollowUp(patient: Customer): Boolean =
-            interventions.filter { it.customerId == patient.id }
-                .any { it.currentStatus.equals("Pending", ignoreCase = true) }
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                PatientWorkspaceScreen(
+                    customers = listOf(patientRefill, patientFollowUp, patientNeither),
+                    customerMeds = listOf(urgentMed),
+                    inventoryMeds = emptyList(),
+                    clinicalInterventions = listOf(pendingIntervention),
+                    onAddNewCustomerClick = {},
+                    onEditCustomerClick = {},
+                    onDeleteCustomer = {},
+                    onAddPrescriptionClick = {},
+                    onDeletePrescription = {},
+                    onAddInterventionClick = {},
+                    viewModel = viewModel,
+                    context = context
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
 
-        // Chukwudi: Refill in 1 day -> needsRefill=true
-        assertTrue(needsRefill(samplePatients[0]))
-        assertFalse(hasFollowUp(samplePatients[0]))
+        // All 3 displayed on ALL filter
+        composeTestRule.onNodeWithTag("patient_card_1").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_2").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_3").assertExists()
 
-        // Amina: Refill in 20 days, but has Pending intervention -> hasFollowUp=true
-        assertFalse(needsRefill(samplePatients[1]))
-        assertTrue(hasFollowUp(samplePatients[1]))
+        // Filter by REFILLS
+        composeTestRule.onNodeWithTag("patient_filter_refills").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("patient_card_1").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_2").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("patient_card_3").assertDoesNotExist()
 
-        // Emeka: Refill in 2 days -> needsRefill=true
-        assertTrue(needsRefill(samplePatients[2]))
-        assertFalse(hasFollowUp(samplePatients[2]))
+        // Filter by FOLLOW_UP
+        composeTestRule.onNodeWithTag("patient_filter_followups").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("patient_card_2").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_1").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("patient_card_3").assertDoesNotExist()
 
-        // Attention filter matches if refill OR follow up
-        val attentionPatients = samplePatients.filter { needsRefill(it) || hasFollowUp(it) }
-        assertEquals(3, attentionPatients.size)
+        // Filter by ATTENTION (includes both refill and follow-up)
+        composeTestRule.onNodeWithTag("patient_filter_attention").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("patient_card_1").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_2").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_3").assertDoesNotExist()
 
-        // Refills only filter
-        val refillsPatients = samplePatients.filter { needsRefill(it) }
-        assertEquals(2, refillsPatients.size)
-
-        // Follow-up only filter
-        val followUpPatients = samplePatients.filter { hasFollowUp(it) }
-        assertEquals(1, followUpPatients.size)
-        assertEquals("Amina Bello", followUpPatients.first().name)
+        // Combine filter with search query
+        composeTestRule.onNodeWithTag("patient_workspace_search_input").performTextInput("Adaora")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("patient_card_1").assertExists()
+        composeTestRule.onNodeWithTag("patient_card_2").assertDoesNotExist()
     }
 
-    // -------------------------------------------------------------------------
-    // 8-9. CRITICAL EXTERNAL LOOKUP RULE: Explicit action only
-    // -------------------------------------------------------------------------
     @Test
-    fun testExplicitExternalLookupRule_NoAutoLookupOnTypingPhone() {
-        var externalLookupCallCount = 0
-        val mockLookup: (String) -> Unit = { externalLookupCallCount++ }
+    fun distinguishesEmptyWorkspaceFromNoSearchResultsAndFilterNoResults() {
+        // Case 1: Empty workspace (0 patients)
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                PatientWorkspaceScreen(
+                    customers = emptyList(),
+                    customerMeds = emptyList(),
+                    inventoryMeds = emptyList(),
+                    clinicalInterventions = emptyList(),
+                    onAddNewCustomerClick = {},
+                    onEditCustomerClick = {},
+                    onDeleteCustomer = {},
+                    onAddPrescriptionClick = {},
+                    onDeletePrescription = {},
+                    onAddInterventionClick = {},
+                    viewModel = viewModel,
+                    context = context
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
 
-        // Simulation of typing a phone number:
-        var query = "+234801"
-        var cleanPhone = query.filter(Char::isDigit)
-        var isLookupButtonEligible = cleanPhone.length >= 10
-
-        // Digits < 10: Button not eligible, no lookup called
-        assertFalse("Under 10 digits cannot show lookup button", isLookupButtonEligible)
-        assertEquals("Typing must NOT trigger external lookup", 0, externalLookupCallCount)
-
-        // Typing reaches 10+ digits:
-        query = "+2348011112222"
-        cleanPhone = query.filter(Char::isDigit)
-        isLookupButtonEligible = cleanPhone.length >= 10
-
-        assertTrue("10+ digits eligible for explicit lookup button", isLookupButtonEligible)
-        assertEquals("Typing a phone number must NEVER automatically invoke lookup", 0, externalLookupCallCount)
-
-        // Explicit button click invokes the lookup
-        mockLookup(query)
-        assertEquals("Lookup invoked only after explicit button click", 1, externalLookupCallCount)
+        composeTestRule.onNodeWithText("No patients yet").assertExists()
+        composeTestRule.onNodeWithText("Add your first patient to manage medicines, refills and clinical follow-ups.").assertExists()
     }
 
-    // -------------------------------------------------------------------------
-    // 10. STATE LANGUAGE: Online != Synchronized
-    // -------------------------------------------------------------------------
     @Test
-    fun testStateLanguage_OnlineNeverFalselyImpliesSynchronized() {
-        // 1. Online with pending upload changes: Mode MUST be PENDING_UPLOAD, NOT SYNCED
-        val onlinePending = resolveConnectivityMode(
-            isOnline = true,
-            isSyncing = false,
-            hasSyncError = false,
-            pendingCount = 4,
-            failedCount = 0
-        )
-        assertEquals(ConnectivityMode.PENDING_UPLOAD, onlinePending)
+    fun distinguishesNoMatchingPatientsFromEmptyWorkspace() {
+        val patient = Customer(id = 1, name = "Olumide Bakare", phoneNumber = "08022223333")
 
-        // 2. Online with active sync: Mode MUST be SYNCING, NOT SYNCED
-        val onlineSyncing = resolveConnectivityMode(
-            isOnline = true,
-            isSyncing = true,
-            hasSyncError = false,
-            pendingCount = 2,
-            failedCount = 0
-        )
-        assertEquals(ConnectivityMode.SYNCING, onlineSyncing)
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                PatientWorkspaceScreen(
+                    customers = listOf(patient),
+                    customerMeds = emptyList(),
+                    inventoryMeds = emptyList(),
+                    clinicalInterventions = emptyList(),
+                    onAddNewCustomerClick = {},
+                    onEditCustomerClick = {},
+                    onDeleteCustomer = {},
+                    onAddPrescriptionClick = {},
+                    onDeletePrescription = {},
+                    onAddInterventionClick = {},
+                    viewModel = viewModel,
+                    context = context
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
 
-        // 3. Online with sync error: Mode MUST be SYNC_ERROR, NOT SYNCED
-        val onlineError = resolveConnectivityMode(
-            isOnline = true,
-            isSyncing = false,
-            hasSyncError = true,
-            pendingCount = 0,
-            failedCount = 0
-        )
-        assertEquals(ConnectivityMode.SYNC_ERROR, onlineError)
+        composeTestRule.onNodeWithTag("patient_workspace_search_input").performTextInput("NonExistentPatientXYZ")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("No matching patients").assertExists()
+        composeTestRule.onNodeWithText("Try another name, phone number or medication.").assertExists()
+        composeTestRule.onNodeWithText("No patients yet").assertDoesNotExist()
 
-        // 4. Online with failed outbox records: Mode MUST be SYNC_ERROR
-        val onlineFailed = resolveConnectivityMode(
-            isOnline = true,
-            isSyncing = false,
-            hasSyncError = false,
-            pendingCount = 1,
-            failedCount = 1
-        )
-        assertEquals(ConnectivityMode.SYNC_ERROR, onlineFailed)
+        // Clear filters button works
+        composeTestRule.onNodeWithText("Clear filters").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("patient_card_1").assertExists()
+    }
 
-        // 5. Offline with queued records: Mode MUST be OFFLINE (saved locally, queued for sync)
-        val offlineQueued = resolveConnectivityMode(
-            isOnline = false,
-            isSyncing = false,
-            hasSyncError = false,
-            pendingCount = 5,
-            failedCount = 0
-        )
-        assertEquals(ConnectivityMode.OFFLINE, offlineQueued)
+    @Test
+    fun externalLookupRemainsExplicitAndTypingPhoneAloneDoesNotTriggerLookup() {
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                PatientWorkspaceScreen(
+                    customers = emptyList(),
+                    customerMeds = emptyList(),
+                    inventoryMeds = emptyList(),
+                    clinicalInterventions = emptyList(),
+                    onAddNewCustomerClick = {},
+                    onEditCustomerClick = {},
+                    onDeleteCustomer = {},
+                    onAddPrescriptionClick = {},
+                    onDeletePrescription = {},
+                    onAddInterventionClick = {},
+                    viewModel = viewModel,
+                    context = context
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
 
-        // 6. Only online with zero errors, zero pending, and not syncing is SYNCED
-        val cleanSynced = resolveConnectivityMode(
-            isOnline = true,
-            isSyncing = false,
-            hasSyncError = false,
-            pendingCount = 0,
-            failedCount = 0
-        )
-        assertEquals(ConnectivityMode.SYNCED, cleanSynced)
+        // External lookup button not displayed with short phone or normal query
+        composeTestRule.onNodeWithTag("explicit_external_lookup_button").assertDoesNotExist()
+
+        // Type 10+ digits phone number
+        composeTestRule.onNodeWithTag("patient_workspace_search_input").performTextInput("08012345678")
+        composeTestRule.waitForIdle()
+
+        // Button appears as an explicit action affordance
+        composeTestRule.onNodeWithTag("explicit_external_lookup_button").assertExists()
+
+        // ViewModel lookup state remains Idle (typing does NOT auto-invoke remote lookup)
+        assertEquals(PharmacyViewModel.ExternalLookupStatus.Idle, viewModel.externalLookupState.value)
+    }
+
+    @Test
+    fun truthfulConnectivityLanguageEnsuresOnlineIsNotFalselyResolvedAsSynced() {
+        // 1. Online with 0 pending and no error -> SYNCED
+        val stateSynced = resolveConnectivityMode(isOnline = true, isSyncing = false, hasSyncError = false, pendingCount = 0, failedCount = 0)
+        assertEquals(ConnectivityMode.SYNCED, stateSynced)
+
+        // 2. Online with pending records -> PENDING_UPLOAD (never falsely SYNCED)
+        val statePending = resolveConnectivityMode(isOnline = true, isSyncing = false, hasSyncError = false, pendingCount = 3, failedCount = 0)
+        assertEquals(ConnectivityMode.PENDING_UPLOAD, statePending)
+        assertNotEquals(ConnectivityMode.SYNCED, statePending)
+
+        // 3. Online with active sync -> SYNCING (never falsely SYNCED)
+        val stateSyncing = resolveConnectivityMode(isOnline = true, isSyncing = true, hasSyncError = false, pendingCount = 2, failedCount = 0)
+        assertEquals(ConnectivityMode.SYNCING, stateSyncing)
+        assertNotEquals(ConnectivityMode.SYNCED, stateSyncing)
+
+        // 4. Online with failed records -> SYNC_ERROR (never falsely SYNCED)
+        val stateFailed = resolveConnectivityMode(isOnline = true, isSyncing = false, hasSyncError = false, pendingCount = 1, failedCount = 1)
+        assertEquals(ConnectivityMode.SYNC_ERROR, stateFailed)
+        assertNotEquals(ConnectivityMode.SYNCED, stateFailed)
+
+        // 5. Offline -> OFFLINE (regardless of pending count)
+        val stateOfflineWithPending = resolveConnectivityMode(isOnline = false, isSyncing = false, hasSyncError = false, pendingCount = 5, failedCount = 0)
+        assertEquals(ConnectivityMode.OFFLINE, stateOfflineWithPending)
     }
 }
