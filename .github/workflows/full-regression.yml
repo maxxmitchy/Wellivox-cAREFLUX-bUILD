@@ -1,6 +1,9 @@
 name: Full Regression Suite
 
 on:
+  push:
+    branches:
+      - uiux-07-09-production-hardening
   workflow_dispatch:
     inputs:
       reason:
@@ -22,6 +25,7 @@ env:
 jobs:
   full-suite:
     name: Complete Application Regression Suite
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.head_commit.message != 'chore: remove temporary full regression trigger' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
