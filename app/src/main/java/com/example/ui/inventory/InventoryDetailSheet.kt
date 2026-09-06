@@ -42,7 +42,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -94,6 +97,8 @@ fun InventoryDetailSheet(
 
     val sdf = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault())
     val dateSdf = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -308,6 +313,21 @@ fun InventoryDetailSheet(
                     Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Edit Details")
+                }
+
+                // Delete / Decommission
+                OutlinedButton(
+                    onClick = { showDeleteDialog = true },
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = CarefluxTheme.colors.error),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.error.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                        .testTag("action_delete_item")
+                ) {
+                    Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Delete Product")
                 }
             }
 
@@ -654,6 +674,17 @@ fun InventoryDetailSheet(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+        }
+
+        if (showDeleteDialog) {
+            DeleteInventoryItemDialog(
+                item = item,
+                onDismiss = { showDeleteDialog = false },
+                onConfirm = { deletedItem, reason ->
+                    showDeleteDialog = false
+                    onDelete(deletedItem, reason)
+                }
+            )
         }
     }
 }

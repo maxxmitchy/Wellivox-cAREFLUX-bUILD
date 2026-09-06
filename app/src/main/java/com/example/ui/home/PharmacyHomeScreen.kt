@@ -746,7 +746,7 @@ private fun HomeQuickActionButton(
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = title,
+                contentDescription = null,
                 tint = CarefluxTheme.colors.primary,
                 modifier = Modifier.size(20.dp)
             )

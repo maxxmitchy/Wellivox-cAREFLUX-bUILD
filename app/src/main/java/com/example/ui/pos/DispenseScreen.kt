@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Warning
@@ -245,13 +247,21 @@ fun DispenseScreen(
                         onClearCart()
                         showClearCartConfirmDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.error)
+                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.error),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                        .testTag("confirm_clear_cart_dialog_button")
                 ) {
-                    Text("Clear Cart")
+                    Text("Clear Cart", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearCartConfirmDialog = false }) {
+                TextButton(
+                    onClick = { showClearCartConfirmDialog = false },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                        .testTag("cancel_clear_cart_dialog_button")
+                ) {
                     Text("Cancel")
                 }
             }
@@ -1060,7 +1070,7 @@ private fun DispenseEmptyState(
  * Zone B: Cart Item Row with 48dp Touch Targets.
  */
 @Composable
-private fun DispenseCartItemRow(
+internal fun DispenseCartItemRow(
     item: CartItem,
     onIncreaseQuantity: () -> Unit,
     onDecreaseQuantity: () -> Unit,
@@ -1126,11 +1136,11 @@ private fun DispenseCartItemRow(
                             modifier = Modifier.size(32.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "-",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = CarefluxTheme.colors.onSecondaryContainer
+                                Icon(
+                                    imageVector = Icons.Filled.Remove,
+                                    contentDescription = "Decrease quantity for ${item.inventoryItem.name}",
+                                    tint = CarefluxTheme.colors.onSecondaryContainer,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -1160,11 +1170,11 @@ private fun DispenseCartItemRow(
                             modifier = Modifier.size(32.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "+",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (!isAtMaxStock) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.4f)
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = "Increase quantity for ${item.inventoryItem.name}",
+                                    tint = if (!isAtMaxStock) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.4f),
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -1178,7 +1188,7 @@ private fun DispenseCartItemRow(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.DeleteOutline,
-                            contentDescription = "Remove item",
+                            contentDescription = "Remove ${item.inventoryItem.name} from cart",
                             tint = CarefluxTheme.colors.error,
                             modifier = Modifier.size(20.dp)
                         )
@@ -2181,13 +2191,21 @@ fun AddToCartDialog(
                         onConfirm(confirmedItem, qParsed)
                     }
                 },
-                enabled = errorMessage == null
+                enabled = errorMessage == null,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                    .testTag("confirm_add_to_cart_dialog_button")
             ) {
-                Text("Add")
+                Text("Add to Cart")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                    .testTag("cancel_add_to_cart_dialog_button")
+            ) {
                 Text("Cancel")
             }
         }

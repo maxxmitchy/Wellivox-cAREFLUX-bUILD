@@ -58,7 +58,7 @@ fun CarefluxSearchField(
         ) {
             Icon(
                 imageVector = Icons.Filled.Search,
-                contentDescription = "Search icon",
+                contentDescription = null,
                 tint = CarefluxTheme.colors.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
@@ -92,12 +92,12 @@ fun CarefluxSearchField(
                 IconButton(
                     onClick = { onQueryChange("") },
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(48.dp)
                         .testTag("${testTag}_clear")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Clear,
-                        contentDescription = "Clear query",
+                        contentDescription = "Clear search",
                         tint = CarefluxTheme.colors.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
@@ -108,7 +108,9 @@ fun CarefluxSearchField(
                 Spacer(modifier = Modifier.width(4.dp))
                 IconButton(
                     onClick = onScanClick,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("${testTag}_scan")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.QrCodeScanner,

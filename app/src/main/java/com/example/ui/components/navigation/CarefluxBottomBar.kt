@@ -139,7 +139,7 @@ private fun CarefluxBottomTabItem(
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
-                contentDescription = title,
+                contentDescription = null,
                 tint = if (isActive) activeColor else inactiveColor,
                 modifier = Modifier.size(22.dp)
             )

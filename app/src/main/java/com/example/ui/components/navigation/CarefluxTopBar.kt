@@ -128,7 +128,7 @@ fun CarefluxTopBar(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ShoppingCart,
-                        contentDescription = "Cart",
+                        contentDescription = if (cartItemCount > 0) "Shopping cart, $cartItemCount items" else "Shopping cart",
                         tint = CarefluxTheme.colors.onSurface,
                         modifier = Modifier.size(18.dp)
                     )

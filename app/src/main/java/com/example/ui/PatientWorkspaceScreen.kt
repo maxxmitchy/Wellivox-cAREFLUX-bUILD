@@ -598,13 +598,42 @@ private fun PatientWorkspaceDetailSheet(
     medicationToDelete?.let { medication ->
         AlertDialog(
             onDismissRequest = { medicationToDelete = null },
-            title = { Text("Remove medication record?") },
-            text = { Text("Remove ${medication.medicationName} from this patient's medication records? This uses the existing deletion flow.") },
+            title = {
+                Text(
+                    text = "Remove Medication Record?",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Are you sure you want to remove ${medication.medicationName} from this patient's medication records? This record will be permanently deleted.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
             confirmButton = {
-                TextButton(onClick = { medicationToDelete = null; onDeleteMedication(medication) }, modifier = Modifier.height(48.dp)) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                Button(
+                    onClick = {
+                        medicationToDelete = null
+                        onDeleteMedication(medication)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("confirm_remove_medication_button")
+                ) {
+                    Text("Remove Record", fontWeight = FontWeight.Bold)
+                }
             },
             dismissButton = {
-                TextButton(onClick = { medicationToDelete = null }, modifier = Modifier.height(48.dp)) { Text("Cancel") }
+                TextButton(
+                    onClick = { medicationToDelete = null },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("cancel_remove_medication_button")
+                ) {
+                    Text("Cancel")
+                }
             }
         )
     }
@@ -612,15 +641,42 @@ private fun PatientWorkspaceDetailSheet(
     if (showDeleteConfirmation) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmation = false },
-            title = { Text("Delete patient?") },
-            text = { Text("This will use the existing patient deletion flow. Make sure you intend to remove ${patient.name.ifBlank { "this patient" }}.") },
+            title = {
+                Text(
+                    text = "Delete Patient Record?",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Are you sure you want to delete ${patient.name.ifBlank { "this patient" }}? All associated prescriptions and care notes will be removed from this workspace.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
             confirmButton = {
-                TextButton(onClick = { showDeleteConfirmation = false; onDelete() }, modifier = Modifier.height(48.dp)) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                Button(
+                    onClick = {
+                        showDeleteConfirmation = false
+                        onDelete()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("confirm_delete_patient_button")
+                ) {
+                    Text("Delete Patient", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirmation = false }, modifier = Modifier.height(48.dp)) { Text("Cancel") }
+                TextButton(
+                    onClick = { showDeleteConfirmation = false },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("cancel_delete_patient_button")
+                ) {
+                    Text("Cancel")
+                }
             }
         )
     }

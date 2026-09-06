@@ -38,6 +38,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -336,7 +337,7 @@ fun ReceiveStockDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Receiving...")
                 } else {
-                    Text("Confirm Receive")
+                    Text("Confirm Intake")
                 }
             }
         },
@@ -344,7 +345,9 @@ fun ReceiveStockDialog(
             TextButton(
                 onClick = onDismiss,
                 enabled = !isSubmitting,
-                modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                modifier = Modifier
+                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                    .testTag("cancel_receive_button")
             ) {
                 Text("Cancel")
             }
@@ -583,17 +586,24 @@ fun AdjustStockDialog(
                     }
                 },
                 enabled = isValid,
+                colors = if (isDeduction) {
+                    ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.error)
+                } else {
+                    ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary)
+                },
                 modifier = Modifier
                     .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
                     .testTag("confirm_adjust_button")
             ) {
-                Text("Confirm Adjustment")
+                Text(if (isDeduction) "Confirm Deduction" else "Confirm Addition")
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                modifier = Modifier
+                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                    .testTag("cancel_adjust_button")
             ) {
                 Text("Cancel")
             }
@@ -785,7 +795,9 @@ fun ReconcileStockDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                modifier = Modifier
+                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                    .testTag("cancel_reconcile_button")
             ) {
                 Text("Cancel")
             }
@@ -987,7 +999,87 @@ fun TransferStockDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                modifier = Modifier
+                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                    .testTag("cancel_transfer_button")
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+// =========================================================================
+// 5. DECOMMISSION / DELETION DIALOG (Standardized Destructive Dialog)
+// =========================================================================
+@Composable
+fun DeleteInventoryItemDialog(
+    item: com.example.data.InventoryItem,
+    onDismiss: () -> Unit,
+    onConfirm: (item: com.example.data.InventoryItem, reason: String) -> Unit
+) {
+    var reason by remember { mutableStateOf("Discontinued / Decommissioned from catalog") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Delete Inventory Product?",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Are you sure you want to delete ${item.name} (${item.dosage}) from the catalog?",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "This action will archive this product and record a catalog decommission ledger entry.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CarefluxTheme.colors.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = reason,
+                    onValueChange = { reason = it },
+                    label = { Text("Reason for Deletion *") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("delete_item_reason_field"),
+                    singleLine = false,
+                    maxLines = 3
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (reason.isNotBlank()) {
+                        onConfirm(item, reason.trim())
+                    }
+                },
+                enabled = reason.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.error),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                    .testTag("confirm_delete_inventory_button")
+            ) {
+                Text("Delete Product", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                    .testTag("cancel_delete_inventory_button")
             ) {
                 Text("Cancel")
             }
