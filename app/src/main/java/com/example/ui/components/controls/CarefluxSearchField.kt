@@ -91,7 +91,9 @@ fun CarefluxSearchField(
             if (query.isNotEmpty()) {
                 IconButton(
                     onClick = { onQueryChange("") },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier
+                        .size(32.dp)
+                        .testTag("${testTag}_clear")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Clear,

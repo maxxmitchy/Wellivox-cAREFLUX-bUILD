@@ -36,7 +36,13 @@ import com.example.data.communication.CommunicationDraftItem
 import com.example.data.communication.CommunicationLifecycleStep
 import com.example.data.communication.CommunicationStatus
 import com.example.ui.PharmacyViewModel
+import com.example.ui.components.status.ConnectivityBanner
+import com.example.ui.components.status.ConnectivityMode
+import com.example.ui.components.status.ConnectivityState
+import com.example.ui.components.status.resolveConnectivityMode
+import com.example.ui.theme.CarefluxTheme
 import com.example.util.TwilioMessagingManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -58,6 +64,38 @@ fun CommunicationWorkspaceScreen(
     val customers by viewModel.customers.collectAsState()
     val alerts by viewModel.customerAlerts.collectAsState()
     val medications by viewModel.customerMedications.collectAsState()
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
+    val lastSyncedTime by viewModel.lastSyncedTime.collectAsStateWithLifecycle()
+    val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
+
+    val pendingCommOutboxCount = remember(outboxRecords) {
+        outboxRecords.count { record ->
+            (record.status == "PENDING" || record.status == "IN_PROGRESS") &&
+            record.entityType == "OUTBOUND_MESSAGE"
+        }
+    }
+    val failedCommOutboxCount = remember(outboxRecords) {
+        outboxRecords.count { record ->
+            record.status == "FAILED" &&
+            record.entityType == "OUTBOUND_MESSAGE"
+        }
+    }
+
+    val connectivityState = remember(isOnline, syncState, pendingCommOutboxCount, failedCommOutboxCount, lastSyncedTime) {
+        ConnectivityState(
+            mode = resolveConnectivityMode(
+                isOnline = isOnline,
+                isSyncing = syncState is PharmacyViewModel.SyncState.Syncing,
+                hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
+                pendingCount = pendingCommOutboxCount,
+                failedCount = failedCommOutboxCount
+            ),
+            pendingCount = pendingCommOutboxCount,
+            failedCount = failedCommOutboxCount,
+            lastSyncedTime = lastSyncedTime,
+            errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null
+        )
+    }
 
     var activeTabMode by remember { mutableIntStateOf(0) } // 0 = Stepped Workflow, 1 = Approvals & Queue, 2 = Audit Log
     val snackbarHostState = remember { SnackbarHostState() }
@@ -67,42 +105,70 @@ fun CommunicationWorkspaceScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Workspace-level header only. The application shell owns the global
-            // Careflux TopBar, bottom navigation, connectivity state, and branch context.
+            // Workspace-level header adhering to Careflux operational shell hierarchy
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .background(CarefluxTheme.colors.surface)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
                     onClick = onNavigateBack,
-                    modifier = Modifier.testTag("comm_workspace_back_button")
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                        .testTag("comm_workspace_back_button")
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
+                Spacer(modifier = Modifier.width(4.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Communication Workspace",
-                        style = MaterialTheme.typography.titleLarge,
+                        text = "COMMUNICATION",
+                        style = CarefluxTheme.typography.taskStatus,
+                        color = CarefluxTheme.colors.primary,
                         fontWeight = FontWeight.Bold
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Branch: ${currentBranchName?.takeIf { it.isNotBlank() } ?: "Location unavailable"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "Communication Workspace",
+                        style = CarefluxTheme.typography.screenTitle,
+                        fontWeight = FontWeight.Bold,
+                        color = CarefluxTheme.colors.onSurface
+                    )
+                    val displayBranch = currentBranchName?.takeIf { it.isNotBlank() && !it.startsWith("BRANCH_") } ?: "Careflux Pharmacy"
+                    Text(
+                        text = "${drafts.size} draft${if (drafts.size == 1) "" else "s"} • $displayBranch",
+                        style = CarefluxTheme.typography.metadata,
+                        color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
-                IconButton(
+                Button(
                     onClick = {
                         viewModel.startNewCommunication()
                         activeTabMode = 0
                     },
-                    modifier = Modifier.testTag("comm_workspace_new_message_btn")
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                        .testTag("comm_workspace_new_message_btn"),
+                    contentPadding = PaddingValues(horizontal = 14.dp)
                 ) {
-                    Icon(Icons.Default.AddComment, contentDescription = "New Message")
+                    Icon(Icons.Default.AddComment, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("New Message", style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Bold))
                 }
+            }
+
+            // Contextual Truthful Sync / Connectivity Banner
+            if (connectivityState.mode != ConnectivityMode.SYNCED) {
+                ConnectivityBanner(
+                    state = connectivityState,
+                    onRetryClick = { viewModel.triggerImmediateSync() },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    testTag = "communication_connectivity_banner"
+                )
             }
 
             // Mode Selector: Stepped Workflow, Approval Hub, Full Audit Log
@@ -1444,7 +1510,7 @@ fun SendDispatchView(
 
                 Text(
                     text = if (isOnline) {
-                        "Clicking dispatch will transmit this message immediately through the Careflux Multi-Channel Gateway (${draft.channel})."
+                        "Clicking dispatch will transmit this message immediately through the Careflux Multi-Channel Gateway (${draft.channel}). Delivery is verified separately after carrier acknowledgment; dispatch does not claim confirmed delivery."
                     } else {
                         "Device is currently offline. Clicking queue will durably store the message in Room and the local Outbox. The system will NEVER claim this message was sent until network transmission completes."
                     },

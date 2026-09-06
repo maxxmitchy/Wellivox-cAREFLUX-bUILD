@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -61,6 +62,10 @@ import com.example.data.InventoryBatch
 import com.example.data.InventoryItem
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.controls.CarefluxSearchField
+import com.example.ui.components.status.ConnectivityBanner
+import com.example.ui.components.status.ConnectivityMode
+import com.example.ui.components.status.ConnectivityState
+import com.example.ui.components.status.resolveConnectivityMode
 import com.example.ui.theme.CarefluxTheme
 
 /**
@@ -87,6 +92,38 @@ fun InventoryWorkspace(
     val destinationBranches by viewModel.allBranches.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val branchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
+    val lastSyncedTime by viewModel.lastSyncedTime.collectAsStateWithLifecycle()
+    val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
+
+    val pendingInventoryOutboxCount = remember(outboxRecords) {
+        outboxRecords.count { record ->
+            (record.status == "PENDING" || record.status == "IN_PROGRESS") &&
+            (record.entityType == "INVENTORY" || record.entityType == "INVENTORY_BATCH")
+        }
+    }
+    val failedInventoryOutboxCount = remember(outboxRecords) {
+        outboxRecords.count { record ->
+            record.status == "FAILED" &&
+            (record.entityType == "INVENTORY" || record.entityType == "INVENTORY_BATCH")
+        }
+    }
+
+    val connectivityState = remember(isOnline, syncState, pendingInventoryOutboxCount, failedInventoryOutboxCount, lastSyncedTime) {
+        ConnectivityState(
+            mode = resolveConnectivityMode(
+                isOnline = isOnline,
+                isSyncing = syncState is PharmacyViewModel.SyncState.Syncing,
+                hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
+                pendingCount = pendingInventoryOutboxCount,
+                failedCount = failedInventoryOutboxCount
+            ),
+            pendingCount = pendingInventoryOutboxCount,
+            failedCount = failedInventoryOutboxCount,
+            lastSyncedTime = lastSyncedTime,
+            errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null
+        )
+    }
 
     // Local workspace filters and search state (persisted across navigation)
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -215,20 +252,27 @@ fun InventoryWorkspace(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "INVENTORY & STOCK",
+                        style = CarefluxTheme.typography.taskStatus,
+                        color = CarefluxTheme.colors.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Stock Inventory",
                         style = CarefluxTheme.typography.screenTitle,
-                        fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
                         color = CarefluxTheme.colors.onSurface
                     )
+                    val displayBranch = branchName?.takeIf { it.isNotBlank() && !it.startsWith("BRANCH_") } ?: "Branch"
                     Text(
-                        text = "${inventory.size} items in ${branchName?.ifBlank { "Branch" } ?: "Branch"}",
+                        text = "${inventory.size} items in $displayBranch",
                         style = CarefluxTheme.typography.metadata,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
@@ -237,9 +281,11 @@ fun InventoryWorkspace(
                 Button(
                     onClick = onAddNewProduct,
                     shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
                     modifier = Modifier
                         .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                        .testTag("add_medicine_button")
+                        .testTag("add_medicine_button"),
+                    contentPadding = PaddingValues(horizontal = 14.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -247,34 +293,14 @@ fun InventoryWorkspace(
                 }
             }
 
-            // Truthful Offline Notice (if disconnected)
-            if (!isOnline) {
-                Surface(
-                    color = Color(0xFFFEF3C7),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 2.dp),
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, Color(0xFFFCD34D))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CloudOff,
-                            contentDescription = null,
-                            tint = Color(0xFFB45309),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Working offline. Stock adjustments save locally and queue for sync.",
-                            style = CarefluxTheme.typography.metadata,
-                            color = Color(0xFF92400E)
-                        )
-                    }
-                }
+            // Contextual Truthful Sync / Connectivity Banner
+            if (connectivityState.mode != ConnectivityMode.SYNCED) {
+                ConnectivityBanner(
+                    state = connectivityState,
+                    onRetryClick = { viewModel.triggerImmediateSync() },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    testTag = "inventory_connectivity_banner"
+                )
             }
 
             // -------------------------------------------------------------
