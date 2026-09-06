@@ -1514,6 +1514,7 @@ fun PharmacyRootScreen(
                 when (activeTab) {
                     "home" -> PharmacyHomeScreen(
                         viewModel = viewModel,
+                        connectivityStateOverride = connectivityState,
                         onNavigateToTab = { tab, subTab ->
                             activeTab = tab
                             if (!subTab.isNullOrBlank()) {
@@ -1621,7 +1622,7 @@ fun PharmacyRootScreen(
                     "analytics" -> com.example.ui.AnalyticsTab(viewModel = viewModel, isUserAdmin = isUserAdmin)
                     "communication_workspace" -> com.example.ui.communication.CommunicationWorkspaceScreen(
                         viewModel = viewModel,
-                        onNavigateBack = { activeTab = "dashboard" }
+                        onNavigateBack = { activeTab = "home" }
                     )
                     "customer_engagement" -> com.example.ui.CustomerEngagementTab(
                         viewModel = viewModel,

@@ -53,7 +53,7 @@ fun CommunicationWorkspaceScreen(
     val smsLogs by viewModel.smsLogs.collectAsState()
     val isOnline by viewModel.isOnline.collectAsState()
     val isMessagingEnabled by viewModel.isMessagingEnabled.collectAsState()
-    val currentBranch = viewModel.getActiveBranchId().ifBlank { "Main Branch" }
+    val currentBranchName by viewModel.currentPharmacistBranchName.collectAsState()
     val pharmacistName by viewModel.currentPharmacistName.collectAsState()
     val customers by viewModel.customers.collectAsState()
     val alerts by viewModel.customerAlerts.collectAsState()
@@ -65,71 +65,46 @@ fun CommunicationWorkspaceScreen(
     var selectedAuditItem by remember { mutableStateOf<OutboundSmsLog?>(null) }
     var selectedDraftDetail by remember { mutableStateOf<CommunicationDraftItem?>(null) }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "Communication Workspace",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "Branch: $currentBranch",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isOnline) Color(0xFF10B981) else Color(0xFFF59E0B))
-                            )
-                            Text(
-                                text = if (isOnline) "Live Gateway Ready" else "Offline / Outbox Mode",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isOnline) Color(0xFF059669) else Color(0xFFD97706),
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier.testTag("comm_workspace_back_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            viewModel.startNewCommunication()
-                            activeTabMode = 0
-                        },
-                        modifier = Modifier.testTag("comm_workspace_new_message_btn")
-                    ) {
-                        Icon(Icons.Default.AddComment, contentDescription = "New Message")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Workspace-level header only. The application shell owns the global
+            // Careflux TopBar, bottom navigation, connectivity state, and branch context.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onNavigateBack,
+                    modifier = Modifier.testTag("comm_workspace_back_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Communication Workspace",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Branch: ${currentBranchName?.takeIf { it.isNotBlank() } ?: "Location unavailable"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        viewModel.startNewCommunication()
+                        activeTabMode = 0
+                    },
+                    modifier = Modifier.testTag("comm_workspace_new_message_btn")
+                ) {
+                    Icon(Icons.Default.AddComment, contentDescription = "New Message")
+                }
+            }
+
             // Mode Selector: Stepped Workflow, Approval Hub, Full Audit Log
             PrimaryTabRow(
                 selectedTabIndex = activeTabMode,
@@ -229,6 +204,12 @@ fun CommunicationWorkspaceScreen(
                 }
             }
         }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp)
+        )
     }
 
     // Detail Dialog for Audit Log
