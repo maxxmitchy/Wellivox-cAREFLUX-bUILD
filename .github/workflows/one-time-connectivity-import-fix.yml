@@ -1,0 +1,36 @@
+name: One-time connectivity import fix
+on:
+  push:
+    branches:
+      - uiux-07-09-production-hardening
+permissions:
+  contents: write
+jobs:
+  patch:
+    if: github.event.head_commit.message != 'chore: restore normal CI after connectivity import fix'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add missing imports
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          files = [
+              Path('app/src/main/java/com/example/MainActivity.kt'),
+              Path('app/src/main/java/com/example/ui/PatientWorkspaceScreen.kt'),
+          ]
+          for p in files:
+              s = p.read_text()
+              line = 'import com.example.ui.components.status.resolveConnectivityMode\n'
+              if line not in s:
+                  marker = 'import com.example.ui.components.status.ConnectivityState\n'
+                  if marker not in s:
+                      raise SystemExit(f'marker missing in {p}')
+                  s = s.replace(marker, marker + line, 1)
+                  p.write_text(s)
+          PY
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add app/src/main/java/com/example/MainActivity.kt app/src/main/java/com/example/ui/PatientWorkspaceScreen.kt
+          git commit -m 'fix: import shared connectivity resolver'
+          git push
