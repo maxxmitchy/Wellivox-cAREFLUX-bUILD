@@ -149,6 +149,8 @@ class PhaseBFinalPolishAccessibilityDialogTest {
         }
 
         composeTestRule.onNodeWithText("Delete Inventory Product?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("This permanently removes this product from the branch inventory. The deletion and your reason will be recorded in the audit trail.").assertIsDisplayed()
+        composeTestRule.onNodeWithText("This action will archive this product and record a catalog decommission ledger entry.").assertDoesNotExist()
         composeTestRule.onNodeWithTag("cancel_delete_inventory_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("cancel_delete_inventory_button").assertTextEquals("Cancel")
         composeTestRule.onNodeWithTag("confirm_delete_inventory_button").assertIsDisplayed()

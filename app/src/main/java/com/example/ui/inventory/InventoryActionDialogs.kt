@@ -1042,7 +1042,7 @@ fun DeleteInventoryItemDialog(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "This action will archive this product and record a catalog decommission ledger entry.",
+                    text = "This permanently removes this product from the branch inventory. The deletion and your reason will be recorded in the audit trail.",
                     style = MaterialTheme.typography.bodySmall,
                     color = CarefluxTheme.colors.onSurfaceVariant
                 )
