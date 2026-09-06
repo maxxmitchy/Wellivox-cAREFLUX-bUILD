@@ -35,6 +35,9 @@ import com.example.data.ClinicalIntervention
 import com.example.data.Customer
 import com.example.data.CustomerMedication
 import com.example.data.InventoryItem
+import com.example.ui.components.status.ConnectivityBanner
+import com.example.ui.components.status.ConnectivityMode
+import com.example.ui.components.status.ConnectivityState
 import com.example.ui.theme.SlateBackgroundLight
 import com.example.ui.theme.SlateBorderLight
 import com.example.ui.theme.SlateTextMedium
@@ -84,6 +87,34 @@ fun PatientWorkspaceScreen(
     }
     val mutationState by viewModel.patientMutationState.collectAsStateWithLifecycle()
     val externalLookupState by viewModel.externalLookupState.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
+    val lastSyncedTime by viewModel.lastSyncedTime.collectAsStateWithLifecycle()
+    val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
+
+    val pendingCustomerOutboxCount = remember(outboxRecords) {
+        outboxRecords.count { record ->
+            (record.status == "PENDING" || record.status == "FAILED" || record.status == "IN_PROGRESS") &&
+            (record.entityType == "CUSTOMER" || record.entityType == "CUSTOMER_MEDICATION" || record.entityType == "INTERVENTION")
+        }
+    }
+
+    val connectivityState = remember(isOnline, syncState, lastSyncedTime, pendingCustomerOutboxCount) {
+        val mode = when {
+            !isOnline -> ConnectivityMode.OFFLINE
+            syncState is PharmacyViewModel.SyncState.Error -> ConnectivityMode.SYNC_ERROR
+            syncState is PharmacyViewModel.SyncState.Syncing -> ConnectivityMode.SYNCING
+            pendingCustomerOutboxCount > 0 -> ConnectivityMode.PENDING_UPLOAD
+            else -> ConnectivityMode.SYNCED
+        }
+        ConnectivityState(
+            mode = mode,
+            pendingCount = pendingCustomerOutboxCount,
+            lastSyncedTime = lastSyncedTime,
+            errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null
+        )
+    }
+
     val now = System.currentTimeMillis()
     val horizon = 7L * 24L * 60L * 60L * 1000L
 
@@ -202,6 +233,15 @@ fun PatientWorkspaceScreen(
             PatientFilterChip("Attention $attentionCount", filter == PatientFilter.ATTENTION, { filter = PatientFilter.ATTENTION }, "patient_filter_attention")
             PatientFilterChip("Refills $refillCount", filter == PatientFilter.REFILLS, { filter = PatientFilter.REFILLS }, "patient_filter_refills")
             PatientFilterChip("Follow-ups $followUpCount", filter == PatientFilter.FOLLOW_UP, { filter = PatientFilter.FOLLOW_UP }, "patient_filter_followups")
+        }
+
+        if (connectivityState.mode != ConnectivityMode.SYNCED) {
+            Spacer(Modifier.height(6.dp))
+            ConnectivityBanner(
+                state = connectivityState,
+                onRetryClick = { viewModel.triggerImmediateSync() },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         PatientMutationLifecycleBanner(state = mutationState, onDismiss = { viewModel.clearPatientMutationState() })
