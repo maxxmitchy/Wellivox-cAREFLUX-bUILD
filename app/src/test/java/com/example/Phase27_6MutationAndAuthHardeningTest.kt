@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.example.data.ClinicalIntervention
@@ -13,10 +14,9 @@ import com.example.data.Receipt
 import com.example.data.sync.SyncOutboxRecord
 import com.example.ui.PharmacyViewModel
 import com.example.work.CloudSyncWorker
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -27,6 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class Phase27_6MutationAndAuthHardeningTest {
@@ -69,12 +70,11 @@ class Phase27_6MutationAndAuthHardeningTest {
     fun testAuthenticatedNonAdminNullBranchBlocksOutbox() = runBlocking {
         val dao = db.pharmacyDao()
 
-        // Set up user credentials in app_settings with blank branchId
         context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
             .edit()
             .putString("cached_uid", "USER_NON_ADMIN")
             .putString("cached_role", "Pharmacist")
-            .putString("cached_branch_id", "") // Unknown / missing branch
+            .putString("cached_branch_id", "")
             .apply()
 
         val record = SyncOutboxRecord(
@@ -110,12 +110,12 @@ class Phase27_6MutationAndAuthHardeningTest {
             .edit()
             .putString("cached_uid", "USER_STAFF")
             .putString("cached_role", "Pharmacist")
-            .putString("cached_branch_id", "BRANCH_B") // Staff active in BRANCH_B
+            .putString("cached_branch_id", "BRANCH_B")
             .apply()
 
         val record = SyncOutboxRecord(
             id = 102,
-            branchId = "BRANCH_A", // Record belongs to BRANCH_A
+            branchId = "BRANCH_A",
             entityType = "INVENTORY",
             entityId = "102",
             operationType = "UPSERT",
@@ -167,12 +167,11 @@ class Phase27_6MutationAndAuthHardeningTest {
         val allRecords = dao.getOutboxRecordsForBranch("BRANCH_REMOTE").first()
         val processed = allRecords.find { it.id == 103 }
         assertNotNull(processed)
-        // System admin must not be BLOCKED due to branch mismatch
         assertNotEquals("System Admin must not be blocked for cross-branch record", "BLOCKED", processed?.status)
     }
 
     @Test
-    fun testDeleteMutationsCreateDurableDeleteOutboxRecords() = runBlocking {
+    fun testDeleteMutationsCreateDurableDeleteOutboxRecords() {
         val dao = db.pharmacyDao()
 
         context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
@@ -201,13 +200,22 @@ class Phase27_6MutationAndAuthHardeningTest {
         )
         dao.insertCustomerAndOutbox(customer, outboxInsert)
 
-        // Delete customer via ViewModel and await its completion callback.
-        // A fixed main-looper idle is not a synchronization boundary for viewModelScope work.
+        // Room suspend work resumes on the Robolectric main looper. Do not block that
+        // looper with runBlocking; explicitly pump it until the operation's callback
+        // provides the synchronization boundary or the bounded timeout expires.
         val completion = CompletableDeferred<Pair<Boolean, String>>()
         vm.deleteCustomer(customer) { ok, message ->
             completion.complete(ok to message)
         }
-        val result = withTimeout(5_000) { completion.await() }
+
+        val deadlineNanos = System.nanoTime() + 5_000_000_000L
+        val mainLooper = shadowOf(Looper.getMainLooper())
+        while (!completion.isCompleted && System.nanoTime() < deadlineNanos) {
+            mainLooper.idle()
+            Thread.yield()
+        }
+        assertTrue("Patient deletion callback timed out", completion.isCompleted)
+        val result = completion.getCompleted()
         assertTrue("Patient deletion must complete successfully: ${result.second}", result.first)
 
         val outboxRecords = dao.getOutboxRecordsForBranch("BRANCH_TEST").first()
@@ -223,7 +231,7 @@ class Phase27_6MutationAndAuthHardeningTest {
         val dao = db.pharmacyDao()
 
         val invalidOutbox = SyncOutboxRecord(
-            branchId = "", // Missing branchId lineage triggers DAO transaction throw
+            branchId = "",
             entityType = "CUSTOMER",
             entityId = "606",
             operationType = "UPSERT",
@@ -252,7 +260,6 @@ class Phase27_6MutationAndAuthHardeningTest {
     @Test
     fun testDirectFirestoreSyncNoOpVerification() = runBlocking {
         val vm = PharmacyViewModel(ApplicationProvider.getApplicationContext())
-        // Proves syncEntityToFirestore executes harmlessly without direct unbuffered Firestore writes
         vm.syncEntityToFirestore("branch_inventory", "999", mapOf("testKey" to "testVal"))
     }
 }
