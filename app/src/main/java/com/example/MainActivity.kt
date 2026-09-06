@@ -754,18 +754,23 @@ fun PharmacyRootScreen(
 
             val pendingOutboxCount = remember(outboxRecords) {
                 outboxRecords.count { record ->
-                    record.status == "PENDING" || record.status == "FAILED" || record.status == "IN_PROGRESS"
+                    record.status == "PENDING" || record.status == "IN_PROGRESS"
                 }
             }
-            val connectivityState = remember(isOnline, syncState, pendingOutboxCount, lastSyncedTime) {
+            val failedOutboxCount = remember(outboxRecords) {
+                outboxRecords.count { record -> record.status == "FAILED" }
+            }
+            val connectivityState = remember(isOnline, syncState, pendingOutboxCount, failedOutboxCount, lastSyncedTime) {
                 ConnectivityState(
                     mode = resolveConnectivityMode(
                         isOnline = isOnline,
                         isSyncing = syncState is PharmacyViewModel.SyncState.Syncing,
                         hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
-                        pendingCount = pendingOutboxCount
+                        pendingCount = pendingOutboxCount,
+                        failedCount = failedOutboxCount
                     ),
                     pendingCount = pendingOutboxCount,
+                    failedCount = failedOutboxCount,
                     lastSyncedTime = lastSyncedTime,
                     errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null
                 )

@@ -95,12 +95,18 @@ fun PatientWorkspaceScreen(
 
     val pendingCustomerOutboxCount = remember(outboxRecords) {
         outboxRecords.count { record ->
-            (record.status == "PENDING" || record.status == "FAILED" || record.status == "IN_PROGRESS") &&
+            (record.status == "PENDING" || record.status == "IN_PROGRESS") &&
+            (record.entityType == "CUSTOMER" || record.entityType == "CUSTOMER_MEDICATION" || record.entityType == "INTERVENTION")
+        }
+    }
+    val failedCustomerOutboxCount = remember(outboxRecords) {
+        outboxRecords.count { record ->
+            record.status == "FAILED" &&
             (record.entityType == "CUSTOMER" || record.entityType == "CUSTOMER_MEDICATION" || record.entityType == "INTERVENTION")
         }
     }
 
-    val connectivityState = remember(isOnline, syncState, lastSyncedTime, pendingCustomerOutboxCount) {
+    val connectivityState = remember(isOnline, syncState, lastSyncedTime, pendingCustomerOutboxCount, failedCustomerOutboxCount) {
         val mode = when {
             !isOnline -> ConnectivityMode.OFFLINE
             syncState is PharmacyViewModel.SyncState.Error -> ConnectivityMode.SYNC_ERROR

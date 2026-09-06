@@ -56,6 +56,7 @@ enum class ConnectivityMode {
 data class ConnectivityState(
     val mode: ConnectivityMode = ConnectivityMode.SYNCED,
     val pendingCount: Int = 0,
+    val failedCount: Int = 0,
     val lastSyncedTime: Long = 0L,
     val errorMessage: String? = null
 )
@@ -69,10 +70,11 @@ fun resolveConnectivityMode(
     isOnline: Boolean,
     isSyncing: Boolean,
     hasSyncError: Boolean,
-    pendingCount: Int
+    pendingCount: Int,
+    failedCount: Int = 0
 ): ConnectivityMode = when {
     !isOnline -> ConnectivityMode.OFFLINE
-    hasSyncError -> ConnectivityMode.SYNC_ERROR
+    hasSyncError || failedCount > 0 -> ConnectivityMode.SYNC_ERROR
     isSyncing -> ConnectivityMode.SYNCING
     pendingCount > 0 -> ConnectivityMode.PENDING_UPLOAD
     else -> ConnectivityMode.SYNCED
@@ -90,7 +92,7 @@ fun ConnectivityBadge(
         ConnectivityMode.SYNCING -> Triple(CarefluxTheme.colors.syncSyncing, CarefluxTheme.colors.syncSyncingContainer, "Syncing...")
         ConnectivityMode.OFFLINE -> Triple(CarefluxTheme.colors.syncOffline, CarefluxTheme.colors.syncOfflineContainer, if (state.pendingCount > 0) "Offline (${state.pendingCount})" else "Offline")
         ConnectivityMode.SYNC_DELAYED -> Triple(CarefluxTheme.colors.syncDelayed, CarefluxTheme.colors.syncDelayedContainer, "Sync Delayed")
-        ConnectivityMode.SYNC_ERROR -> Triple(CarefluxTheme.colors.syncError, CarefluxTheme.colors.syncErrorContainer, "Sync Error")
+        ConnectivityMode.SYNC_ERROR -> Triple(CarefluxTheme.colors.syncError, CarefluxTheme.colors.syncErrorContainer, if (state.failedCount > 0) "${state.failedCount} Failed" else "Sync Error")
         ConnectivityMode.PENDING_UPLOAD -> Triple(CarefluxTheme.colors.syncPendingUpload, CarefluxTheme.colors.syncPendingUploadContainer, "${state.pendingCount} Queued")
     }
 
@@ -147,7 +149,9 @@ fun ConnectivityBanner(
                 CarefluxTheme.colors.errorContainer,
                 CarefluxTheme.colors.errorBorder,
                 "Sync needs attention",
-                state.errorMessage?.takeIf { it.isNotBlank() } ?: "Cloud synchronization failed. Your local changes remain preserved. Retry when ready.",
+                state.errorMessage?.takeIf { it.isNotBlank() }
+                    ?: if (state.failedCount > 0) "${state.failedCount} changes could not be synchronized. Your local changes remain preserved. Retry when ready."
+                    else "Cloud synchronization failed. Your local changes remain preserved. Retry when ready.",
                 Icons.Filled.ErrorOutline
             )
             ConnectivityMode.PENDING_UPLOAD -> Quint(
