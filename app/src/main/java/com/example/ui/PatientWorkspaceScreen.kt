@@ -153,6 +153,21 @@ fun PatientWorkspaceScreen(
                 focusedContainerColor = TealSurface
             )
         )
+        val cleanPhone = query.filter(Char::isDigit)
+        if (cleanPhone.length >= 10) {
+            Spacer(Modifier.height(6.dp))
+            Button(
+                onClick = { viewModel.checkAndAutoSyncExternalPatientByPhone(query) },
+                modifier = Modifier.height(48.dp).testTag("explicit_external_lookup_button"),
+                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                contentPadding = PaddingValues(horizontal = 14.dp)
+            ) {
+                Icon(Icons.Filled.CloudDownload, contentDescription = "External patient lookup")
+                Spacer(Modifier.width(6.dp))
+                Text("Lookup external registry")
+            }
+        }
+
         Spacer(Modifier.height(10.dp))
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -383,11 +398,24 @@ private fun PatientWorkspaceDetailSheet(
                 Column(Modifier.weight(1f)) {
                     Text(patient.name.ifBlank { "Unnamed patient" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     if (patient.phoneNumber.isNotBlank()) Text(patient.phoneNumber, color = SlateTextMedium)
+                    if (patient.age > 0 || patient.gender.isNotBlank()) {
+                        val demographics = listOfNotNull(
+                            patient.age.takeIf { it > 0 }?.let { "$it yrs" },
+                            patient.gender.takeIf { it.isNotBlank() }
+                        ).joinToString(" • ")
+                        if (demographics.isNotBlank()) Text(demographics, color = SlateTextMedium)
+                    }
                 }
                 IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, contentDescription = "Close patient details") }
             }
             Spacer(Modifier.height(14.dp))
             if (refillAttention) { PatientStatusBadge(Icons.Filled.CalendarMonth, "Refill attention"); Spacer(Modifier.height(10.dp)) }
+            if (patient.allergies.isNotBlank()) {
+                Text("Allergies", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text(patient.allergies, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(12.dp))
+            }
             if (patient.notes.isNotBlank()) {
                 Text("Notes", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp)); Text(patient.notes); Spacer(Modifier.height(12.dp))
