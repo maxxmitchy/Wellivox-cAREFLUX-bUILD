@@ -169,6 +169,13 @@ fun PatientWorkspaceScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
+                Text(
+                    "PATIENT CARE",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TealPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(2.dp))
                 Text("Patients", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
                     if (customers.isEmpty()) "Manage medicines, refills and follow-ups"
@@ -191,11 +198,30 @@ fun PatientWorkspaceScreen(
         }
 
         Spacer(Modifier.height(12.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth().testTag("patient_workspace_overview"),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = TealSurface),
+            border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.7f))
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                PatientOverviewMetric("Patients", customers.size.toString())
+                PatientOverviewMetric("Attention", attentionCount.toString())
+                PatientOverviewMetric("Refills", refillCount.toString())
+                PatientOverviewMetric("Follow-ups", followUpCount.toString())
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().height(56.dp).testTag("patient_workspace_search"),
+            modifier = Modifier.fillMaxWidth().height(60.dp).testTag("patient_workspace_search"),
             singleLine = true,
+            label = { Text("Find a patient") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search patients") },
             trailingIcon = {
                 if (query.isNotEmpty()) {
@@ -204,7 +230,7 @@ fun PatientWorkspaceScreen(
                     }
                 }
             },
-            placeholder = { Text("Search name, phone or medication") },
+            placeholder = { Text("Name, phone number, or medication") },
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 unfocusedBorderColor = SlateBorderLight,
@@ -304,6 +330,15 @@ fun PatientWorkspaceScreen(
 }
 
 private enum class PatientFilter { ALL, ATTENTION, REFILLS, FOLLOW_UP }
+
+@Composable
+private fun PatientOverviewMetric(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleMedium, color = TealPrimary, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(2.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = SlateTextMedium, maxLines = 1)
+    }
+}
 
 @Composable
 private fun PatientFilterChip(label: String, selected: Boolean, onClick: () -> Unit, tag: String) {
@@ -540,10 +575,7 @@ private fun PatientWorkspaceDetailSheet(
                                 )
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(
-                                    onClick = { medicationToDelete = medication },
-                                    modifier = Modifier.height(48.dp)
-                                ) {
+                                TextButton(onClick = { medicationToDelete = medication }, modifier = Modifier.height(48.dp)) {
                                     Text("Remove", color = MaterialTheme.colorScheme.error)
                                 }
                             }
@@ -611,13 +643,7 @@ private fun PatientWorkspaceDetailSheet(
             title = { Text("Remove medication record?") },
             text = { Text("Remove ${medication.medicationName} from this patient's medication records? This uses the existing deletion flow.") },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        medicationToDelete = null
-                        onDeleteMedication(medication)
-                    },
-                    modifier = Modifier.height(48.dp)
-                ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { medicationToDelete = null; onDeleteMedication(medication) }, modifier = Modifier.height(48.dp)) { Text("Remove", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(onClick = { medicationToDelete = null }, modifier = Modifier.height(48.dp)) { Text("Cancel") }
