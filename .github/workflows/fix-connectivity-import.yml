@@ -1,0 +1,28 @@
+name: One-time connectivity import fix
+
+on:
+  push:
+    branches:
+      - uiux-07-09-production-hardening
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: uiux-07-09-production-hardening
+          fetch-depth: 0
+      - name: Fix import
+        run: |
+          set -euo pipefail
+          sed -i 's/import androidx.compose.ui.clip/import androidx.compose.ui.draw.clip/' app/src/main/java/com/example/ui/components/status/ConnectivityStatus.kt
+          rm .github/workflows/fix-connectivity-import.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/java/com/example/ui/components/status/ConnectivityStatus.kt .github/workflows/fix-connectivity-import.yml
+          git commit -m "fix: correct connectivity clip import"
+          git push origin HEAD:uiux-07-09-production-hardening
