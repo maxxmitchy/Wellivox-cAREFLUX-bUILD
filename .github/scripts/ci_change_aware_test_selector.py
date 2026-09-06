@@ -40,7 +40,10 @@ DOMAIN_SUITES = {
         "com.example.Phase26OfflineAndTenantSecurityTest",
         "com.example.BranchSecurityAndSequencingTest",
     ],
-    "UI": ["com.example.GreetingScreenshotTest"],
+    "UI": [
+        "com.example.GreetingScreenshotTest",
+        "com.example.ConnectivityStatusTest",
+    ],
     "PHASE_27_19A": [
         "com.example.Phase27_19MessagingTransportArchitectureTest",
         "com.example.Phase27_18CommunicationArchitectureTest",
@@ -62,7 +65,7 @@ PATTERNS = {
     "INVENTORY": ["*Inventory*", "*inventory*", "*Batch*", "*batch*", "*Stock*", "*stock*", "*Outbox*", "*outbox*", "*Sync*", "*sync*", "app/src/main/java/com/example/ui/inventory/*"],
     "FINANCIAL": ["*Financial*", "*financial*", "*Ledger*", "*ledger*", "*Payment*", "*payment*", "*Pos*", "*pos*", "*POS*", "*Commerce*", "*commerce*", "*Dispense*", "*dispense*"],
     "PATIENTS_CLINICAL": ["*Customer*", "*customer*", "*Patient*", "*patient*", "*Clinical*", "*clinical*", "*Alert*", "*alert*", "app/src/main/java/com/example/ui/CustomersTab.kt", "app/src/main/java/com/example/data/Customer.kt", "app/src/main/java/com/example/data/CustomerMedication.kt", "app/src/main/java/com/example/data/ClinicalIntervention.kt", "app/src/main/java/com/example/data/CustomerAlert.kt"],
-    "UI": ["app/src/main/java/com/example/ui/*", "app/src/main/java/com/example/ui/theme/*", "app/src/main/java/com/example/MainActivity.kt", "app/src/test/java/com/example/*ScreenshotTest.kt"],
+    "UI": ["app/src/main/java/com/example/ui/*", "app/src/main/java/com/example/ui/theme/*", "app/src/main/java/com/example/MainActivity.kt", "app/src/test/java/com/example/*ScreenshotTest.kt", "app/src/main/java/com/example/ui/components/status/*", "app/src/test/java/com/example/ConnectivityStatusTest.kt"],
     "PHASE_27_19A": ["*Phase27_19*", "*Phase27_18*", "*transport*", "*Transport*", "*communication*", "*Communication*", "app/src/main/java/com/example/communication/*", "app/src/main/java/com/example/ui/communication/*"],
     "PHASE_27_21": ["*Phase27_21*", "*Phase27_20*", "*expiry*", "*Expiry*", "*briefing*", "*Briefing*", "app/src/main/java/com/example/ai/*"],
     "PHASE_27_22": ["*Phase27_22*", "*ExternalMessaging*", "*external*", "*Twilio*", "*Infobip*", "*AfricasTalking*", "*sms*", "*Sms*"],
