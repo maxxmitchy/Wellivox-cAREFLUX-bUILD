@@ -1,0 +1,66 @@
+name: One-time final UI fix
+on:
+  push:
+    branches:
+      - uiux-07-09-production-hardening
+permissions:
+  contents: write
+jobs:
+  patch:
+    if: github.event.head_commit.message != 'fix: finalize patient messaging navigation and imports'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply surgical source fixes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          main = Path('app/src/main/java/com/example/MainActivity.kt')
+          s = main.read_text()
+          if 'import com.example.ui.components.status.resolveConnectivityMode' not in s:
+              marker = 'import com.example.ui.components.status.ConnectivityState\n'
+              if marker not in s:
+                  raise SystemExit('MainActivity connectivity import marker not found')
+              s = s.replace(marker, marker + 'import com.example.ui.components.status.resolveConnectivityMode\n', 1)
+
+          old = '''                        onAddPrescriptionClick = { selectedCustForMed = it },\n                        onDeletePrescription = { viewModel.deleteCustomerMedication(it) },\n                        onAddInterventionClick = { selectedCustForIntervention = it },\n                        viewModel = viewModel,'''
+          new = '''                        onAddPrescriptionClick = { selectedCustForMed = it },\n                        onDeletePrescription = { viewModel.deleteCustomerMedication(it) },\n                        onAddInterventionClick = { selectedCustForIntervention = it },\n                        onMessagePatient = { patient ->\n                            activeTab = "communication_workspace"\n                            viewModel.startNewCommunication(customer = patient)\n                        },\n                        viewModel = viewModel,'''
+          if old in s:
+              s = s.replace(old, new, 1)
+          elif 'onMessagePatient = { patient ->' not in s:
+              raise SystemExit('MainActivity PatientWorkspaceScreen call pattern not found')
+          main.write_text(s)
+
+          patient = Path('app/src/main/java/com/example/ui/PatientWorkspaceScreen.kt')
+          p = patient.read_text()
+          if 'import android.content.Intent\n' not in p:
+              p = p.replace('import android.content.Context\n', 'import android.content.Context\nimport android.content.Intent\n', 1)
+          if 'import com.example.ui.components.status.resolveConnectivityMode\n' not in p:
+              marker = 'import com.example.ui.components.status.ConnectivityState\n'
+              if marker not in p:
+                  raise SystemExit('PatientWorkspace connectivity import marker not found')
+              p = p.replace(marker, marker + 'import com.example.ui.components.status.resolveConnectivityMode\n', 1)
+          old_msg = '''            onMessage = onMessagePatient?.let { callback -> { callback(patient) } },'''
+          new_msg = '''            onMessage = if (onMessagePatient != null && viewModel.isMessagingEnabled.value) {\n                { onMessagePatient(patient) }\n            } else if (viewModel.isMessagingEnabled.value) {\n                {\n                    context.startActivity(\n                        Intent(context, MainActivity::class.java).apply {\n                            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP\n                            putExtra("OPEN_TAB", "communication_workspace")\n                            putExtra("TARGET_CUSTOMER_NAME", patient.name)\n                        }\n                    )\n                }\n            } else null,'''
+          if old_msg in p:
+              p = p.replace(old_msg, new_msg, 1)
+          patient.write_text(p)
+
+          for compat in [
+              Path('app/src/main/java/com/example/ConnectivityResolverCompat.kt'),
+              Path('app/src/main/java/com/example/ui/ConnectivityResolverCompat.kt'),
+          ]:
+              if compat.exists():
+                  compat.unlink()
+          PY
+
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add app/src/main/java/com/example/MainActivity.kt app/src/main/java/com/example/ui/PatientWorkspaceScreen.kt app/src/main/java/com/example/ConnectivityResolverCompat.kt app/src/main/java/com/example/ui/ConnectivityResolverCompat.kt
+          git diff --cached --quiet || git commit -m 'fix: finalize patient messaging navigation and imports'
+          git push origin HEAD:uiux-07-09-production-hardening
