@@ -1,0 +1,38 @@
+name: One-time patient message action fix
+on:
+  push:
+    branches:
+      - uiux-07-09-production-hardening
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Wire patient message action
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/example/MainActivity.kt')
+          s = p.read_text()
+          old = '''                        onAddInterventionClick = { selectedCustForIntervention = it },\n                        viewModel = viewModel,'''
+          new = '''                        onAddInterventionClick = { selectedCustForIntervention = it },\n                        onMessagePatient = if (viewModel.isMessagingEnabled.value) {\n                            { patient ->\n                                val started = viewModel.startNewCommunication(\n                                    customer = patient,\n                                    onIdentityError = { message ->\n                                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()\n                                    }\n                                )\n                                if (started) activeTab = "communication_workspace"\n                            }\n                        } else null,\n                        viewModel = viewModel,'''
+          if old not in s:
+              if 'onMessagePatient = if (viewModel.isMessagingEnabled.value)' in s:
+                  print('already patched')
+                  raise SystemExit(0)
+              raise SystemExit('PatientWorkspaceScreen callback anchor not found')
+          s = s.replace(old, new, 1)
+          p.write_text(s)
+          PY
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add app/src/main/java/com/example/MainActivity.kt
+          git diff --cached --quiet && exit 0
+          git commit -m 'fix: wire patient message action to communication workspace'
+          git push origin HEAD:uiux-07-09-production-hardening
