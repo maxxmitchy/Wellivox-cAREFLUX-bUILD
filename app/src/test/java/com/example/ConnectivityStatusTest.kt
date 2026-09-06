@@ -32,6 +32,14 @@ class ConnectivityStatusTest {
     }
 
     @Test
+    fun failedOutboxWorkIsSyncAttention() {
+        assertEquals(
+            ConnectivityMode.SYNC_ERROR,
+            resolveConnectivityMode(isOnline = true, isSyncing = false, hasSyncError = false, pendingCount = 0, failedCount = 2)
+        )
+    }
+
+    @Test
     fun activeSyncIsVisibleBeforeQueuedWork() {
         assertEquals(
             ConnectivityMode.SYNCING,
