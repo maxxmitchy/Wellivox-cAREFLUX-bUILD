@@ -199,24 +199,6 @@ fun PatientWorkspaceScreen(
         }
 
         Spacer(Modifier.height(12.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth().testTag("patient_workspace_overview"),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = TealSurface),
-            border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.7f))
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                PatientOverviewMetric("Patients", customers.size.toString())
-                PatientOverviewMetric("Attention", attentionCount.toString())
-                PatientOverviewMetric("Refills", refillCount.toString())
-                PatientOverviewMetric("Follow-ups", followUpCount.toString())
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
         CarefluxSearchField(
             query = query,
             onQueryChange = { query = it },
@@ -315,15 +297,6 @@ fun PatientWorkspaceScreen(
 }
 
 private enum class PatientFilter { ALL, ATTENTION, REFILLS, FOLLOW_UP }
-
-@Composable
-private fun PatientOverviewMetric(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleMedium, color = TealPrimary, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(2.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = SlateTextMedium, maxLines = 1)
-    }
-}
 
 @Composable
 private fun PatientFilterChip(label: String, selected: Boolean, onClick: () -> Unit, tag: String) {
