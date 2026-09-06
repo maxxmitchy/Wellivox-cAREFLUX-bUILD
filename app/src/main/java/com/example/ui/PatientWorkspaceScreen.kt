@@ -35,6 +35,7 @@ import com.example.data.ClinicalIntervention
 import com.example.data.Customer
 import com.example.data.CustomerMedication
 import com.example.data.InventoryItem
+import com.example.ui.components.controls.CarefluxSearchField
 import com.example.ui.components.status.ConnectivityBanner
 import com.example.ui.components.status.ConnectivityMode
 import com.example.ui.components.status.ConnectivityState
@@ -216,28 +217,12 @@ fun PatientWorkspaceScreen(
         }
 
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().height(60.dp).testTag("patient_workspace_search"),
-            singleLine = true,
-            label = { Text("Find a patient") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search patients") },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Clear patient search")
-                    }
-                }
-            },
-            placeholder = { Text("Name, phone number, or medication") },
-            shape = RoundedCornerShape(14.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = SlateBorderLight,
-                focusedBorderColor = TealPrimary,
-                unfocusedContainerColor = SlateBackgroundLight,
-                focusedContainerColor = TealSurface
-            )
+        CarefluxSearchField(
+            query = query,
+            onQueryChange = { query = it },
+            modifier = Modifier.fillMaxWidth().testTag("patient_workspace_search"),
+            placeholder = "Name, phone number, or medication",
+            testTag = "patient_workspace_search",
         )
 
         // External registry access is always explicit. Typing a phone number
