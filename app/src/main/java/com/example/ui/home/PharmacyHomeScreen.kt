@@ -105,6 +105,8 @@ fun PharmacyHomeScreen(
     onConnectivityClick: () -> Unit = {},
     onThemeToggleClick: () -> Unit = {},
     isDarkTheme: Boolean = false,
+    /** Canonical shell connectivity state supplied by MainActivity. */
+    connectivityStateOverride: ConnectivityState? = null,
     includeScaffold: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -115,7 +117,9 @@ fun PharmacyHomeScreen(
     val cartItems by viewModel.cart.collectAsStateWithLifecycle()
     val operationTasks by viewModel.operationTasks.collectAsStateWithLifecycle()
 
-    val connectivityState = remember(isOnline, syncState, lastSyncedTime) {
+    // The application shell owns the authoritative connectivity contract.
+    // Keep the legacy fallback only for standalone callers/tests.
+    val connectivityState = connectivityStateOverride ?: remember(isOnline, syncState, lastSyncedTime) {
         val mode = when {
             !isOnline -> ConnectivityMode.OFFLINE
             syncState is PharmacyViewModel.SyncState.Error -> ConnectivityMode.SYNC_ERROR
