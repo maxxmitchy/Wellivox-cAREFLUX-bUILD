@@ -70,18 +70,18 @@ fun PatientWorkspaceScreen(
     val externalLookupState by viewModel.externalLookupState.collectAsStateWithLifecycle()
     val now = System.currentTimeMillis()
     val horizon = 7L * 24L * 60L * 60L * 1000L
-    fun meds(p: Customer) = customerMeds.filter { it.customerId == p.id }
-    fun interventions(p: Customer) = clinicalInterventions.filter { it.customerId == p.id }
-    fun refill(p: Customer) = meds(p).any { it.cycleDays > 0 && it.nextRefillDate <= now + horizon }
-    fun followUp(p: Customer) = interventions(p).any { it.currentStatus.equals("Pending", true) }
+    fun meds(patient: Customer) = customerMeds.filter { it.customerId == patient.id }
+    fun interventions(patient: Customer) = clinicalInterventions.filter { it.customerId == patient.id }
+    fun refill(patient: Customer) = meds(patient).any { it.cycleDays > 0 && it.nextRefillDate <= now + horizon }
+    fun followUp(patient: Customer) = interventions(patient).any { it.currentStatus.equals("Pending", ignoreCase = true) }
 
     LaunchedEffect(targetCustomerQuery, customers) {
         if (!targetCustomerQuery.isNullOrBlank()) {
             val match = customers.firstOrNull {
                 it.id.toString() == targetCustomerQuery ||
-                    it.name.equals(targetCustomerQuery, true) ||
-                    it.name.contains(targetCustomerQuery, true) ||
-                    it.phoneNumber.contains(targetCustomerQuery, true)
+                    it.name.equals(targetCustomerQuery, ignoreCase = true) ||
+                    it.name.contains(targetCustomerQuery, ignoreCase = true) ||
+                    it.phoneNumber.contains(targetCustomerQuery, ignoreCase = true)
             }
             query = match?.name ?: targetCustomerQuery
             if (match != null) selected = match
@@ -91,15 +91,18 @@ fun PatientWorkspaceScreen(
     val refillCount = customers.count(::refill)
     val followUpCount = customers.count(::followUp)
     val attentionCount = customers.count { refill(it) || followUp(it) }
-    val patients = customers.filter { p ->
-        val q = query.trim()
-        val searchMatch = q.isBlank() || p.name.contains(q, true) || p.phoneNumber.contains(q, true) ||
-            p.notes.contains(q, true) || meds(p).any { it.medicationName.contains(q, true) }
+    val patients = customers.filter { patient ->
+        val normalizedQuery = query.trim()
+        val searchMatch = normalizedQuery.isBlank() ||
+            patient.name.contains(normalizedQuery, ignoreCase = true) ||
+            patient.phoneNumber.contains(normalizedQuery, ignoreCase = true) ||
+            patient.notes.contains(normalizedQuery, ignoreCase = true) ||
+            meds(patient).any { it.medicationName.contains(normalizedQuery, ignoreCase = true) }
         val filterMatch = when (filter) {
             PatientFilter.ALL -> true
-            PatientFilter.ATTENTION -> refill(p) || followUp(p)
-            PatientFilter.REFILLS -> refill(p)
-            PatientFilter.FOLLOW_UP -> followUp(p)
+            PatientFilter.ATTENTION -> refill(patient) || followUp(patient)
+            PatientFilter.REFILLS -> refill(patient)
+            PatientFilter.FOLLOW_UP -> followUp(patient)
         }
         searchMatch && filterMatch
     }
@@ -111,7 +114,8 @@ fun PatientWorkspaceScreen(
                 Text(
                     if (customers.isEmpty()) "Manage medicines, refills and follow-ups"
                     else "${customers.size} patient${if (customers.size == 1) "" else "s"} in this workspace",
-                    style = MaterialTheme.typography.bodySmall, color = SlateTextMedium
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SlateTextMedium
                 )
             }
             Button(
@@ -121,56 +125,82 @@ fun PatientWorkspaceScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                 contentPadding = PaddingValues(horizontal = 14.dp)
             ) {
-                Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text("Add Patient", fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Add Patient", fontWeight = FontWeight.SemiBold)
             }
         }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
-            value = query, onValueChange = { query = it }, singleLine = true,
+            value = query,
+            onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().height(56.dp).testTag("patient_workspace_search"),
-            leadingIcon = { Icon(Icons.Filled.Search, "Search patients") },
-            trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }, Modifier.size(48.dp)) { Icon(Icons.Filled.Close, "Clear patient search") } },
-            placeholder = { Text("Search name, phone or medication") }, shape = RoundedCornerShape(14.dp),
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search patients") },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = "Clear patient search")
+                    }
+                }
+            },
+            placeholder = { Text("Search name, phone or medication") },
+            shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = SlateBorderLight, focusedBorderColor = TealPrimary,
-                unfocusedContainerColor = SlateBackgroundLight, focusedContainerColor = TealSurface
+                unfocusedBorderColor = SlateBorderLight,
+                focusedBorderColor = TealPrimary,
+                unfocusedContainerColor = SlateBackgroundLight,
+                focusedContainerColor = TealSurface
             )
         )
         Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             PatientFilterChip("All ${customers.size}", filter == PatientFilter.ALL, { filter = PatientFilter.ALL }, "patient_filter_all")
             PatientFilterChip("Attention $attentionCount", filter == PatientFilter.ATTENTION, { filter = PatientFilter.ATTENTION }, "patient_filter_attention")
             PatientFilterChip("Refills $refillCount", filter == PatientFilter.REFILLS, { filter = PatientFilter.REFILLS }, "patient_filter_refills")
             PatientFilterChip("Follow-ups $followUpCount", filter == PatientFilter.FOLLOW_UP, { filter = PatientFilter.FOLLOW_UP }, "patient_filter_followups")
         }
-        PatientMutationLifecycleBanner(mutationState) { viewModel.clearPatientMutationState() }
-        ExternalLookupStatusBanner(externalLookupState) { viewModel.resetExternalLookupState() }
+        PatientMutationLifecycleBanner(state = mutationState, onDismiss = { viewModel.clearPatientMutationState() })
+        ExternalLookupStatusBanner(status = externalLookupState, onDismiss = { viewModel.resetExternalLookupState() })
 
         when {
-            customers.isEmpty() && query.isBlank() -> PatientWorkspaceEmptyState(onAddNewCustomerClick)
-            patients.isEmpty() -> PatientWorkspaceNoResults(query, filter) { query = ""; filter = PatientFilter.ALL }
+            customers.isEmpty() && query.isBlank() -> PatientWorkspaceEmptyState(onAddPatient = onAddNewCustomerClick)
+            patients.isEmpty() -> PatientWorkspaceNoResults(query = query, filter = filter) { query = ""; filter = PatientFilter.ALL }
             else -> LazyColumn(
                 Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)
             ) {
-                items(patients, key = { it.id }) { p ->
+                items(patients, key = { it.id }) { patient ->
                     PatientWorkspaceCard(
-                        patient = p, medications = meds(p), refillAttention = refill(p), followUp = followUp(p),
-                        onOpen = { selected = p }, onEdit = { onEditCustomerClick(p) },
-                        onAddMedication = { onAddPrescriptionClick(p) }, onAddIntervention = { onAddInterventionClick(p) }
+                        patient = patient,
+                        medications = meds(patient),
+                        refillAttention = refill(patient),
+                        followUp = followUp(patient),
+                        onOpen = { selected = patient },
+                        onEdit = { onEditCustomerClick(patient) },
+                        onAddMedication = { onAddPrescriptionClick(patient) },
+                        onAddIntervention = { onAddInterventionClick(patient) }
                     )
                 }
             }
         }
     }
 
-    selected?.let { p ->
+    selected?.let { patient ->
         PatientWorkspaceDetailSheet(
-            patient = p, medications = meds(p), interventions = interventions(p), refillAttention = refill(p),
-            onDismiss = { selected = null }, onEdit = { selected = null; onEditCustomerClick(p) },
-            onAddMedication = { onAddPrescriptionClick(p) }, onAddIntervention = { onAddInterventionClick(p) },
-            onDelete = { selected = null; onDeleteCustomer(p) }
+            patient = patient,
+            medications = meds(patient),
+            interventions = interventions(patient),
+            refillAttention = refill(patient),
+            onDismiss = { selected = null },
+            onEdit = { selected = null; onEditCustomerClick(patient) },
+            onAddMedication = { onAddPrescriptionClick(patient) },
+            onAddIntervention = { onAddInterventionClick(patient) },
+            onDelete = { selected = null; onDeleteCustomer(patient) }
         )
     }
 }
@@ -193,43 +223,60 @@ private fun PatientFilterChip(label: String, selected: Boolean, onClick: () -> U
 
 @Composable
 private fun PatientWorkspaceCard(
-    patient: Customer, medications: List<CustomerMedication>, refillAttention: Boolean, followUp: Boolean,
-    onOpen: () -> Unit, onEdit: () -> Unit, onAddMedication: () -> Unit, onAddIntervention: () -> Unit
+    patient: Customer,
+    medications: List<CustomerMedication>,
+    refillAttention: Boolean,
+    followUp: Boolean,
+    onOpen: () -> Unit,
+    onEdit: () -> Unit,
+    onAddMedication: () -> Unit,
+    onAddIntervention: () -> Unit
 ) {
     Card(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).testTag("patient_card_${patient.id}"),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).testTag("patient_card_${patient.id}"),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.7f))
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                Box(Modifier.size(42.dp).background(TealSurface, RoundedCornerShape(12.dp)), Alignment.Center) {
-                    Icon(Icons.Filled.Person, null, tint = TealPrimary)
-                }
+                Box(
+                    modifier = Modifier.size(42.dp).background(TealSurface, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Filled.Person, contentDescription = null, tint = TealPrimary) }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(patient.name.ifBlank { "Unnamed patient" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        patient.name.ifBlank { "Unnamed patient" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     if (patient.phoneNumber.isNotBlank()) Text(patient.phoneNumber, style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
                 }
-                TextButton(onClick = onEdit, Modifier.height(48.dp)) { Text("Open") }
+                TextButton(onClick = onEdit, modifier = Modifier.height(48.dp)) { Text("Open") }
             }
             if (medications.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp)); Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Medication, null, Modifier.size(17.dp), tint = SlateTextMedium); Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Medication, contentDescription = null, modifier = Modifier.size(17.dp), tint = SlateTextMedium)
+                    Spacer(Modifier.width(6.dp))
                     Text("${medications.size} active medication${if (medications.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
                 }
             }
             if (refillAttention || followUp) {
-                Spacer(Modifier.height(8.dp)); Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (refillAttention) PatientStatusBadge(Icons.Filled.CalendarMonth, "Refill attention")
                     if (followUp) PatientStatusBadge(Icons.Filled.EventNote, "Follow-up")
                 }
             }
-            Spacer(Modifier.height(8.dp)); HorizontalDivider()
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onAddMedication, Modifier.height(48.dp)) { Text("Add medication") }
-                TextButton(onClick = onAddIntervention, Modifier.height(48.dp)) { Text("Record care") }
+                TextButton(onClick = onAddMedication, modifier = Modifier.height(48.dp)) { Text("Add medication") }
+                TextButton(onClick = onAddIntervention, modifier = Modifier.height(48.dp)) { Text("Record care") }
             }
         }
     }
@@ -237,70 +284,151 @@ private fun PatientWorkspaceCard(
 
 @Composable
 private fun PatientStatusBadge(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
-    Row(Modifier.background(TealSurface, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp), Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(14.dp), tint = TealPrimary); Spacer(Modifier.width(4.dp)); Text(label, 11.sp, TealPrimary, FontWeight.SemiBold)
+    Row(
+        modifier = Modifier.background(TealSurface, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = TealPrimary)
+        Spacer(Modifier.width(4.dp))
+        Text(text = label, fontSize = 11.sp, color = TealPrimary, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun PatientWorkspaceEmptyState(onAddPatient: () -> Unit) {
-    Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 18.dp), Alignment.CenterHorizontally, Arrangement.Center) {
-        Box(Modifier.size(64.dp).background(TealSurface, RoundedCornerShape(18.dp)), Alignment.Center) { Icon(Icons.Filled.Person, null, TealPrimary, Modifier.size(34.dp)) }
-        Spacer(Modifier.height(14.dp)); Text("No patients yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp)); Text("Add your first patient to manage medicines, refills and clinical follow-ups.", MaterialTheme.typography.bodyMedium, SlateTextMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
-        Spacer(Modifier.height(16.dp)); Button(onClick = onAddPatient, Modifier.height(48.dp), RoundedCornerShape(12.dp), ButtonDefaults.buttonColors(containerColor = TealPrimary)) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("Add Patient") }
+    Column(
+        modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier.size(64.dp).background(TealSurface, RoundedCornerShape(18.dp)),
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Filled.Person, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(34.dp)) }
+        Spacer(Modifier.height(14.dp))
+        Text("No patients yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Add your first patient to manage medicines, refills and clinical follow-ups.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = SlateTextMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 24.dp)
+        )
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = onAddPatient,
+            modifier = Modifier.height(48.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text("Add Patient")
+        }
     }
 }
 
 @Composable
 private fun PatientWorkspaceNoResults(query: String, filter: PatientFilter, onClear: () -> Unit) {
-    Column(Modifier.fillMaxWidth().weight(1f), Alignment.CenterHorizontally, Arrangement.Center) {
-        Icon(if (filter == PatientFilter.ATTENTION) Icons.Filled.WarningAmber else Icons.Filled.Search, null, SlateTextMedium, Modifier.size(32.dp))
-        Spacer(Modifier.height(10.dp)); Text(if (query.isBlank()) "Nothing needs attention" else "No matching patients", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp)); Text(if (query.isBlank()) "There are no patients in this queue right now." else "Try another name, phone number or medication.", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
-        Spacer(Modifier.height(10.dp)); TextButton(onClick = onClear, Modifier.height(48.dp)) { Text("Clear filters") }
+    Column(
+        modifier = Modifier.fillMaxWidth().weight(1f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = if (filter == PatientFilter.ATTENTION) Icons.Filled.WarningAmber else Icons.Filled.Search,
+            contentDescription = null,
+            tint = SlateTextMedium,
+            modifier = Modifier.size(32.dp)
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = if (query.isBlank()) "Nothing needs attention" else "No matching patients",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = if (query.isBlank()) "There are no patients in this queue right now." else "Try another name, phone number or medication.",
+            style = MaterialTheme.typography.bodySmall,
+            color = SlateTextMedium
+        )
+        Spacer(Modifier.height(10.dp))
+        TextButton(onClick = onClear, modifier = Modifier.height(48.dp)) { Text("Clear filters") }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PatientWorkspaceDetailSheet(
-    patient: Customer, medications: List<CustomerMedication>, interventions: List<ClinicalIntervention>, refillAttention: Boolean,
-    onDismiss: () -> Unit, onEdit: () -> Unit, onAddMedication: () -> Unit, onAddIntervention: () -> Unit, onDelete: () -> Unit
+    patient: Customer,
+    medications: List<CustomerMedication>,
+    interventions: List<ClinicalIntervention>,
+    refillAttention: Boolean,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onAddMedication: () -> Unit,
+    onAddIntervention: () -> Unit,
+    onDelete: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, Modifier.testTag("patient_detail_sheet")) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag("patient_detail_sheet")) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).background(TealSurface, RoundedCornerShape(14.dp)), Alignment.Center) { Icon(Icons.Filled.Person, null, TealPrimary) }
-                Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier.size(48.dp).background(TealSurface, RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Filled.Person, contentDescription = null, tint = TealPrimary) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
                     Text(patient.name.ifBlank { "Unnamed patient" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     if (patient.phoneNumber.isNotBlank()) Text(patient.phoneNumber, color = SlateTextMedium)
                 }
-                IconButton(onClick = onDismiss, Modifier.size(48.dp)) { Icon(Icons.Filled.Close, "Close patient details") }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, contentDescription = "Close patient details") }
             }
             Spacer(Modifier.height(14.dp))
             if (refillAttention) { PatientStatusBadge(Icons.Filled.CalendarMonth, "Refill attention"); Spacer(Modifier.height(10.dp)) }
-            if (patient.notes.isNotBlank()) { Text("Notes", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(4.dp)); Text(patient.notes); Spacer(Modifier.height(12.dp)) }
-            Text("Medications", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(6.dp))
-            if (medications.isEmpty()) Text("No medication records yet.", color = SlateTextMedium) else medications.take(5).forEach { m ->
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight)) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text(m.medicationName, fontWeight = FontWeight.SemiBold)
-                        if (m.nextRefillDate > 0L) Text("Next refill: ${SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(m.nextRefillDate))}", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
-                    }
-                }; Spacer(Modifier.height(6.dp))
+            if (patient.notes.isNotBlank()) {
+                Text("Notes", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp)); Text(patient.notes); Spacer(Modifier.height(12.dp))
             }
-            if (medications.size > 5) Text("+ ${medications.size - 5} more medication records", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
-            Spacer(Modifier.height(14.dp)); Text("Clinical follow-up", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(4.dp))
-            Text(if (interventions.any { it.currentStatus.equals("Pending", true) }) "Follow-up is pending." else "No pending follow-up recorded.", color = SlateTextMedium)
+            Text("Medications", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            if (medications.isEmpty()) {
+                Text("No medication records yet.", color = SlateTextMedium)
+            } else {
+                medications.take(5).forEach { medication ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight)) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text(medication.medicationName, fontWeight = FontWeight.SemiBold)
+                            if (medication.nextRefillDate > 0L) {
+                                Text(
+                                    "Next refill: ${SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(medication.nextRefillDate))}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SlateTextMedium
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+                if (medications.size > 5) Text("+ ${medications.size - 5} more medication records", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("Clinical follow-up", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (interventions.any { it.currentStatus.equals("Pending", ignoreCase = true) }) "Follow-up is pending." else "No pending follow-up recorded.",
+                color = SlateTextMedium
+            )
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onAddMedication, Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)) { Text("Medication") }
-                Button(onClick = onAddIntervention, Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)) { Text("Record care") }
+                Button(onClick = onAddMedication, modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)) { Text("Medication") }
+                Button(onClick = onAddIntervention, modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)) { Text("Record care") }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onEdit, Modifier.height(48.dp)) { Text("Edit patient") }
-                TextButton(onClick = onDelete, Modifier.height(48.dp)) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onEdit, modifier = Modifier.height(48.dp)) { Text("Edit patient") }
+                TextButton(onClick = onDelete, modifier = Modifier.height(48.dp)) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             }
             Spacer(Modifier.height(20.dp))
         }
