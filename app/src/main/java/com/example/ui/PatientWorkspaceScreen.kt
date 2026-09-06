@@ -107,16 +107,16 @@ fun PatientWorkspaceScreen(
     }
 
     val connectivityState = remember(isOnline, syncState, lastSyncedTime, pendingCustomerOutboxCount, failedCustomerOutboxCount) {
-        val mode = when {
-            !isOnline -> ConnectivityMode.OFFLINE
-            syncState is PharmacyViewModel.SyncState.Error -> ConnectivityMode.SYNC_ERROR
-            syncState is PharmacyViewModel.SyncState.Syncing -> ConnectivityMode.SYNCING
-            pendingCustomerOutboxCount > 0 -> ConnectivityMode.PENDING_UPLOAD
-            else -> ConnectivityMode.SYNCED
-        }
         ConnectivityState(
-            mode = mode,
+            mode = resolveConnectivityMode(
+                isOnline = isOnline,
+                isSyncing = syncState is PharmacyViewModel.SyncState.Syncing,
+                hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
+                pendingCount = pendingCustomerOutboxCount,
+                failedCount = failedCustomerOutboxCount
+            ),
             pendingCount = pendingCustomerOutboxCount,
+            failedCount = failedCustomerOutboxCount,
             lastSyncedTime = lastSyncedTime,
             errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null
         )
