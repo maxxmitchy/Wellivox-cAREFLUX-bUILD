@@ -1,0 +1,38 @@
+name: One-time patient connectivity resolver fix
+
+on:
+  push:
+    branches:
+      - uiux-07-09-production-hardening
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: uiux-07-09-production-hardening
+          fetch-depth: 0
+      - name: Patch patient resolver
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/example/ui/PatientWorkspaceScreen.kt")
+          s = p.read_text()
+          old = '''    val connectivityState = remember(isOnline, syncState, lastSyncedTime, pendingCustomerOutboxCount, failedCustomerOutboxCount) {\n        val mode = when {\n            !isOnline -> ConnectivityMode.OFFLINE\n            syncState is PharmacyViewModel.SyncState.Error -> ConnectivityMode.SYNC_ERROR\n            syncState is PharmacyViewModel.SyncState.Syncing -> ConnectivityMode.SYNCING\n            pendingCustomerOutboxCount > 0 -> ConnectivityMode.PENDING_UPLOAD\n            else -> ConnectivityMode.SYNCED\n        }\n        ConnectivityState(\n            mode = mode,\n            pendingCount = pendingCustomerOutboxCount,\n            lastSyncedTime = lastSyncedTime,\n            errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null\n        )\n    }'''
+          new = '''    val connectivityState = remember(isOnline, syncState, lastSyncedTime, pendingCustomerOutboxCount, failedCustomerOutboxCount) {\n        ConnectivityState(\n            mode = resolveConnectivityMode(\n                isOnline = isOnline,\n                isSyncing = syncState is PharmacyViewModel.SyncState.Syncing,\n                hasSyncError = syncState is PharmacyViewModel.SyncState.Error,\n                pendingCount = pendingCustomerOutboxCount,\n                failedCount = failedCustomerOutboxCount\n            ),\n            pendingCount = pendingCustomerOutboxCount,\n            failedCount = failedCustomerOutboxCount,\n            lastSyncedTime = lastSyncedTime,\n            errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null\n        )\n    }'''
+          if old not in s:
+              raise SystemExit("Expected PatientWorkspace connectivity block was not found")
+          p.write_text(s.replace(old, new, 1))
+          PY
+          rm .github/workflows/fix-patient-connectivity-resolver.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/java/com/example/ui/PatientWorkspaceScreen.kt .github/workflows/fix-patient-connectivity-resolver.yml
+          git commit -m "fix: use authoritative connectivity resolver in patients"
+          git push origin HEAD:uiux-07-09-production-hardening
