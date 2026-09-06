@@ -52,6 +52,7 @@ import java.util.Locale
  * introduce a second repository, sync engine or clinical rule engine.
  */
 @OptIn(ExperimentalMaterial3Api::class)
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun PatientWorkspaceScreen(
     customers: List<Customer>,
@@ -86,16 +87,11 @@ fun PatientWorkspaceScreen(
     val now = System.currentTimeMillis()
     val horizon = 7L * 24L * 60L * 60L * 1000L
 
-    fun medications(patient: Customer): List<CustomerMedication> =
-        customerMeds.filter { it.customerId == patient.id }
-
-    fun interventions(patient: Customer): List<ClinicalIntervention> =
-        clinicalInterventions.filter { it.customerId == patient.id }
-
+    fun medications(patient: Customer): List<CustomerMedication> = customerMeds.filter { it.customerId == patient.id }
+    fun interventions(patient: Customer): List<ClinicalIntervention> = clinicalInterventions.filter { it.customerId == patient.id }
     fun needsRefillAttention(patient: Customer): Boolean = medications(patient).any {
         it.cycleDays > 0 && it.nextRefillDate > 0L && it.nextRefillDate <= now + horizon
     }
-
     fun hasPendingFollowUp(patient: Customer): Boolean = interventions(patient).any {
         it.currentStatus.equals("Pending", ignoreCase = true)
     }
@@ -425,9 +421,7 @@ private fun PatientWorkspaceDetailSheet(
     val scrollState = rememberScrollState()
 
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag("patient_detail_sheet")) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(scrollState).padding(horizontal = 20.dp).navigationBarsPadding()
-        ) {
+        Column(Modifier.fillMaxWidth().verticalScroll(scrollState).padding(horizontal = 20.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier.size(48.dp).background(TealSurface, RoundedCornerShape(14.dp)),
@@ -488,7 +482,34 @@ private fun PatientWorkspaceDetailSheet(
             }
 
             Spacer(Modifier.height(14.dp))
-            Text("Clinical follow-up", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Text("Clinical care", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            if (interventions.isEmpty()) {
+                Text("No clinical intervention records yet.", color = SlateTextMedium)
+            } else {
+                interventions.sortedByDescending { it.dateAdded }.take(5).forEach { intervention ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight)) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text(intervention.interventionType.ifBlank { "Clinical intervention" }, fontWeight = FontWeight.SemiBold)
+                            if (intervention.currentStatus.isNotBlank()) Text("Status: ${intervention.currentStatus}", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
+                            if (intervention.presentation.isNotBlank()) Text("Presentation: ${intervention.presentation}", style = MaterialTheme.typography.bodySmall)
+                            if (intervention.testResults.isNotBlank()) Text("Tests: ${intervention.testResults}", style = MaterialTheme.typography.bodySmall)
+                            if (intervention.recommendation.isNotBlank()) Text("Recommendation: ${intervention.recommendation}", style = MaterialTheme.typography.bodySmall)
+                            if (intervention.actionTaken.isNotBlank()) Text("Action taken: ${intervention.actionTaken}", style = MaterialTheme.typography.bodySmall)
+                            if (intervention.outcome.isNotBlank()) Text("Outcome: ${intervention.outcome}", style = MaterialTheme.typography.bodySmall)
+                            val followUpState = listOfNotNull(
+                                if (intervention.followUpDay3Sent) "3-day follow-up sent" else null,
+                                if (intervention.followUpDay7Sent) "7-day follow-up sent" else null,
+                                if (intervention.followUpDay14Sent) "14-day follow-up sent" else null
+                            ).joinToString(" • ")
+                            if (followUpState.isNotBlank()) Text(followUpState, style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+                if (interventions.size > 5) Text("+ ${interventions.size - 5} more clinical records", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
+            }
+
             Spacer(Modifier.height(4.dp))
             Text(
                 if (interventions.any { it.currentStatus.equals("Pending", ignoreCase = true) }) "Follow-up is pending." else "No pending follow-up recorded.",
