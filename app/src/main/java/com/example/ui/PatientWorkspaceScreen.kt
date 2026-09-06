@@ -208,8 +208,16 @@ fun PatientWorkspaceScreen(
         ExternalLookupStatusBanner(status = externalLookupState, onDismiss = { viewModel.resetExternalLookupState() })
 
         when {
-            customers.isEmpty() && query.isBlank() -> PatientWorkspaceEmptyState(onAddPatient = onAddNewCustomerClick)
-            patients.isEmpty() -> PatientWorkspaceNoResults(query = query, filter = filter) { query = ""; filter = PatientFilter.ALL }
+            customers.isEmpty() && query.isBlank() -> PatientWorkspaceEmptyState(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                onAddPatient = onAddNewCustomerClick
+            )
+            patients.isEmpty() -> PatientWorkspaceNoResults(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                query = query,
+                filter = filter,
+                onClear = { query = ""; filter = PatientFilter.ALL }
+            )
             else -> LazyColumn(
                 Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -344,9 +352,9 @@ private fun PatientStatusBadge(icon: androidx.compose.ui.graphics.vector.ImageVe
 }
 
 @Composable
-private fun PatientWorkspaceEmptyState(onAddPatient: () -> Unit) {
+private fun PatientWorkspaceEmptyState(modifier: Modifier = Modifier, onAddPatient: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 18.dp),
+        modifier = modifier.padding(horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -374,9 +382,14 @@ private fun PatientWorkspaceEmptyState(onAddPatient: () -> Unit) {
 }
 
 @Composable
-private fun PatientWorkspaceNoResults(query: String, filter: PatientFilter, onClear: () -> Unit) {
+private fun PatientWorkspaceNoResults(
+    modifier: Modifier = Modifier,
+    query: String,
+    filter: PatientFilter,
+    onClear: () -> Unit
+) {
     Column(
-        modifier = Modifier.fillMaxWidth().weight(1f),
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
