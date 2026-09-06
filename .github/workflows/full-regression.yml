@@ -1,9 +1,6 @@
 name: Full Regression Suite
 
 on:
-  push:
-    branches:
-      - uiux-07-09-production-hardening
   workflow_dispatch:
     inputs:
       reason:
@@ -13,7 +10,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: full-regression-${{ github.ref }}
@@ -80,49 +77,6 @@ jobs:
         run: gradle --no-daemon :app:assembleDebug --stacktrace
       - name: Verify APK
         run: test -s app/build/outputs/apk/debug/app-debug.apk
-      - name: Capture failure diagnostics and restore workflow
-        if: failure()
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import glob
-          import xml.etree.ElementTree as ET
-
-          lines = ["# Full regression failure diagnostics", "", f"Commit: {Path('.git/HEAD').read_text().strip()}", ""]
-          for path in sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")):
-              root = ET.parse(path).getroot()
-              for testcase in root.iter("testcase"):
-                  failures = list(testcase.findall("failure")) + list(testcase.findall("error"))
-                  if failures:
-                      lines.append(f"## {testcase.attrib.get('classname','?')}.{testcase.attrib.get('name','?')}")
-                      for failure in failures:
-                          lines.append(failure.attrib.get("message", ""))
-                          lines.append(failure.text or "")
-                      lines.append("")
-
-          output = Path("full-test-output.log")
-          if output.exists():
-              tail = output.read_text(errors="replace").splitlines()[-250:]
-              lines.extend(["## Gradle output tail", "```text", *tail, "```", ""])
-          Path("FULL_REGRESSION_FAILURE.md").write_text("\n".join(lines))
-          PY
-
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path(".github/workflows/full-regression.yml")
-          s = p.read_text()
-          s = s.replace('''on:\n  push:\n    branches:\n      - uiux-07-09-production-hardening\n  workflow_dispatch:''', '''on:\n  workflow_dispatch:''', 1)
-          s = s.replace('permissions:\n  contents: write', 'permissions:\n  contents: read', 1)
-          p.write_text(s)
-          PY
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add FULL_REGRESSION_FAILURE.md .github/workflows/full-regression.yml
-          git commit -m "chore: record full regression failure diagnostics"
-          git push origin HEAD:uiux-07-09-production-hardening
       - name: Upload Test Reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -133,7 +87,6 @@ jobs:
             app/build/test-results/testDebugUnitTest/**
             app/build/reports/tests/testDebugUnitTest/**
             full-test-output.log
-            FULL_REGRESSION_FAILURE.md
           if-no-files-found: ignore
       - name: Upload Debug APK
         if: success()
