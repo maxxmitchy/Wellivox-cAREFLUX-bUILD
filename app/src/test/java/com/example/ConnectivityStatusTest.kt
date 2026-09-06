@@ -24,6 +24,14 @@ class ConnectivityStatusTest {
     }
 
     @Test
+    fun syncErrorTakesPrecedenceOverQueuedWork() {
+        assertEquals(
+            ConnectivityMode.SYNC_ERROR,
+            resolveConnectivityMode(isOnline = true, isSyncing = false, hasSyncError = true, pendingCount = 4)
+        )
+    }
+
+    @Test
     fun activeSyncIsVisibleBeforeQueuedWork() {
         assertEquals(
             ConnectivityMode.SYNCING,
