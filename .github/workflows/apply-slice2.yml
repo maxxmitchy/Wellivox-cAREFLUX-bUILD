@@ -1,0 +1,152 @@
+name: Apply Phase B Slice 2
+
+on:
+  push:
+    branches:
+      - uiux-phase-b-slice-2-patient-workspace
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply Patient Workspace UI completion
+        shell: python
+        run: |
+          from pathlib import Path
+          p = Path('app/src/main/java/com/example/ui/PatientWorkspaceScreen.kt')
+          s = p.read_text()
+
+          old = '''    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Patients", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    if (customers.isEmpty()) "Manage medicines, refills and follow-ups"
+                    else "${customers.size} patient${if (customers.size == 1) "" else "s"} in this workspace",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SlateTextMedium
+                )
+            }
+            Button(
+                onClick = onAddNewCustomerClick,
+                modifier = Modifier.height(48.dp).testTag("patient_workspace_add"),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                contentPadding = PaddingValues(horizontal = 14.dp)
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Add Patient", fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))'''
+
+          new = '''    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "PATIENT CARE",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TealPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(2.dp))
+                Text("Patients", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    if (customers.isEmpty()) "Manage medicines, refills and follow-ups"
+                    else "${customers.size} patient${if (customers.size == 1) "" else "s"} in this workspace",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SlateTextMedium
+                )
+            }
+            Button(
+                onClick = onAddNewCustomerClick,
+                modifier = Modifier.height(48.dp).testTag("patient_workspace_add"),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                contentPadding = PaddingValues(horizontal = 14.dp)
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Add Patient", fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth().testTag("patient_workspace_overview"),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = TealSurface),
+            border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.7f))
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                PatientOverviewMetric("Patients", customers.size.toString())
+                PatientOverviewMetric("Attention", attentionCount.toString())
+                PatientOverviewMetric("Refills", refillCount.toString())
+                PatientOverviewMetric("Follow-ups", followUpCount.toString())
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))'''
+
+          if old not in s:
+              raise SystemExit('Expected Patient Workspace header block was not found')
+          s = s.replace(old, new, 1)
+
+          old_search = '''            modifier = Modifier.fillMaxWidth().height(56.dp).testTag("patient_workspace_search"),
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search patients") },'''
+          new_search = '''            modifier = Modifier.fillMaxWidth().height(60.dp).testTag("patient_workspace_search"),
+            singleLine = true,
+            label = { Text("Find a patient") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search patients") },'''
+          if old_search not in s:
+              raise SystemExit('Expected patient search block was not found')
+          s = s.replace(old_search, new_search, 1)
+
+          s = s.replace('placeholder = { Text("Search name, phone or medication") },', 'placeholder = { Text("Name, phone number, or medication") },', 1)
+
+          marker = '@Composable\nprivate fun PatientFilterChip'
+          helper = '''@Composable
+private fun PatientOverviewMetric(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            value,
+            style = MaterialTheme.typography.titleMedium,
+            color = TealPrimary,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = SlateTextMedium,
+            maxLines = 1
+        )
+    }
+}
+
+'''
+          if marker not in s:
+              raise SystemExit('Expected PatientFilterChip marker was not found')
+          s = s.replace(marker, helper + marker, 1)
+
+          p.write_text(s)
+
+      - name: Commit and remove maintenance workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/java/com/example/ui/PatientWorkspaceScreen.kt .github/workflows/apply-slice2.yml
+          git commit -m "UI/UX-07 complete Patient Workspace visual hierarchy" --allow-empty
+          git rm .github/workflows/apply-slice2.yml
+          git commit -m "chore: remove temporary slice workflow"
+          git push origin HEAD
