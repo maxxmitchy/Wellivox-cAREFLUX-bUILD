@@ -368,6 +368,7 @@ fun PharmacyRootScreen(
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val lastSyncedTime by viewModel.lastSyncedTime.collectAsStateWithLifecycle()
+    val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
     val csvImportSessionState by viewModel.csvImportSession.collectAsStateWithLifecycle()
 
     val mappedInitialTab = when (initialTab) {
@@ -751,16 +752,25 @@ fun PharmacyRootScreen(
             val branchLocation = remember { viewModel.getPharmacyLga().ifBlank { "Location unavailable" } }
             val isDarkTheme = com.example.ui.theme.AppThemeManager.isDark
 
-            val connectivityState = remember(isOnline, syncState, lastSyncedTime) {
-                val mode = when {
-                    !isOnline -> ConnectivityMode.OFFLINE
-                    syncState is PharmacyViewModel.SyncState.Error -> ConnectivityMode.SYNC_ERROR
-                    syncState is PharmacyViewModel.SyncState.Syncing -> ConnectivityMode.SYNCING
-                    else -> ConnectivityMode.SYNCED
+            val pendingOutboxCount = remember(outboxRecords) {
+                outboxRecords.count { record ->
+                    record.status == "PENDING" || record.status == "IN_PROGRESS"
                 }
+            }
+            val failedOutboxCount = remember(outboxRecords) {
+                outboxRecords.count { record -> record.status == "FAILED" }
+            }
+            val connectivityState = remember(isOnline, syncState, pendingOutboxCount, failedOutboxCount, lastSyncedTime) {
                 ConnectivityState(
-                    mode = mode,
-                    pendingCount = 0,
+                    mode = resolveConnectivityMode(
+                        isOnline = isOnline,
+                        isSyncing = syncState is PharmacyViewModel.SyncState.Syncing,
+                        hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
+                        pendingCount = pendingOutboxCount,
+                        failedCount = failedOutboxCount
+                    ),
+                    pendingCount = pendingOutboxCount,
+                    failedCount = failedOutboxCount,
                     lastSyncedTime = lastSyncedTime,
                     errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null
                 )
@@ -1571,6 +1581,13 @@ fun PharmacyRootScreen(
                         onAddPrescriptionClick = { selectedCustForMed = it },
                         onDeletePrescription = { viewModel.deleteCustomerMedication(it) },
                         onAddInterventionClick = { selectedCustForIntervention = it },
+                        onMessagePatient = if (isMessagingEnabled) { patient ->
+                            val staged = viewModel.startNewCommunication(
+                                customer = patient,
+                                onIdentityError = { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
+                            )
+                            if (staged) activeTab = "communication_workspace"
+                        } else null,
                         viewModel = viewModel,
                         context = context
                     )

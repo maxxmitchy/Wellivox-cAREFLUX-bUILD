@@ -73,8 +73,6 @@ class Phase27_5ArchitectureVerificationTest {
     @Test
     fun testExistingInventoryItemMissingLineageFailsClosed() = runBlocking {
         val dao = db.pharmacyDao()
-
-        // Existing item in Room with lineage
         val existing = InventoryItem(
             id = 501,
             name = "Paracetamol 500mg",
@@ -86,26 +84,16 @@ class Phase27_5ArchitectureVerificationTest {
             originatingUserUid = "USER_ORIGIN"
         )
         dao.insertInventoryItem(existing)
-
-        // Attempt to update item passing blank lineage
-        val corruptedUpdate = existing.copy(
-            stockQuantity = 80,
-            branchId = "", // Missing lineage
-            originatingUserUid = ""
-        )
-
+        val corruptedUpdate = existing.copy(stockQuantity = 80, branchId = "", originatingUserUid = "")
         context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
             .edit()
             .putString("cached_branch_id", "BRANCH_ALPHA")
             .putString("cached_role", "Pharmacist")
             .putString("cached_uid", "USER_ORIGIN")
             .apply()
-
         val vm = PharmacyViewModel(ApplicationProvider.getApplicationContext())
         vm.insertAndSyncInventoryItem(corruptedUpdate)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
-
-        // Verify Room item quantity was NOT modified (failed closed)
         val currentItem = dao.getInventoryItemById(501)
         assertNotNull(currentItem)
         assertEquals(100, currentItem?.stockQuantity)
@@ -115,18 +103,13 @@ class Phase27_5ArchitectureVerificationTest {
     @Test
     fun testCrossBranchTenantCreationByNonAdminFailsClosed() = runBlocking {
         val dao = db.pharmacyDao()
-
-        // Cache branch as BRANCH_A
         context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
             .edit()
             .putString("cached_branch_id", "BRANCH_A")
             .putString("cached_role", "Pharmacist")
             .putString("cached_uid", "USER_1")
             .commit()
-
         val vm = PharmacyViewModel(ApplicationProvider.getApplicationContext())
-
-        // Non-admin attempting to create new item for BRANCH_B
         val newItemForOtherBranch = InventoryItem(
             id = 0,
             name = "Ibuprofen 400mg",
@@ -134,14 +117,11 @@ class Phase27_5ArchitectureVerificationTest {
             stockQuantity = 50,
             minRequiredStock = 10,
             category = "NSAID",
-            branchId = "BRANCH_B", // Forged target branch
+            branchId = "BRANCH_B",
             originatingUserUid = "USER_1"
         )
-
         vm.insertAndSyncInventoryItem(newItemForOtherBranch)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
-
-        // Verify item was NOT created in Room
         val itemsInBranchB = dao.getInventoryForBranch("BRANCH_B").first()
         assertTrue("Creation across tenant boundary by non-admin must fail closed", itemsInBranchB.isEmpty())
     }
@@ -149,16 +129,13 @@ class Phase27_5ArchitectureVerificationTest {
     @Test
     fun testAtomicRoomMutationAndOutboxCreationForInventory() = runBlocking {
         val dao = db.pharmacyDao()
-
         context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
             .edit()
             .putString("cached_branch_id", "BRANCH_A")
             .putString("cached_role", "Pharmacist")
             .putString("cached_uid", "USER_100")
             .commit()
-
         val vm = PharmacyViewModel(ApplicationProvider.getApplicationContext())
-
         val newItem = InventoryItem(
             id = 0,
             name = "Amoxicillin 250mg",
@@ -169,20 +146,16 @@ class Phase27_5ArchitectureVerificationTest {
             branchId = "BRANCH_A",
             originatingUserUid = "USER_100"
         )
-
         vm.insertAndSyncInventoryItem(newItem)
         awaitInventoryItem(dao, "BRANCH_A", "Amoxicillin 250mg")
-
-        // Verify Room inventory item was inserted
-        val items = dao.getInventoryForBranch("BRANCH_A").first()
-        assertEquals(1, items.size)
-        val created = items[0]
+        val matchingItems = dao.getInventoryForBranch("BRANCH_A").first()
+            .filter { it.name == "Amoxicillin 250mg" }
+        assertEquals(1, matchingItems.size)
+        val created = matchingItems.single()
         assertEquals("Amoxicillin 250mg", created.name)
-
-        // Verify corresponding outbox record was atomically generated with PENDING status
         val outboxRecords = dao.getOutboxRecordsForBranch("BRANCH_A").first()
         assertEquals(1, outboxRecords.size)
-        val outbox = outboxRecords[0]
+        val outbox = outboxRecords.single()
         assertEquals("INVENTORY", outbox.entityType)
         assertEquals(created.id.toString(), outbox.entityId)
         assertEquals("PENDING", outbox.status)

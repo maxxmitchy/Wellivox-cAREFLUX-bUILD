@@ -51,7 +51,10 @@ jobs:
           gradle-version: ${{ env.GRADLE_VERSION }}
           validate-wrappers: false
       - name: Run Complete Debug Unit Test Suite
-        run: gradle --no-daemon :app:testDebugUnitTest --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle --no-daemon :app:testDebugUnitTest --stacktrace 2>&1 | tee full-test-output.log
       - name: Summarize Complete Test Suite
         shell: python
         run: |
@@ -80,8 +83,10 @@ jobs:
         with:
           name: full-regression-test-reports
           path: |
+            app/src/test-results/testDebugUnitTest/**
             app/build/test-results/testDebugUnitTest/**
             app/build/reports/tests/testDebugUnitTest/**
+            full-test-output.log
           if-no-files-found: ignore
       - name: Upload Debug APK
         if: success()

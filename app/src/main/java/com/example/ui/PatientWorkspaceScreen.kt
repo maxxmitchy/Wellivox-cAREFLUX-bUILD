@@ -70,6 +70,7 @@ fun PatientWorkspaceScreen(
     onAddPrescriptionClick: (Customer) -> Unit,
     onDeletePrescription: (CustomerMedication) -> Unit,
     onAddInterventionClick: (Customer) -> Unit,
+    onMessagePatient: ((Customer) -> Unit)? = null,
     viewModel: PharmacyViewModel,
     context: Context
 ) {
@@ -94,22 +95,28 @@ fun PatientWorkspaceScreen(
 
     val pendingCustomerOutboxCount = remember(outboxRecords) {
         outboxRecords.count { record ->
-            (record.status == "PENDING" || record.status == "FAILED" || record.status == "IN_PROGRESS") &&
+            (record.status == "PENDING" || record.status == "IN_PROGRESS") &&
+            (record.entityType == "CUSTOMER" || record.entityType == "CUSTOMER_MEDICATION" || record.entityType == "INTERVENTION")
+        }
+    }
+    val failedCustomerOutboxCount = remember(outboxRecords) {
+        outboxRecords.count { record ->
+            record.status == "FAILED" &&
             (record.entityType == "CUSTOMER" || record.entityType == "CUSTOMER_MEDICATION" || record.entityType == "INTERVENTION")
         }
     }
 
-    val connectivityState = remember(isOnline, syncState, lastSyncedTime, pendingCustomerOutboxCount) {
-        val mode = when {
-            !isOnline -> ConnectivityMode.OFFLINE
-            syncState is PharmacyViewModel.SyncState.Error -> ConnectivityMode.SYNC_ERROR
-            syncState is PharmacyViewModel.SyncState.Syncing -> ConnectivityMode.SYNCING
-            pendingCustomerOutboxCount > 0 -> ConnectivityMode.PENDING_UPLOAD
-            else -> ConnectivityMode.SYNCED
-        }
+    val connectivityState = remember(isOnline, syncState, lastSyncedTime, pendingCustomerOutboxCount, failedCustomerOutboxCount) {
         ConnectivityState(
-            mode = mode,
+            mode = resolveConnectivityMode(
+                isOnline = isOnline,
+                isSyncing = syncState is PharmacyViewModel.SyncState.Syncing,
+                hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
+                pendingCount = pendingCustomerOutboxCount,
+                failedCount = failedCustomerOutboxCount
+            ),
             pendingCount = pendingCustomerOutboxCount,
+            failedCount = failedCustomerOutboxCount,
             lastSyncedTime = lastSyncedTime,
             errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null
         )
@@ -289,6 +296,8 @@ fun PatientWorkspaceScreen(
             onEdit = { selectedPatient = null; onEditCustomerClick(patient) },
             onAddMedication = { onAddPrescriptionClick(patient) },
             onAddIntervention = { onAddInterventionClick(patient) },
+            onMessage = onMessagePatient?.let { callback -> { callback(patient) } },
+            onDeleteMedication = { onDeletePrescription(it) },
             onDelete = { selectedPatient = null; onDeleteCustomer(patient) }
         )
     }
@@ -468,9 +477,12 @@ private fun PatientWorkspaceDetailSheet(
     onEdit: () -> Unit,
     onAddMedication: () -> Unit,
     onAddIntervention: () -> Unit,
+    onMessage: (() -> Unit)?,
+    onDeleteMedication: (CustomerMedication) -> Unit,
     onDelete: () -> Unit
 ) {
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var medicationToDelete by remember { mutableStateOf<CustomerMedication?>(null) }
     val scrollState = rememberScrollState()
 
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag("patient_detail_sheet")) {
@@ -527,6 +539,14 @@ private fun PatientWorkspaceDetailSheet(
                                     color = SlateTextMedium
                                 )
                             }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(
+                                    onClick = { medicationToDelete = medication },
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
                         }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -574,12 +594,35 @@ private fun PatientWorkspaceDetailSheet(
                 Button(onClick = onAddMedication, modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)) { Text("Medication") }
                 Button(onClick = onAddIntervention, modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)) { Text("Record care") }
             }
+            onMessage?.let { messageAction ->
+                TextButton(onClick = messageAction, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Message patient") }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onEdit, modifier = Modifier.height(48.dp)) { Text("Edit patient") }
                 TextButton(onClick = { showDeleteConfirmation = true }, modifier = Modifier.height(48.dp)) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             }
             Spacer(Modifier.height(20.dp))
         }
+    }
+
+    medicationToDelete?.let { medication ->
+        AlertDialog(
+            onDismissRequest = { medicationToDelete = null },
+            title = { Text("Remove medication record?") },
+            text = { Text("Remove ${medication.medicationName} from this patient's medication records? This uses the existing deletion flow.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        medicationToDelete = null
+                        onDeleteMedication(medication)
+                    },
+                    modifier = Modifier.height(48.dp)
+                ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { medicationToDelete = null }, modifier = Modifier.height(48.dp)) { Text("Cancel") }
+            }
+        )
     }
 
     if (showDeleteConfirmation) {
