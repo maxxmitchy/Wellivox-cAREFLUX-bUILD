@@ -290,7 +290,7 @@ fun PatientWorkspaceScreen(
             onEdit = { selectedPatient = null; onEditCustomerClick(patient) },
             onAddMedication = { onAddPrescriptionClick(patient) },
             onAddIntervention = { onAddInterventionClick(patient) },
-            onMessage = { onMessagePatient?.invoke(patient) },
+            onMessage = onMessagePatient?.let { callback -> { callback(patient) } },
             onDeleteMedication = { onDeletePrescription(it) },
             onDelete = { selectedPatient = null; onDeleteCustomer(patient) }
         )
@@ -471,7 +471,7 @@ private fun PatientWorkspaceDetailSheet(
     onEdit: () -> Unit,
     onAddMedication: () -> Unit,
     onAddIntervention: () -> Unit,
-    onMessage: () -> Unit,
+    onMessage: (() -> Unit)?,
     onDeleteMedication: (CustomerMedication) -> Unit,
     onDelete: () -> Unit
 ) {
@@ -588,7 +588,9 @@ private fun PatientWorkspaceDetailSheet(
                 Button(onClick = onAddMedication, modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)) { Text("Medication") }
                 Button(onClick = onAddIntervention, modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)) { Text("Record care") }
             }
-            TextButton(onClick = onMessage, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Message patient") }
+            onMessage?.let { messageAction ->
+                TextButton(onClick = messageAction, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Message patient") }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onEdit, modifier = Modifier.height(48.dp)) { Text("Edit patient") }
                 TextButton(onClick = { showDeleteConfirmation = true }, modifier = Modifier.height(48.dp)) { Text("Delete", color = MaterialTheme.colorScheme.error) }
