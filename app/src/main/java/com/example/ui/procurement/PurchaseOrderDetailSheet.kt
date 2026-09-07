@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.PurchaseOrder
 import com.example.data.PurchaseOrderLine
@@ -173,9 +174,9 @@ fun PurchaseOrderDetailSheet(
         }
 
         // Action Toolbar according to allowed transitions
-        val canApprove = po.canTransitionTo(PurchaseOrder.STATUS_APPROVED)
-        val canOrder = po.canTransitionTo(PurchaseOrder.STATUS_ORDERED)
-        val canCancel = po.canTransitionTo(PurchaseOrder.STATUS_CANCELLED)
+        val canApprove = po.status != PurchaseOrder.STATUS_APPROVED && po.canTransitionTo(PurchaseOrder.STATUS_APPROVED)
+        val canOrder = po.status != PurchaseOrder.STATUS_ORDERED && po.canTransitionTo(PurchaseOrder.STATUS_ORDERED)
+        val canCancel = po.status != PurchaseOrder.STATUS_CANCELLED && po.status != PurchaseOrder.STATUS_CLOSED && po.canTransitionTo(PurchaseOrder.STATUS_CANCELLED)
 
         if (canApprove || canOrder || canCancel) {
             Surface(
@@ -591,6 +592,7 @@ fun GoodsReceiptDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         title = {
             Text(
                 text = "Receive Goods Intake",
