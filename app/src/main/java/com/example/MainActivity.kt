@@ -1592,9 +1592,9 @@ fun PharmacyRootScreen(
                         viewModel = viewModel,
                         context = context
                     )
-                    "procurement" -> com.example.ui.ProcurementTabContent(
-                        inventory = inventory,
-                        viewModel = viewModel
+                    "procurement" -> com.example.ui.procurement.ProcurementWorkspace(
+                        viewModel = viewModel,
+                        inventory = inventory
                     )
                     "ai_tasks", "branch_team" -> com.example.ui.BranchTeamTab(
                         viewModel = viewModel,

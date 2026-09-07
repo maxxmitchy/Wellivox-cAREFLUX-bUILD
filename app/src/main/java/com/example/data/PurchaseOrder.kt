@@ -35,6 +35,8 @@ data class PurchaseOrder(
     val originatingUserUid: String,
     val version: Long = 1L
 ) {
+    fun canTransitionTo(targetStatus: String): Boolean = canTransition(status, targetStatus)
+
     companion object {
         const val STATUS_DRAFT = "DRAFT"
         const val STATUS_SUBMITTED = "SUBMITTED"

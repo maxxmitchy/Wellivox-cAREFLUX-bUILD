@@ -45,6 +45,20 @@ fun ProcurementTabContent(
     viewModel: com.example.ui.PharmacyViewModel,
     modifier: Modifier = Modifier
 ) {
+    com.example.ui.procurement.ProcurementWorkspace(
+        viewModel = viewModel,
+        inventory = inventory,
+        modifier = modifier
+    )
+}
+
+@Deprecated("Legacy procurement tab, replaced by ProcurementWorkspace")
+@Composable
+private fun LegacyProcurementTabContent(
+    inventory: List<InventoryItem>,
+    viewModel: com.example.ui.PharmacyViewModel,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
@@ -238,7 +252,7 @@ fun ReorderTabContent(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "AI Suggested Procurement Restocks",
+                    text = "Suggested Procurement Restocks",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface

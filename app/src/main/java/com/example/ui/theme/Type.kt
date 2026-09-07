@@ -55,6 +55,10 @@ data class CarefluxTypography(
         lineHeight = 14.sp,
         letterSpacing = 0.2.sp
     ),
+    val headline: TextStyle = sectionTitle,
+    val subheading: TextStyle = cardTitle,
+    val bodySmall: TextStyle = bodySecondary,
+    val caption: TextStyle = metadata,
     val kpiNumber: TextStyle = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.ExtraBold,
