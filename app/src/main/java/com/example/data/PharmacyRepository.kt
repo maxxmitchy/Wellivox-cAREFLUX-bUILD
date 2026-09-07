@@ -898,6 +898,7 @@ class PharmacyRepository(
     suspend fun updatePurchaseOrder(po: PurchaseOrder) = pharmacyDao.updatePurchaseOrder(po)
     suspend fun deletePurchaseOrder(po: PurchaseOrder) = pharmacyDao.deletePurchaseOrder(po)
     suspend fun getPurchaseOrderById(id: Long): PurchaseOrder? = pharmacyDao.getPurchaseOrderById(id)
+    fun getPurchaseOrderByIdFlow(id: Long): Flow<PurchaseOrder?> = pharmacyDao.getPurchaseOrderByIdFlow(id)
     suspend fun getPurchaseOrderByGlobalId(poGlobalId: String): PurchaseOrder? = pharmacyDao.getPurchaseOrderByGlobalId(poGlobalId)
     suspend fun getPurchaseOrderByClientTransactionId(clientTransactionId: String): PurchaseOrder? = pharmacyDao.getPurchaseOrderByClientTransactionId(clientTransactionId)
     fun getPurchaseOrdersByBranch(branchId: String): Flow<List<PurchaseOrder>> = pharmacyDao.getPurchaseOrdersByBranch(branchId)
@@ -935,8 +936,9 @@ class PharmacyRepository(
         newStatus: String,
         branchId: String,
         userUid: String,
-        outboxRecord: com.example.data.sync.SyncOutboxRecord
-    ) = pharmacyDao.executePurchaseOrderStatusTransitionTransaction(poId, newStatus, branchId, userUid, outboxRecord)
+        outboxRecord: com.example.data.sync.SyncOutboxRecord,
+        expectedVersion: Long? = null
+    ) = pharmacyDao.executePurchaseOrderStatusTransitionTransaction(poId, newStatus, branchId, userUid, outboxRecord, expectedVersion)
 
     suspend fun executeGoodsReceiptTransaction(
         poId: Long,

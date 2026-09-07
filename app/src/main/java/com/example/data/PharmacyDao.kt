@@ -2454,6 +2454,9 @@ interface PharmacyDao {
     @Query("SELECT * FROM purchase_orders WHERE id = :id LIMIT 1")
     suspend fun getPurchaseOrderById(id: Long): PurchaseOrder?
 
+    @Query("SELECT * FROM purchase_orders WHERE id = :id LIMIT 1")
+    fun getPurchaseOrderByIdFlow(id: Long): Flow<PurchaseOrder?>
+
     @Query("SELECT * FROM purchase_orders WHERE poGlobalId = :poGlobalId LIMIT 1")
     suspend fun getPurchaseOrderByGlobalId(poGlobalId: String): PurchaseOrder?
 
@@ -2588,7 +2591,8 @@ interface PharmacyDao {
         newStatus: String,
         branchId: String,
         userUid: String,
-        outboxRecord: com.example.data.sync.SyncOutboxRecord
+        outboxRecord: com.example.data.sync.SyncOutboxRecord,
+        expectedVersion: Long? = null
     ) {
         if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
         if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
@@ -2598,6 +2602,9 @@ interface PharmacyDao {
             ?: throw IllegalArgumentException("PurchaseOrder $poId does not exist")
         if (po.branchId != branchId) {
             throw IllegalArgumentException("Branch mismatch: PO branch '${po.branchId}' vs requested '$branchId'")
+        }
+        if (expectedVersion != null && po.version != expectedVersion) {
+            throw IllegalStateException("Stale PO state: expected version $expectedVersion, found current version ${po.version}")
         }
         if (!PurchaseOrder.canTransition(po.status, newStatus)) {
             throw IllegalStateException("Illegal PO status transition: '${po.status}' -> '$newStatus'")

@@ -82,29 +82,34 @@ fun PurchaseOrderDetailSheet(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val poLines by viewModel.getPurchaseOrderLinesFlow(po.id).collectAsStateWithLifecycle(initialValue = emptyList())
+    val livePo by viewModel.getPurchaseOrderFlow(po.id).collectAsStateWithLifecycle(initialValue = po)
+    val currentPo = livePo ?: po
+    val poLines by viewModel.getPurchaseOrderLinesFlow(currentPo.id).collectAsStateWithLifecycle(initialValue = emptyList())
 
     // Dialog states
+    var showSubmitConfirm by remember { mutableStateOf(false) }
     var showApproveConfirm by remember { mutableStateOf(false) }
     var showDispatchConfirm by remember { mutableStateOf(false) }
+    var showCloseConfirm by remember { mutableStateOf(false) }
     var showCancelDialog by remember { mutableStateOf(false) }
     var cancelReason by remember { mutableStateOf("") }
+    var cancelError by remember { mutableStateOf<String?>(null) }
     var lineForGoodsReceipt by remember { mutableStateOf<PurchaseOrderLine?>(null) }
     var isOperating by remember { mutableStateOf(false) }
 
-    val displayStatus = PurchaseOrderStatusPresentation.toDisplayLabel(po.status)
-    val statusContainer = PurchaseOrderStatusPresentation.getContainerColor(po.status)
-    val statusContent = PurchaseOrderStatusPresentation.getContentColor(po.status)
+    val displayStatus = PurchaseOrderStatusPresentation.toDisplayLabel(currentPo.status)
+    val statusContainer = PurchaseOrderStatusPresentation.getContainerColor(currentPo.status)
+    val statusContent = PurchaseOrderStatusPresentation.getContentColor(currentPo.status)
 
-    val dateFormatted = remember(po.orderDate) {
-        if (po.orderDate > 0) {
-            SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault()).format(Date(po.orderDate))
+    val dateFormatted = remember(currentPo.orderDate) {
+        if (currentPo.orderDate > 0) {
+            SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault()).format(Date(currentPo.orderDate))
         } else "Not specified"
     }
 
-    val expectedDeliveryFormatted = remember(po.expectedDeliveryDate) {
-        if (po.expectedDeliveryDate > 0) {
-            SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(po.expectedDeliveryDate))
+    val expectedDeliveryFormatted = remember(currentPo.expectedDeliveryDate) {
+        if (currentPo.expectedDeliveryDate > 0) {
+            SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(currentPo.expectedDeliveryDate))
         } else "Not specified"
     }
 
@@ -112,7 +117,7 @@ fun PurchaseOrderDetailSheet(
         modifier = modifier
             .fillMaxSize()
             .background(CarefluxTheme.colors.background)
-            .testTag("po_detail_sheet_${po.id}")
+            .testTag("po_detail_sheet_${currentPo.id}")
     ) {
         // Top Navigation Bar
         Row(
@@ -138,13 +143,13 @@ fun PurchaseOrderDetailSheet(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = po.poNumber.ifBlank { "PO #${po.id}" },
+                    text = currentPo.poNumber.ifBlank { "PO #${currentPo.id}" },
                     style = CarefluxTheme.typography.screenTitle,
                     fontWeight = FontWeight.Bold,
                     color = CarefluxTheme.colors.onSurface
                 )
                 Text(
-                    text = po.supplierNameSnapshot,
+                    text = currentPo.supplierNameSnapshot,
                     style = CarefluxTheme.typography.bodySmall,
                     color = CarefluxTheme.colors.onSurfaceVariant
                 )
@@ -174,11 +179,13 @@ fun PurchaseOrderDetailSheet(
         }
 
         // Action Toolbar according to allowed transitions
-        val canApprove = po.status != PurchaseOrder.STATUS_APPROVED && po.canTransitionTo(PurchaseOrder.STATUS_APPROVED)
-        val canOrder = po.status != PurchaseOrder.STATUS_ORDERED && po.canTransitionTo(PurchaseOrder.STATUS_ORDERED)
-        val canCancel = po.status != PurchaseOrder.STATUS_CANCELLED && po.status != PurchaseOrder.STATUS_CLOSED && po.canTransitionTo(PurchaseOrder.STATUS_CANCELLED)
+        val canSubmit = currentPo.status != PurchaseOrder.STATUS_SUBMITTED && currentPo.canTransitionTo(PurchaseOrder.STATUS_SUBMITTED)
+        val canApprove = currentPo.status != PurchaseOrder.STATUS_APPROVED && currentPo.canTransitionTo(PurchaseOrder.STATUS_APPROVED)
+        val canOrder = currentPo.status != PurchaseOrder.STATUS_ORDERED && currentPo.canTransitionTo(PurchaseOrder.STATUS_ORDERED)
+        val canClose = currentPo.status != PurchaseOrder.STATUS_CLOSED && currentPo.canTransitionTo(PurchaseOrder.STATUS_CLOSED)
+        val canCancel = currentPo.status != PurchaseOrder.STATUS_CANCELLED && currentPo.status != PurchaseOrder.STATUS_CLOSED && currentPo.canTransitionTo(PurchaseOrder.STATUS_CANCELLED)
 
-        if (canApprove || canOrder || canCancel) {
+        if (canSubmit || canApprove || canOrder || canClose || canCancel) {
             Surface(
                 color = CarefluxTheme.colors.surface,
                 modifier = Modifier
@@ -194,6 +201,16 @@ fun PurchaseOrderDetailSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (canSubmit) {
+                        CarefluxButton(
+                            text = "Submit PO",
+                            onClick = { showSubmitConfirm = true },
+                            isLoading = isOperating,
+                            icon = Icons.Default.Send,
+                            testTag = "submit_po_button"
+                        )
+                    }
+
                     if (canApprove) {
                         CarefluxButton(
                             text = "Approve PO",
@@ -214,10 +231,23 @@ fun PurchaseOrderDetailSheet(
                         )
                     }
 
+                    if (canClose) {
+                        CarefluxButton(
+                            text = "Close PO",
+                            onClick = { showCloseConfirm = true },
+                            isLoading = isOperating,
+                            icon = Icons.Default.CheckCircle,
+                            testTag = "close_po_button"
+                        )
+                    }
+
                     if (canCancel) {
                         CarefluxSecondaryButton(
                             text = "Cancel PO",
-                            onClick = { showCancelDialog = true },
+                            onClick = {
+                                cancelError = null
+                                showCancelDialog = true
+                            },
                             icon = Icons.Default.Cancel,
                             testTag = "cancel_po_button"
                         )
@@ -273,16 +303,16 @@ fun PurchaseOrderDetailSheet(
                         ) {
                             Text("Total Order Value", style = CarefluxTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurfaceVariant)
                             Text(
-                                if (po.totalCost > 0.0) "₦%,.2f".format(Locale.getDefault(), po.totalCost) else "₦0.00",
+                                if (currentPo.totalCost > 0.0) "₦%,.2f".format(Locale.getDefault(), currentPo.totalCost) else "₦0.00",
                                 style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Bold),
                                 color = CarefluxTheme.colors.primary
                             )
                         }
 
-                        if (po.notes.isNotBlank()) {
+                        if (currentPo.notes.isNotBlank()) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text("Notes:", style = CarefluxTheme.typography.caption, color = CarefluxTheme.colors.onSurfaceVariant)
-                            Text(po.notes, style = CarefluxTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurface)
+                            Text(currentPo.notes, style = CarefluxTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurface)
                         }
                     }
                 }
@@ -302,7 +332,7 @@ fun PurchaseOrderDetailSheet(
                         color = CarefluxTheme.colors.onSurface
                     )
 
-                    val canReceiveAny = po.status == PurchaseOrder.STATUS_ORDERED || po.status == PurchaseOrder.STATUS_PARTIALLY_RECEIVED
+                    val canReceiveAny = currentPo.status == PurchaseOrder.STATUS_ORDERED || currentPo.status == PurchaseOrder.STATUS_PARTIALLY_RECEIVED
                     if (canReceiveAny) {
                         Text(
                             text = "Tap an item to record intake",
@@ -335,7 +365,7 @@ fun PurchaseOrderDetailSheet(
                 items(poLines, key = { it.id }) { line ->
                     PurchaseOrderLineCard(
                         line = line,
-                        poStatus = po.status,
+                        poStatus = currentPo.status,
                         onReceiveClick = { lineForGoodsReceipt = line }
                     )
                 }
@@ -343,18 +373,49 @@ fun PurchaseOrderDetailSheet(
         }
     }
 
+    // Submit Confirmation Dialog
+    if (showSubmitConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSubmitConfirm = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            title = { Text("Submit Purchase Order") },
+            text = { Text("Submit order ${currentPo.poNumber} for vendor '${currentPo.supplierNameSnapshot}' for management approval?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSubmitConfirm = false
+                        isOperating = true
+                        viewModel.submitPurchaseOrder(currentPo.id) { success, message ->
+                            isOperating = false
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.testTag("confirm_submit_po_button")
+                ) {
+                    Text("Submit", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSubmitConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     // Approve Confirmation Dialog
     if (showApproveConfirm) {
         AlertDialog(
             onDismissRequest = { showApproveConfirm = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
             title = { Text("Approve Purchase Order") },
-            text = { Text("Approve order ${po.poNumber} for vendor '${po.supplierNameSnapshot}'? Once approved, it can be dispatched.") },
+            text = { Text("Approve order ${currentPo.poNumber} for vendor '${currentPo.supplierNameSnapshot}'? Once approved, it can be dispatched.") },
             confirmButton = {
                 TextButton(
                     onClick = {
                         showApproveConfirm = false
                         isOperating = true
-                        viewModel.approvePurchaseOrder(po.id) { success, message ->
+                        viewModel.approvePurchaseOrder(currentPo.id) { success, message ->
                             isOperating = false
                             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                         }
@@ -376,14 +437,15 @@ fun PurchaseOrderDetailSheet(
     if (showDispatchConfirm) {
         AlertDialog(
             onDismissRequest = { showDispatchConfirm = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
             title = { Text("Dispatch Order to Vendor") },
-            text = { Text("Mark order ${po.poNumber} as dispatched to '${po.supplierNameSnapshot}'? The pharmacy can begin logging goods receipts against it.") },
+            text = { Text("Mark order ${currentPo.poNumber} as dispatched to '${currentPo.supplierNameSnapshot}'? The pharmacy can begin logging goods receipts against it.") },
             confirmButton = {
                 TextButton(
                     onClick = {
                         showDispatchConfirm = false
                         isOperating = true
-                        viewModel.orderPurchaseOrder(po.id) { success, message ->
+                        viewModel.orderPurchaseOrder(currentPo.id) { success, message ->
                             isOperating = false
                             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                         }
@@ -401,32 +463,81 @@ fun PurchaseOrderDetailSheet(
         )
     }
 
+    // Close Confirmation Dialog
+    if (showCloseConfirm) {
+        AlertDialog(
+            onDismissRequest = { showCloseConfirm = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            title = { Text("Close Purchase Order") },
+            text = { Text("Close order ${currentPo.poNumber}? Closing finalizes the order and prevents further goods receipts.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCloseConfirm = false
+                        isOperating = true
+                        viewModel.closePurchaseOrder(currentPo.id) { success, message ->
+                            isOperating = false
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.testTag("confirm_close_po_button")
+                ) {
+                    Text("Close Order", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCloseConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     // Cancel Dialog with Reason
     if (showCancelDialog) {
         AlertDialog(
-            onDismissRequest = { showCancelDialog = false },
+            onDismissRequest = {
+                showCancelDialog = false
+                cancelError = null
+            },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
             title = { Text("Cancel Purchase Order") },
             text = {
                 Column {
-                    Text("Are you sure you want to cancel ${po.poNumber}?")
+                    Text("Are you sure you want to cancel ${currentPo.poNumber}?")
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = cancelReason,
-                        onValueChange = { cancelReason = it },
-                        label = { Text("Reason for Cancellation") },
+                        onValueChange = {
+                            cancelReason = it
+                            if (it.isNotBlank()) cancelError = null
+                        },
+                        label = { Text("Reason for Cancellation *") },
                         placeholder = { Text("e.g. Vendor out of stock") },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("po_cancel_reason_input")
                     )
+                    if (cancelError != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = cancelError ?: "",
+                            style = CarefluxTheme.typography.caption,
+                            color = CarefluxTheme.colors.error
+                        )
+                    }
                 }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
+                        if (cancelReason.trim().isBlank()) {
+                            cancelError = "A cancellation reason is required."
+                            return@TextButton
+                        }
                         showCancelDialog = false
                         isOperating = true
-                        viewModel.cancelPurchaseOrder(po.id, cancelReason) { success, message ->
+                        viewModel.cancelPurchaseOrder(currentPo.id, cancelReason.trim()) { success, message ->
                             isOperating = false
                             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                         }
@@ -437,7 +548,10 @@ fun PurchaseOrderDetailSheet(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCancelDialog = false }) {
+                TextButton(onClick = {
+                    showCancelDialog = false
+                    cancelError = null
+                }) {
                     Text("Back")
                 }
             }
@@ -447,12 +561,12 @@ fun PurchaseOrderDetailSheet(
     // Goods Receipt Dialog for a specific line item
     lineForGoodsReceipt?.let { line ->
         GoodsReceiptDialog(
-            po = po,
+            po = currentPo,
             line = line,
             onDismiss = { lineForGoodsReceipt = null },
             onReceiveGoods = { qty, batchNum, expiryDate, unitCost, invoiceNum ->
                 viewModel.receiveGoodsReceipt(
-                    poId = po.id,
+                    poId = currentPo.id,
                     poLineId = line.id,
                     quantityReceived = qty,
                     batchNumber = batchNum,
@@ -527,14 +641,22 @@ fun PurchaseOrderLineCard(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = "${line.quantityReceived} / ${line.quantityOrdered} Recv",
+                        text = if (isFullyReceived) "${line.quantityReceived} / ${line.quantityOrdered} Fulfilled" else "${line.quantityReceived} / ${line.quantityOrdered} Recv",
                         style = CarefluxTheme.typography.caption.copy(fontWeight = FontWeight.Bold),
                         color = badgeContent
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            val outstanding = (line.quantityOrdered - line.quantityReceived).coerceAtLeast(0)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Ordered: ${line.quantityOrdered}  •  Received: ${line.quantityReceived}  •  Outstanding: $outstanding",
+                style = CarefluxTheme.typography.caption,
+                color = CarefluxTheme.colors.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -686,6 +808,9 @@ fun GoodsReceiptDialog(
                     when {
                         qty == null || qty <= 0 -> {
                             validationError = "Please enter a valid positive quantity."
+                        }
+                        qty > remainingToReceive -> {
+                            validationError = "Received quantity cannot exceed outstanding quantity ($remainingToReceive)."
                         }
                         batchNumber.trim().isBlank() -> {
                             validationError = "A batch/lot number is required."

@@ -9797,6 +9797,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun getPurchaseOrderLinesFlow(poId: Long): Flow<List<PurchaseOrderLine>> =
         repository.getPurchaseOrderLinesByPoIdFlow(poId)
 
+    fun getPurchaseOrderFlow(poId: Long): Flow<PurchaseOrder?> =
+        repository.getPurchaseOrderByIdFlow(poId)
+
+    fun canCurrentUserApprovePo(): Boolean {
+        val role = _currentPharmacistRole.value?.trim()?.lowercase() ?: ""
+        if (role == "cashier" || role == "sales assistant" || role == "intern" || role == "attendant" || role == "guest") {
+            return false
+        }
+        return true
+    }
+
     fun createSupplier(
         name: String,
         contactPerson: String = "",
@@ -10033,6 +10044,57 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun submitPurchaseOrder(poId: Long, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    onResult(false, "Tenant lineage missing.")
+                    return@launch
+                }
+
+                val po = repository.getPurchaseOrderById(poId)
+                    ?: throw IllegalArgumentException("Purchase Order $poId not found")
+                if (po.branchId != branchId) {
+                    throw IllegalArgumentException("Branch mismatch on Purchase Order $poId")
+                }
+
+                val now = System.currentTimeMillis()
+                val poPayload = mapOf(
+                    "poGlobalId" to po.poGlobalId,
+                    "status" to PurchaseOrder.STATUS_SUBMITTED,
+                    "updatedAt" to now,
+                    "version" to po.version + 1L
+                )
+                val outbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "PURCHASE_ORDER",
+                    entityId = po.poGlobalId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(poPayload).toString(),
+                    clientTransactionId = po.clientTransactionId,
+                    originatingUserUid = userUid
+                )
+
+                repository.executePurchaseOrderStatusTransitionTransaction(
+                    poId = poId,
+                    newStatus = PurchaseOrder.STATUS_SUBMITTED,
+                    branchId = branchId,
+                    userUid = userUid,
+                    outboxRecord = outbox,
+                    expectedVersion = po.version
+                )
+
+                logAuditTrail("PO_SUBMIT", "Submitted Purchase Order #${po.poNumber} for vendor '${po.supplierNameSnapshot}'.")
+                onResult(true, "Purchase Order #${po.poNumber} submitted for approval.")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onResult(false, "Submission failed: ${e.localizedMessage}")
+            }
+        }
+    }
+
     fun approvePurchaseOrder(poId: Long, onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try {
@@ -10040,6 +10102,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val userUid = getCurrentUserUid()
                 if (branchId.isBlank() || userUid.isBlank()) {
                     onResult(false, "Tenant lineage missing.")
+                    return@launch
+                }
+
+                if (!canCurrentUserApprovePo()) {
+                    val role = _currentPharmacistRole.value ?: "Current Role"
+                    onResult(false, "Unauthorized: Role '$role' does not have permission to approve purchase orders.")
                     return@launch
                 }
 
@@ -10073,7 +10141,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     newStatus = PurchaseOrder.STATUS_APPROVED,
                     branchId = branchId,
                     userUid = userUid,
-                    outboxRecord = outbox
+                    outboxRecord = outbox,
+                    expectedVersion = po.version
                 )
 
                 logAuditTrail("PO_APPROVE", "Approved Purchase Order #${po.poNumber} for vendor '${po.supplierNameSnapshot}'.")
@@ -10092,6 +10161,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val userUid = getCurrentUserUid()
                 if (branchId.isBlank() || userUid.isBlank()) {
                     onResult(false, "Tenant lineage missing.")
+                    return@launch
+                }
+
+                val role = _currentPharmacistRole.value?.trim()?.lowercase() ?: ""
+                if (role == "cashier" || role == "guest") {
+                    onResult(false, "Unauthorized: Role '$role' does not have permission to dispatch purchase orders.")
                     return@launch
                 }
 
@@ -10123,7 +10198,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     newStatus = PurchaseOrder.STATUS_ORDERED,
                     branchId = branchId,
                     userUid = userUid,
-                    outboxRecord = outbox
+                    outboxRecord = outbox,
+                    expectedVersion = po.version
                 )
 
                 logAuditTrail("PO_DISPATCH", "Dispatched Purchase Order #${po.poNumber} to vendor '${po.supplierNameSnapshot}'.")
@@ -10131,6 +10207,63 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             } catch (e: Exception) {
                 e.printStackTrace()
                 onResult(false, "Dispatch failed: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun closePurchaseOrder(poId: Long, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    onResult(false, "Tenant lineage missing.")
+                    return@launch
+                }
+
+                val role = _currentPharmacistRole.value?.trim()?.lowercase() ?: ""
+                if (role == "cashier" || role == "sales assistant" || role == "intern" || role == "attendant" || role == "guest") {
+                    onResult(false, "Unauthorized: Role '$role' does not have permission to close purchase orders.")
+                    return@launch
+                }
+
+                val po = repository.getPurchaseOrderById(poId)
+                    ?: throw IllegalArgumentException("Purchase Order $poId not found")
+                if (po.branchId != branchId) {
+                    throw IllegalArgumentException("Branch mismatch on Purchase Order $poId")
+                }
+
+                val now = System.currentTimeMillis()
+                val poPayload = mapOf(
+                    "poGlobalId" to po.poGlobalId,
+                    "status" to PurchaseOrder.STATUS_CLOSED,
+                    "updatedAt" to now,
+                    "version" to po.version + 1L
+                )
+                val outbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "PURCHASE_ORDER",
+                    entityId = po.poGlobalId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(poPayload).toString(),
+                    clientTransactionId = po.clientTransactionId,
+                    originatingUserUid = userUid
+                )
+
+                repository.executePurchaseOrderStatusTransitionTransaction(
+                    poId = poId,
+                    newStatus = PurchaseOrder.STATUS_CLOSED,
+                    branchId = branchId,
+                    userUid = userUid,
+                    outboxRecord = outbox,
+                    expectedVersion = po.version
+                )
+
+                logAuditTrail("PO_CLOSE", "Closed Purchase Order #${po.poNumber}.")
+                onResult(true, "Purchase Order #${po.poNumber} closed.")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onResult(false, "Failed to close purchase order: ${e.localizedMessage}")
             }
         }
     }
@@ -10144,6 +10277,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     onResult(false, "Tenant lineage missing.")
                     return@launch
                 }
+                if (reason.trim().isBlank()) {
+                    onResult(false, "A reason is required to cancel a purchase order.")
+                    return@launch
+                }
 
                 val po = repository.getPurchaseOrderById(poId)
                     ?: throw IllegalArgumentException("Purchase Order $poId not found")
@@ -10152,10 +10289,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
 
                 val now = System.currentTimeMillis()
+                val updatedNotes = if (po.notes.isNotBlank()) "${po.notes} [Cancelled: ${reason.trim()}]" else "[Cancelled: ${reason.trim()}]"
                 val poPayload = mapOf(
                     "poGlobalId" to po.poGlobalId,
                     "status" to PurchaseOrder.STATUS_CANCELLED,
-                    "notes" to (if (reason.isNotBlank()) "${po.notes} [Cancelled: $reason]" else po.notes),
+                    "notes" to updatedNotes,
                     "updatedAt" to now,
                     "version" to po.version + 1L
                 )
@@ -10174,10 +10312,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     newStatus = PurchaseOrder.STATUS_CANCELLED,
                     branchId = branchId,
                     userUid = userUid,
-                    outboxRecord = outbox
+                    outboxRecord = outbox,
+                    expectedVersion = po.version
                 )
 
-                logAuditTrail("PO_CANCEL", "Cancelled Purchase Order #${po.poNumber}. Reason: ${reason.ifBlank { "N/A" }}")
+                logAuditTrail("PO_CANCEL", "Cancelled Purchase Order #${po.poNumber}. Reason: ${reason.trim()}")
                 onResult(true, "Purchase Order #${po.poNumber} cancelled.")
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -10216,11 +10355,21 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     onResult(false, "Expiry date must be in the future.")
                     return@launch
                 }
+                if (unitCost < 0.0) {
+                    onResult(false, "Unit cost cannot be negative.")
+                    return@launch
+                }
 
                 val po = repository.getPurchaseOrderById(poId)
                     ?: throw IllegalArgumentException("Purchase Order $poId not found")
                 val line = repository.getPurchaseOrderLineById(poLineId)
                     ?: throw IllegalArgumentException("Purchase Order Line $poLineId not found")
+
+                val outstanding = line.quantityOrdered - line.quantityReceived
+                if (quantityReceived > outstanding) {
+                    onResult(false, "Received quantity ($quantityReceived) cannot exceed outstanding quantity ($outstanding).")
+                    return@launch
+                }
 
                 val clientTxId = "TX-RCV-${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(6)}"
                 val receiptGlobalId = java.util.UUID.randomUUID().toString()
