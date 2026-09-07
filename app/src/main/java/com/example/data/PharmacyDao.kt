@@ -2472,6 +2472,27 @@ interface PharmacyDao {
     @Query("SELECT * FROM purchase_orders WHERE branchId = :branchId AND status = :status ORDER BY createdAt DESC")
     fun getPurchaseOrdersByStatus(branchId: String, status: String): Flow<List<PurchaseOrder>>
 
+    @Query("""
+        UPDATE purchase_orders
+        SET status = :newStatus,
+            updatedAt = :updatedAt,
+            version = version + 1,
+            approvedAt = CASE WHEN :newStatus = 'APPROVED' AND approvedAt IS NULL THEN :now ELSE approvedAt END,
+            approvedByUserUid = CASE WHEN :newStatus = 'APPROVED' AND approvedByUserUid IS NULL THEN :userUid ELSE approvedByUserUid END,
+            notes = :notes
+        WHERE id = :poId AND branchId = :branchId AND version = :expectedVersion
+    """)
+    suspend fun compareAndSwapPurchaseOrderStatus(
+        poId: Long,
+        branchId: String,
+        expectedVersion: Long,
+        newStatus: String,
+        updatedAt: Long,
+        now: Long,
+        userUid: String,
+        notes: String
+    ): Int
+
     // --- Purchase Order Lines ---
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPurchaseOrderLine(line: PurchaseOrderLine): Long
@@ -2592,7 +2613,8 @@ interface PharmacyDao {
         branchId: String,
         userUid: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord,
-        expectedVersion: Long? = null
+        expectedVersion: Long? = null,
+        notes: String? = null
     ) {
         if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
         if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
@@ -2603,22 +2625,31 @@ interface PharmacyDao {
         if (po.branchId != branchId) {
             throw IllegalArgumentException("Branch mismatch: PO branch '${po.branchId}' vs requested '$branchId'")
         }
-        if (expectedVersion != null && po.version != expectedVersion) {
-            throw IllegalStateException("Stale PO state: expected version $expectedVersion, found current version ${po.version}")
+        val targetVersion = expectedVersion ?: po.version
+        if (po.version != targetVersion) {
+            throw IllegalStateException("Stale PO state: expected version $targetVersion, found current version ${po.version}")
         }
         if (!PurchaseOrder.canTransition(po.status, newStatus)) {
             throw IllegalStateException("Illegal PO status transition: '${po.status}' -> '$newStatus'")
         }
 
         val now = System.currentTimeMillis()
-        val updatedPo = po.copy(
-            status = newStatus,
+        val finalNotes = notes ?: po.notes
+
+        val updatedRows = compareAndSwapPurchaseOrderStatus(
+            poId = poId,
+            branchId = branchId,
+            expectedVersion = targetVersion,
+            newStatus = newStatus,
             updatedAt = now,
-            version = po.version + 1L,
-            approvedAt = if (newStatus == PurchaseOrder.STATUS_APPROVED && po.approvedAt == null) now else po.approvedAt,
-            approvedByUserUid = if (newStatus == PurchaseOrder.STATUS_APPROVED && po.approvedByUserUid == null) userUid else po.approvedByUserUid
+            now = now,
+            userUid = userUid,
+            notes = finalNotes
         )
-        updatePurchaseOrder(updatedPo)
+
+        if (updatedRows != 1) {
+            throw IllegalStateException("Stale PO state: atomic update failed for PO $poId (expected version $targetVersion)")
+        }
 
         if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid.isBlank()) {
             throw IllegalArgumentException("Outbox lineage mismatch")

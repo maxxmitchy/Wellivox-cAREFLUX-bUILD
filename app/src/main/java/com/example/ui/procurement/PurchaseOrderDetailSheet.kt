@@ -818,8 +818,8 @@ fun GoodsReceiptDialog(
                         days == null || days <= 0 -> {
                             validationError = "Shelf life days must be a positive number."
                         }
-                        cost == null || cost < 0.0 -> {
-                            validationError = "Please enter a valid unit cost."
+                        cost == null || cost <= 0.0 -> {
+                            validationError = "Unit cost must be greater than zero."
                         }
                         else -> {
                             validationError = null

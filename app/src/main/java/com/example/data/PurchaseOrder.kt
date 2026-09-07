@@ -61,7 +61,7 @@ data class PurchaseOrder(
         fun canTransition(fromStatus: String, toStatus: String): Boolean {
             if (fromStatus == toStatus) return true
             return when (fromStatus) {
-                STATUS_DRAFT -> toStatus in setOf(STATUS_SUBMITTED, STATUS_APPROVED, STATUS_CANCELLED)
+                STATUS_DRAFT -> toStatus in setOf(STATUS_SUBMITTED, STATUS_CANCELLED)
                 STATUS_SUBMITTED -> toStatus in setOf(STATUS_APPROVED, STATUS_DRAFT, STATUS_CANCELLED)
                 STATUS_APPROVED -> toStatus in setOf(STATUS_ORDERED, STATUS_CANCELLED)
                 STATUS_ORDERED -> toStatus in setOf(STATUS_PARTIALLY_RECEIVED, STATUS_RECEIVED, STATUS_CANCELLED)

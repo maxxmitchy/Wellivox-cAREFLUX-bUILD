@@ -937,8 +937,9 @@ class PharmacyRepository(
         branchId: String,
         userUid: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord,
-        expectedVersion: Long? = null
-    ) = pharmacyDao.executePurchaseOrderStatusTransitionTransaction(poId, newStatus, branchId, userUid, outboxRecord, expectedVersion)
+        expectedVersion: Long? = null,
+        notes: String? = null
+    ) = pharmacyDao.executePurchaseOrderStatusTransitionTransaction(poId, newStatus, branchId, userUid, outboxRecord, expectedVersion, notes)
 
     suspend fun executeGoodsReceiptTransaction(
         poId: Long,

@@ -9800,12 +9800,35 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun getPurchaseOrderFlow(poId: Long): Flow<PurchaseOrder?> =
         repository.getPurchaseOrderByIdFlow(poId)
 
-    fun canCurrentUserApprovePo(): Boolean {
-        val role = _currentPharmacistRole.value?.trim()?.lowercase() ?: ""
-        if (role == "cashier" || role == "sales assistant" || role == "intern" || role == "attendant" || role == "guest") {
-            return false
+    companion object {
+        val AUTHORIZED_PROCUREMENT_ROLES = setOf(
+            "pharmacist",
+            "branch manager",
+            "manager",
+            "admin",
+            "superadmin",
+            "systemadmin",
+            "system administrator"
+        )
+
+        fun isRoleAuthorizedForProcurement(role: String?): Boolean {
+            val normalized = role?.trim()?.lowercase() ?: return false
+            if (normalized.isBlank()) return false
+            return normalized in AUTHORIZED_PROCUREMENT_ROLES
         }
-        return true
+    }
+
+    fun isCurrentUserAuthorizedForProcurement(): Boolean {
+        return isRoleAuthorizedForProcurement(_currentPharmacistRole.value)
+    }
+
+    fun canCurrentUserApprovePo(): Boolean = isCurrentUserAuthorizedForProcurement()
+    fun canCurrentUserDispatchPo(): Boolean = isCurrentUserAuthorizedForProcurement()
+    fun canCurrentUserClosePo(): Boolean = isCurrentUserAuthorizedForProcurement()
+    fun canCurrentUserCancelPo(): Boolean = isCurrentUserAuthorizedForProcurement()
+
+    fun setCurrentPharmacistRole(role: String?) {
+        _currentPharmacistRole.value = role
     }
 
     fun createSupplier(
@@ -10106,8 +10129,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
 
                 if (!canCurrentUserApprovePo()) {
-                    val role = _currentPharmacistRole.value ?: "Current Role"
-                    onResult(false, "Unauthorized: Role '$role' does not have permission to approve purchase orders.")
+                    val role = _currentPharmacistRole.value?.trim() ?: "Unknown"
+                    onResult(false, "Unauthorized: Role '$role' is not authorized to approve purchase orders.")
                     return@launch
                 }
 
@@ -10164,9 +10187,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     return@launch
                 }
 
-                val role = _currentPharmacistRole.value?.trim()?.lowercase() ?: ""
-                if (role == "cashier" || role == "guest") {
-                    onResult(false, "Unauthorized: Role '$role' does not have permission to dispatch purchase orders.")
+                if (!canCurrentUserDispatchPo()) {
+                    val role = _currentPharmacistRole.value?.trim() ?: "Unknown"
+                    onResult(false, "Unauthorized: Role '$role' is not authorized to dispatch purchase orders.")
                     return@launch
                 }
 
@@ -10221,9 +10244,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     return@launch
                 }
 
-                val role = _currentPharmacistRole.value?.trim()?.lowercase() ?: ""
-                if (role == "cashier" || role == "sales assistant" || role == "intern" || role == "attendant" || role == "guest") {
-                    onResult(false, "Unauthorized: Role '$role' does not have permission to close purchase orders.")
+                if (!canCurrentUserClosePo()) {
+                    val role = _currentPharmacistRole.value?.trim() ?: "Unknown"
+                    onResult(false, "Unauthorized: Role '$role' is not authorized to close purchase orders.")
                     return@launch
                 }
 
@@ -10277,6 +10300,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     onResult(false, "Tenant lineage missing.")
                     return@launch
                 }
+                if (!canCurrentUserCancelPo()) {
+                    val role = _currentPharmacistRole.value?.trim() ?: "Unknown"
+                    onResult(false, "Unauthorized: Role '$role' is not authorized to cancel purchase orders.")
+                    return@launch
+                }
                 if (reason.trim().isBlank()) {
                     onResult(false, "A reason is required to cancel a purchase order.")
                     return@launch
@@ -10313,7 +10341,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     branchId = branchId,
                     userUid = userUid,
                     outboxRecord = outbox,
-                    expectedVersion = po.version
+                    expectedVersion = po.version,
+                    notes = updatedNotes
                 )
 
                 logAuditTrail("PO_CANCEL", "Cancelled Purchase Order #${po.poNumber}. Reason: ${reason.trim()}")
@@ -10355,8 +10384,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     onResult(false, "Expiry date must be in the future.")
                     return@launch
                 }
-                if (unitCost < 0.0) {
-                    onResult(false, "Unit cost cannot be negative.")
+                if (unitCost <= 0.0) {
+                    onResult(false, "Unit cost must be greater than zero.")
                     return@launch
                 }
 

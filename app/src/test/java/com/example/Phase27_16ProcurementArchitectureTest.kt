@@ -248,9 +248,24 @@ class Phase27_16ProcurementArchitectureTest {
             originatingUserUid = testUserUid
         )
 
-        // DRAFT -> APPROVED
-        dao.executePurchaseOrderStatusTransitionTransaction(poId, PurchaseOrder.STATUS_APPROVED, branchA, testUserUid, outboxApprove)
+        val outboxSubmit = SyncOutboxRecord(
+            branchId = branchA,
+            entityType = "PURCHASE_ORDER",
+            entityId = poGlobalId,
+            operationType = "UPSERT",
+            payloadJson = "{}",
+            clientTransactionId = clientTxId,
+            originatingUserUid = testUserUid
+        )
+
+        // DRAFT -> SUBMITTED
+        dao.executePurchaseOrderStatusTransitionTransaction(poId, PurchaseOrder.STATUS_SUBMITTED, branchA, testUserUid, outboxSubmit)
         var updatedPo = dao.getPurchaseOrderById(poId)!!
+        assertEquals(PurchaseOrder.STATUS_SUBMITTED, updatedPo.status)
+
+        // SUBMITTED -> APPROVED
+        dao.executePurchaseOrderStatusTransitionTransaction(poId, PurchaseOrder.STATUS_APPROVED, branchA, testUserUid, outboxApprove)
+        updatedPo = dao.getPurchaseOrderById(poId)!!
         assertEquals(PurchaseOrder.STATUS_APPROVED, updatedPo.status)
         assertTrue((updatedPo.approvedAt ?: 0L) > 0)
         assertEquals(testUserUid, updatedPo.approvedByUserUid)

@@ -382,7 +382,7 @@ class ProcurementSlice1ValidationTest {
 
         // Verify model lifecycle transition contract
         assertTrue(draftPo.canTransitionTo(PurchaseOrder.STATUS_SUBMITTED))
-        assertTrue(draftPo.canTransitionTo(PurchaseOrder.STATUS_APPROVED))
+        assertFalse(draftPo.canTransitionTo(PurchaseOrder.STATUS_APPROVED))
         assertTrue(draftPo.canTransitionTo(PurchaseOrder.STATUS_CANCELLED))
         assertFalse(draftPo.canTransitionTo(PurchaseOrder.STATUS_ORDERED))
         assertFalse(draftPo.canTransitionTo(PurchaseOrder.STATUS_RECEIVED))
@@ -398,10 +398,11 @@ class ProcurementSlice1ValidationTest {
         }
         composeTestRule.waitForIdle()
 
-        // Cancel action must exist
+        // Cancel and Submit actions must exist for DRAFT
         composeTestRule.onNodeWithTag("cancel_po_button").assertExists().assertHasClickAction()
-        // Approve is legally accessible from DRAFT
-        composeTestRule.onNodeWithTag("approve_po_button").assertExists().assertHasClickAction()
+        composeTestRule.onNodeWithTag("submit_po_button").assertExists().assertHasClickAction()
+        // Approve is NOT accessible directly from DRAFT
+        composeTestRule.onNodeWithTag("approve_po_button").assertDoesNotExist()
 
         // Dispatch and Receive actions must NEVER exist for DRAFT
         composeTestRule.onNodeWithTag("dispatch_po_button").assertDoesNotExist()
