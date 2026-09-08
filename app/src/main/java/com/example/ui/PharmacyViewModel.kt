@@ -10394,7 +10394,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val line = repository.getPurchaseOrderLineById(poLineId)
                     ?: throw IllegalArgumentException("Purchase Order Line $poLineId not found")
 
+                if (po.status != PurchaseOrder.STATUS_ORDERED && po.status != PurchaseOrder.STATUS_PARTIALLY_RECEIVED) {
+                    onResult(false, "Cannot receive goods for purchase order in status ${po.status}. Order must be dispatched/ordered first.")
+                    return@launch
+                }
+
                 val outstanding = line.quantityOrdered - line.quantityReceived
+                if (outstanding <= 0 || line.status == PurchaseOrderLine.STATUS_RECEIVED) {
+                    onResult(false, "Cannot receive against line: item is already fully received.")
+                    return@launch
+                }
                 if (quantityReceived > outstanding) {
                     onResult(false, "Received quantity ($quantityReceived) cannot exceed outstanding quantity ($outstanding).")
                     return@launch
@@ -10402,36 +10411,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
                 val clientTxId = "TX-RCV-${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(6)}"
                 val receiptGlobalId = java.util.UUID.randomUUID().toString()
-                val now = System.currentTimeMillis()
-
-                val receiptPayload = mapOf(
-                    "receiptGlobalId" to receiptGlobalId,
-                    "clientTransactionId" to clientTxId,
-                    "poId" to poId,
-                    "poLineId" to poLineId,
-                    "branchId" to branchId,
-                    "inventoryItemId" to line.inventoryItemId,
-                    "batchNumber" to batchNumber.trim(),
-                    "expiryDate" to expiryDate,
-                    "quantityReceived" to quantityReceived,
-                    "unitCost" to unitCost,
-                    "totalCost" to (unitCost * quantityReceived),
-                    "supplierInvoiceNumber" to supplierInvoiceNumber.trim(),
-                    "receivedAt" to now,
-                    "originatingUserUid" to userUid,
-                    "version" to 1L
-                )
-                val outboxRecords = listOf(
-                    com.example.data.sync.SyncOutboxRecord(
-                        branchId = branchId,
-                        entityType = "PURCHASE_RECEIPT",
-                        entityId = receiptGlobalId,
-                        operationType = "UPSERT",
-                        payloadJson = org.json.JSONObject(receiptPayload).toString(),
-                        clientTransactionId = clientTxId,
-                        originatingUserUid = userUid
-                    )
-                )
 
                 val receiptId = repository.executeGoodsReceiptTransaction(
                     poId = poId,
@@ -10445,7 +10424,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     clientTransactionId = clientTxId,
                     receiptGlobalId = receiptGlobalId,
                     userUid = userUid,
-                    outboxRecords = outboxRecords
+                    expectedPoVersion = po.version,
+                    expectedLineVersion = line.version
                 )
 
                 logAuditTrail("GOODS_RECEIPT", "Received $quantityReceived units of ${line.productNameSnapshot} (Batch: ${batchNumber.trim()}) against PO #${po.poNumber}.")
@@ -10455,6 +10435,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 onResult(false, "Goods receipt failed: ${e.localizedMessage}")
             }
         }
+    }
+
+    fun getPurchaseReceiptsForPo(poId: Long): Flow<List<PurchaseReceiptRecord>> {
+        return repository.getPurchaseReceiptsByPoIdFlow(poId)
     }
 
     fun returnGoodsToSupplier(

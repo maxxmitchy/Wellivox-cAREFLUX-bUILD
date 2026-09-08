@@ -953,9 +953,24 @@ class PharmacyRepository(
         clientTransactionId: String,
         receiptGlobalId: String,
         userUid: String,
-        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord> = emptyList(),
+        expectedPoVersion: Long? = null,
+        expectedLineVersion: Long? = null
     ): Long = pharmacyDao.executeGoodsReceiptTransaction(
-        poId, poLineId, branchId, quantityReceived, batchNumber, expiryDate, unitCost, supplierInvoiceNumber, clientTransactionId, receiptGlobalId, userUid, outboxRecords
+        poId = poId,
+        poLineId = poLineId,
+        branchId = branchId,
+        quantityReceived = quantityReceived,
+        batchNumber = batchNumber,
+        expiryDate = expiryDate,
+        unitCost = unitCost,
+        supplierInvoiceNumber = supplierInvoiceNumber,
+        clientTransactionId = clientTransactionId,
+        receiptGlobalId = receiptGlobalId,
+        userUid = userUid,
+        outboxRecords = outboxRecords,
+        expectedPoVersion = expectedPoVersion,
+        expectedLineVersion = expectedLineVersion
     )
 
     suspend fun executeSupplierReturnTransaction(

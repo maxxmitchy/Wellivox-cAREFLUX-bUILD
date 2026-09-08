@@ -2518,6 +2518,38 @@ interface PharmacyDao {
     @Query("SELECT * FROM purchase_order_lines WHERE poGlobalId = :poGlobalId ORDER BY id ASC")
     suspend fun getPurchaseOrderLinesByPoGlobalId(poGlobalId: String): List<PurchaseOrderLine>
 
+    @Query("""
+        UPDATE purchase_order_lines
+        SET quantityReceived = :newQuantityReceived,
+            status = :newStatus,
+            updatedAt = :updatedAt,
+            version = version + 1
+        WHERE id = :lineId AND branchId = :branchId AND version = :expectedVersion
+    """)
+    suspend fun compareAndSwapPurchaseOrderLineReceiving(
+        lineId: Long,
+        branchId: String,
+        expectedVersion: Long,
+        newQuantityReceived: Int,
+        newStatus: String,
+        updatedAt: Long
+    ): Int
+
+    @Query("""
+        UPDATE purchase_orders
+        SET status = :newStatus,
+            updatedAt = :updatedAt,
+            version = version + 1
+        WHERE id = :poId AND branchId = :branchId AND version = :expectedVersion
+    """)
+    suspend fun compareAndSwapPurchaseOrderReceivingStatus(
+        poId: Long,
+        branchId: String,
+        expectedVersion: Long,
+        newStatus: String,
+        updatedAt: Long
+    ): Int
+
     // --- Purchase Receipts ---
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPurchaseReceiptRecord(receipt: PurchaseReceiptRecord): Long
@@ -2670,7 +2702,9 @@ interface PharmacyDao {
         clientTransactionId: String,
         receiptGlobalId: String,
         userUid: String,
-        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord> = emptyList(),
+        expectedPoVersion: Long? = null,
+        expectedLineVersion: Long? = null
     ): Long {
         if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
         if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
@@ -2692,12 +2726,17 @@ interface PharmacyDao {
         // 1. Critical Idempotency Check BEFORE any physical inventory mutation
         val existingReceipt = getPurchaseReceiptByClientTransactionId(clientTransactionId)
         if (existingReceipt != null) {
+            val line = getPurchaseOrderLineById(poLineId)
             val isIdentical = existingReceipt.receiptGlobalId == receiptGlobalId &&
                     existingReceipt.poId == poId &&
                     existingReceipt.poLineId == poLineId &&
+                    existingReceipt.branchId == branchId &&
+                    (line == null || existingReceipt.inventoryItemId == line.inventoryItemId) &&
                     existingReceipt.quantityReceived == quantityReceived &&
                     existingReceipt.batchNumber == batchNumber &&
-                    existingReceipt.branchId == branchId
+                    existingReceipt.expiryDate == expiryDate &&
+                    Math.abs(existingReceipt.unitCost - unitCost) < 0.0001 &&
+                    existingReceipt.supplierInvoiceNumber == supplierInvoiceNumber
             if (isIdentical) {
                 // Idempotent replay: Return existing receipt with ZERO additional physical inventory mutations, ledger entries, or PO updates
                 return existingReceipt.id
@@ -2713,17 +2752,30 @@ interface PharmacyDao {
         if (po.branchId != branchId) {
             throw IllegalArgumentException("Branch mismatch: PO branch '${po.branchId}' vs requested '$branchId'")
         }
-        if (po.status != PurchaseOrder.STATUS_ORDERED && po.status != PurchaseOrder.STATUS_PARTIALLY_RECEIVED && po.status != PurchaseOrder.STATUS_APPROVED) {
+        if (po.status != PurchaseOrder.STATUS_ORDERED && po.status != PurchaseOrder.STATUS_PARTIALLY_RECEIVED) {
             throw IllegalStateException("Cannot receive goods for PO in state: ${po.status}")
         }
+        if (expectedPoVersion != null && po.version != expectedPoVersion) {
+            throw IllegalStateException("Concurrent modification detected: Stale PO version (expected: $expectedPoVersion, current: ${po.version})")
+        }
+        val targetPoVersion = expectedPoVersion ?: po.version
 
         val line = getPurchaseOrderLineById(poLineId)
             ?: throw IllegalArgumentException("PurchaseOrderLine $poLineId does not exist")
         if (line.poId != poId || line.branchId != branchId) {
             throw IllegalArgumentException("Line $poLineId does not belong to PO $poId in branch $branchId")
         }
-        if (line.quantityReceived + quantityReceived > line.quantityOrdered) {
-            throw IllegalArgumentException("Over-receipt rejected: current received (${line.quantityReceived}) + new ($quantityReceived) > ordered (${line.quantityOrdered})")
+        if (expectedLineVersion != null && line.version != expectedLineVersion) {
+            throw IllegalStateException("Concurrent modification detected: Stale PO line version (expected: $expectedLineVersion, current: ${line.version})")
+        }
+        val targetLineVersion = expectedLineVersion ?: line.version
+
+        val outstanding = line.quantityOrdered - line.quantityReceived
+        if (outstanding <= 0 || line.status == PurchaseOrderLine.STATUS_RECEIVED) {
+            throw IllegalStateException("Cannot receive against line $poLineId: line is already fully received (ordered: ${line.quantityOrdered}, received: ${line.quantityReceived})")
+        }
+        if (quantityReceived > outstanding) {
+            throw IllegalArgumentException("Over-receipt rejected: requested ($quantityReceived) > outstanding ($outstanding), current received (${line.quantityReceived}) of ordered (${line.quantityOrdered})")
         }
 
         // 3. Delegate Physical Inventory Intake to Authoritative Inventory Layer
@@ -2737,7 +2789,7 @@ interface PharmacyDao {
             supplierName = po.supplierNameSnapshot,
             originatingUserUid = userUid,
             referenceId = clientTransactionId,
-            ledgerNotes = "PO #${po.poNumber} Line #${line.id} Goods Receipt",
+            ledgerNotes = "PO #${po.poNumber} Line #${line.id} Goods Receipt (Receipt: $receiptGlobalId)",
             creditAccount = if (po.supplierNameSnapshot.isNotBlank()) "SUPPLIER:${po.supplierNameSnapshot}" else null
         )
 
@@ -2763,22 +2815,26 @@ interface PharmacyDao {
         )
         val receiptId = insertPurchaseReceiptRecord(receiptRecord)
 
-        // 5. Update Procurement PurchaseOrderLine
+        // 5. Update Procurement PurchaseOrderLine via CAS
         val newReceivedOnLine = line.quantityReceived + quantityReceived
         val updatedLineStatus = if (newReceivedOnLine >= line.quantityOrdered) {
             PurchaseOrderLine.STATUS_RECEIVED
         } else {
             PurchaseOrderLine.STATUS_PARTIALLY_RECEIVED
         }
-        val updatedLine = line.copy(
-            quantityReceived = newReceivedOnLine,
-            status = updatedLineStatus,
-            updatedAt = now,
-            version = line.version + 1L
+        val lineCasRows = compareAndSwapPurchaseOrderLineReceiving(
+            lineId = poLineId,
+            branchId = branchId,
+            expectedVersion = targetLineVersion,
+            newQuantityReceived = newReceivedOnLine,
+            newStatus = updatedLineStatus,
+            updatedAt = now
         )
-        updatePurchaseOrderLine(updatedLine)
+        if (lineCasRows != 1) {
+            throw IllegalStateException("Concurrent modification detected: Failed to update PO line $poLineId via CAS (expected version $targetLineVersion)")
+        }
 
-        // 6. Update Parent PurchaseOrder Status
+        // 6. Update Parent PurchaseOrder Status via CAS
         val allPoLines = getPurchaseOrderLinesByPoId(poId)
         val allLinesReceived = allPoLines.all {
             if (it.id == poLineId) updatedLineStatus == PurchaseOrderLine.STATUS_RECEIVED
@@ -2789,14 +2845,18 @@ interface PharmacyDao {
         } else {
             PurchaseOrder.STATUS_PARTIALLY_RECEIVED
         }
-        val updatedPo = po.copy(
-            status = newPoStatus,
-            updatedAt = now,
-            version = po.version + 1L
+        val poCasRows = compareAndSwapPurchaseOrderReceivingStatus(
+            poId = poId,
+            branchId = branchId,
+            expectedVersion = targetPoVersion,
+            newStatus = newPoStatus,
+            updatedAt = now
         )
-        updatePurchaseOrder(updatedPo)
+        if (poCasRows != 1) {
+            throw IllegalStateException("Concurrent modification detected: Failed to update PO $poId via CAS (expected version $targetPoVersion)")
+        }
 
-        // 7. Validate and Persist Outbox Records
+        // 7. Validate any caller-provided Outbox Records
         for (outbox in outboxRecords) {
             if (outbox.branchId.isBlank() || outbox.branchId != branchId) {
                 throw IllegalArgumentException("Outbox branchId (${outbox.branchId}) does not match receipt branchId ($branchId)")
@@ -2808,7 +2868,185 @@ interface PharmacyDao {
                 throw IllegalArgumentException("Outbox payloadJson cannot be blank")
             }
             org.json.JSONObject(outbox.payloadJson)
-            insertOutboxRecord(outbox)
+        }
+
+        // 8. Build and Persist Authoritative Post-Transaction Outbox Records
+        val updatedPo = po.copy(
+            status = newPoStatus,
+            updatedAt = now,
+            version = targetPoVersion + 1L
+        )
+        val updatedLine = line.copy(
+            quantityReceived = newReceivedOnLine,
+            status = updatedLineStatus,
+            updatedAt = now,
+            version = targetLineVersion + 1L
+        )
+        val updatedInventoryItem = getInventoryItemById(line.inventoryItemId.toInt())
+            ?: throw IllegalStateException("Inventory item ${line.inventoryItemId} not found after intake")
+        val createdBatch = getBatchById(intakeResult.batchId.toInt())
+
+        // 8.1 PURCHASE_RECEIPT
+        val receiptPayload = mapOf(
+            "receiptGlobalId" to receiptRecord.receiptGlobalId,
+            "clientTransactionId" to receiptRecord.clientTransactionId,
+            "poId" to receiptRecord.poId,
+            "poLineId" to receiptRecord.poLineId,
+            "branchId" to receiptRecord.branchId,
+            "inventoryItemId" to receiptRecord.inventoryItemId,
+            "inventoryBatchId" to receiptRecord.inventoryBatchId,
+            "inventoryBatchGlobalId" to receiptRecord.inventoryBatchGlobalId,
+            "batchNumber" to receiptRecord.batchNumber,
+            "expiryDate" to receiptRecord.expiryDate,
+            "quantityReceived" to receiptRecord.quantityReceived,
+            "unitCost" to receiptRecord.unitCost,
+            "totalCost" to receiptRecord.totalCost,
+            "supplierInvoiceNumber" to receiptRecord.supplierInvoiceNumber,
+            "receivedAt" to receiptRecord.receivedAt,
+            "originatingUserUid" to receiptRecord.originatingUserUid,
+            "version" to receiptRecord.version
+        )
+        val receiptOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "PURCHASE_RECEIPT",
+            entityId = receiptGlobalId,
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(receiptPayload).toString(),
+            clientTransactionId = clientTransactionId,
+            originatingUserUid = userUid
+        )
+
+        // 8.2 PURCHASE_ORDER_LINE
+        val linePayload = mapOf(
+            "id" to updatedLine.id,
+            "lineGlobalId" to updatedLine.lineGlobalId,
+            "poId" to updatedLine.poId,
+            "branchId" to updatedLine.branchId,
+            "inventoryItemId" to updatedLine.inventoryItemId,
+            "productNameSnapshot" to updatedLine.productNameSnapshot,
+            "dosageSnapshot" to updatedLine.dosageSnapshot,
+            "quantityOrdered" to updatedLine.quantityOrdered,
+            "quantityReceived" to updatedLine.quantityReceived,
+            "unitCost" to updatedLine.unitCost,
+            "totalCost" to updatedLine.totalCost,
+            "status" to updatedLine.status,
+            "updatedAt" to updatedLine.updatedAt,
+            "version" to updatedLine.version,
+            "originatingUserUid" to userUid,
+            "clientTransactionId" to clientTransactionId,
+            "receiptGlobalId" to receiptGlobalId
+        )
+        val lineOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "PURCHASE_ORDER_LINE",
+            entityId = updatedLine.lineGlobalId,
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(linePayload).toString(),
+            clientTransactionId = clientTransactionId,
+            originatingUserUid = userUid
+        )
+
+        // 8.3 PURCHASE_ORDER
+        val poPayload = mapOf(
+            "id" to updatedPo.id,
+            "poGlobalId" to updatedPo.poGlobalId,
+            "poNumber" to updatedPo.poNumber,
+            "supplierId" to updatedPo.supplierId,
+            "supplierNameSnapshot" to updatedPo.supplierNameSnapshot,
+            "branchId" to updatedPo.branchId,
+            "status" to updatedPo.status,
+            "orderDate" to updatedPo.orderDate,
+            "expectedDeliveryDate" to updatedPo.expectedDeliveryDate,
+            "totalCost" to updatedPo.totalCost,
+            "notes" to updatedPo.notes,
+            "createdAt" to updatedPo.createdAt,
+            "updatedAt" to updatedPo.updatedAt,
+            "approvedAt" to (updatedPo.approvedAt ?: 0L),
+            "approvedByUserUid" to (updatedPo.approvedByUserUid ?: ""),
+            "version" to updatedPo.version,
+            "originatingUserUid" to userUid,
+            "clientTransactionId" to clientTransactionId,
+            "receiptGlobalId" to receiptGlobalId
+        )
+        val poOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "PURCHASE_ORDER",
+            entityId = updatedPo.poGlobalId,
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(poPayload).toString(),
+            clientTransactionId = clientTransactionId,
+            originatingUserUid = userUid
+        )
+
+        // 8.4 INVENTORY_BATCH
+        val batchPayload = mapOf(
+            "id" to intakeResult.batchId,
+            "inventoryItemId" to line.inventoryItemId,
+            "batchNumber" to batchNumber,
+            "stockQuantity" to quantityReceived,
+            "expiryDate" to expiryDate,
+            "price" to (createdBatch?.price ?: (unitCost * 1.3)),
+            "costPrice" to unitCost,
+            "receivedAt" to now,
+            "branchId" to branchId,
+            "version" to (createdBatch?.version ?: 1L),
+            "updatedAt" to now,
+            "originatingUserUid" to userUid,
+            "globalId" to intakeResult.batchGlobalId,
+            "status" to BatchStatus.ACTIVE,
+            "supplier" to (createdBatch?.supplier ?: po.supplierNameSnapshot),
+            "clientTransactionId" to clientTransactionId,
+            "receiptGlobalId" to receiptGlobalId
+        )
+        val batchOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "INVENTORY_BATCH",
+            entityId = intakeResult.batchGlobalId,
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(batchPayload).toString(),
+            clientTransactionId = clientTransactionId,
+            originatingUserUid = userUid
+        )
+
+        // 8.5 INVENTORY
+        val invPayload = mapOf(
+            "id" to updatedInventoryItem.id,
+            "name" to updatedInventoryItem.name,
+            "category" to updatedInventoryItem.category,
+            "dosage" to updatedInventoryItem.dosage,
+            "stockQuantity" to updatedInventoryItem.stockQuantity,
+            "unitForm" to updatedInventoryItem.unitForm,
+            "price" to updatedInventoryItem.price,
+            "expiryDate" to updatedInventoryItem.expiryDate,
+            "minRequiredStock" to updatedInventoryItem.minRequiredStock,
+            "supplier" to updatedInventoryItem.supplier,
+            "totalSoldQuantity" to updatedInventoryItem.totalSoldQuantity,
+            "brand" to updatedInventoryItem.brand,
+            "salesStrategy" to updatedInventoryItem.salesStrategy,
+            "lastUpdated" to updatedInventoryItem.lastUpdated,
+            "branchId" to branchId,
+            "originatingUserUid" to userUid,
+            "clientTransactionId" to clientTransactionId,
+            "receiptGlobalId" to receiptGlobalId
+        )
+        val inventoryOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "INVENTORY",
+            entityId = updatedInventoryItem.id.toString(),
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(invPayload).toString(),
+            clientTransactionId = clientTransactionId,
+            originatingUserUid = userUid
+        )
+
+        val authoritativeOutbox = listOf(receiptOutbox, lineOutbox, poOutbox, batchOutbox, inventoryOutbox)
+        for (record in authoritativeOutbox) {
+            insertOutboxRecord(record)
+        }
+        for (custom in outboxRecords) {
+            if (custom.entityType !in setOf("PURCHASE_RECEIPT", "PURCHASE_ORDER_LINE", "PURCHASE_ORDER", "INVENTORY_BATCH", "INVENTORY")) {
+                insertOutboxRecord(custom)
+            }
         }
 
         return receiptId

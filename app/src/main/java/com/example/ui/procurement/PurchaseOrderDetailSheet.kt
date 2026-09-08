@@ -62,6 +62,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.PurchaseOrder
 import com.example.data.PurchaseOrderLine
+import com.example.data.PurchaseReceiptRecord
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.controls.CarefluxButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
@@ -85,6 +86,7 @@ fun PurchaseOrderDetailSheet(
     val livePo by viewModel.getPurchaseOrderFlow(po.id).collectAsStateWithLifecycle(initialValue = po)
     val currentPo = livePo ?: po
     val poLines by viewModel.getPurchaseOrderLinesFlow(currentPo.id).collectAsStateWithLifecycle(initialValue = emptyList())
+    val receiptHistory by viewModel.getPurchaseReceiptsForPo(currentPo.id).collectAsStateWithLifecycle(initialValue = emptyList())
 
     // Dialog states
     var showSubmitConfirm by remember { mutableStateOf(false) }
@@ -368,6 +370,22 @@ fun PurchaseOrderDetailSheet(
                         poStatus = currentPo.status,
                         onReceiveClick = { lineForGoodsReceipt = line }
                     )
+                }
+            }
+
+            // Goods Receipt History
+            if (receiptHistory.isNotEmpty()) {
+                item {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "Receipt History (${receiptHistory.size})",
+                        style = CarefluxTheme.typography.headline,
+                        fontWeight = FontWeight.Bold,
+                        color = CarefluxTheme.colors.onSurface
+                    )
+                }
+                items(receiptHistory, key = { it.id }) { receipt ->
+                    PurchaseReceiptHistoryCard(receipt = receipt)
                 }
             }
         }
@@ -839,4 +857,92 @@ fun GoodsReceiptDialog(
             }
         }
     )
+}
+
+/**
+ * Card displaying a single completed purchase receipt record.
+ */
+@Composable
+fun PurchaseReceiptHistoryCard(
+    receipt: PurchaseReceiptRecord,
+    modifier: Modifier = Modifier
+) {
+    val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault()) }
+    val expiryFormat = remember { SimpleDateFormat("MMM yyyy", Locale.getDefault()) }
+
+    CarefluxCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("receipt_history_card_${receipt.id}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Batch: ${receipt.batchNumber}",
+                    style = CarefluxTheme.typography.subheading,
+                    fontWeight = FontWeight.Bold,
+                    color = CarefluxTheme.colors.onSurface
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CarefluxTheme.shapes.badge)
+                        .background(CarefluxTheme.colors.syncSyncedContainer)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "+${receipt.quantityReceived} units",
+                        style = CarefluxTheme.typography.caption,
+                        fontWeight = FontWeight.Bold,
+                        color = CarefluxTheme.colors.syncSynced
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Received: ${dateFormat.format(Date(receipt.receivedAt))}",
+                    style = CarefluxTheme.typography.caption,
+                    color = CarefluxTheme.colors.onSurfaceVariant
+                )
+                Text(
+                    text = "Exp: ${expiryFormat.format(Date(receipt.expiryDate))}",
+                    style = CarefluxTheme.typography.caption,
+                    color = CarefluxTheme.colors.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Cost: $${String.format(Locale.US, "%.2f", receipt.unitCost)} / unit",
+                    style = CarefluxTheme.typography.caption,
+                    color = CarefluxTheme.colors.onSurfaceVariant
+                )
+                if (receipt.supplierInvoiceNumber.isNotBlank()) {
+                    Text(
+                        text = "Inv #${receipt.supplierInvoiceNumber}",
+                        style = CarefluxTheme.typography.caption,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
 }
