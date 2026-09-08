@@ -1,0 +1,491 @@
+package com.example.ui.operations
+
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.OperationTask
+import com.example.ui.PharmacyViewModel
+import com.example.ui.components.operations.requiresApproval
+import com.example.ui.components.operations.requiresVerification
+import com.example.ui.components.status.ConnectivityBanner
+import com.example.ui.components.status.ConnectivityState
+import com.example.ui.components.status.resolveConnectivityMode
+import com.example.ui.theme.AppThemeManager
+import com.example.ui.theme.CarefluxTheme
+import com.example.ui.theme.TealPrimary
+
+/**
+ * Careflux Operations Workspace (Slice 1 - Foundation):
+ * First-class workspace establishing a dedicated UI home for branch operations,
+ * task queues, clinical & shelf verification, cold-chain checks, and supervisor sign-offs.
+ */
+@Composable
+fun OperationsWorkspace(
+    viewModel: PharmacyViewModel,
+    modifier: Modifier = Modifier,
+    initialSubTab: String? = null,
+    targetSubTab: String? = initialSubTab,
+    highlightTaskId: Long? = null,
+    targetTaskId: Long? = highlightTaskId,
+    onClearDeepLink: (() -> Unit)? = null,
+    onNavigateToTab: ((String, String?) -> Unit)? = null
+) {
+    val context = LocalContext.current
+    val sharedPrefs = remember { context.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE) }
+
+    // State collections
+    val operationTasks by viewModel.operationTasks.collectAsStateWithLifecycle()
+    val staffList by viewModel.branchStaffList.collectAsStateWithLifecycle()
+    val totalInventory by viewModel.inventoryItems.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle(initialValue = true)
+    val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
+    val syncQueueSize = outboxRecords.size
+    val branchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
+    val currentPharmacistName by viewModel.currentPharmacistName.collectAsStateWithLifecycle()
+    val currentPharmacistRole by viewModel.currentPharmacistRole.collectAsStateWithLifecycle()
+
+    val activeStaffName = currentPharmacistName?.ifBlank { "Staff Pharmacist" } ?: "Staff Pharmacist"
+    val currentUserId = remember { viewModel.getCurrentUserUid() }
+    val isManager = (currentPharmacistRole ?: "").let { role ->
+        role.contains("manager", ignoreCase = true) ||
+        role.contains("owner", ignoreCase = true) ||
+        role.contains("super", ignoreCase = true) ||
+        role.contains("admin", ignoreCase = true)
+    }
+
+    // Cold-Chain reading from local prefs
+    var lastLoggedFridgeTemp by remember {
+        mutableFloatStateOf(sharedPrefs.getFloat("last_fridge_temp", 4.2f))
+    }
+    var lastLoggedTimeMs by remember {
+        mutableLongStateOf(sharedPrefs.getLong("last_fridge_time", System.currentTimeMillis() - 3600000L))
+    }
+    var lastLoggedFridgeUnit by remember {
+        mutableStateOf(sharedPrefs.getString("last_fridge_unit", "Main Refrigerator") ?: "Main Refrigerator")
+    }
+
+    // Rolling 14-Day Cycle Count Calculation
+    val fourteenDaysAgo = remember { System.currentTimeMillis() - (14L * 24L * 60L * 60L * 1000L) }
+    val reconciledRatio = remember(totalInventory, fourteenDaysAgo) {
+        if (totalInventory.isEmpty()) 0.0f
+        else {
+            val countReconciled = totalInventory.count { it.lastReconciledAt >= fourteenDaysAgo }
+            countReconciled.toFloat() / totalInventory.size.toFloat()
+        }
+    }
+    val unreconciledCount = remember(totalInventory, fourteenDaysAgo) {
+        totalInventory.count { it.lastReconciledAt < fourteenDaysAgo }
+    }
+
+    // Active sub-tab
+    var activeSubTab by rememberSaveable { mutableStateOf(OperationsSubTab.OVERVIEW) }
+    var highlightedTaskId by remember { mutableStateOf<Long?>(null) }
+
+    // Dialog states
+    var taskForComplianceDialog by remember { mutableStateOf<OperationTask?>(null) }
+    var taskForApprovalDialog by remember { mutableStateOf<OperationTask?>(null) }
+    var taskForDeleteConfirm by remember { mutableStateOf<OperationTask?>(null) }
+    var showColdChainDialog by remember { mutableStateOf(false) }
+
+    // Respond to deep links
+    val effectiveSubTab = targetSubTab ?: initialSubTab
+    val effectiveTaskId = targetTaskId ?: highlightTaskId
+    LaunchedEffect(effectiveSubTab, effectiveTaskId) {
+        if (!effectiveSubTab.isNullOrBlank()) {
+            val matched = OperationsSubTab.entries.find {
+                it.id.equals(effectiveSubTab, ignoreCase = true) || it.name.equals(effectiveSubTab, ignoreCase = true)
+            }
+            if (matched != null) {
+                activeSubTab = matched
+            }
+        }
+        if (effectiveTaskId != null && effectiveTaskId > 0L) {
+            highlightedTaskId = effectiveTaskId
+            activeSubTab = OperationsSubTab.TASK_QUEUE
+        }
+    }
+
+    // Sub-tab badge counts
+    val now = remember { System.currentTimeMillis() }
+    val myTasksCount = remember(operationTasks, activeStaffName, currentUserId) {
+        operationTasks.count {
+            !it.isCompleted && (it.assignedToName?.equals(activeStaffName, ignoreCase = true) == true ||
+                (!it.assignedToUid.isNullOrEmpty() && it.assignedToUid == currentUserId))
+        }
+    }
+    val queueTasksCount = remember(operationTasks) {
+        operationTasks.count { !it.isCompleted }
+    }
+    val exceptionsCount = remember(operationTasks, lastLoggedFridgeTemp, now) {
+        var count = 0
+        if (lastLoggedFridgeTemp > 8.0f || lastLoggedFridgeTemp < 2.0f) count++
+        count += operationTasks.count { !it.isCompleted && it.dueTimestamp != null && it.dueTimestamp < now }
+        count += operationTasks.count { !it.isCompleted && (it.urgency.equals("CRITICAL", ignoreCase = true) || it.urgency.equals("HIGH", ignoreCase = true)) && (it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff") }
+        count += operationTasks.count { !it.isCompleted && it.requiresApproval && !it.isApproved }
+        count
+    }
+    val auditsCount = remember(operationTasks) {
+        operationTasks.count { !it.isCompleted && (it.requiresVerification || it.taskType == "EXPIRY_AUDIT" || it.taskType == "INVENTORY_RECONCILE") }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .testTag("operations_workspace")
+    ) {
+        // Workspace Top Header
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(CarefluxTheme.colors.surface)
+                .padding(top = 12.dp, start = 16.dp, end = 16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "CAREFLUX WORKSPACE",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CarefluxTheme.colors.primary,
+                            letterSpacing = 1.sp
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(CarefluxTheme.colors.outlineVariant)
+                        )
+                        Text(
+                            text = branchName?.ifBlank { "Central Branch" } ?: "Central Branch",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = CarefluxTheme.colors.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = "Operations",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                // Quick Cold-Chain status chip
+                Surface(
+                    onClick = { showColdChainDialog = true },
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (lastLoggedFridgeTemp in 2.0f..8.0f) AppThemeManager.okGreen.copy(alpha = 0.12f) else CarefluxTheme.colors.error.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, if (lastLoggedFridgeTemp in 2.0f..8.0f) AppThemeManager.okGreen.copy(alpha = 0.3f) else CarefluxTheme.colors.error.copy(alpha = 0.3f)),
+                    modifier = Modifier.testTag("btn_quick_cold_chain")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AcUnit,
+                            contentDescription = "Cold-chain",
+                            tint = if (lastLoggedFridgeTemp in 2.0f..8.0f) AppThemeManager.okGreen else CarefluxTheme.colors.error,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = String.format("%.1f°C", lastLoggedFridgeTemp),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (lastLoggedFridgeTemp in 2.0f..8.0f) AppThemeManager.okGreen else CarefluxTheme.colors.error
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Sub-Tab Navigation Bar
+            ScrollableTabRow(
+                selectedTabIndex = activeSubTab.ordinal,
+                edgePadding = 0.dp,
+                containerColor = CarefluxTheme.colors.surface,
+                contentColor = CarefluxTheme.colors.primary,
+                indicator = { tabPositions ->
+                    if (activeSubTab.ordinal < tabPositions.size) {
+                        TabRowDefaults.SecondaryIndicator(
+                            Modifier.tabIndicatorOffset(tabPositions[activeSubTab.ordinal]),
+                            color = CarefluxTheme.colors.primary,
+                            height = 3.dp
+                        )
+                    }
+                },
+                divider = { HorizontalDivider(color = CarefluxTheme.colors.outlineVariant) },
+                modifier = Modifier.fillMaxWidth().testTag("operations_sub_tabs")
+            ) {
+                OperationsSubTab.entries.forEach { tab ->
+                    val isSelected = activeSubTab == tab
+                    val badgeCount = when (tab) {
+                        OperationsSubTab.MY_WORK -> myTasksCount
+                        OperationsSubTab.TASK_QUEUE -> queueTasksCount
+                        OperationsSubTab.EXCEPTIONS -> exceptionsCount
+                        OperationsSubTab.AUDITS -> auditsCount
+                        else -> 0
+                    }
+
+                    Tab(
+                        selected = isSelected,
+                        onClick = { activeSubTab = tab },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                            .testTag("operations_tab_${tab.id}"),
+                        text = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
+                                )
+                                Text(
+                                    text = tab.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (badgeCount > 0) {
+                                    val badgeBg = if (tab == OperationsSubTab.EXCEPTIONS) CarefluxTheme.colors.error else CarefluxTheme.colors.primary
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (isSelected) badgeBg else badgeBg.copy(alpha = 0.15f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = badgeCount.toString(),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSelected) Color.White else badgeBg
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        // Offline / Pending Sync banner
+        val connectivityState = ConnectivityState(
+            mode = resolveConnectivityMode(
+                isOnline = isOnline,
+                isSyncing = false,
+                hasSyncError = false,
+                pendingCount = syncQueueSize
+            ),
+            pendingCount = syncQueueSize
+        )
+        ConnectivityBanner(
+            state = connectivityState,
+            onRetryClick = { viewModel.triggerImmediateSync() }
+        )
+
+        // Workspace Sub-surface Content
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when (activeSubTab) {
+                OperationsSubTab.OVERVIEW -> {
+                    OperationsOverviewView(
+                        tasks = operationTasks,
+                        activeStaffName = activeStaffName,
+                        currentUserId = currentUserId,
+                        isManager = isManager,
+                        lastColdChainTemp = lastLoggedFridgeTemp,
+                        lastColdChainUnit = lastLoggedFridgeUnit,
+                        lastColdChainTimeMs = lastLoggedTimeMs,
+                        reconciledRatio = reconciledRatio,
+                        unreconciledCount = unreconciledCount,
+                        onNavigateToSubTab = { activeSubTab = it },
+                        onOpenColdChainDialog = { showColdChainDialog = true },
+                        onTriggerAuditTasks = {
+                            viewModel.dispatchAutomatedVerificationTasks {
+                                Toast.makeText(context, "Audit tasks generated!", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onClaimTask = { task ->
+                            viewModel.claimOperationTask(task, activeStaffName)
+                        },
+                        onVerifyComplianceTask = { task -> taskForComplianceDialog = task },
+                        onApproveTask = { task -> taskForApprovalDialog = task },
+                        onDeleteTask = { task -> taskForDeleteConfirm = task }
+                    )
+                }
+
+                OperationsSubTab.MY_WORK -> {
+                    OperationsMyWorkView(
+                        tasks = operationTasks,
+                        activeStaffName = activeStaffName,
+                        currentUserId = currentUserId,
+                        isManager = isManager,
+                        onNavigateToTaskQueue = { activeSubTab = OperationsSubTab.TASK_QUEUE },
+                        onVerifyComplianceTask = { task -> taskForComplianceDialog = task },
+                        onApproveTask = { task -> taskForApprovalDialog = task },
+                        onDeleteTask = { task -> taskForDeleteConfirm = task }
+                    )
+                }
+
+                OperationsSubTab.TASK_QUEUE -> {
+                    OperationsTaskQueueView(
+                        tasks = operationTasks,
+                        activeStaffName = activeStaffName,
+                        currentUserId = currentUserId,
+                        isManager = isManager,
+                        staffList = staffList,
+                        highlightTaskId = highlightedTaskId,
+                        viewModel = viewModel,
+                        onClaimTask = { task ->
+                            viewModel.claimOperationTask(task, activeStaffName)
+                        },
+                        onVerifyComplianceTask = { task -> taskForComplianceDialog = task },
+                        onApproveTask = { task -> taskForApprovalDialog = task },
+                        onDeleteTask = { task -> taskForDeleteConfirm = task },
+                        onClearHighlight = {
+                            highlightedTaskId = null
+                            onClearDeepLink?.invoke()
+                        }
+                    )
+                }
+
+                OperationsSubTab.EXCEPTIONS -> {
+                    OperationsExceptionsView(
+                        tasks = operationTasks,
+                        lastColdChainTemp = lastLoggedFridgeTemp,
+                        lastColdChainUnit = lastLoggedFridgeUnit,
+                        onOpenColdChainDialog = { showColdChainDialog = true },
+                        onClaimTask = { task ->
+                            viewModel.claimOperationTask(task, activeStaffName)
+                        },
+                        onVerifyComplianceTask = { task -> taskForComplianceDialog = task },
+                        onApproveTask = { task -> taskForApprovalDialog = task }
+                    )
+                }
+
+                OperationsSubTab.AUDITS -> {
+                    OperationsAuditsView(
+                        tasks = operationTasks,
+                        currentUserId = currentUserId,
+                        isManager = isManager,
+                        lastColdChainTemp = lastLoggedFridgeTemp,
+                        lastColdChainUnit = lastLoggedFridgeUnit,
+                        lastColdChainTimeMs = lastLoggedTimeMs,
+                        reconciledRatio = reconciledRatio,
+                        unreconciledCount = unreconciledCount,
+                        totalInventoryCount = totalInventory.size,
+                        viewModel = viewModel,
+                        onOpenColdChainDialog = { showColdChainDialog = true },
+                        onVerifyComplianceTask = { task -> taskForComplianceDialog = task },
+                        onApproveTask = { task -> taskForApprovalDialog = task },
+                        onDeleteTask = { task -> taskForDeleteConfirm = task }
+                    )
+                }
+            }
+        }
+    }
+
+    // Dialog: Compliance Verification Dialog
+    taskForComplianceDialog?.let { task ->
+        OperationsComplianceDialog(
+            task = task,
+            viewModel = viewModel,
+            onDismiss = { taskForComplianceDialog = null }
+        )
+    }
+
+    // Dialog: Supervisor Approval Dialog
+    taskForApprovalDialog?.let { task ->
+        OperationsManagerApprovalDialog(
+            task = task,
+            viewModel = viewModel,
+            onDismiss = { taskForApprovalDialog = null }
+        )
+    }
+
+    // Dialog: Cold-Chain 1-Tap Temperature Logging Dialog
+    if (showColdChainDialog) {
+        OperationsColdChainDialog(
+            viewModel = viewModel,
+            operationTasks = operationTasks,
+            activeStaffName = activeStaffName,
+            initialTemp = lastLoggedFridgeTemp,
+            initialUnit = lastLoggedFridgeUnit,
+            onTempLogged = { newTemp, unitName ->
+                lastLoggedFridgeTemp = newTemp
+                lastLoggedFridgeUnit = unitName
+                lastLoggedTimeMs = System.currentTimeMillis()
+                sharedPrefs.edit()
+                    .putFloat("last_fridge_temp", newTemp)
+                    .putString("last_fridge_unit", unitName)
+                    .putLong("last_fridge_time", lastLoggedTimeMs)
+                    .apply()
+            },
+            onDismiss = { showColdChainDialog = false }
+        )
+    }
+
+    // Dialog: Task Deletion Confirmation
+    taskForDeleteConfirm?.let { task ->
+        AlertDialog(
+            onDismissRequest = { taskForDeleteConfirm = null },
+            title = { Text("Delete Operational Task", fontWeight = FontWeight.Bold) },
+            text = { Text("Are you sure you want to permanently delete '${task.title}'? This action cannot be undone.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteOperationTask(task)
+                        Toast.makeText(context, "Task deleted", Toast.LENGTH_SHORT).show()
+                        taskForDeleteConfirm = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.error)
+                ) {
+                    Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { taskForDeleteConfirm = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}

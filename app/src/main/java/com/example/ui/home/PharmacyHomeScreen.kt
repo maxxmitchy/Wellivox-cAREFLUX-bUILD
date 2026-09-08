@@ -98,7 +98,7 @@ fun PharmacyHomeScreen(
         viewModel.claimOperationTask(task, staffName)
     },
     onTaskActionClick: (OperationTask) -> Unit = { task ->
-        onNavigateToTab("branch_team", "1")
+        onNavigateToTab("operations", "task_queue")
     },
     onMenuClick: () -> Unit = {},
     onCartClick: () -> Unit = {},
@@ -275,7 +275,7 @@ fun PharmacyHomeContent(
                         whatShouldIDo = "Verification completed. Awaiting supervisor approval.",
                         primaryActionLabel = "Review Task"
                     ),
-                    onAction = { onNavigateToTab("branch_team", "1") }
+                    onAction = { onNavigateToTab("operations", "task_queue") }
                 )
             )
         }

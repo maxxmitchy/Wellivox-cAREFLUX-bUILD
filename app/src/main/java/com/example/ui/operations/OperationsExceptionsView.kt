@@ -1,0 +1,234 @@
+package com.example.ui.operations
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.OperationTask
+import com.example.ui.components.operations.OperationalExceptionCard
+import com.example.ui.components.operations.OperationalExceptionData
+import com.example.ui.components.operations.OperationalExceptionType
+import com.example.ui.components.operations.requiresApproval
+import com.example.ui.components.operations.requiresVerification
+import com.example.ui.theme.AppThemeManager
+import com.example.ui.theme.CarefluxTheme
+
+/**
+ * First-class Exceptions Surface answering:
+ * 1. "What happened?"
+ * 2. "What should I do?"
+ *
+ * Driven by real operational state: cold-chain breaches, overdue tasks,
+ * pending approvals, unassigned critical items, and expiry flags.
+ */
+@Composable
+fun OperationsExceptionsView(
+    tasks: List<OperationTask>,
+    lastColdChainTemp: Float,
+    lastColdChainUnit: String,
+    onOpenColdChainDialog: () -> Unit,
+    onClaimTask: (OperationTask) -> Unit,
+    onVerifyComplianceTask: (OperationTask) -> Unit,
+    onApproveTask: (OperationTask) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val now = remember { System.currentTimeMillis() }
+    val openTasks = remember(tasks) { tasks.filter { !it.isCompleted } }
+
+    // Build real exceptions from current operational state
+    val exceptionItems = remember(openTasks, lastColdChainTemp, lastColdChainUnit, now) {
+        val list = mutableListOf<Pair<OperationalExceptionData, () -> Unit>>()
+
+        // 1. Cold-Chain excursion check
+        if (lastColdChainTemp > 8.0f) {
+            list.add(
+                OperationalExceptionData(
+                    type = OperationalExceptionType.COLD_CHAIN_EXCURSION,
+                    whatHappened = "$lastColdChainUnit logged at ${String.format("%.1f°C", lastColdChainTemp)}, exceeding the 8.0°C maximum safe storage threshold.",
+                    whatShouldIDo = "Inspect cooling unit door seal, verify power mains, and re-calibrate temperature log.",
+                    affectedItem = lastColdChainUnit,
+                    severity = "CRITICAL",
+                    primaryActionLabel = "Log Calibrated Temp"
+                ) to onOpenColdChainDialog
+            )
+        } else if (lastColdChainTemp < 2.0f) {
+            list.add(
+                OperationalExceptionData(
+                    type = OperationalExceptionType.COLD_CHAIN_EXCURSION,
+                    whatHappened = "$lastColdChainUnit logged at ${String.format("%.1f°C", lastColdChainTemp)}, presenting a freezing risk for biologicals/vaccines.",
+                    whatShouldIDo = "Check thermostat controls to prevent product freezing and potency loss.",
+                    affectedItem = lastColdChainUnit,
+                    severity = "CRITICAL",
+                    primaryActionLabel = "Log Calibrated Temp"
+                ) to onOpenColdChainDialog
+            )
+        }
+
+        // 2. Overdue tasks
+        val overdue = openTasks.filter { it.dueTimestamp != null && it.dueTimestamp < now }
+        overdue.forEach { task ->
+            list.add(
+                OperationalExceptionData(
+                    type = OperationalExceptionType.OVERDUE_TASK,
+                    whatHappened = "Task '${task.title}' has exceeded its operational SLA deadline.",
+                    whatShouldIDo = if (task.requiresVerification) "Conduct and submit compliance verification notes." else "Execute task and close out assignment.",
+                    affectedItem = task.title,
+                    severity = if (task.urgency.equals("CRITICAL", ignoreCase = true)) "CRITICAL" else "HIGH",
+                    primaryActionLabel = if (task.requiresVerification) "Verify Task" else "Claim / Complete"
+                ) to {
+                    if (task.requiresVerification) onVerifyComplianceTask(task) else onClaimTask(task)
+                }
+            )
+        }
+
+        // 3. Unassigned Critical tasks
+        val unassignedCritical = openTasks.filter {
+            (it.urgency.equals("CRITICAL", ignoreCase = true) || it.urgency.equals("HIGH", ignoreCase = true)) &&
+                (it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff" || it.assignedToUid.isNullOrEmpty())
+        }
+        unassignedCritical.forEach { task ->
+            list.add(
+                OperationalExceptionData(
+                    type = OperationalExceptionType.UNASSIGNED_TASK,
+                    whatHappened = "High-priority task '${task.title}' is currently unassigned to any shift pharmacist.",
+                    whatShouldIDo = "Claim this task or delegate to active staff immediately to prevent SLA breach.",
+                    affectedItem = task.title,
+                    severity = "HIGH",
+                    primaryActionLabel = "Claim Task"
+                ) to { onClaimTask(task) }
+            )
+        }
+
+        // 4. Pending supervisor approvals
+        val pendingApproval = openTasks.filter { it.requiresApproval && !it.isApproved }
+        pendingApproval.forEach { task ->
+            list.add(
+                OperationalExceptionData(
+                    type = OperationalExceptionType.APPROVAL_REQUIRED,
+                    whatHappened = "Task '${task.title}' completed by staff and requires supervisor compliance sign-off.",
+                    whatShouldIDo = "Review operational notes and sign off to archive verification audit.",
+                    affectedItem = task.title,
+                    severity = "MEDIUM",
+                    primaryActionLabel = "Supervisor Sign-Off"
+                ) to { onApproveTask(task) }
+            )
+        }
+
+        // 5. Expiry audit tasks
+        val expiryTasks = openTasks.filter { it.taskType == "EXPIRY_AUDIT" || it.title.contains("Expiry", ignoreCase = true) }
+        expiryTasks.forEach { task ->
+            list.add(
+                OperationalExceptionData(
+                    type = OperationalExceptionType.EXPIRING_STOCK,
+                    whatHappened = "Near-expiry shelf audit pending: '${task.title}'.",
+                    whatShouldIDo = "Perform physical batch inspection, count stock, and apply FEFO protocols.",
+                    affectedItem = task.title,
+                    severity = "MEDIUM",
+                    primaryActionLabel = "Execute Audit"
+                ) to { onVerifyComplianceTask(task) }
+            )
+        }
+
+        list
+    }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("operations_exceptions_view"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                modifier = Modifier.fillMaxWidth().testTag("exceptions_header_card")
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = if (exceptionItems.isNotEmpty()) CarefluxTheme.colors.error else CarefluxTheme.colors.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "Operational Exceptions (${exceptionItems.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Real-time exception detector highlighting SLA breaches, temperature excursions, unassigned critical items, and pending compliance authorizations.",
+                        fontSize = 11.sp,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        if (exceptionItems.isEmpty()) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).testTag("exceptions_empty_state")
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = AppThemeManager.okGreen,
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Text(
+                            text = "Zero Active Exceptions",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        Text(
+                            text = "No cold-chain excursions, overdue SLA tasks, or pending supervisor authorizations detected across this branch.",
+                            fontSize = 11.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            }
+        } else {
+            items(exceptionItems.size) { index ->
+                val (exception, action) = exceptionItems[index]
+                OperationalExceptionCard(
+                    exception = exception,
+                    onPrimaryAction = action,
+                    testTag = "exception_card_$index"
+                )
+            }
+        }
+    }
+}

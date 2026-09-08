@@ -86,3 +86,18 @@ fun resolveTaskCategory(category: String?): TaskCategoryType {
         else -> TaskCategoryType.GENERAL
     }
 }
+
+val OperationTask.requiresVerification: Boolean
+    get() = taskType in listOf("EXPIRY_AUDIT", "CYCLE_COUNT", "LOW_STOCK_VERIFICATION", "STOCK_TRANSFER", "STOCK_TRANSFER_RECEIPT", "INVENTORY_RECONCILE", "PATIENT_FOLLOW_UP") ||
+            category in listOf("Clinical Intelligence", "AI Insight", "Stock Transfer", "Patient Follow-up") ||
+            title.contains("Verification", ignoreCase = true) ||
+            title.contains("Audit", ignoreCase = true) ||
+            title.contains("Reconcile", ignoreCase = true) ||
+            title.contains("Expiry", ignoreCase = true)
+
+val OperationTask.requiresApproval: Boolean
+    get() = (!isApproved && !verifiedBy.isNullOrBlank()) ||
+            urgency.equals("CRITICAL", ignoreCase = true) ||
+            taskType == "STOCK_TRANSFER" ||
+            taskType == "STOCK_TRANSFER_RECEIPT"
+

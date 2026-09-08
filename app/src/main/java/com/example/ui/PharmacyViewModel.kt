@@ -120,8 +120,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun showLocalNotification(
         title: String,
         content: String,
-        targetTab: String = "branch_team",
-        targetSubTab: String? = "ops_task_board",
+        targetTab: String = "operations",
+        targetSubTab: String? = "task_queue",
         targetTaskId: Long? = null,
         targetCustomerName: String? = null,
         urgency: com.example.util.NotificationUrgency = com.example.util.NotificationUrgency.STANDARD,
@@ -3164,8 +3164,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 showLocalNotification(
                     title = com.example.util.RefillNotificationSchedule.formatTaskAssignedTitle(title),
                     content = com.example.util.RefillNotificationSchedule.formatTaskAssignedMessage(_currentPharmacistName.value ?: "Manager", title),
-                    targetTab = "branch_team",
-                    targetSubTab = "ops_task_board",
+                    targetTab = "operations",
+                    targetSubTab = "task_queue",
                     targetTaskId = task.id.toLong()
                 )
             }
@@ -7432,16 +7432,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                         showLocalNotification(
                                             title = "New Task Assigned",
                                             content = "You have been assigned a new task: ${remote.title}.",
-                                            targetTab = "branch_team",
-                                            targetSubTab = "ops_task_board",
+                                            targetTab = "operations",
+                                            targetSubTab = "task_queue",
                                             targetTaskId = remote.id.toLong()
                                         )
                                     } else if (local.assignedToUid != remote.assignedToUid) {
                                         showLocalNotification(
                                             title = "Task Reassigned to You",
                                             content = "Task '${remote.title}' is now assigned to you.",
-                                            targetTab = "branch_team",
-                                            targetSubTab = "ops_task_board",
+                                            targetTab = "operations",
+                                            targetSubTab = "task_queue",
                                             targetTaskId = remote.id.toLong()
                                         )
                                     }
@@ -7453,8 +7453,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                         showLocalNotification(
                                             title = "Task Completed by Staff",
                                             content = "Task '${remote.title}' has been marked completed by ${remote.verifiedBy ?: "staff"}.",
-                                            targetTab = "branch_team",
-                                            targetSubTab = "ops_task_board",
+                                            targetTab = "operations",
+                                            targetSubTab = "task_queue",
                                             targetTaskId = remote.id.toLong()
                                         )
                                     }
@@ -7466,16 +7466,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                         showLocalNotification(
                                             title = "Incoming Stock Transfer",
                                             content = remote.description,
-                                            targetTab = "branch_team",
-                                            targetSubTab = "ops_task_board",
+                                            targetTab = "operations",
+                                            targetSubTab = "task_queue",
                                             targetTaskId = remote.id.toLong()
                                         )
                                     } else if (isManager && remote.assignedToName == "Branch Manager" && remote.assignedToUid.isNullOrEmpty()) {
                                         showLocalNotification(
                                             title = "New Manager Task",
                                             content = "A new task requires your attention: ${remote.title}.",
-                                            targetTab = "branch_team",
-                                            targetSubTab = "ops_task_board",
+                                            targetTab = "operations",
+                                            targetSubTab = "task_queue",
                                             targetTaskId = remote.id.toLong()
                                         )
                                     }

@@ -35,8 +35,8 @@ object SmartNotificationDispatcher {
         urgency: NotificationUrgency = NotificationUrgency.STANDARD,
         targetRole: String? = null, // "Manager", "Pharmacist", "Staff", or null for all
         targetBranchId: String? = null,
-        targetTab: String = "branch_team",
-        targetSubTab: String? = "ops_task_board",
+        targetTab: String = "operations",
+        targetSubTab: String? = "task_queue",
         targetTaskId: Long? = null,
         targetCustomerName: String? = null,
         dedupKey: String? = null,

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -43,6 +44,7 @@ enum class CarefluxNavTab(val tabId: String, val title: String, val icon: ImageV
     HOME("home", "Home", Icons.Filled.Home),
     DISPENSE("cart", "Dispense", Icons.Filled.PointOfSale),
     STOCK("inventory", "Stock", Icons.Filled.Inventory),
+    OPERATIONS("operations", "Operations", Icons.Filled.Assignment),
     PATIENTS("customers", "Patients", Icons.Filled.PeopleAlt),
     MORE("more", "More", Icons.Filled.MoreHoriz)
 }
@@ -89,13 +91,15 @@ fun CarefluxBottomBar(
                         CarefluxNavTab.HOME -> activeTab == "home"
                         CarefluxNavTab.DISPENSE -> activeTab == "cart"
                         CarefluxNavTab.STOCK -> activeTab == "inventory"
+                        CarefluxNavTab.OPERATIONS -> activeTab == "operations"
                         CarefluxNavTab.PATIENTS -> activeTab == "customers"
-                        CarefluxNavTab.MORE -> activeTab !in listOf("home", "cart", "inventory", "customers")
+                        CarefluxNavTab.MORE -> activeTab !in listOf("home", "cart", "inventory", "operations", "customers")
                     }
 
                     val badgeCount = when (navItem) {
                         CarefluxNavTab.DISPENSE -> cartItemCount
-                        CarefluxNavTab.MORE -> pendingTasksCount
+                        CarefluxNavTab.OPERATIONS -> pendingTasksCount
+                        CarefluxNavTab.MORE -> 0
                         else -> 0
                     }
 

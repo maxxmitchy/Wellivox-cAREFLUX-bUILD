@@ -371,32 +371,40 @@ fun PharmacyRootScreen(
     val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
     val csvImportSessionState by viewModel.csvImportSession.collectAsStateWithLifecycle()
 
-    val mappedInitialTab = when (initialTab) {
-        "ai_tasks", "branch_team" -> "branch_team"
-        "inventory" -> "inventory"
-        "cart" -> "cart"
-        "customers" -> "customers"
-        "volumes", "analytics", "procurement", "receipts", "triage", "engagement", "content_engine", "admin_dashboard", "rescue_marketplace" -> initialTab
+    val mappedInitialTab = when {
+        initialTab == "operations" -> "operations"
+        initialTab == "ai_tasks" -> "operations"
+        initialTab == "branch_team" && (initialSubTab == "1" || initialSubTab == "ops_task_board" || (initialTaskId != null && initialTaskId > 0L)) -> "operations"
+        initialTab == "branch_team" -> "branch_team"
+        initialTab == "inventory" -> "inventory"
+        initialTab == "cart" -> "cart"
+        initialTab == "customers" -> "customers"
+        initialTab in listOf("volumes", "analytics", "procurement", "receipts", "triage", "engagement", "content_engine", "admin_dashboard", "rescue_marketplace", "operations") -> initialTab!!
         else -> "home"
     }
-    var activeTab by remember { mutableStateOf(mappedInitialTab) } // home, inventory, cart, customers, branch_team, etc.
+    var activeTab by remember { mutableStateOf(mappedInitialTab) } // home, inventory, cart, customers, operations, branch_team, etc.
     var activeSubTab by remember { mutableStateOf<String?>(initialSubTab) }
     var highlightTaskId by remember { mutableStateOf<Long?>(initialTaskId) }
     var targetCustomerQuery by remember { mutableStateOf<String?>(initialCustomerQuery) }
 
     LaunchedEffect(initialTab, initialSubTab, initialTaskId, initialCustomerQuery) {
         if (!initialTab.isNullOrBlank()) {
-            activeTab = when (initialTab) {
-                "ai_tasks", "branch_team" -> "branch_team"
-                "inventory" -> "inventory"
-                "cart" -> "cart"
-                "customers" -> "customers"
-                "volumes", "analytics", "procurement", "receipts", "triage", "engagement", "content_engine", "admin_dashboard", "rescue_marketplace" -> initialTab
+            activeTab = when {
+                initialTab == "operations" || initialTab == "ai_tasks" -> "operations"
+                initialTab == "branch_team" && (initialSubTab == "1" || initialSubTab == "ops_task_board" || (initialTaskId != null && initialTaskId > 0L)) -> "operations"
+                initialTab == "branch_team" -> "branch_team"
+                initialTab == "inventory" -> "inventory"
+                initialTab == "cart" -> "cart"
+                initialTab == "customers" -> "customers"
+                initialTab in listOf("volumes", "analytics", "procurement", "receipts", "triage", "engagement", "content_engine", "admin_dashboard", "rescue_marketplace", "operations") -> initialTab
                 else -> "home"
             }
         }
         if (!initialSubTab.isNullOrBlank()) {
-            activeSubTab = initialSubTab
+            activeSubTab = when (initialSubTab) {
+                "ops_task_board", "1" -> "task_queue"
+                else -> initialSubTab
+            }
         }
         if (initialTaskId != null && initialTaskId > 0L) {
             highlightTaskId = initialTaskId
@@ -565,14 +573,23 @@ fun PharmacyRootScreen(
                     modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                 )
                 androidx.compose.material3.NavigationDrawerItem(
-                    label = { Text("Operations Center", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
-                    selected = activeTab == "branch_team",
+                    label = { Text("Operations Workspace", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                    selected = activeTab == "operations",
                     onClick = {
-                        activeTab = "branch_team"
-                        activeSubTab = "1"
+                        activeTab = "operations"
                         scope.launch { drawerState.close() }
                     },
                     icon = { Icon(Icons.Filled.Assignment, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
+                )
+                androidx.compose.material3.NavigationDrawerItem(
+                    label = { Text("Branch & Team Roster", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                    selected = activeTab == "branch_team",
+                    onClick = {
+                        activeTab = "branch_team"
+                        scope.launch { drawerState.close() }
+                    },
+                    icon = { Icon(Icons.Filled.Group, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                 )
                 if (isProcurementEnabled) {
@@ -1524,15 +1541,15 @@ fun PharmacyRootScreen(
                         onNewSaleClick = { activeTab = "cart" },
                         onSearchCatalogClick = { activeTab = "inventory" },
                         onLogTempClick = {
-                            activeTab = "branch_team"
-                            activeSubTab = "1"
+                            activeTab = "operations"
+                            activeSubTab = "audits"
                         },
                         onAddPatientClick = {
                             showAddCustomerDialog = true
                         },
                         onViewAllOperationsClick = {
-                            activeTab = "branch_team"
-                            activeSubTab = "1"
+                            activeTab = "operations"
+                            activeSubTab = "task_queue"
                         },
                         onSyncRetryClick = {
                             viewModel.triggerImmediateSync()
@@ -1542,8 +1559,8 @@ fun PharmacyRootScreen(
                             viewModel.claimOperationTask(task, staffName)
                         },
                         onTaskActionClick = { task ->
-                            activeTab = "branch_team"
-                            activeSubTab = "1"
+                            activeTab = "operations"
+                            activeSubTab = "task_queue"
                             highlightTaskId = task.id.toLong()
                         }
                     )
@@ -1596,10 +1613,19 @@ fun PharmacyRootScreen(
                         viewModel = viewModel,
                         inventory = inventory
                     )
-                    "ai_tasks", "branch_team" -> com.example.ui.BranchTeamTab(
+                    "operations" -> com.example.ui.operations.OperationsWorkspace(
                         viewModel = viewModel,
                         initialSubTab = activeSubTab,
-                        highlightTaskId = highlightTaskId
+                        highlightTaskId = highlightTaskId,
+                        onNavigateToTab = { tab, subTab ->
+                            activeTab = tab
+                            if (!subTab.isNullOrBlank()) {
+                                activeSubTab = subTab
+                            }
+                        }
+                    )
+                    "ai_tasks", "branch_team" -> com.example.ui.BranchTeamTab(
+                        viewModel = viewModel
                     )
                     "cart" -> com.example.ui.pos.DispenseScreen(
                         cartItems = cartItems,

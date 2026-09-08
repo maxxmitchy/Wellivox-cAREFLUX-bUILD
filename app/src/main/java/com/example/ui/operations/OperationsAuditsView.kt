@@ -1,0 +1,329 @@
+package com.example.ui.operations
+
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.OperationTask
+import com.example.ui.PharmacyViewModel
+import com.example.ui.components.controls.CarefluxButton
+import com.example.ui.components.controls.CarefluxSecondaryButton
+import com.example.ui.components.operations.CarefluxTaskCard
+import com.example.ui.components.operations.requiresVerification
+import com.example.ui.theme.AppThemeManager
+import com.example.ui.theme.CarefluxTheme
+import com.example.ui.theme.TealPrimary
+import java.util.Locale
+
+/**
+ * Dedicated Audits Surface:
+ * Focuses on physical stock cycle-counting, cold-chain checks,
+ * and compliance verification sign-offs.
+ */
+@Composable
+fun OperationsAuditsView(
+    tasks: List<OperationTask>,
+    currentUserId: String?,
+    isManager: Boolean,
+    lastColdChainTemp: Float,
+    lastColdChainUnit: String,
+    lastColdChainTimeMs: Long,
+    reconciledRatio: Float,
+    unreconciledCount: Int,
+    totalInventoryCount: Int,
+    viewModel: PharmacyViewModel,
+    onOpenColdChainDialog: () -> Unit,
+    onVerifyComplianceTask: (OperationTask) -> Unit,
+    onApproveTask: (OperationTask) -> Unit,
+    onDeleteTask: (OperationTask) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val verificationTasks = remember(tasks) {
+        tasks.filter { !it.isCompleted && (it.requiresVerification || it.taskType == "EXPIRY_AUDIT" || it.taskType == "INVENTORY_RECONCILE") }
+    }
+
+    val isColdChainSafe = lastColdChainTemp in 2.0f..8.0f
+    val isTargetMet = reconciledRatio >= 0.80f
+    val progressColor = if (isTargetMet) AppThemeManager.okGreen else Color(0xFFF59E0B)
+
+    val ratioPct = (reconciledRatio * 100).toInt()
+    val ratioFormatted = if (reconciledRatio > 0f && (reconciledRatio * 100f) < 1.0f) {
+        String.format(Locale.US, "%.1f%%", reconciledRatio * 100f)
+    } else {
+        "$ratioPct%"
+    }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("operations_audits_view"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // --- 1. Rolling 14-Day Cycle Count Dashboard ---
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                modifier = Modifier.fillMaxWidth().testTag("audits_cycle_count_card")
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(progressColor.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isTargetMet) Icons.Default.CheckCircle else Icons.Default.Assessment,
+                                    contentDescription = null,
+                                    tint = progressColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Rolling 14-Day Cycle Count",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (isTargetMet) "Target Met (≥80% Reconciled)" else "Action Needed (<80% Target)",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = progressColor
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = progressColor.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                text = "$ratioFormatted / 80%",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = progressColor,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    LinearProgressIndicator(
+                        progress = { reconciledRatio.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = progressColor,
+                        trackColor = progressColor.copy(alpha = 0.2f)
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val verifiedCount = (totalInventoryCount - unreconciledCount).coerceAtLeast(0)
+                        Text(
+                            text = "$verifiedCount of $totalInventoryCount items count-verified in last 14 days",
+                            fontSize = 10.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant
+                        )
+
+                        if (unreconciledCount > 0) {
+                            CarefluxButton(
+                                text = "Generate Audit Tasks",
+                                onClick = {
+                                    viewModel.dispatchAutomatedVerificationTasks {
+                                        Toast.makeText(context, "Cycle count audit tasks dispatched!", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                icon = Icons.Default.Checklist,
+                                modifier = Modifier.testTag("btn_generate_audit_tasks")
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- 2. Cold-Chain Refrigerator Audit Node ---
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                modifier = Modifier.fillMaxWidth().testTag("audits_cold_chain_card")
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AcUnit,
+                                contentDescription = null,
+                                tint = TealPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "Cold-Chain Quality Assurance",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Refrigerated biologicals & vaccines target: 2.0°C – 8.0°C",
+                                    fontSize = 10.sp,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = if (isColdChainSafe) AppThemeManager.okGreen.copy(alpha = 0.15f) else CarefluxTheme.colors.error.copy(alpha = 0.15f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                text = String.format(Locale.getDefault(), "%.1f°C", lastColdChainTemp),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isColdChainSafe) AppThemeManager.okGreen else CarefluxTheme.colors.error,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Unit: $lastColdChainUnit",
+                            fontSize = 11.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant
+                        )
+
+                        CarefluxSecondaryButton(
+                            text = "1-Tap Temp Log",
+                            onClick = onOpenColdChainDialog,
+                            icon = Icons.Default.Thermostat,
+                            modifier = Modifier.testTag("btn_log_temp_audits")
+                        )
+                    }
+                }
+            }
+        }
+
+        // --- 3. Compliance Verification Queue ---
+        item {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "COMPLIANCE VERIFICATION QUEUE (${verificationTasks.size})",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CarefluxTheme.colors.primary,
+                    letterSpacing = 1.sp
+                )
+            }
+        }
+
+        if (verificationTasks.isEmpty()) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("audits_empty_verification")
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = AppThemeManager.okGreen,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Text(
+                            text = "Zero Unverified Audits",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        Text(
+                            text = "All physical stock counts, expiry FEFO checks, and compliance verification tasks have been documented and resolved.",
+                            fontSize = 11.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            }
+        } else {
+            items(verificationTasks, key = { it.id }) { task ->
+                CarefluxTaskCard(
+                    task = task,
+                    currentUserId = currentUserId,
+                    isUserSupervisor = isManager,
+                    onVerifyComplianceClick = onVerifyComplianceTask,
+                    onApproveClick = onApproveTask,
+                    onDeleteClick = if (isManager) onDeleteTask else null,
+                    testTag = "audit_task_card_${task.id}"
+                )
+            }
+        }
+    }
+}

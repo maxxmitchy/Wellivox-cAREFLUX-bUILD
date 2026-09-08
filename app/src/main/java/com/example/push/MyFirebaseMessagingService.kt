@@ -22,8 +22,8 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         // The system sends Day 3/7/14 alerts here via server-cron
         val title = remoteMessage.notification?.title ?: remoteMessage.data["title"] ?: "Patient Reminder"
         val body = remoteMessage.notification?.body ?: remoteMessage.data["body"] ?: "Follow up time!"
-        val targetTab = remoteMessage.data["targetTab"] ?: "branch_team"
-        val targetSubTab = remoteMessage.data["targetSubTab"] ?: "ops_task_board"
+        val targetTab = remoteMessage.data["targetTab"] ?: "operations"
+        val targetSubTab = remoteMessage.data["targetSubTab"] ?: "task_queue"
         val taskId = remoteMessage.data["taskId"] ?: remoteMessage.data["targetTaskId"]
         val customerName = remoteMessage.data["targetCustomerName"] ?: remoteMessage.data["customerName"] ?: remoteMessage.data["patientName"]
         val urgencyStr = remoteMessage.data["urgency"] ?: remoteMessage.data["priority"]

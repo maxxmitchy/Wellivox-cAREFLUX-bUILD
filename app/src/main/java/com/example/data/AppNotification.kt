@@ -28,8 +28,8 @@ data class AppNotification(
     val title: String = "",
     val content: String = "",
     val urgency: String = "STANDARD", // CRITICAL, STANDARD, DIGEST
-    val targetTab: String = "branch_team",
-    val targetSubTab: String? = "ops_task_board",
+    val targetTab: String = "operations",
+    val targetSubTab: String? = "task_queue",
     val targetTaskId: Long? = null,
     val isRead: Boolean = false,
     val isAcknowledged: Boolean = false,

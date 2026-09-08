@@ -1,0 +1,465 @@
+package com.example.ui.operations
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.OperationTask
+import com.example.ui.components.controls.CarefluxButton
+import com.example.ui.components.controls.CarefluxSecondaryButton
+import com.example.ui.components.operations.CarefluxTaskCard
+import com.example.ui.components.operations.requiresApproval
+import com.example.ui.components.operations.requiresVerification
+import com.example.ui.theme.AppThemeManager
+import com.example.ui.theme.CarefluxTheme
+import com.example.ui.theme.TealPrimary
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Concise operational landing surface answering:
+ * - What needs attention?
+ * - What is assigned to me?
+ * - What is overdue?
+ * - What requires verification?
+ * - What requires approval?
+ * - What operational work is unresolved?
+ */
+@Composable
+fun OperationsOverviewView(
+    tasks: List<OperationTask>,
+    activeStaffName: String,
+    currentUserId: String?,
+    isManager: Boolean,
+    lastColdChainTemp: Float,
+    lastColdChainUnit: String,
+    lastColdChainTimeMs: Long,
+    reconciledRatio: Float,
+    unreconciledCount: Int,
+    onNavigateToSubTab: (OperationsSubTab) -> Unit,
+    onOpenColdChainDialog: () -> Unit,
+    onTriggerAuditTasks: () -> Unit,
+    onClaimTask: (OperationTask) -> Unit,
+    onVerifyComplianceTask: (OperationTask) -> Unit,
+    onApproveTask: (OperationTask) -> Unit,
+    onDeleteTask: (OperationTask) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val now = remember { System.currentTimeMillis() }
+    val openTasks = remember(tasks) { tasks.filter { !it.isCompleted } }
+
+    val myTasks = remember(openTasks, activeStaffName, currentUserId) {
+        openTasks.filter { task ->
+            task.assignedToName?.equals(activeStaffName, ignoreCase = true) == true ||
+                (!task.assignedToUid.isNullOrEmpty() && task.assignedToUid == currentUserId)
+        }
+    }
+
+    val overdueTasks = remember(openTasks, now) {
+        openTasks.filter { it.dueTimestamp != null && it.dueTimestamp < now }
+    }
+
+    val awaitingVerificationTasks = remember(openTasks) {
+        openTasks.filter { it.requiresVerification }
+    }
+
+    val awaitingApprovalTasks = remember(openTasks) {
+        openTasks.filter { it.requiresApproval && !it.isApproved }
+    }
+
+    val criticalTasks = remember(openTasks) {
+        openTasks.filter { it.urgency.equals("CRITICAL", ignoreCase = true) || it.urgency.equals("HIGH", ignoreCase = true) }
+    }
+
+    val isColdChainSafe = lastColdChainTemp in 2.0f..8.0f
+    val isColdChainExcursion = lastColdChainTemp > 8.0f || lastColdChainTemp < 2.0f
+
+    val urgentItems = remember(criticalTasks, overdueTasks, awaitingApprovalTasks) {
+        (criticalTasks + overdueTasks + awaitingApprovalTasks).distinctBy { it.id }.take(5)
+    }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("operations_overview_view"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // --- 1. Top Operational Status Bar ---
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                modifier = Modifier.fillMaxWidth().testTag("operations_status_card")
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column {
+                            Text(
+                                text = "OPERATIONS PULSE",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CarefluxTheme.colors.primary,
+                                letterSpacing = 1.sp
+                            )
+                            Text(
+                                text = if (criticalTasks.isNotEmpty() || overdueTasks.isNotEmpty()) {
+                                    "${criticalTasks.size + overdueTasks.size} issues requiring attention"
+                                } else {
+                                    "All operational nodes nominal"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (criticalTasks.isNotEmpty() || overdueTasks.isNotEmpty()) {
+                                    CarefluxTheme.colors.error
+                                } else {
+                                    CarefluxTheme.colors.onSurface
+                                }
+                            )
+                        }
+
+                        // Operational Health Badge
+                        val healthColor = when {
+                            criticalTasks.isNotEmpty() || overdueTasks.isNotEmpty() || isColdChainExcursion -> CarefluxTheme.colors.error
+                            openTasks.isNotEmpty() -> CarefluxTheme.colors.warning
+                            else -> CarefluxTheme.colors.primary
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(healthColor.copy(alpha = 0.12f))
+                                .border(1.dp, healthColor.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = when {
+                                    criticalTasks.isNotEmpty() -> "CRITICAL ATTENTION"
+                                    overdueTasks.isNotEmpty() -> "OVERDUE ITEMS"
+                                    isColdChainExcursion -> "COLD-CHAIN ALERT"
+                                    openTasks.isNotEmpty() -> "TASKS PENDING"
+                                    else -> "HEALTHY"
+                                },
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = healthColor
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Summary KPI Metrics Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MetricKpiBox(
+                            label = "Open Tasks",
+                            count = openTasks.size,
+                            color = CarefluxTheme.colors.primary,
+                            modifier = Modifier.weight(1f).clickable { onNavigateToSubTab(OperationsSubTab.TASK_QUEUE) },
+                            testTag = "kpi_open_tasks"
+                        )
+                        MetricKpiBox(
+                            label = "My Work",
+                            count = myTasks.size,
+                            color = TealPrimary,
+                            modifier = Modifier.weight(1f).clickable { onNavigateToSubTab(OperationsSubTab.MY_WORK) },
+                            testTag = "kpi_my_work"
+                        )
+                        MetricKpiBox(
+                            label = "Awaiting Verification",
+                            count = awaitingVerificationTasks.size,
+                            color = CarefluxTheme.colors.taskAwaitingVerification,
+                            modifier = Modifier.weight(1f).clickable { onNavigateToSubTab(OperationsSubTab.AUDITS) },
+                            testTag = "kpi_verification"
+                        )
+                        MetricKpiBox(
+                            label = "Overdue",
+                            count = overdueTasks.size,
+                            color = CarefluxTheme.colors.error,
+                            modifier = Modifier.weight(1f).clickable { onNavigateToSubTab(OperationsSubTab.EXCEPTIONS) },
+                            testTag = "kpi_overdue"
+                        )
+                    }
+                }
+            }
+        }
+
+        // --- 2. Operational Highlights: Cold-Chain & Cycle Count ---
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Cold-Chain Health Card
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isColdChainSafe) CarefluxTheme.colors.surface else CarefluxTheme.colors.errorContainer.copy(alpha = 0.5f)
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isColdChainSafe) CarefluxTheme.colors.outlineVariant else CarefluxTheme.colors.error
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("overview_cold_chain_card")
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AcUnit,
+                                contentDescription = null,
+                                tint = if (isColdChainSafe) CarefluxTheme.colors.primary else CarefluxTheme.colors.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Cold-Chain Node",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CarefluxTheme.colors.onSurface
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = String.format(Locale.getDefault(), "%.1f°C", lastColdChainTemp),
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isColdChainSafe) AppThemeManager.okGreen else CarefluxTheme.colors.error
+                            )
+                            Text(
+                                text = if (isColdChainSafe) "(2°–8°C Safe)" else "(Excursion Alert)",
+                                fontSize = 10.sp,
+                                color = if (isColdChainSafe) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.error,
+                                modifier = Modifier.padding(bottom = 2.dp)
+                            )
+                        }
+
+                        Text(
+                            text = lastColdChainUnit,
+                            fontSize = 11.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        CarefluxButton(
+                            text = "Log Temperature",
+                            onClick = onOpenColdChainDialog,
+                            icon = Icons.Default.Add,
+                            modifier = Modifier.fillMaxWidth().testTag("btn_log_temp_overview")
+                        )
+                    }
+                }
+
+                // Rolling 14-Day Cycle Count Card
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("overview_cycle_count_card")
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FactCheck,
+                                contentDescription = null,
+                                tint = CarefluxTheme.colors.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "14-Day Cycle Count",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CarefluxTheme.colors.onSurface
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = "${(reconciledRatio * 100).toInt()}% Reconciled",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (reconciledRatio >= 0.8f) AppThemeManager.okGreen else CarefluxTheme.colors.warning
+                        )
+
+                        Text(
+                            text = if (unreconciledCount > 0) "$unreconciledCount unverified items" else "All shelf items verified",
+                            fontSize = 11.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        CarefluxSecondaryButton(
+                            text = "Audit Workflows",
+                            onClick = { onNavigateToSubTab(OperationsSubTab.AUDITS) },
+                            icon = Icons.Default.Checklist,
+                            modifier = Modifier.fillMaxWidth().testTag("btn_open_audits_overview")
+                        )
+                    }
+                }
+            }
+        }
+
+        // --- 3. Urgent Action Items Section ---
+        item {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "URGENT ITEMS & EXCEPTIONS",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CarefluxTheme.colors.primary,
+                    letterSpacing = 1.sp
+                )
+
+                if (urgentItems.isNotEmpty()) {
+                    TextButton(
+                        onClick = { onNavigateToSubTab(OperationsSubTab.EXCEPTIONS) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text("View Exceptions", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(imageVector = Icons.Default.ChevronRight, contentDescription = null, modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+        }
+
+        if (urgentItems.isEmpty()) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("overview_empty_urgent")
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = AppThemeManager.okGreen,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Text(
+                            text = "No Urgent Exceptions",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        Text(
+                            text = "All priority tasks, cold-chain checks, and pending authorizations are clear. Head to Task Queue to review all active operations.",
+                            fontSize = 11.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        CarefluxSecondaryButton(
+                            text = "Go to Task Queue",
+                            onClick = { onNavigateToSubTab(OperationsSubTab.TASK_QUEUE) },
+                            icon = Icons.Default.FormatListBulleted
+                        )
+                    }
+                }
+            }
+        } else {
+            items(urgentItems, key = { it.id }) { task ->
+                CarefluxTaskCard(
+                    task = task,
+                    currentUserId = currentUserId,
+                    isUserSupervisor = isManager,
+                    onClaimClick = onClaimTask,
+                    onVerifyComplianceClick = onVerifyComplianceTask,
+                    onApproveClick = onApproveTask,
+                    onDeleteClick = if (isManager) onDeleteTask else null,
+                    testTag = "urgent_task_card_${task.id}"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricKpiBox(
+    label: String,
+    count: Int,
+    color: Color,
+    modifier: Modifier = Modifier,
+    testTag: String = "metric_kpi_box"
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(color.copy(alpha = 0.08f))
+            .border(1.dp, color.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+            .padding(vertical = 8.dp, horizontal = 6.dp)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = count.toString(),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = color
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = label,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Medium,
+                color = CarefluxTheme.colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+    }
+}

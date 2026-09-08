@@ -162,7 +162,7 @@ class AIOperationsWorker(
                 val text = "AI compiled ${lowStockItems.size} stock items at reorder point. Complete 1-tap Cold-Chain Fridge Temp Log & Controlled Vault handover before 9 AM opening."
                 val dispatched = showNotification(
                     context, title, text,
-                    targetTab = "branch_team", targetSubTab = "ops_task_board",
+                    targetTab = "operations", targetSubTab = "task_queue",
                     urgency = com.example.util.NotificationUrgency.CRITICAL,
                     targetRole = "Pharmacist",
                     dedupKey = "morning_opening_7am_${todayStr}"
@@ -271,7 +271,7 @@ class AIOperationsWorker(
                         batchNo = targetItem.batchNumber
                     )
                 }
-                val dispatched = showNotification(context, title, text, targetTab = "branch_team", targetSubTab = "ops_task_board", dedupKey = "stock_reconcile_$todayStr")
+                val dispatched = showNotification(context, title, text, targetTab = "operations", targetSubTab = "audits", dedupKey = "stock_reconcile_$todayStr")
                 if (dispatched) {
                     prefs.edit().putString("last_morning_reconcile_date", todayStr).apply()
                 }
@@ -323,7 +323,7 @@ class AIOperationsWorker(
                 )
                 val dispatched = showNotification(
                     context, title, text, 
-                    targetTab = "branch_team", targetSubTab = "ops_task_board",
+                    targetTab = "operations", targetSubTab = "task_queue",
                     urgency = com.example.util.NotificationUrgency.STANDARD,
                     dedupKey = "lowstock_${todayStr}_${targetItem.id}"
                 )
@@ -353,7 +353,7 @@ class AIOperationsWorker(
                 )
                 val dispatched = showNotification(
                     context, title, text, 
-                    targetTab = "branch_team", targetSubTab = "ops_task_board",
+                    targetTab = "operations", targetSubTab = "exceptions",
                     urgency = if (isExpired) com.example.util.NotificationUrgency.CRITICAL else com.example.util.NotificationUrgency.STANDARD,
                     targetRole = "Pharmacist",
                     dedupKey = "morning_expiry_${todayStr}_${targetItem.batchNumber}"
@@ -384,7 +384,7 @@ class AIOperationsWorker(
                 )
                 val dispatched = showNotification(
                     context, title, text, 
-                    targetTab = "branch_team", targetSubTab = "ops_task_board",
+                    targetTab = "operations", targetSubTab = "exceptions",
                     urgency = if (isExpired) com.example.util.NotificationUrgency.CRITICAL else com.example.util.NotificationUrgency.STANDARD,
                     targetRole = "Pharmacist",
                     dedupKey = "afternoon_expiry_${todayStr}_${targetItem.batchNumber}"
@@ -403,7 +403,7 @@ class AIOperationsWorker(
                 val text = RefillNotificationSchedule.formatEveningAuditMessage(pendingTasks)
                 val dispatched = showNotification(
                     context, title, text,
-                    targetTab = "branch_team", targetSubTab = "ops_task_board",
+                    targetTab = "operations", targetSubTab = "task_queue",
                     urgency = com.example.util.NotificationUrgency.STANDARD,
                     dedupKey = "evening_audit_$todayStr"
                 )
@@ -428,11 +428,11 @@ class AIOperationsWorker(
                 val targetTab = when {
                     todaySalesCount > 0 -> "receipts"
                     todayRegisteredCustomers > 0 -> "customers"
-                    else -> "branch_team"
+                    else -> "operations"
                 }
                 val dispatched = showNotification(
                     context, title, text, 
-                    targetTab = targetTab, targetSubTab = "ops_task_board",
+                    targetTab = targetTab, targetSubTab = "task_queue",
                     urgency = com.example.util.NotificationUrgency.DIGEST,
                     dedupKey = "evening_summary_$todayStr"
                 )
@@ -454,7 +454,7 @@ class AIOperationsWorker(
                         val text = RefillNotificationSchedule.formatTaskAssignedMessage("Careflux AI", firstTask.title)
                         val dispatched = showNotification(
                             context, title, text, 
-                            targetTab = "branch_team", targetSubTab = "ops_task_board",
+                            targetTab = "operations", targetSubTab = "task_queue",
                             urgency = com.example.util.NotificationUrgency.STANDARD,
                             dedupKey = "ai_task_${todayStr}_${firstTask.title.hashCode()}"
                         )
@@ -473,8 +473,8 @@ class AIOperationsWorker(
         context: Context,
         title: String,
         content: String,
-        targetTab: String = "branch_team",
-        targetSubTab: String = "ops_task_board",
+        targetTab: String = "operations",
+        targetSubTab: String = "task_queue",
         targetCustomerName: String? = null,
         urgency: com.example.util.NotificationUrgency = com.example.util.NotificationUrgency.STANDARD,
         targetRole: String? = null,
