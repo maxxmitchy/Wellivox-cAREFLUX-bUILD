@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -54,7 +55,11 @@ fun OperationsComplianceDialog(
 
     val isStockTransfer = task.taskType == "STOCK_TRANSFER_RECEIPT" || task.title.contains("Stock Transfer Receipt", ignoreCase = true)
     val isExpiryTask = task.taskType == "EXPIRY_AUDIT" || task.title.contains("Expiry", ignoreCase = true)
-    val isInventoryTask = task.taskType == "INVENTORY_RECONCILE" || task.title.contains("Inventory", ignoreCase = true) || task.title.contains("Reconcile", ignoreCase = true)
+    val isInventoryTask = task.taskType in listOf("INVENTORY_RECONCILE", "CYCLE_COUNT", "LOW_STOCK_VERIFICATION") ||
+        task.title.contains("Inventory", ignoreCase = true) ||
+        task.title.contains("Reconcile", ignoreCase = true) ||
+        task.title.contains("Cycle Count", ignoreCase = true) ||
+        task.category in listOf("Audits", "Inventory")
     val isPatientTask = task.taskType == "PATIENT_FOLLOW_UP" || task.title.contains("Refill", ignoreCase = true) || task.title.contains("Patient", ignoreCase = true) || task.title.contains("Recall", ignoreCase = true)
 
     val channels = listOf("Phone Call", "WhatsApp", "SMS", "In-Person Consultation")
@@ -641,6 +646,36 @@ fun OperationsComplianceDialog(
                             }
                         }
 
+                        if (isExpiryTask && task.inventoryItemId != null && task.inventoryItemId!! > 0) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    if (isSavingCompliance) return@OutlinedButton
+                                    isSavingCompliance = true
+                                    viewModel.executeQuarantineTask(
+                                        task = task,
+                                        verificationNotes = if (complianceNotes.isNotBlank()) complianceNotes.trim() else "Expired/short-dated batch quarantined via operational task."
+                                    ) { success, msg ->
+                                        isSavingCompliance = false
+                                        if (success) {
+                                            Toast.makeText(context, "Batch quarantined and task completed.", Toast.LENGTH_SHORT).show()
+                                            onDismiss()
+                                        } else {
+                                            Toast.makeText(context, "Quarantine failed: $msg", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                },
+                                enabled = !isSavingCompliance,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = AppThemeManager.warningRed),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, AppThemeManager.warningRed.copy(alpha = 0.6f)),
+                                modifier = Modifier.fillMaxWidth().testTag("quarantine_batch_button")
+                            ) {
+                                Icon(Icons.Default.Warning, contentDescription = null, tint = AppThemeManager.warningRed, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Quarantine This Batch Immediately", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
                         Text(
                             text = "Note: A minimum of 5 characters resolution note is required.",
                             fontSize = 10.sp,
@@ -653,15 +688,23 @@ fun OperationsComplianceDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    if (isSavingCompliance) return@Button
                     val cleanNotes = complianceNotes.trim()
                     if (isStockTransfer) {
                         if (cleanNotes.length < 5) {
                             Toast.makeText(context, "Verification notes must be at least 5 characters long", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
-                        onDismiss()
-                        Toast.makeText(context, "Stock transfer verified and received.", Toast.LENGTH_SHORT).show()
-                        viewModel.verifyAndReceiveStockTransfer(task, cleanNotes) { _, _ -> }
+                        isSavingCompliance = true
+                        viewModel.verifyAndReceiveStockTransfer(task, cleanNotes) { success, msg ->
+                            isSavingCompliance = false
+                            if (success) {
+                                Toast.makeText(context, "Stock transfer verified and received.", Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            } else {
+                                Toast.makeText(context, "Failed to verify transfer: $msg", Toast.LENGTH_LONG).show()
+                            }
+                        }
                     } else if (isExpiryTask || isInventoryTask) {
                         val countedQty = auditCountedQuantityString.trim().toIntOrNull()
                         if (countedQty == null) {
@@ -672,15 +715,22 @@ fun OperationsComplianceDialog(
                             Toast.makeText(context, "Resolution notes must be at least 5 characters long", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
-                        onDismiss()
-                        Toast.makeText(context, "Task completed and inventory reconciled.", Toast.LENGTH_SHORT).show()
+                        isSavingCompliance = true
                         viewModel.verifiablyCompleteOperationTask(
                             task = task,
                             notes = cleanNotes,
                             channel = auditActionChannel,
                             patientName = "Internal Stock Audit",
                             countedQuantity = countedQty
-                        ) { _, _ -> }
+                        ) { success, msg ->
+                            isSavingCompliance = false
+                            if (success) {
+                                Toast.makeText(context, "Task completed and inventory reconciled.", Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            } else {
+                                Toast.makeText(context, "Reconciliation failed: $msg", Toast.LENGTH_LONG).show()
+                            }
+                        }
                     } else if (isPatientTask) {
                         val cleanPatient = linkedCustomerName.trim()
                         if (cleanPatient.isEmpty()) {
@@ -691,30 +741,44 @@ fun OperationsComplianceDialog(
                             Toast.makeText(context, "Outreach notes must be at least 8 characters long to satisfy policy", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
-                        onDismiss()
-                        Toast.makeText(context, "Clinical outreach logged and task completed.", Toast.LENGTH_SHORT).show()
+                        isSavingCompliance = true
                         viewModel.verifiablyCompleteOperationTask(
                             task = task,
                             notes = cleanNotes,
                             channel = selectedChannel,
                             patientName = cleanPatient
-                        ) { _, _ -> }
+                        ) { success, msg ->
+                            isSavingCompliance = false
+                            if (success) {
+                                Toast.makeText(context, "Clinical outreach logged and task completed.", Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            } else {
+                                Toast.makeText(context, "Failed: $msg", Toast.LENGTH_LONG).show()
+                            }
+                        }
                     } else {
                         if (cleanNotes.length < 5) {
                             Toast.makeText(context, "Completion notes must be at least 5 characters long", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
-                        onDismiss()
-                        Toast.makeText(context, "Task completed.", Toast.LENGTH_SHORT).show()
+                        isSavingCompliance = true
                         viewModel.verifiablyCompleteOperationTask(
                             task = task,
                             notes = cleanNotes,
                             channel = "System/Other",
                             patientName = "N/A - General Ops"
-                        ) { _, _ -> }
+                        ) { success, msg ->
+                            isSavingCompliance = false
+                            if (success) {
+                                Toast.makeText(context, "Task completed.", Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            } else {
+                                Toast.makeText(context, "Failed: $msg", Toast.LENGTH_LONG).show()
+                            }
+                        }
                     }
                 },
-                enabled = (
+                enabled = !isSavingCompliance && (
                     (isStockTransfer && complianceNotes.trim().length >= 5) ||
                     ((isExpiryTask || isInventoryTask) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5) ||
                     (isPatientTask && linkedCustomerName.trim().isNotEmpty() && complianceNotes.trim().length >= 8) ||
@@ -723,6 +787,7 @@ fun OperationsComplianceDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
             ) {
                 val confirmText = when {
+                    isSavingCompliance -> "Reconciling..."
                     isStockTransfer -> "Verify & Receive"
                     isExpiryTask || isInventoryTask -> "Confirm & Resolve Audit"
                     isPatientTask -> "Archive Clinical Log"
@@ -853,11 +918,29 @@ fun OperationsManagerApprovalDialog(
             }
         },
         dismissButton = {
-            TextButton(
-                onClick = { onDismiss() },
-                enabled = !isSavingApproval
-            ) {
-                Text("Cancel")
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(
+                    onClick = {
+                        val reason = if (approvalNotes.isNotBlank()) approvalNotes.trim() else "Documentation or count discrepancy requires correction."
+                        isSavingApproval = true
+                        viewModel.rejectOperationTaskApproval(task, reason) { success, msg ->
+                            isSavingApproval = false
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            if (success) {
+                                onDismiss()
+                            }
+                        }
+                    },
+                    enabled = !isSavingApproval
+                ) {
+                    Text("Reject", color = AppThemeManager.warningRed)
+                }
+                TextButton(
+                    onClick = { onDismiss() },
+                    enabled = !isSavingApproval
+                ) {
+                    Text("Cancel")
+                }
             }
         }
     )

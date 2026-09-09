@@ -174,4 +174,23 @@ val OperationTask.requiresApproval: Boolean
             category in listOf("Stock Transfer", "Clinical Intelligence", "Audits", "Compliance") ||
             title.contains("Approval", ignoreCase = true)
 
+/**
+ * Outcome of executing an authoritative inventory reconciliation for an operational task.
+ */
+data class TaskInventoryReconciliationResult(
+    val isSuccess: Boolean,
+    val errorMessage: String? = null
+)
+
+/**
+ * Returns true if the task requires canonical inventory action/reconciliation to complete.
+ */
+val OperationTask.isInventoryWorkflowTask: Boolean
+    get() = (inventoryItemId != null && inventoryItemId!! > 0) &&
+            (taskType in listOf("EXPIRY_AUDIT", "CYCLE_COUNT", "LOW_STOCK_VERIFICATION", "INVENTORY_RECONCILE", "QUARANTINE_ACTION") ||
+             category in listOf("Audits", "Inventory") ||
+             title.contains("Audit", ignoreCase = true) ||
+             title.contains("Cycle Count", ignoreCase = true))
+
+
 
