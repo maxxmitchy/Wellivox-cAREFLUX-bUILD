@@ -656,9 +656,12 @@ class CloudSyncWorker(
                             isCompleted = isCompleted,
                             createdAt = createdAt,
                             branchId = docBranchId,
-                            originatingUserUid = doc["originatingUserUid"] as? String ?: "",
+                            originatingUserUid = (doc["originatingUserUid"] as? String)?.takeIf { it.isNotBlank() }
+                                ?: localTask?.originatingUserUid
+                                ?: "",
                             assignedToName = doc["assignedToName"] as? String,
-                            assignedToUid = doc["assignedToUid"] as? String,
+                            assignedToUid = (doc["assignedToUid"] as? String)?.takeIf { it.isNotBlank() }
+                                ?: if (doc["assignedToName"] == localTask?.assignedToName) localTask?.assignedToUid else null,
                             verifiedBy = doc["verifiedBy"] as? String,
                             verificationNotes = doc["verificationNotes"] as? String,
                             verificationChannel = doc["verificationChannel"] as? String,

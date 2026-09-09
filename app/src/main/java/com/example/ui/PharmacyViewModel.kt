@@ -11,6 +11,7 @@ import android.net.Uri
 import android.widget.Toast
 import com.example.BuildConfig
 import com.example.data.*
+import com.example.ui.components.operations.requiresVerification
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
@@ -3297,53 +3298,33 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun approveOperationTask(
         task: OperationTask,
         notes: String,
-        onFinished: (Boolean, String) -> Unit
+        onFinished: (Boolean, String) -> Unit = { _, _ -> }
     ) {
         viewModelScope.launch {
-            val managerName = _currentPharmacistName.value ?: "Branch Manager"
-            val updated = task.copy(
-                isCompleted = true,
-                isApproved = true,
-                approvedBy = managerName,
-                approvedAt = System.currentTimeMillis(),
-                approvalNotes = notes.trim()
-            )
-            updateOperationTaskAndOutboxHelper(updated)
-            
-            val branchId = _currentPharmacistBranchId.value
-            if (!branchId.isNullOrBlank()) {
-                val map: Map<String, Any> = mapOf(
-                    "id" to updated.id,
-                    "title" to updated.title,
-                    "description" to updated.description,
-                    "urgency" to updated.urgency,
-                    "category" to updated.category,
-                    "isCompleted" to updated.isCompleted,
-                    "createdAt" to updated.createdAt,
-                    "branchId" to branchId,
-                    "assignedToName" to (updated.assignedToName ?: ""),
-                    "assignedToUid" to (updated.assignedToUid ?: ""),
-                    "verifiedBy" to (updated.verifiedBy ?: ""),
-                    "verificationNotes" to (updated.verificationNotes ?: ""),
-                    "verificationChannel" to (updated.verificationChannel ?: ""),
-                    "verificationCustomerName" to (updated.verificationCustomerName ?: ""),
-                    "verifiedAt" to (updated.verifiedAt ?: 0L),
-                    "isApproved" to updated.isApproved,
-                    "approvedBy" to (updated.approvedBy ?: ""),
-                    "approvedAt" to (updated.approvedAt ?: 0L),
-                    "approvalNotes" to (updated.approvalNotes ?: ""),
-                    "inventoryItemId" to (updated.inventoryItemId ?: 0),
-                    "taskType" to (updated.taskType ?: ""),
-                    "dueTimestamp" to (updated.dueTimestamp ?: 0L)
+            try {
+                if (task.requiresVerification && (task.verifiedBy.isNullOrBlank() || (task.verifiedAt ?: 0L) <= 0L)) {
+                    onFinished(false, "Cannot approve task: required verification has not been completed.")
+                    return@launch
+                }
+                val managerName = _currentPharmacistName.value ?: "Branch Manager"
+                val updated = task.copy(
+                    isCompleted = true,
+                    isApproved = true,
+                    approvedBy = managerName,
+                    approvedAt = System.currentTimeMillis(),
+                    approvalNotes = notes.trim()
                 )
-                syncEntityToFirestore("branch_operation_tasks", updated.id.toString(), map)
+                updateOperationTaskAndOutboxHelper(updated)
                 logAuditTrail(
                     action = "TASK_APPROVED_BY_MANAGER",
                     details = "Task '${updated.title}' approved by $managerName. Review notes: ${notes.take(40)}...",
                     affectedId = updated.id.toString()
                 )
+                onFinished(true, "Task approved and finalized by manager.")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onFinished(false, e.message ?: "Failed to approve task")
             }
-            onFinished(true, "Task approved and finalized by manager.")
         }
     }
 
@@ -3362,32 +3343,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 approvalNotes = "REJECTED: ${rejectionReason.trim()}"
             )
             updateOperationTaskAndOutboxHelper(updated)
-            val branchId = _currentPharmacistBranchId.value
-            if (!branchId.isNullOrBlank()) {
-                val map: Map<String, Any> = mapOf(
-                    "id" to updated.id,
-                    "title" to updated.title,
-                    "description" to updated.description,
-                    "urgency" to updated.urgency,
-                    "category" to updated.category,
-                    "isCompleted" to updated.isCompleted,
-                    "createdAt" to updated.createdAt,
-                    "branchId" to branchId,
-                    "isApproved" to false,
-                    "approvedBy" to "",
-                    "approvedAt" to 0L,
-                    "approvalNotes" to (updated.approvalNotes ?: ""),
-                    "inventoryItemId" to (updated.inventoryItemId ?: 0),
-                    "taskType" to (updated.taskType ?: ""),
-                    "dueTimestamp" to (updated.dueTimestamp ?: 0L)
-                )
-                syncEntityToFirestore("branch_operation_tasks", updated.id.toString(), map)
-                logAuditTrail(
-                    action = "TASK_APPROVAL_REJECTED",
-                    details = "Task '${updated.title}' approval rejected by $managerName. Reason: ${rejectionReason.trim()}",
-                    affectedId = updated.id.toString()
-                )
-            }
+            logAuditTrail(
+                action = "TASK_APPROVAL_REJECTED",
+                details = "Task '${updated.title}' approval rejected by $managerName. Reason: ${rejectionReason.trim()}",
+                affectedId = updated.id.toString()
+            )
             onFinished(true, "Task approval rejected and returned for correction.")
         }
     }
@@ -3474,30 +3434,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             try {
                 val updated = task.copy(assignedToName = null, assignedToUid = null)
                 updateOperationTaskAndOutboxHelper(updated)
-                val branchId = _currentPharmacistBranchId.value
-                if (!branchId.isNullOrBlank()) {
-                    val map: Map<String, Any> = mapOf(
-                        "id" to updated.id,
-                        "title" to updated.title,
-                        "description" to updated.description,
-                        "urgency" to updated.urgency,
-                        "category" to updated.category,
-                        "isCompleted" to updated.isCompleted,
-                        "createdAt" to updated.createdAt,
-                        "branchId" to branchId,
-                        "assignedToName" to "",
-                        "assignedToUid" to "",
-                        "inventoryItemId" to (updated.inventoryItemId ?: 0),
-                        "taskType" to (updated.taskType ?: ""),
-                        "dueTimestamp" to (updated.dueTimestamp ?: 0L)
-                    )
-                    syncEntityToFirestore("branch_operation_tasks", updated.id.toString(), map)
-                    logAuditTrail(
-                        action = "UNCLAIM_TASK",
-                        details = "Task '${updated.title}' returned to unassigned queue.",
-                        affectedId = updated.id.toString()
-                    )
-                }
+                logAuditTrail(
+                    action = "UNCLAIM_TASK",
+                    details = "Task '${updated.title}' returned to unassigned queue.",
+                    affectedId = updated.id.toString()
+                )
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -3512,30 +3453,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     assignedToUid = newAssigneeUid.ifBlank { null }
                 )
                 updateOperationTaskAndOutboxHelper(updated)
-                val branchId = _currentPharmacistBranchId.value
-                if (!branchId.isNullOrBlank()) {
-                    val map: Map<String, Any> = mapOf(
-                        "id" to updated.id,
-                        "title" to updated.title,
-                        "description" to updated.description,
-                        "urgency" to updated.urgency,
-                        "category" to updated.category,
-                        "isCompleted" to updated.isCompleted,
-                        "createdAt" to updated.createdAt,
-                        "branchId" to branchId,
-                        "assignedToName" to (updated.assignedToName ?: ""),
-                        "assignedToUid" to (updated.assignedToUid ?: ""),
-                        "inventoryItemId" to (updated.inventoryItemId ?: 0),
-                        "taskType" to (updated.taskType ?: ""),
-                        "dueTimestamp" to (updated.dueTimestamp ?: 0L)
-                    )
-                    syncEntityToFirestore("branch_operation_tasks", updated.id.toString(), map)
-                    logAuditTrail(
-                        action = "REASSIGN_TASK",
-                        details = "Task '${updated.title}' reassigned to $newAssigneeName.",
-                        affectedId = updated.id.toString()
-                    )
-                }
+                logAuditTrail(
+                    action = "REASSIGN_TASK",
+                    details = "Task '${updated.title}' reassigned to $newAssigneeName.",
+                    affectedId = updated.id.toString()
+                )
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -3546,7 +3468,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 val activeBranch = getActiveBranchId()
-                val currentTasks = if (activeBranch.isBlank()) repository.allOperationTasks.first() else repository.getOperationTasksForBranch(activeBranch).first()
+                if (activeBranch.isBlank()) {
+                    android.util.Log.w("PharmacyViewModel", "escalateOverdueTasks: Missing active branch context. Failing closed.")
+                    return@launch
+                }
+                val currentTasks = repository.getOperationTasksForBranch(activeBranch).first()
                 val overdueTasks = currentTasks.filter { task ->
                     val due = task.dueTimestamp ?: 0L
                     due in 1 until currentTimeMillis && !task.isCompleted
@@ -3786,47 +3712,32 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun toggleOperationTask(task: OperationTask) {
         viewModelScope.launch {
-            val updated = task.copy(isCompleted = !task.isCompleted)
+            if (!task.isCompleted) {
+                if (task.taskType == "LEGACY_UNRESOLVED") {
+                    android.util.Log.w("PharmacyViewModel", "Cannot complete task ${task.id}: legacy unresolved task cannot be resolved via simple toggle.")
+                    return@launch
+                }
+                if (task.requiresVerification && (task.verifiedBy.isNullOrBlank() || (task.verifiedAt ?: 0L) <= 0L)) {
+                    android.util.Log.w("PharmacyViewModel", "Cannot complete task ${task.id}: task requires formal verification.")
+                    return@launch
+                }
+            }
+            val newCompleted = !task.isCompleted
+            val updated = task.copy(
+                isCompleted = newCompleted,
+                isApproved = if (!newCompleted) false else task.isApproved,
+                approvedBy = if (!newCompleted) null else task.approvedBy,
+                approvedAt = if (!newCompleted) null else task.approvedAt
+            )
             updateOperationTaskAndOutboxHelper(updated)
             if (updated.isCompleted) {
                 syncTaskCompletionWithInventoryReconciliation(updated)
             }
-            
-            val branchId = _currentPharmacistBranchId.value
-            if (!branchId.isNullOrBlank()) {
-                val map: Map<String, Any> = mapOf(
-                    "id" to updated.id,
-                    "title" to updated.title,
-                    "description" to updated.description,
-                    "urgency" to updated.urgency,
-                    "category" to updated.category,
-                    "isCompleted" to updated.isCompleted,
-                    "createdAt" to updated.createdAt,
-                    "branchId" to branchId,
-                    "assignedToName" to (updated.assignedToName ?: ""),
-                    "assignedToUid" to (updated.assignedToUid ?: ""),
-                    "verifiedBy" to (updated.verifiedBy ?: ""),
-                    "verificationNotes" to (updated.verificationNotes ?: ""),
-                    "verificationChannel" to (updated.verificationChannel ?: ""),
-                    "verificationCustomerName" to (updated.verificationCustomerName ?: ""),
-                    "verifiedAt" to (updated.verifiedAt ?: 0L),
-                    "isApproved" to updated.isApproved,
-                    "approvedBy" to (updated.approvedBy ?: ""),
-                    "approvedAt" to (updated.approvedAt ?: 0L),
-                    "approvalNotes" to (updated.approvalNotes ?: ""),
-                    "inventoryItemId" to (updated.inventoryItemId ?: 0),
-                    "taskType" to (updated.taskType ?: ""),
-                    "dueTimestamp" to (updated.dueTimestamp ?: 0L),
-                    "inventoryBatchId" to (updated.inventoryBatchId ?: 0),
-                    "inventoryBatchGlobalId" to (updated.inventoryBatchGlobalId ?: "")
-                )
-                syncEntityToFirestore("branch_operation_tasks", updated.id.toString(), map)
-                logAuditTrail(
-                    action = "TASK_STATE_CHANGE",
-                    details = "Task '${updated.title}' completion updated to ${updated.isCompleted}.",
-                    affectedId = updated.id.toString()
-                )
-            }
+            logAuditTrail(
+                action = "TASK_STATE_CHANGE",
+                details = "Task '${updated.title}' completion updated to $newCompleted.",
+                affectedId = updated.id.toString()
+            )
         }
     }
 

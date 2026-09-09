@@ -194,6 +194,7 @@ class OperationsSlice2TaskOperationalModelTest {
             kotlinx.coroutines.delay(50)
             val task = database.pharmacyDao().getOperationTaskById(taskId)
             if (predicate(task)) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
                 return task
             }
         }
@@ -274,5 +275,307 @@ class OperationsSlice2TaskOperationalModelTest {
         assertFalse(updated.isCompleted)
         assertTrue(updated.approvalNotes?.contains("Count discrepancies") == true)
         assertFalse(updated.isResolved())
+    }
+
+    private suspend fun waitUntilOutboxRecord(predicate: (List<com.example.data.sync.SyncOutboxRecord>) -> Boolean): List<com.example.data.sync.SyncOutboxRecord> {
+        for (i in 0 until 50) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            kotlinx.coroutines.delay(50)
+            val records = database.pharmacyDao().getPendingOutboxRecords(0L)
+            if (predicate(records)) {
+                return records
+            }
+        }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        return database.pharmacyDao().getPendingOutboxRecords(0L)
+    }
+
+    @Test
+    fun testEscalateOverdueTasks_missingBranchFailsClosed() = runBlocking {
+        // Set up overdue task for MAIN_BRANCH
+        val task = OperationTask(
+            id = 11,
+            title = "Overdue Low Urgency Task",
+            description = "Should not escalate when branch context is missing",
+            urgency = "Low",
+            category = "General",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID",
+            dueTimestamp = 1000L,
+            isCompleted = false
+        )
+        database.pharmacyDao().insertOperationTask(task)
+
+        // Clear cached branch id to simulate missing/unknown branch context
+        val prefs = application.getSharedPreferences("app_settings", android.content.Context.MODE_PRIVATE)
+        prefs.edit().putString("cached_branch_id", "").commit()
+        val unisolatedViewModel = PharmacyViewModel(application)
+        assertTrue(unisolatedViewModel.getActiveBranchId().isBlank())
+
+        // Attempt escalation with currentTime > dueTimestamp
+        unisolatedViewModel.escalateOverdueTasks(currentTimeMillis = 5000L)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        kotlinx.coroutines.delay(100)
+
+        // Verify task was NOT escalated because missing branch fails closed
+        val taskAfterMissingBranch = database.pharmacyDao().getOperationTaskById(11)
+        assertNotNull(taskAfterMissingBranch)
+        assertEquals("Low", taskAfterMissingBranch?.urgency)
+
+        // Now restore branch context and verify branch-isolated escalation succeeds
+        prefs.edit().putString("cached_branch_id", "MAIN_BRANCH").commit()
+        val isolatedViewModel = PharmacyViewModel(application)
+        assertEquals("MAIN_BRANCH", isolatedViewModel.getActiveBranchId())
+
+        isolatedViewModel.escalateOverdueTasks(currentTimeMillis = 5000L)
+        val escalated = waitUntilTaskUpdated(11) { it?.urgency == "High" }
+        assertNotNull(escalated)
+        assertEquals("High", escalated?.urgency)
+    }
+
+    @Test
+    fun testOutboxAuthority_rejectUnclaimReassignPersistOutbox() = runBlocking {
+        val task = OperationTask(
+            id = 12,
+            title = "Audited Task",
+            description = "For outbox authority verification",
+            urgency = "High",
+            category = "Audits",
+            taskType = "CONTROLLED_DRUG_AUDIT",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID",
+            assignedToName = "John Staff",
+            assignedToUid = "john_123",
+            isCompleted = true,
+            verifiedBy = "Staff",
+            verifiedAt = 1000L
+        )
+        database.pharmacyDao().insertOperationTask(task)
+
+        // 1. Reject approval -> persists locally and queues outbox mutation
+        viewModel.rejectOperationTaskApproval(task, "Rework required")
+        val rejected = waitUntilTaskUpdated(12) { it?.approvalNotes?.contains("Rework required") == true }
+        assertNotNull(rejected)
+        assertFalse(rejected!!.isApproved)
+        assertFalse(rejected.isCompleted)
+
+        val outboxAfterReject = waitUntilOutboxRecord { records ->
+            records.any { it.entityType == "TASK" && it.entityId == "12" && it.payloadJson.contains("Rework required") }
+        }
+        assertTrue(outboxAfterReject.any { it.entityType == "TASK" && it.entityId == "12" && it.branchId == "MAIN_BRANCH" && it.originatingUserUid == "TEST_USER_UID" })
+
+        // Clear outbox records before next action
+        database.pharmacyDao().getPendingOutboxRecords(0L).forEach { database.pharmacyDao().deleteOutboxRecordById(it.id) }
+
+        // 2. Unclaim -> persists locally and queues outbox mutation
+        viewModel.unclaimOperationTask(rejected)
+        val unclaimed = waitUntilTaskUpdated(12) { it?.assignedToName == null }
+        assertNotNull(unclaimed)
+        assertNull(unclaimed?.assignedToName)
+
+        val outboxAfterUnclaim = waitUntilOutboxRecord { records ->
+            records.any { it.entityType == "TASK" && it.entityId == "12" && it.payloadJson.contains("\"assignedToName\":\"\"") }
+        }
+        assertTrue(outboxAfterUnclaim.any { it.entityType == "TASK" && it.entityId == "12" && it.branchId == "MAIN_BRANCH" })
+
+        // Clear outbox records before next action
+        database.pharmacyDao().getPendingOutboxRecords(0L).forEach { database.pharmacyDao().deleteOutboxRecordById(it.id) }
+
+        // 3. Reassign -> persists locally and queues outbox mutation
+        viewModel.reassignOperationTask(unclaimed!!, "Dr. Smith", "smith_789")
+        val reassigned = waitUntilTaskUpdated(12) { it?.assignedToName == "Dr. Smith" }
+        assertNotNull(reassigned)
+        assertEquals("Dr. Smith", reassigned?.assignedToName)
+        assertEquals("smith_789", reassigned?.assignedToUid)
+
+        val outboxAfterReassign = waitUntilOutboxRecord { records ->
+            records.any { it.entityType == "TASK" && it.entityId == "12" && it.payloadJson.contains("Dr. Smith") }
+        }
+        assertTrue(outboxAfterReassign.any { it.entityType == "TASK" && it.entityId == "12" && it.branchId == "MAIN_BRANCH" })
+    }
+
+    @Test
+    fun testApproveOperationTask_cannotBypassRequiredVerification() = runBlocking {
+        // Task requiring verification (EXPIRY_AUDIT), but NOT verified yet
+        val unverifiedTask = OperationTask(
+            id = 13,
+            title = "Expiry Audit Task",
+            description = "Audit task requiring verification",
+            urgency = "High",
+            category = "Audits",
+            taskType = "EXPIRY_AUDIT",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID",
+            isCompleted = false,
+            verifiedBy = null,
+            verifiedAt = null
+        )
+        database.pharmacyDao().insertOperationTask(unverifiedTask)
+        assertTrue(unverifiedTask.requiresVerification)
+
+        var approvalSuccess: Boolean? = null
+        var approvalMsg: String? = null
+        viewModel.approveOperationTask(unverifiedTask, "Attempt unverified approval") { success, msg ->
+            approvalSuccess = success
+            approvalMsg = msg
+        }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        kotlinx.coroutines.delay(100)
+
+        // Approval must fail closed and return safely
+        assertEquals(false, approvalSuccess)
+        assertTrue(approvalMsg?.contains("verification") == true)
+
+        val taskInDb = database.pharmacyDao().getOperationTaskById(13)
+        assertNotNull(taskInDb)
+        assertFalse(taskInDb!!.isApproved)
+        assertFalse(taskInDb.isCompleted)
+        assertFalse(taskInDb.isResolved())
+
+        // Now satisfy verification
+        val verifiedTask = taskInDb.copy(
+            isCompleted = true,
+            verifiedBy = "Staff Pharmacist",
+            verifiedAt = 2000L
+        )
+        database.pharmacyDao().updateOperationTask(verifiedTask)
+
+        var verifiedApprovalSuccess: Boolean? = null
+        viewModel.approveOperationTask(verifiedTask, "Proper manager sign-off") { success, _ ->
+            verifiedApprovalSuccess = success
+        }
+        val approvedTask = waitUntilTaskUpdated(13) { it?.isApproved == true }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertNotNull(approvedTask)
+        assertTrue(approvedTask!!.isApproved)
+        assertTrue(approvedTask.isCompleted)
+        assertTrue(!approvedTask.approvedBy.isNullOrBlank())
+        assertTrue(approvedTask.isResolved())
+        assertEquals(OperationTaskState.RESOLVED, approvedTask.resolveEffectiveState())
+        assertEquals(true, verifiedApprovalSuccess)
+    }
+
+    @Test
+    fun testToggleOperationTask_cannotBypassVerificationOrLegacy() = runBlocking {
+        // 1. Task requiring verification: cannot toggle complete without verification
+        val verificationTask = OperationTask(
+            id = 14,
+            title = "Expiry Audit",
+            description = "Requires verification",
+            urgency = "High",
+            category = "Audits",
+            taskType = "EXPIRY_AUDIT",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID",
+            isCompleted = false,
+            verifiedBy = null,
+            verifiedAt = null
+        )
+        database.pharmacyDao().insertOperationTask(verificationTask)
+        viewModel.toggleOperationTask(verificationTask)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        kotlinx.coroutines.delay(100)
+
+        val task1AfterToggle = database.pharmacyDao().getOperationTaskById(14)
+        assertFalse("Unverified task must not be marked complete via toggle", task1AfterToggle!!.isCompleted)
+
+        // 2. Legacy unresolved task: cannot toggle complete
+        val legacyTask = OperationTask(
+            id = 15,
+            title = "Legacy Unresolved Item",
+            description = "Missing metadata",
+            urgency = "High",
+            category = "Exceptions",
+            taskType = "LEGACY_UNRESOLVED",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID",
+            isCompleted = false
+        )
+        database.pharmacyDao().insertOperationTask(legacyTask)
+        viewModel.toggleOperationTask(legacyTask)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        kotlinx.coroutines.delay(100)
+
+        val task2AfterToggle = database.pharmacyDao().getOperationTaskById(15)
+        assertFalse("Legacy unresolved task must not be marked complete via toggle", task2AfterToggle!!.isCompleted)
+
+        // 3. General task: toggling completes and un-toggling clears approval
+        val generalTask = OperationTask(
+            id = 16,
+            title = "General Task",
+            description = "Normal task",
+            urgency = "Normal",
+            category = "General",
+            taskType = "GENERAL",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID",
+            isCompleted = false
+        )
+        database.pharmacyDao().insertOperationTask(generalTask)
+        viewModel.toggleOperationTask(generalTask)
+        val task3Completed = waitUntilTaskUpdated(16) { it?.isCompleted == true }
+        assertNotNull(task3Completed)
+        assertTrue(task3Completed!!.isCompleted)
+        assertTrue(task3Completed.isResolved())
+
+        // Toggle back to incomplete
+        viewModel.toggleOperationTask(task3Completed)
+        val task3Reopened = waitUntilTaskUpdated(16) { !it!!.isCompleted }
+        assertNotNull(task3Reopened)
+        assertFalse(task3Reopened!!.isCompleted)
+        assertFalse(task3Reopened.isApproved)
+    }
+
+    @Test
+    fun testStateConsistency_overdueCannotBecomeResolvedMerelyByIsCompleted() {
+        val deterministicTime = 100000L
+        val overdueDueTime = 50000L
+
+        // Task requiring verification (EXPIRY_AUDIT): isCompleted is manually true, but verification/approval missing
+        val task = OperationTask(
+            id = 17,
+            title = "Overdue Expiry Audit Task",
+            description = "Test description",
+            urgency = "High",
+            category = "Audits",
+            taskType = "EXPIRY_AUDIT",
+            branchId = "MAIN_BRANCH",
+            dueTimestamp = overdueDueTime,
+            isCompleted = true, // manipulated
+            isApproved = false,
+            approvedBy = null,
+            approvedAt = null,
+            verifiedBy = null,
+            verifiedAt = null
+        )
+
+        assertFalse("Task must not be resolved without satisfying requirements", task.isResolved())
+        assertTrue("Task is past deadline and not resolved, so it must be overdue", task.isOverdue(deterministicTime))
+        assertEquals(OperationTaskState.OVERDUE, task.resolveEffectiveState(deterministicTime))
+        assertEquals(TaskStatusType.OVERDUE, task.resolveOperationalStatus(deterministicTime))
+    }
+
+    @Test
+    fun testStateConsistency_legacyUnresolvedNeverResolves() {
+        val deterministicTime = 100000L
+        val legacy = OperationTask(
+            id = 18,
+            title = "Legacy Item",
+            description = "Test",
+            urgency = "High",
+            category = "Exceptions",
+            taskType = "LEGACY_UNRESOLVED",
+            branchId = "MAIN_BRANCH",
+            isCompleted = true,
+            isApproved = true,
+            approvedBy = "Manager",
+            approvedAt = deterministicTime,
+            verifiedBy = "Staff",
+            verifiedAt = deterministicTime
+        )
+
+        assertFalse("LEGACY_UNRESOLVED must NEVER be resolved", legacy.isResolved())
+        assertEquals(OperationTaskState.LEGACY_UNRESOLVED, legacy.resolveEffectiveState(deterministicTime))
+        assertEquals(TaskStatusType.BLOCKED, legacy.resolveOperationalStatus(deterministicTime))
     }
 }
