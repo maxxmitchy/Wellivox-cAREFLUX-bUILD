@@ -3,6 +3,21 @@ package com.example.ui.components.operations
 import com.example.data.OperationTask
 
 /**
+ * Authoritative effective operational task state enum representing
+ * the single authoritative interpretation of task lifecycle:
+ * UNASSIGNED -> ASSIGNED -> COMPLETED_PENDING_APPROVAL -> RESOLVED
+ * (with OVERDUE and LEGACY_UNRESOLVED conditions).
+ */
+enum class OperationTaskState {
+    UNASSIGNED,
+    ASSIGNED,
+    COMPLETED_PENDING_APPROVAL,
+    RESOLVED,
+    OVERDUE,
+    LEGACY_UNRESOLVED
+}
+
+/**
  * Normalized operational task status enum covering full task lifecycle:
  * DETECT -> PRIORITIZE -> ASSIGN/CLAIM -> ACT -> VERIFY -> CLOSE -> AUDIT
  */
@@ -44,17 +59,74 @@ enum class TaskCategoryType {
 }
 
 /**
+ * Deterministic resolution rule:
+ * For tasks requiring approval:
+ *   Resolved means verified/completed + valid approval.
+ * For tasks not requiring approval:
+ *   Resolved means valid completion/verification according to task semantics.
+ * Legacy unresolved tasks are never resolved.
+ */
+fun OperationTask.isResolved(): Boolean {
+    if (taskType == "LEGACY_UNRESOLVED") return false
+    if (!isCompleted) return false
+    if (requiresVerification) {
+        if (verifiedAt == null || verifiedBy.isNullOrBlank()) return false
+    }
+    if (requiresApproval) {
+        if (!isApproved || approvedAt == null || approvedBy.isNullOrBlank()) return false
+    }
+    return true
+}
+
+/**
+ * Derived overdue evaluation:
+ * dueTimestamp > 0 && !isResolved() && currentTime > dueTimestamp
+ */
+fun OperationTask.isOverdue(currentTimeMillis: Long = System.currentTimeMillis()): Boolean {
+    val due = dueTimestamp ?: 0L
+    return due > 0L && !isResolved() && currentTimeMillis > due
+}
+
+/**
+ * Evaluates the single authoritative effective lifecycle state of an OperationTask.
+ */
+fun OperationTask.resolveEffectiveState(currentTimeMillis: Long = System.currentTimeMillis()): OperationTaskState {
+    if (taskType == "LEGACY_UNRESOLVED") return OperationTaskState.LEGACY_UNRESOLVED
+    if (isResolved()) return OperationTaskState.RESOLVED
+
+    // Check if completed/verified but waiting on required approval
+    if (isCompleted) {
+        val verificationSatisfied = !requiresVerification || (verifiedAt != null && !verifiedBy.isNullOrBlank())
+        if (verificationSatisfied && requiresApproval && (!isApproved || approvedAt == null || approvedBy.isNullOrBlank())) {
+            return OperationTaskState.COMPLETED_PENDING_APPROVAL
+        }
+    }
+
+    // Overdue check
+    if (isOverdue(currentTimeMillis)) {
+        return OperationTaskState.OVERDUE
+    }
+
+    // Assignment check
+    return if (!assignedToUid.isNullOrBlank()) {
+        OperationTaskState.ASSIGNED
+    } else {
+        OperationTaskState.UNASSIGNED
+    }
+}
+
+/**
  * Helper to compute task status from OperationTask entity fields.
  */
-fun OperationTask.resolveOperationalStatus(): TaskStatusType {
-    val now = System.currentTimeMillis()
-    return when {
-        isCompleted -> TaskStatusType.RESOLVED
-        isApproved -> TaskStatusType.RESOLVED
-        !verifiedBy.isNullOrEmpty() && verifiedAt != null -> TaskStatusType.RESOLVED
-        dueTimestamp != null && dueTimestamp < now -> TaskStatusType.OVERDUE
-        !assignedToUid.isNullOrEmpty() -> TaskStatusType.CLAIMED
-        else -> TaskStatusType.PENDING
+fun OperationTask.resolveOperationalStatus(currentTimeMillis: Long = System.currentTimeMillis()): TaskStatusType {
+    val effective = resolveEffectiveState(currentTimeMillis)
+    return when (effective) {
+        OperationTaskState.RESOLVED -> TaskStatusType.RESOLVED
+        OperationTaskState.COMPLETED_PENDING_APPROVAL -> TaskStatusType.AWAITING_APPROVAL
+        OperationTaskState.OVERDUE -> TaskStatusType.OVERDUE
+        OperationTaskState.ASSIGNED -> TaskStatusType.CLAIMED
+        OperationTaskState.UNASSIGNED -> if (requiresVerification) TaskStatusType.AWAITING_VERIFICATION else TaskStatusType.PENDING
+        OperationTaskState.LEGACY_UNRESOLVED -> TaskStatusType.BLOCKED
     }
 }
 
@@ -96,8 +168,10 @@ val OperationTask.requiresVerification: Boolean
             title.contains("Expiry", ignoreCase = true)
 
 val OperationTask.requiresApproval: Boolean
-    get() = (!isApproved && !verifiedBy.isNullOrBlank()) ||
+    get() = (!approvedBy.isNullOrBlank() || approvedAt != null) ||
             urgency.equals("CRITICAL", ignoreCase = true) ||
-            taskType == "STOCK_TRANSFER" ||
-            taskType == "STOCK_TRANSFER_RECEIPT"
+            taskType in listOf("STOCK_TRANSFER", "STOCK_TRANSFER_RECEIPT", "CONTROLLED_DRUG_AUDIT", "COMPLIANCE_AUDIT") ||
+            category in listOf("Stock Transfer", "Clinical Intelligence", "Audits", "Compliance") ||
+            title.contains("Approval", ignoreCase = true)
+
 

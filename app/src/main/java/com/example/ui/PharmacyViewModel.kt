@@ -3302,6 +3302,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val managerName = _currentPharmacistName.value ?: "Branch Manager"
             val updated = task.copy(
+                isCompleted = true,
                 isApproved = true,
                 approvedBy = managerName,
                 approvedAt = System.currentTimeMillis(),
@@ -3346,6 +3347,51 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun rejectOperationTaskApproval(
+        task: OperationTask,
+        rejectionReason: String,
+        onFinished: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            val managerName = _currentPharmacistName.value ?: "Branch Manager"
+            val updated = task.copy(
+                isApproved = false,
+                isCompleted = false,
+                approvedBy = null,
+                approvedAt = null,
+                approvalNotes = "REJECTED: ${rejectionReason.trim()}"
+            )
+            updateOperationTaskAndOutboxHelper(updated)
+            val branchId = _currentPharmacistBranchId.value
+            if (!branchId.isNullOrBlank()) {
+                val map: Map<String, Any> = mapOf(
+                    "id" to updated.id,
+                    "title" to updated.title,
+                    "description" to updated.description,
+                    "urgency" to updated.urgency,
+                    "category" to updated.category,
+                    "isCompleted" to updated.isCompleted,
+                    "createdAt" to updated.createdAt,
+                    "branchId" to branchId,
+                    "isApproved" to false,
+                    "approvedBy" to "",
+                    "approvedAt" to 0L,
+                    "approvalNotes" to (updated.approvalNotes ?: ""),
+                    "inventoryItemId" to (updated.inventoryItemId ?: 0),
+                    "taskType" to (updated.taskType ?: ""),
+                    "dueTimestamp" to (updated.dueTimestamp ?: 0L)
+                )
+                syncEntityToFirestore("branch_operation_tasks", updated.id.toString(), map)
+                logAuditTrail(
+                    action = "TASK_APPROVAL_REJECTED",
+                    details = "Task '${updated.title}' approval rejected by $managerName. Reason: ${rejectionReason.trim()}",
+                    affectedId = updated.id.toString()
+                )
+            }
+            onFinished(true, "Task approval rejected and returned for correction.")
+        }
+    }
+
     fun claimOperationTask(task: OperationTask, staffName: String) {
         _claimingTaskIds.update { it + task.id }
         viewModelScope.launch {
@@ -3379,7 +3425,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
 
-                val updated = task.copy(assignedToName = staffName, description = updatedDesc)
+                val currentUid = authRepository.getCurrentUser()?.uid ?: ""
+                val updated = task.copy(
+                    assignedToName = staffName,
+                    assignedToUid = if (!task.assignedToUid.isNullOrBlank()) task.assignedToUid else currentUid,
+                    description = updatedDesc
+                )
                 updateOperationTaskAndOutboxHelper(updated)
                 if (_activeHighlightTaskId.value == task.id.toLong()) {
                     _activeHighlightTaskId.value = null
@@ -3414,6 +3465,105 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 android.widget.Toast.makeText(getApplication(), "Error claiming task: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
             } finally {
                 _claimingTaskIds.update { it - task.id }
+            }
+        }
+    }
+
+    fun unclaimOperationTask(task: OperationTask) {
+        viewModelScope.launch {
+            try {
+                val updated = task.copy(assignedToName = null, assignedToUid = null)
+                updateOperationTaskAndOutboxHelper(updated)
+                val branchId = _currentPharmacistBranchId.value
+                if (!branchId.isNullOrBlank()) {
+                    val map: Map<String, Any> = mapOf(
+                        "id" to updated.id,
+                        "title" to updated.title,
+                        "description" to updated.description,
+                        "urgency" to updated.urgency,
+                        "category" to updated.category,
+                        "isCompleted" to updated.isCompleted,
+                        "createdAt" to updated.createdAt,
+                        "branchId" to branchId,
+                        "assignedToName" to "",
+                        "assignedToUid" to "",
+                        "inventoryItemId" to (updated.inventoryItemId ?: 0),
+                        "taskType" to (updated.taskType ?: ""),
+                        "dueTimestamp" to (updated.dueTimestamp ?: 0L)
+                    )
+                    syncEntityToFirestore("branch_operation_tasks", updated.id.toString(), map)
+                    logAuditTrail(
+                        action = "UNCLAIM_TASK",
+                        details = "Task '${updated.title}' returned to unassigned queue.",
+                        affectedId = updated.id.toString()
+                    )
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    fun reassignOperationTask(task: OperationTask, newAssigneeName: String, newAssigneeUid: String = "") {
+        viewModelScope.launch {
+            try {
+                val updated = task.copy(
+                    assignedToName = newAssigneeName,
+                    assignedToUid = newAssigneeUid.ifBlank { null }
+                )
+                updateOperationTaskAndOutboxHelper(updated)
+                val branchId = _currentPharmacistBranchId.value
+                if (!branchId.isNullOrBlank()) {
+                    val map: Map<String, Any> = mapOf(
+                        "id" to updated.id,
+                        "title" to updated.title,
+                        "description" to updated.description,
+                        "urgency" to updated.urgency,
+                        "category" to updated.category,
+                        "isCompleted" to updated.isCompleted,
+                        "createdAt" to updated.createdAt,
+                        "branchId" to branchId,
+                        "assignedToName" to (updated.assignedToName ?: ""),
+                        "assignedToUid" to (updated.assignedToUid ?: ""),
+                        "inventoryItemId" to (updated.inventoryItemId ?: 0),
+                        "taskType" to (updated.taskType ?: ""),
+                        "dueTimestamp" to (updated.dueTimestamp ?: 0L)
+                    )
+                    syncEntityToFirestore("branch_operation_tasks", updated.id.toString(), map)
+                    logAuditTrail(
+                        action = "REASSIGN_TASK",
+                        details = "Task '${updated.title}' reassigned to $newAssigneeName.",
+                        affectedId = updated.id.toString()
+                    )
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    fun escalateOverdueTasks(currentTimeMillis: Long = System.currentTimeMillis()) {
+        viewModelScope.launch {
+            try {
+                val activeBranch = getActiveBranchId()
+                val currentTasks = if (activeBranch.isBlank()) repository.allOperationTasks.first() else repository.getOperationTasksForBranch(activeBranch).first()
+                val overdueTasks = currentTasks.filter { task ->
+                    val due = task.dueTimestamp ?: 0L
+                    due in 1 until currentTimeMillis && !task.isCompleted
+                }
+                for (task in overdueTasks) {
+                    if (task.urgency.equals("Low", ignoreCase = true) || task.urgency.equals("Medium", ignoreCase = true)) {
+                        val escalated = task.copy(urgency = "High")
+                        updateOperationTaskAndOutboxHelper(escalated)
+                        logAuditTrail(
+                            action = "ESCALATE_OVERDUE_TASK",
+                            details = "Task '${task.title}' escalated to High urgency due to passing deadline.",
+                            affectedId = task.id.toString()
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
         }
     }

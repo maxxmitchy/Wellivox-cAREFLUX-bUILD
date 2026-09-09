@@ -646,35 +646,52 @@ class CloudSyncWorker(
 
                         val localTasks = dao.getAllOperationTasks().firstOrNull() ?: emptyList()
                         val localTask = localTasks.find { it.id == id }
+                        val pendingTaskOutbox = dao.getPendingOutboxRecords(0L).any { it.branchId == branchId && it.entityType == "TASK" && it.entityId == id.toString() }
+                        val remoteTask = com.example.data.OperationTask(
+                            id = id,
+                            title = title,
+                            description = description,
+                            urgency = urgency,
+                            category = category,
+                            isCompleted = isCompleted,
+                            createdAt = createdAt,
+                            branchId = docBranchId,
+                            originatingUserUid = doc["originatingUserUid"] as? String ?: "",
+                            assignedToName = doc["assignedToName"] as? String,
+                            assignedToUid = doc["assignedToUid"] as? String,
+                            verifiedBy = doc["verifiedBy"] as? String,
+                            verificationNotes = doc["verificationNotes"] as? String,
+                            verificationChannel = doc["verificationChannel"] as? String,
+                            verificationCustomerName = doc["verificationCustomerName"] as? String,
+                            verifiedAt = (doc["verifiedAt"] as? Number)?.toLong(),
+                            isApproved = doc["isApproved"] as? Boolean ?: false,
+                            approvedBy = doc["approvedBy"] as? String,
+                            approvedAt = (doc["approvedAt"] as? Number)?.toLong(),
+                            approvalNotes = doc["approvalNotes"] as? String,
+                            inventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt(),
+                            taskType = doc["taskType"] as? String,
+                            dueTimestamp = (doc["dueTimestamp"] as? Number)?.toLong(),
+                            inventoryBatchId = (doc["inventoryBatchId"] as? Number)?.toInt(),
+                            inventoryBatchGlobalId = doc["inventoryBatchGlobalId"] as? String
+                        )
+
                         if (localTask == null) {
-                            val newLocalTask = com.example.data.OperationTask(
-                                id = id,
-                                title = title,
-                                description = description,
-                                urgency = urgency,
-                                category = category,
-                                isCompleted = isCompleted,
-                                createdAt = createdAt,
-                                branchId = docBranchId,
-                                originatingUserUid = doc["originatingUserUid"] as? String ?: "",
-                                assignedToName = doc["assignedToName"] as? String,
-                                assignedToUid = doc["assignedToUid"] as? String,
-                                verifiedBy = doc["verifiedBy"] as? String,
-                                verificationNotes = doc["verificationNotes"] as? String,
-                                verificationChannel = doc["verificationChannel"] as? String,
-                                verificationCustomerName = doc["verificationCustomerName"] as? String,
-                                verifiedAt = (doc["verifiedAt"] as? Number)?.toLong(),
-                                isApproved = doc["isApproved"] as? Boolean ?: false,
-                                approvedBy = doc["approvedBy"] as? String,
-                                approvedAt = (doc["approvedAt"] as? Number)?.toLong(),
-                                approvalNotes = doc["approvalNotes"] as? String,
-                                inventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt(),
-                                taskType = doc["taskType"] as? String,
-                                dueTimestamp = (doc["dueTimestamp"] as? Number)?.toLong(),
-                                inventoryBatchId = (doc["inventoryBatchId"] as? Number)?.toInt(),
-                                inventoryBatchGlobalId = doc["inventoryBatchGlobalId"] as? String
-                            )
-                            dao.insertOperationTask(newLocalTask)
+                            dao.insertOperationTask(remoteTask)
+                        } else if (!pendingTaskOutbox) {
+                            val remoteVerifiedAt = remoteTask.verifiedAt ?: 0L
+                            val localVerifiedAt = localTask.verifiedAt ?: 0L
+                            val remoteApprovedAt = remoteTask.approvedAt ?: 0L
+                            val localApprovedAt = localTask.approvedAt ?: 0L
+
+                            val remoteIsNewerOrAdvanced = (remoteTask.isApproved && !localTask.isApproved) ||
+                                    (remoteTask.isCompleted && !localTask.isCompleted) ||
+                                    (remoteApprovedAt > localApprovedAt) ||
+                                    (remoteVerifiedAt > localVerifiedAt) ||
+                                    (remoteTask.assignedToName != localTask.assignedToName)
+
+                            if (remoteIsNewerOrAdvanced) {
+                                dao.insertOperationTask(remoteTask)
+                            }
                         }
                     }
                 } catch (e: Exception) {
