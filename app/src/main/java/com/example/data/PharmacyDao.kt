@@ -579,7 +579,7 @@ interface PharmacyDao {
     @Query("SELECT * FROM inventory_ledger_entries WHERE inventoryItemId = :itemId ORDER BY timestamp DESC")
     fun getLedgerEntriesByItem(itemId: Int): Flow<List<InventoryLedgerEntry>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertInventoryLedgerEntry(entry: InventoryLedgerEntry): Long
 
     @Query("SELECT COUNT(*) FROM inventory_ledger_entries WHERE inventoryItemId = :itemId")
@@ -726,10 +726,26 @@ interface PharmacyDao {
         }
         org.json.JSONObject(outboxRecord.payloadJson)
 
-        // Durable Outbox & Ledger Idempotency check: if referenceId is already committed, avoid duplicate ledger & inventory effects
-        if (ledgerEntry.referenceId.isNotBlank()) {
-            val existing = getLedgerEntryByReferenceId(ledgerEntry.referenceId)
+        // Durable Outbox & Ledger Idempotency claim: claim idempotency key atomically BEFORE applying inventory effects
+        val finalLedger = if (ledgerEntry.branchId.isBlank()) ledgerEntry.copy(branchId = updatedItem.branchId) else ledgerEntry
+        if (finalLedger.referenceId.isNotBlank()) {
+            val existing = getLedgerEntryByReferenceId(finalLedger.referenceId)
             if (existing != null) {
+                if (taskToUpdate != null) {
+                    updateOperationTask(taskToUpdate)
+                }
+                if (taskOutboxRecord != null) {
+                    if (taskOutboxRecord.branchId.isBlank() || taskOutboxRecord.originatingUserUid.isBlank()) {
+                        throw IllegalArgumentException("Task outbox lineage missing")
+                    }
+                    if (taskOutboxRecord.payloadJson.isNotBlank()) org.json.JSONObject(taskOutboxRecord.payloadJson)
+                    insertOutboxRecord(taskOutboxRecord)
+                }
+                return
+            }
+            val claimId = insertInventoryLedgerEntry(finalLedger)
+            if (claimId == -1L) {
+                // Concurrently claimed by another execution; do not double-apply inventory effects
                 if (taskToUpdate != null) {
                     updateOperationTask(taskToUpdate)
                 }
@@ -785,8 +801,9 @@ interface PharmacyDao {
         }
         val finalItem = updatedItem.copy(stockQuantity = calculatedTotalStock)
         updateInventoryItem(finalItem)
-        val finalLedger = if (ledgerEntry.branchId.isBlank()) ledgerEntry.copy(branchId = updatedItem.branchId) else ledgerEntry
-        insertInventoryLedgerEntry(finalLedger)
+        if (finalLedger.referenceId.isBlank()) {
+            insertInventoryLedgerEntry(finalLedger)
+        }
 
         val authoritativeOutboxRecord = if (outboxRecord.entityType == "INVENTORY") {
             try {
@@ -1104,31 +1121,10 @@ interface PharmacyDao {
 
         val now = System.currentTimeMillis()
 
-        // 5. Apply QUARANTINED state
-        val nextVersion = if (targetBatch.version <= 0L) 1L else targetBatch.version + 1L
-        val quarantinedBatch = targetBatch.copy(
-            status = BatchStatus.QUARANTINED,
-            version = nextVersion,
-            updatedAt = now
-        )
-        updateInventoryBatch(quarantinedBatch)
-
-        // 6. Query database for authoritative post-mutation batch set
-        val allAuthoritativeBatches = getBatchesForItemAndBranchDirect(targetItemId, branchId)
-        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE }
-        val calculatedPostMutationStock = activeBatches.sumOf { it.stockQuantity }.coerceAtLeast(0)
-
-        // 7. Persist InventoryItem.stockQuantity using database-derived value
-        val finalItem = parentItem.copy(
-            stockQuantity = calculatedPostMutationStock,
-            lastUpdated = now
-        )
-        updateInventoryItem(finalItem)
-
-        // 8. Create and insert InventoryLedgerEntry
+        // 5. Create and insert InventoryLedgerEntry atomically BEFORE applying inventory mutations to claim idempotency key
         val ledgerEntry = InventoryLedgerEntry(
-            inventoryItemId = finalItem.id,
-            itemName = finalItem.name,
+            inventoryItemId = parentItem.id,
+            itemName = parentItem.name,
             batchNumber = targetBatch.batchNumber,
             transactionType = "QUARANTINE",
             debitAccount = "SUSPENSE:Quarantine",
@@ -1142,7 +1138,43 @@ interface PharmacyDao {
             timestamp = now,
             branchId = branchId
         )
-        insertInventoryLedgerEntry(ledgerEntry)
+        val claimId = insertInventoryLedgerEntry(ledgerEntry)
+        if (claimId == -1L) {
+            // Already claimed by a concurrent execution; ensure task is marked completed and return true
+            if (!task.isCompleted) {
+                val finalNotes = verificationNotes ?: "Quarantined physical batch '${targetBatch.batchNumber}' via 1-tap notification action shade."
+                val updatedTask = task.copy(
+                    isCompleted = true,
+                    verifiedBy = actorName,
+                    verificationNotes = finalNotes,
+                    verificationChannel = verificationChannel,
+                    verifiedAt = now
+                )
+                updateOperationTask(updatedTask)
+            }
+            return true
+        }
+
+        // 6. Apply QUARANTINED state
+        val nextVersion = if (targetBatch.version <= 0L) 1L else targetBatch.version + 1L
+        val quarantinedBatch = targetBatch.copy(
+            status = BatchStatus.QUARANTINED,
+            version = nextVersion,
+            updatedAt = now
+        )
+        updateInventoryBatch(quarantinedBatch)
+
+        // 7. Query database for authoritative post-mutation batch set
+        val allAuthoritativeBatches = getBatchesForItemAndBranchDirect(targetItemId, branchId)
+        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE }
+        val calculatedPostMutationStock = activeBatches.sumOf { it.stockQuantity }.coerceAtLeast(0)
+
+        // 8. Persist InventoryItem.stockQuantity using database-derived value
+        val finalItem = parentItem.copy(
+            stockQuantity = calculatedPostMutationStock,
+            lastUpdated = now
+        )
+        updateInventoryItem(finalItem)
 
         // 9. Construct and insert SyncOutboxRecord for InventoryItem with exact post-mutation aggregate
         val invMap: Map<String, Any> = mapOf(
@@ -1216,7 +1248,7 @@ interface PharmacyDao {
             operationType = "UPSERT",
             payloadJson = org.json.JSONObject(taskMap).toString(),
             originatingUserUid = task.originatingUserUid,
-            clientTransactionId = quarantineRefId
+            clientTransactionId = "${quarantineRefId}_TASK"
         )
         insertOutboxRecord(taskOutbox)
 
@@ -1618,7 +1650,7 @@ interface PharmacyDao {
     }
 
     // --- Sync Outbox Operations ---
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertOutboxRecord(record: com.example.data.sync.SyncOutboxRecord): Long
 
     @Update

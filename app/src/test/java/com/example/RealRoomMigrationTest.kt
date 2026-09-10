@@ -971,4 +971,104 @@ class RealRoomMigrationTest {
         db46.close()
         helperMigrate.close()
     }
+
+    @Test
+    fun testRealMigration49To50CreatesNonblankUniqueIndexes() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "test_migration_49_50.db"
+        context.deleteDatabase(dbName)
+
+        val callback49 = object : SupportSQLiteOpenHelper.Callback(49) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `inventory_ledger_entries` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `inventoryItemId` INTEGER NOT NULL,
+                        `itemName` TEXT NOT NULL,
+                        `batchNumber` TEXT NOT NULL,
+                        `transactionType` TEXT NOT NULL,
+                        `debitAccount` TEXT NOT NULL,
+                        `creditAccount` TEXT NOT NULL,
+                        `quantity` INTEGER NOT NULL,
+                        `unitPrice` REAL NOT NULL,
+                        `totalValue` REAL NOT NULL,
+                        `referenceId` TEXT NOT NULL,
+                        `actorName` TEXT NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `timestamp` INTEGER NOT NULL,
+                        `branchId` TEXT NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `sync_outbox` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `entityType` TEXT NOT NULL,
+                        `entityId` TEXT NOT NULL,
+                        `operationType` TEXT NOT NULL,
+                        `payloadJson` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `retryCount` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `lastError` TEXT,
+                        `lastAttemptAt` INTEGER,
+                        `clientTransactionId` TEXT NOT NULL,
+                        `originatingUserUid` TEXT NOT NULL
+                    )
+                """.trimIndent())
+            }
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+        }
+
+        val config49 = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callback49)
+            .build()
+        val helper49 = FrameworkSQLiteOpenHelperFactory().create(config49)
+        val db49 = helper49.writableDatabase
+        db49.close()
+        helper49.close()
+
+        val callbackMigrate = object : SupportSQLiteOpenHelper.Callback(50) {
+            override fun onCreate(db: SupportSQLiteDatabase) {}
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                if (oldVersion == 49 && newVersion == 50) {
+                    PharmacyDatabase.MIGRATION_49_50.migrate(db)
+                }
+            }
+        }
+        val configMigrate = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callbackMigrate)
+            .build()
+        val helperMigrate = FrameworkSQLiteOpenHelperFactory().create(configMigrate)
+        val db50 = helperMigrate.writableDatabase
+
+        // Verify that duplicate blank referenceIds are permitted
+        db50.execSQL("INSERT INTO `inventory_ledger_entries` (`inventoryItemId`, `itemName`, `batchNumber`, `transactionType`, `debitAccount`, `creditAccount`, `quantity`, `unitPrice`, `totalValue`, `referenceId`, `actorName`, `notes`, `timestamp`, `branchId`) VALUES (1, 'Item', 'B1', 'ADJ', 'A', 'B', 1, 10.0, 10.0, '', 'Actor', 'Notes', 1000, 'BRANCH_1')")
+        db50.execSQL("INSERT INTO `inventory_ledger_entries` (`inventoryItemId`, `itemName`, `batchNumber`, `transactionType`, `debitAccount`, `creditAccount`, `quantity`, `unitPrice`, `totalValue`, `referenceId`, `actorName`, `notes`, `timestamp`, `branchId`) VALUES (2, 'Item 2', 'B2', 'ADJ', 'A', 'B', 2, 10.0, 20.0, '', 'Actor', 'Notes', 1001, 'BRANCH_1')")
+
+        // Verify nonblank referenceId uniqueness constraint
+        db50.execSQL("INSERT INTO `inventory_ledger_entries` (`inventoryItemId`, `itemName`, `batchNumber`, `transactionType`, `debitAccount`, `creditAccount`, `quantity`, `unitPrice`, `totalValue`, `referenceId`, `actorName`, `notes`, `timestamp`, `branchId`) VALUES (3, 'Item 3', 'B3', 'ADJ', 'A', 'B', 3, 10.0, 30.0, 'REF_UNIQUE_001', 'Actor', 'Notes', 1002, 'BRANCH_1')")
+        var ledgerDuplicateThrew = false
+        try {
+            db50.execSQL("INSERT INTO `inventory_ledger_entries` (`inventoryItemId`, `itemName`, `batchNumber`, `transactionType`, `debitAccount`, `creditAccount`, `quantity`, `unitPrice`, `totalValue`, `referenceId`, `actorName`, `notes`, `timestamp`, `branchId`) VALUES (4, 'Item 4', 'B4', 'ADJ', 'A', 'B', 4, 10.0, 40.0, 'REF_UNIQUE_001', 'Actor', 'Notes', 1003, 'BRANCH_1')")
+        } catch (e: Exception) {
+            ledgerDuplicateThrew = true
+        }
+        assertTrue("Duplicate nonblank referenceId must be rejected by unique index", ledgerDuplicateThrew)
+
+        // Verify outbox clientTransactionId uniqueness constraint
+        db50.execSQL("INSERT INTO `sync_outbox` (`branchId`, `entityType`, `entityId`, `operationType`, `payloadJson`, `createdAt`, `retryCount`, `status`, `clientTransactionId`, `originatingUserUid`) VALUES ('B1', 'ITEM', '1', 'UPSERT', '{}', 1000, 0, 'PENDING', 'TX_UNIQUE_001', 'U1')")
+        var outboxDuplicateThrew = false
+        try {
+            db50.execSQL("INSERT INTO `sync_outbox` (`branchId`, `entityType`, `entityId`, `operationType`, `payloadJson`, `createdAt`, `retryCount`, `status`, `clientTransactionId`, `originatingUserUid`) VALUES ('B1', 'ITEM', '2', 'UPSERT', '{}', 1001, 0, 'PENDING', 'TX_UNIQUE_001', 'U1')")
+        } catch (e: Exception) {
+            outboxDuplicateThrew = true
+        }
+        assertTrue("Duplicate nonblank clientTransactionId must be rejected by unique index", outboxDuplicateThrew)
+
+        db50.close()
+        helperMigrate.close()
+    }
 }

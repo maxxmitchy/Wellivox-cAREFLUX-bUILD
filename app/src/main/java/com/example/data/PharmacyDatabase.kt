@@ -43,11 +43,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PurchaseReceiptRecord::class,
         AppNotification::class
     ],
-    version = 49,
+    version = 50,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
     abstract fun pharmacyDao(): PharmacyDao
+
+    fun ensureNonblankUniqueIndexes() {
+        createNonblankUniqueIndexes(openHelper.writableDatabase)
+    }
 
     companion object {
         @Volatile
@@ -662,8 +666,31 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_49_50 = object : Migration(49, 50) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                createNonblankUniqueIndexes(database)
+            }
+        }
+
+        fun createNonblankUniqueIndexes(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_inventory_ledger_entries_referenceId_nonblank` ON `inventory_ledger_entries` (`referenceId`) WHERE `referenceId` IS NOT NULL AND TRIM(`referenceId`) != ''")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_sync_outbox_clientTransactionId_nonblank` ON `sync_outbox` (`clientTransactionId`) WHERE `clientTransactionId` IS NOT NULL AND TRIM(`clientTransactionId`) != ''")
+        }
+
+        val DB_CALLBACK = object : RoomDatabase.Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                super.onCreate(db)
+                createNonblankUniqueIndexes(db)
+            }
+            override fun onOpen(db: SupportSQLiteDatabase) {
+                super.onOpen(db)
+                createNonblankUniqueIndexes(db)
+            }
+        }
+
         @androidx.annotation.VisibleForTesting
         fun setTestInstance(instance: PharmacyDatabase?) {
+            instance?.ensureNonblankUniqueIndexes()
             INSTANCE = instance
         }
 
@@ -674,7 +701,9 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     PharmacyDatabase::class.java,
                     "pharmacy_database"
                 )
-                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44, MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49)
+                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44, MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50)
+                .fallbackToDestructiveMigration()
+                .addCallback(DB_CALLBACK)
                 .build()
                 INSTANCE = instance
                 instance

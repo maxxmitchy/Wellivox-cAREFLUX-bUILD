@@ -10,6 +10,9 @@ import com.example.data.OperationTask
 import com.example.data.PharmacyDatabase
 import com.example.data.sync.SyncOutboxRecord
 import com.example.ui.PharmacyViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -142,7 +145,7 @@ class OperationsSlice4SyncTruthTest {
 
         val outboxRecords1 = dao.getPendingOutboxRecords(0L)
         val quarantineInvOutbox = outboxRecords1.find { it.entityType == "INVENTORY" && it.clientTransactionId == "QUARANTINE_TASK_901" }
-        val quarantineTaskOutbox = outboxRecords1.find { it.entityType == "TASK" && it.clientTransactionId == "QUARANTINE_TASK_901" }
+        val quarantineTaskOutbox = outboxRecords1.find { it.entityType == "TASK" && it.clientTransactionId == "QUARANTINE_TASK_901_TASK" }
         assertNotNull("Inventory outbox record must carry clientTransactionId", quarantineInvOutbox)
         assertNotNull("Task outbox record must carry clientTransactionId", quarantineTaskOutbox)
 
@@ -332,7 +335,7 @@ class OperationsSlice4SyncTruthTest {
             operationType = "UPSERT",
             payloadJson = "{\"id\":903,\"isCompleted\":true}",
             originatingUserUid = testUserUid,
-            clientTransactionId = refId
+            clientTransactionId = "${refId}_TASK"
         )
 
         // Execute atomic transaction with all 5 entities
@@ -360,7 +363,7 @@ class OperationsSlice4SyncTruthTest {
 
         val outboxList = dao.getPendingOutboxRecords(0L)
         assertTrue(outboxList.any { it.entityType == "INVENTORY" && it.clientTransactionId == refId })
-        assertTrue(outboxList.any { it.entityType == "TASK" && it.clientTransactionId == refId })
+        assertTrue(outboxList.any { it.entityType == "TASK" && it.clientTransactionId == "${refId}_TASK" })
 
         // Retrying the transaction with the same referenceId must NOT create duplicate ledgers or re-apply mutations
         dao.executeInventoryBatchMutationTransaction(
@@ -519,5 +522,255 @@ class OperationsSlice4SyncTruthTest {
             thrown = true
         }
         assertTrue("Cross-branch quarantine must throw IllegalArgumentException and fail closed", thrown)
+    }
+
+    @Test
+    fun testConcurrentQuarantine_producesExactlyOneInventoryDeltaLedgerAndOutbox() = runBlocking {
+        val dao = database.pharmacyDao()
+        val now = System.currentTimeMillis()
+
+        val item = InventoryItem(
+            id = 510,
+            name = "Quarantine Concurrent Test Item",
+            dosage = "10mg",
+            stockQuantity = 50,
+            minRequiredStock = 5,
+            price = 20.0,
+            category = "Analgesic",
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            lastUpdated = now
+        )
+        dao.insertInventoryItem(item)
+
+        val batch = InventoryBatch(
+            id = 810,
+            inventoryItemId = 510,
+            batchNumber = "BATCH-CONC-810",
+            expiryDate = now + 90L * 86400000L,
+            stockQuantity = 50,
+            price = 20.0,
+            branchId = branchA,
+            status = BatchStatus.ACTIVE,
+            globalId = "GLOBAL-BATCH-CONC-810",
+            originatingUserUid = testUserUid,
+            version = 1L
+        )
+        dao.insertInventoryBatch(batch)
+
+        val task = OperationTask(
+            id = 910,
+            title = "Quarantine Batch BATCH-CONC-810",
+            description = "High priority quarantine",
+            urgency = "High",
+            category = "Inventory",
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            inventoryItemId = 510,
+            inventoryBatchId = 810,
+            inventoryBatchGlobalId = "GLOBAL-BATCH-CONC-810",
+            taskType = "QUARANTINE"
+        )
+        dao.insertOperationTask(task)
+
+        // Launch two simultaneous calls concurrently on Dispatchers.IO
+        val results = coroutineScope {
+            val call1 = async(Dispatchers.IO) {
+                dao.executeQuarantineTaskAuthoritativeTransaction(
+                    taskId = 910,
+                    targetItemId = 510,
+                    branchId = branchA,
+                    actorName = "Pharmacist 1",
+                    actorUid = testUserUid,
+                    targetBatchId = 810,
+                    targetBatchGlobalId = "GLOBAL-BATCH-CONC-810"
+                )
+            }
+            val call2 = async(Dispatchers.IO) {
+                dao.executeQuarantineTaskAuthoritativeTransaction(
+                    taskId = 910,
+                    targetItemId = 510,
+                    branchId = branchA,
+                    actorName = "Pharmacist 2",
+                    actorUid = testUserUid,
+                    targetBatchId = 810,
+                    targetBatchGlobalId = "GLOBAL-BATCH-CONC-810"
+                )
+            }
+            Pair(call1.await(), call2.await())
+        }
+
+        assertTrue("First concurrent call must succeed", results.first)
+        assertTrue("Second concurrent call must succeed idempotently", results.second)
+
+        // Verify EXACTLY ONE inventory delta (stock should be 0, not negative)
+        val updatedItem = dao.getInventoryItemById(510)
+        assertEquals("Parent item stock must be 0 after quarantine", 0, updatedItem?.stockQuantity)
+
+        val updatedBatch = dao.getBatchByIdAndBranchDirect(810, branchA)
+        assertEquals(BatchStatus.QUARANTINED, updatedBatch?.status)
+
+        // Verify EXACTLY ONE ledger entry
+        val ledgers = dao.getLedgerEntriesByReferenceId("QUARANTINE_TASK_910")
+        assertEquals("Must produce EXACTLY ONE ledger entry under concurrency", 1, ledgers.size)
+
+        // Verify EXACTLY ONE logical outbox effect for inventory
+        val outboxList = dao.getPendingOutboxRecords(0L)
+        val invOutboxList = outboxList.filter { it.entityType == "INVENTORY" && it.clientTransactionId == "QUARANTINE_TASK_910" }
+        assertEquals("Must produce EXACTLY ONE inventory outbox effect under concurrency", 1, invOutboxList.size)
+        val taskOutboxList = outboxList.filter { it.entityType == "TASK" && it.clientTransactionId == "QUARANTINE_TASK_910_TASK" }
+        assertEquals("Must produce EXACTLY ONE task outbox effect under concurrency", 1, taskOutboxList.size)
+    }
+
+    @Test
+    fun testConcurrentReconciliation_producesExactlyOneInventoryDeltaLedgerAndOutbox() = runBlocking {
+        val dao = database.pharmacyDao()
+        val now = System.currentTimeMillis()
+
+        val item = InventoryItem(
+            id = 511,
+            name = "Recon Concurrent Test Item",
+            dosage = "500mg",
+            stockQuantity = 50,
+            minRequiredStock = 5,
+            price = 15.0,
+            category = "Analgesic",
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            lastUpdated = now
+        )
+        dao.insertInventoryItem(item)
+
+        val batch = InventoryBatch(
+            id = 811,
+            inventoryItemId = 511,
+            batchNumber = "BATCH-CONC-811",
+            expiryDate = now + 90L * 86400000L,
+            stockQuantity = 50,
+            price = 15.0,
+            branchId = branchA,
+            status = BatchStatus.ACTIVE,
+            globalId = "GLOBAL-BATCH-CONC-811",
+            originatingUserUid = testUserUid,
+            version = 1L
+        )
+        dao.insertInventoryBatch(batch)
+
+        val task = OperationTask(
+            id = 911,
+            title = "Cycle Count Item 511",
+            description = "Physical audit",
+            urgency = "Medium",
+            category = "Inventory",
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            inventoryItemId = 511,
+            inventoryBatchId = 811,
+            inventoryBatchGlobalId = "GLOBAL-BATCH-CONC-811",
+            taskType = "CYCLE_COUNT"
+        )
+        dao.insertOperationTask(task)
+
+        val completedTask = task.copy(isCompleted = true, verifiedAt = now, verifiedBy = "Pharmacist")
+
+        // Launch two simultaneous calls concurrently on Dispatchers.IO
+        val results = coroutineScope {
+            val call1 = async(Dispatchers.IO) {
+                viewModel.executeTaskInventoryReconciliation(task, countedQuantity = 45, taskToUpdate = completedTask)
+            }
+            val call2 = async(Dispatchers.IO) {
+                viewModel.executeTaskInventoryReconciliation(task, countedQuantity = 45, taskToUpdate = completedTask)
+            }
+            Pair(call1.await(), call2.await())
+        }
+
+        assertTrue("First concurrent reconciliation call must succeed", results.first.isSuccess)
+        assertTrue("Second concurrent reconciliation call must succeed", results.second.isSuccess)
+
+        // Verify stock is 45: reduced by 5 EXACTLY ONCE, not twice to 40
+        val updatedItem = dao.getInventoryItemById(511)
+        assertEquals("Parent item stock must be 45, reduced exactly once", 45, updatedItem?.stockQuantity)
+
+        val updatedBatch = dao.getBatchByIdAndBranchDirect(811, branchA)
+        assertEquals("Batch stock must be 45, reduced exactly once", 45, updatedBatch?.stockQuantity)
+
+        // Verify EXACTLY ONE ledger entry
+        val refId = "TASK_RECON_911_511"
+        val ledgers = dao.getLedgerEntriesByReferenceId(refId)
+        assertEquals("Must produce EXACTLY ONE ledger entry under concurrency", 1, ledgers.size)
+
+        // Verify EXACTLY ONE logical outbox effect for inventory
+        val outboxList = dao.getPendingOutboxRecords(0L)
+        val reconOutboxList = outboxList.filter { it.entityType == "INVENTORY" && it.clientTransactionId == refId }
+        assertEquals("Must produce EXACTLY ONE inventory outbox effect under concurrency", 1, reconOutboxList.size)
+        val taskOutboxList = outboxList.filter { it.entityType == "TASK" && it.clientTransactionId == "${refId}_TASK" }
+        assertEquals("Must produce EXACTLY ONE task outbox effect under concurrency", 1, taskOutboxList.size)
+    }
+
+    @Test
+    fun testDbLevelUniqueness_enforcedOnLedgerReferenceIdAndOutboxClientTransactionId() = runBlocking {
+        val dao = database.pharmacyDao()
+
+        // 1. Multiple blank referenceIds are allowed
+        val blankLedger1 = InventoryLedgerEntry(
+            itemName = "Item 1",
+            transactionType = "ADJUSTMENT",
+            debitAccount = "A",
+            creditAccount = "B",
+            quantity = 1,
+            referenceId = "",
+            branchId = branchA
+        )
+        val blankLedger2 = InventoryLedgerEntry(
+            itemName = "Item 2",
+            transactionType = "ADJUSTMENT",
+            debitAccount = "A",
+            creditAccount = "B",
+            quantity = 2,
+            referenceId = "",
+            branchId = branchA
+        )
+        val id1 = dao.insertInventoryLedgerEntry(blankLedger1)
+        val id2 = dao.insertInventoryLedgerEntry(blankLedger2)
+        assertTrue("Multiple blank referenceId entries must be allowed", id1 > 0 && id2 > 0)
+
+        // 2. Nonblank referenceId must be unique at DB level
+        val uniqueRef = "TEST_UNIQUE_REF_001"
+        val ledgerWithRef1 = blankLedger1.copy(referenceId = uniqueRef)
+        val ledgerWithRef2 = blankLedger2.copy(referenceId = uniqueRef)
+        val refId1 = dao.insertInventoryLedgerEntry(ledgerWithRef1)
+        val refId2 = dao.insertInventoryLedgerEntry(ledgerWithRef2)
+        assertTrue("First insert of nonblank referenceId must succeed", refId1 > 0)
+        assertEquals("Duplicate insert of nonblank referenceId must be rejected at DB level (returns -1)", -1L, refId2)
+
+        // 3. Multiple blank clientTransactionIds are allowed in outbox
+        val blankOutbox1 = SyncOutboxRecord(
+            branchId = branchA,
+            entityType = "TASK",
+            entityId = "1001",
+            operationType = "UPSERT",
+            payloadJson = "{}",
+            clientTransactionId = ""
+        )
+        val blankOutbox2 = SyncOutboxRecord(
+            branchId = branchA,
+            entityType = "TASK",
+            entityId = "1002",
+            operationType = "UPSERT",
+            payloadJson = "{}",
+            clientTransactionId = ""
+        )
+        val outId1 = dao.insertOutboxRecord(blankOutbox1)
+        val outId2 = dao.insertOutboxRecord(blankOutbox2)
+        assertTrue("Multiple blank clientTransactionId outbox records must be allowed", outId1 > 0 && outId2 > 0)
+
+        // 4. Nonblank clientTransactionId must be unique at DB level
+        val uniqueTxId = "TEST_UNIQUE_TX_001"
+        val outboxWithTx1 = blankOutbox1.copy(clientTransactionId = uniqueTxId)
+        val outboxWithTx2 = blankOutbox2.copy(clientTransactionId = uniqueTxId)
+        val txId1 = dao.insertOutboxRecord(outboxWithTx1)
+        val txId2 = dao.insertOutboxRecord(outboxWithTx2)
+        assertTrue("First insert of nonblank clientTransactionId must succeed", txId1 > 0)
+        assertEquals("Duplicate insert of nonblank clientTransactionId must be rejected at DB level (returns -1)", -1L, txId2)
     }
 }

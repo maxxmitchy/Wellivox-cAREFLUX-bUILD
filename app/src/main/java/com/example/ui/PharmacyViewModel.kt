@@ -4133,7 +4133,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         operationType = "UPSERT",
                         payloadJson = org.json.JSONObject(taskMap).toString(),
                         originatingUserUid = taskToUpdate.originatingUserUid,
-                        clientTransactionId = reconRefId
+                        clientTransactionId = "${reconRefId}_TASK"
                     )
                 } else null
 
