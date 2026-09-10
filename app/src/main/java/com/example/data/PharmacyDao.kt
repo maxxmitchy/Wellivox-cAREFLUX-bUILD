@@ -588,6 +588,12 @@ interface PharmacyDao {
     @Query("DELETE FROM inventory_ledger_entries")
     suspend fun clearInventoryLedgerEntries()
 
+    @Query("SELECT * FROM inventory_ledger_entries WHERE referenceId = :referenceId LIMIT 1")
+    suspend fun getLedgerEntryByReferenceId(referenceId: String): InventoryLedgerEntry?
+
+    @Query("SELECT * FROM inventory_ledger_entries WHERE referenceId = :referenceId")
+    suspend fun getLedgerEntriesByReferenceId(referenceId: String): List<InventoryLedgerEntry>
+
     @Transaction
     suspend fun executeCheckoutTransaction(
         updatedItem: InventoryItem,
@@ -689,7 +695,8 @@ interface PharmacyDao {
         updatedBatches: List<InventoryBatch>,
         ledgerEntry: InventoryLedgerEntry,
         outboxRecord: com.example.data.sync.SyncOutboxRecord,
-        taskToUpdate: OperationTask? = null
+        taskToUpdate: OperationTask? = null,
+        taskOutboxRecord: com.example.data.sync.SyncOutboxRecord? = null
     ) {
         if (updatedItem.id <= 0) {
             throw IllegalArgumentException("Target InventoryItem id must be a positive integer: ${updatedItem.id}")
@@ -718,6 +725,24 @@ interface PharmacyDao {
             throw IllegalArgumentException("Outbox payloadJson cannot be blank")
         }
         org.json.JSONObject(outboxRecord.payloadJson)
+
+        // Durable Outbox & Ledger Idempotency check: if referenceId is already committed, avoid duplicate ledger & inventory effects
+        if (ledgerEntry.referenceId.isNotBlank()) {
+            val existing = getLedgerEntryByReferenceId(ledgerEntry.referenceId)
+            if (existing != null) {
+                if (taskToUpdate != null) {
+                    updateOperationTask(taskToUpdate)
+                }
+                if (taskOutboxRecord != null) {
+                    if (taskOutboxRecord.branchId.isBlank() || taskOutboxRecord.originatingUserUid.isBlank()) {
+                        throw IllegalArgumentException("Task outbox lineage missing")
+                    }
+                    if (taskOutboxRecord.payloadJson.isNotBlank()) org.json.JSONObject(taskOutboxRecord.payloadJson)
+                    insertOutboxRecord(taskOutboxRecord)
+                }
+                return
+            }
+        }
 
         if (updatedBatches.isEmpty()) {
             throw IllegalArgumentException("No batches provided for physical inventory mutation")
@@ -779,6 +804,13 @@ interface PharmacyDao {
 
         if (taskToUpdate != null) {
             updateOperationTask(taskToUpdate)
+        }
+        if (taskOutboxRecord != null) {
+            if (taskOutboxRecord.branchId.isBlank() || taskOutboxRecord.originatingUserUid.isBlank()) {
+                throw IllegalArgumentException("Task outbox lineage missing")
+            }
+            if (taskOutboxRecord.payloadJson.isNotBlank()) org.json.JSONObject(taskOutboxRecord.payloadJson)
+            insertOutboxRecord(taskOutboxRecord)
         }
     }
 
@@ -987,9 +1019,11 @@ interface PharmacyDao {
         val task = getOperationTaskById(taskId)
             ?: throw IllegalArgumentException("Task $taskId not found in local database")
 
-        // Idempotent completion check
+        // Durable Outbox & Quarantine Idempotency check
+        val quarantineRefId = "QUARANTINE_TASK_${task.id}"
+        val existingLedger = getLedgerEntryByReferenceId(quarantineRefId)
         if (task.isCompleted) {
-            return false
+            return true
         }
 
         // Validate branch ownership & lineage
@@ -1049,8 +1083,22 @@ interface PharmacyDao {
             else -> throw IllegalArgumentException("No deterministic batch ID provided")
         }
 
-        // 4. Validate target batch is ACTIVE
+        // 4. Validate target batch is ACTIVE (or already QUARANTINED by this operation)
         if (targetBatch.status != BatchStatus.ACTIVE) {
+            if (targetBatch.status == BatchStatus.QUARANTINED && (existingLedger != null || task.isCompleted)) {
+                if (!task.isCompleted) {
+                    val finalNotes = verificationNotes ?: "Quarantined physical batch '${targetBatch.batchNumber}' via 1-tap notification action shade."
+                    val updatedTask = task.copy(
+                        isCompleted = true,
+                        verifiedBy = actorName,
+                        verificationNotes = finalNotes,
+                        verificationChannel = verificationChannel,
+                        verifiedAt = System.currentTimeMillis()
+                    )
+                    updateOperationTask(updatedTask)
+                }
+                return true
+            }
             throw IllegalStateException("Cannot quarantine non-active batch ${targetBatch.id} (current status: ${targetBatch.status})")
         }
 
@@ -1088,7 +1136,7 @@ interface PharmacyDao {
             quantity = targetBatch.stockQuantity,
             unitPrice = targetBatch.price,
             totalValue = targetBatch.stockQuantity * targetBatch.price,
-            referenceId = "QUARANTINE_TASK_${task.id}_$now",
+            referenceId = quarantineRefId,
             actorName = actorName,
             notes = "Quarantined via notification action: ${task.title}",
             timestamp = now,
@@ -1124,7 +1172,8 @@ interface PharmacyDao {
             entityId = finalItem.id.toString(),
             operationType = "UPSERT",
             payloadJson = org.json.JSONObject(invMap).toString(),
-            originatingUserUid = task.originatingUserUid
+            originatingUserUid = task.originatingUserUid,
+            clientTransactionId = quarantineRefId
         )
         insertOutboxRecord(invOutbox)
 
@@ -1166,7 +1215,8 @@ interface PharmacyDao {
             entityId = updatedTask.id.toString(),
             operationType = "UPSERT",
             payloadJson = org.json.JSONObject(taskMap).toString(),
-            originatingUserUid = task.originatingUserUid
+            originatingUserUid = task.originatingUserUid,
+            clientTransactionId = quarantineRefId
         )
         insertOutboxRecord(taskOutbox)
 
@@ -1489,7 +1539,7 @@ interface PharmacyDao {
         // Recalculate parent item aggregate stock exclusively from ACTIVE and unexpired batches
         val now = System.currentTimeMillis()
         val allBatches = getBatchesForItemAndBranchDirect(incomingBatch.inventoryItemId, incomingBatch.branchId)
-        val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && it.expiryDate > now }
+        val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
         val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
         if (calculatedTotalStock < 0) {
             throw IllegalArgumentException("Calculated stockQuantity for parent item cannot be negative: $calculatedTotalStock")

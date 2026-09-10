@@ -93,9 +93,10 @@ class PharmacyRepository(
         updatedBatches: List<InventoryBatch>,
         ledgerEntry: InventoryLedgerEntry,
         outboxRecord: com.example.data.sync.SyncOutboxRecord,
-        taskToUpdate: OperationTask? = null
+        taskToUpdate: OperationTask? = null,
+        taskOutboxRecord: com.example.data.sync.SyncOutboxRecord? = null
     ) {
-        pharmacyDao.executeInventoryBatchMutationTransaction(updatedItem, updatedBatches, ledgerEntry, outboxRecord, taskToUpdate)
+        pharmacyDao.executeInventoryBatchMutationTransaction(updatedItem, updatedBatches, ledgerEntry, outboxRecord, taskToUpdate, taskOutboxRecord)
     }
 
     suspend fun executeQuarantineTaskAuthoritativeTransaction(
@@ -746,6 +747,9 @@ class PharmacyRepository(
     val allInventoryLedgerEntries: Flow<List<InventoryLedgerEntry>> = pharmacyDao.getAllInventoryLedgerEntries()
 
     fun getLedgerEntriesByItem(itemId: Int): Flow<List<InventoryLedgerEntry>> = pharmacyDao.getLedgerEntriesByItem(itemId)
+
+    suspend fun getLedgerEntryByReferenceId(referenceId: String): InventoryLedgerEntry? =
+        pharmacyDao.getLedgerEntryByReferenceId(referenceId)
 
     suspend fun insertInventoryLedgerEntry(entry: InventoryLedgerEntry): Long = pharmacyDao.insertInventoryLedgerEntry(entry)
 

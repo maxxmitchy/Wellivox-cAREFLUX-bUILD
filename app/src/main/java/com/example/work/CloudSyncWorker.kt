@@ -647,6 +647,18 @@ class CloudSyncWorker(
                         val localTasks = dao.getAllOperationTasks().firstOrNull() ?: emptyList()
                         val localTask = localTasks.find { it.id == id }
                         val pendingTaskOutbox = dao.getPendingOutboxRecords(0L).any { it.branchId == branchId && it.entityType == "TASK" && it.entityId == id.toString() }
+
+                        val preservedOriginatingUid = (doc["originatingUserUid"] as? String)?.takeIf { it.isNotBlank() }
+                            ?: localTask?.originatingUserUid
+                            ?: ""
+                        if (preservedOriginatingUid.isBlank()) {
+                            continue
+                        }
+
+                        val remoteAssignedToName = doc["assignedToName"] as? String
+                        val remoteAssignedToUid = (doc["assignedToUid"] as? String)?.takeIf { it.isNotBlank() }
+                            ?: if (remoteAssignedToName == localTask?.assignedToName) localTask?.assignedToUid else null
+
                         val remoteTask = com.example.data.OperationTask(
                             id = id,
                             title = title,
@@ -656,12 +668,9 @@ class CloudSyncWorker(
                             isCompleted = isCompleted,
                             createdAt = createdAt,
                             branchId = docBranchId,
-                            originatingUserUid = (doc["originatingUserUid"] as? String)?.takeIf { it.isNotBlank() }
-                                ?: localTask?.originatingUserUid
-                                ?: "",
-                            assignedToName = doc["assignedToName"] as? String,
-                            assignedToUid = (doc["assignedToUid"] as? String)?.takeIf { it.isNotBlank() }
-                                ?: if (doc["assignedToName"] == localTask?.assignedToName) localTask?.assignedToUid else null,
+                            originatingUserUid = preservedOriginatingUid,
+                            assignedToName = remoteAssignedToName,
+                            assignedToUid = remoteAssignedToUid,
                             verifiedBy = doc["verifiedBy"] as? String,
                             verificationNotes = doc["verificationNotes"] as? String,
                             verificationChannel = doc["verificationChannel"] as? String,
@@ -680,20 +689,44 @@ class CloudSyncWorker(
 
                         if (localTask == null) {
                             dao.insertOperationTask(remoteTask)
-                        } else if (!pendingTaskOutbox) {
+                        } else {
+                            // Never allow remote stale open state to overwrite an already-completed local task
+                            if (localTask.isCompleted && !isCompleted) {
+                                continue
+                            }
+                            // Never allow remote stale unapproved state to overwrite an already-approved local task
+                            if (localTask.isApproved && !remoteTask.isApproved) {
+                                continue
+                            }
+                            if (pendingTaskOutbox) {
+                                continue
+                            }
+
                             val remoteVerifiedAt = remoteTask.verifiedAt ?: 0L
                             val localVerifiedAt = localTask.verifiedAt ?: 0L
                             val remoteApprovedAt = remoteTask.approvedAt ?: 0L
                             val localApprovedAt = localTask.approvedAt ?: 0L
 
-                            val remoteIsNewerOrAdvanced = (remoteTask.isApproved && !localTask.isApproved) ||
-                                    (remoteTask.isCompleted && !localTask.isCompleted) ||
-                                    (remoteApprovedAt > localApprovedAt) ||
-                                    (remoteVerifiedAt > localVerifiedAt) ||
-                                    (remoteTask.assignedToName != localTask.assignedToName)
+                            val remoteIsNewerOrAdvanced = when {
+                                remoteTask.isApproved && !localTask.isApproved -> true
+                                remoteTask.isCompleted && !localTask.isCompleted -> true
+                                remoteApprovedAt > localApprovedAt -> true
+                                remoteVerifiedAt > localVerifiedAt -> true
+                                !localTask.isCompleted && (remoteAssignedToName != localTask.assignedToName) -> true
+                                else -> false
+                            }
 
                             if (remoteIsNewerOrAdvanced) {
-                                dao.insertOperationTask(remoteTask)
+                                val mergedTask = remoteTask.copy(
+                                    isCompleted = remoteTask.isCompleted || localTask.isCompleted,
+                                    isApproved = remoteTask.isApproved || localTask.isApproved,
+                                    originatingUserUid = preservedOriginatingUid,
+                                    inventoryItemId = remoteTask.inventoryItemId ?: localTask.inventoryItemId,
+                                    inventoryBatchId = remoteTask.inventoryBatchId ?: localTask.inventoryBatchId,
+                                    inventoryBatchGlobalId = remoteTask.inventoryBatchGlobalId ?: localTask.inventoryBatchGlobalId,
+                                    assignedToUid = remoteAssignedToUid
+                                )
+                                dao.insertOperationTask(mergedTask)
                             }
                         }
                     }

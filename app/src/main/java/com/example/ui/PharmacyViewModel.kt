@@ -3282,6 +3282,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
 
+            val existingLocalTask = repository.getOperationTaskById(task.id) ?: task
+            if (existingLocalTask.isCompleted) {
+                onFinished(true, "Task compliance check passed.")
+                return@launch
+            }
+
             val updaterName = _currentPharmacistName.value ?: "Staff Pharmacist"
             val now = System.currentTimeMillis()
             val updated = task.copy(
@@ -3293,6 +3299,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 verifiedAt = now
             )
 
+            var taskCommittedInRecon = false
             // If task is inventory-controlled, canonical inventory action/reconciliation MUST happen first and succeed!
             if (task.isInventoryWorkflowTask) {
                 if (task.taskType == "QUARANTINE_ACTION") {
@@ -3318,6 +3325,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             onFinished(false, "Quarantine action was not executed. Task not completed.")
                             return@launch
                         }
+                        taskCommittedInRecon = true
                     } catch (e: Exception) {
                         val err = e.message ?: "Quarantine transaction failed. Task not completed."
                         android.util.Log.e("PharmacyViewModel", "verifiablyCompleteOperationTask quarantine failed closed: $err")
@@ -3330,19 +3338,22 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     onFinished(true, "Batch successfully moved to Quarantine and task completed.")
                     return@launch
                 } else {
-                    val reconResult = executeTaskInventoryReconciliation(task, countedQuantity)
+                    val reconResult = executeTaskInventoryReconciliation(task, countedQuantity, taskToUpdate = updated)
                     if (!reconResult.isSuccess) {
                         val err = reconResult.errorMessage ?: "Inventory reconciliation failed. Task not completed."
                         android.util.Log.e("PharmacyViewModel", "verifiablyCompleteOperationTask failed closed: $err")
                         onFinished(false, err)
                         return@launch
                     }
+                    taskCommittedInRecon = true
                 }
             }
 
             // 1. Instantly update Room database state and Outbox for the task ONLY after inventory mutation succeeds
             try {
-                updateOperationTaskAndOutboxHelper(updated)
+                if (!taskCommittedInRecon) {
+                    updateOperationTaskAndOutboxHelper(updated)
+                }
                 if (_activeHighlightTaskId.value == task.id.toLong()) {
                     _activeHighlightTaskId.value = null
                 }
@@ -3939,7 +3950,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     suspend fun executeTaskInventoryReconciliation(
         task: OperationTask,
-        countedQuantity: Int? = null
+        countedQuantity: Int? = null,
+        taskToUpdate: OperationTask? = null
     ): com.example.ui.components.operations.TaskInventoryReconciliationResult {
         // Direct fail-closed check: task must have an authoritative inventoryItemId and not be unresolved
         val targetItemId = task.inventoryItemId
@@ -3961,6 +3973,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val msg = "Branch lineage breach: Task branch '${task.branchId}' does not match item branch '${item.branchId}' or branch is blank. Failing closed."
             android.util.Log.e("PharmacyViewModel", msg)
             return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
+        }
+
+        val reconRefId = "TASK_RECON_${task.id}_${item.id}"
+        val existingLedger = repository.getLedgerEntryByReferenceId(reconRefId)
+        if (existingLedger != null) {
+            // Already reconciled for this task! Return success without duplicating ledger or delta.
+            if (taskToUpdate != null) {
+                updateOperationTaskAndOutboxHelper(taskToUpdate)
+            }
+            return com.example.ui.components.operations.TaskInventoryReconciliationResult(true)
         }
 
         val now = System.currentTimeMillis()
@@ -4013,6 +4035,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 if (totalBatchStock == countedQuantity) {
                     val updated = item.copy(lastReconciledAt = taskTime, lastUpdated = now)
                     saveAndSyncInventoryItemDirectly(updated)
+                    if (taskToUpdate != null) {
+                        updateOperationTaskAndOutboxHelper(taskToUpdate)
+                    }
                 } else {
                     val msg = "resolveDiscrepancy failed closed: explicit batch identity required to mutate physical stock for task ${task.id}"
                     android.util.Log.e("PharmacyViewModel", msg)
@@ -4040,10 +4065,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     quantity = kotlin.math.abs(delta),
                     unitPrice = item.price,
                     totalValue = kotlin.math.abs(delta) * item.price,
-                    referenceId = "TASK_RECON_${task.id}_${item.id}_$now",
+                    referenceId = reconRefId,
                     actorName = task.verifiedBy ?: "Pharmacist",
                     notes = "Audit count from task '${task.title}'",
-                    timestamp = now
+                    timestamp = now,
+                    branchId = itemBranchId
                 )
                 val map = mapOf(
                     "id" to updated.id,
@@ -4073,9 +4099,52 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     entityId = updated.id.toString(),
                     operationType = "UPSERT",
                     payloadJson = org.json.JSONObject(map).toString(),
-                    originatingUserUid = itemUserUid
+                    originatingUserUid = itemUserUid,
+                    clientTransactionId = reconRefId
                 )
-                repository.executeInventoryBatchMutationTransaction(updated, listOf(mutatedBatch), ledgerEntry, outboxRecord)
+
+                val taskOutboxRecord = if (taskToUpdate != null) {
+                    val taskMap: Map<String, Any> = mapOf(
+                        "id" to taskToUpdate.id,
+                        "title" to taskToUpdate.title,
+                        "description" to taskToUpdate.description,
+                        "urgency" to taskToUpdate.urgency,
+                        "category" to taskToUpdate.category,
+                        "isCompleted" to true,
+                        "assignedToName" to (taskToUpdate.assignedToName ?: ""),
+                        "assignedToUid" to (taskToUpdate.assignedToUid ?: ""),
+                        "branchId" to taskToUpdate.branchId,
+                        "originatingUserUid" to taskToUpdate.originatingUserUid,
+                        "inventoryItemId" to (taskToUpdate.inventoryItemId ?: 0),
+                        "taskType" to (taskToUpdate.taskType ?: ""),
+                        "dueTimestamp" to (taskToUpdate.dueTimestamp ?: 0L),
+                        "verifiedBy" to (taskToUpdate.verifiedBy ?: ""),
+                        "verifiedAt" to (taskToUpdate.verifiedAt ?: now),
+                        "verificationNotes" to (taskToUpdate.verificationNotes ?: ""),
+                        "verificationChannel" to (taskToUpdate.verificationChannel ?: ""),
+                        "verificationCustomerName" to (taskToUpdate.verificationCustomerName ?: ""),
+                        "inventoryBatchId" to (taskToUpdate.inventoryBatchId ?: 0),
+                        "inventoryBatchGlobalId" to (taskToUpdate.inventoryBatchGlobalId ?: "")
+                    )
+                    com.example.data.sync.SyncOutboxRecord(
+                        branchId = taskToUpdate.branchId,
+                        entityType = "TASK",
+                        entityId = taskToUpdate.id.toString(),
+                        operationType = "UPSERT",
+                        payloadJson = org.json.JSONObject(taskMap).toString(),
+                        originatingUserUid = taskToUpdate.originatingUserUid,
+                        clientTransactionId = reconRefId
+                    )
+                } else null
+
+                repository.executeInventoryBatchMutationTransaction(
+                    updatedItem = updated,
+                    updatedBatches = listOf(mutatedBatch),
+                    ledgerEntry = ledgerEntry,
+                    outboxRecord = outboxRecord,
+                    taskToUpdate = taskToUpdate,
+                    taskOutboxRecord = taskOutboxRecord
+                )
                 syncEntityToFirestore("branch_inventory", updated.id.toString(), map)
             }
 
@@ -4087,6 +4156,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         } else {
             val updated = item.copy(lastReconciledAt = taskTime, lastUpdated = now)
             saveAndSyncInventoryItemDirectly(updated)
+            if (taskToUpdate != null) {
+                updateOperationTaskAndOutboxHelper(taskToUpdate)
+            }
         }
         return com.example.ui.components.operations.TaskInventoryReconciliationResult(true)
     }

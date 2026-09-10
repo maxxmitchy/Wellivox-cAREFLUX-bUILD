@@ -1,0 +1,523 @@
+package com.example
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.BatchStatus
+import com.example.data.InventoryBatch
+import com.example.data.InventoryItem
+import com.example.data.InventoryLedgerEntry
+import com.example.data.OperationTask
+import com.example.data.PharmacyDatabase
+import com.example.data.sync.SyncOutboxRecord
+import com.example.ui.PharmacyViewModel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
+class OperationsSlice4SyncTruthTest {
+
+    private lateinit var database: PharmacyDatabase
+    private lateinit var viewModel: PharmacyViewModel
+    private lateinit var application: Application
+
+    private val branchA = "BRANCH_LAGOS_01"
+    private val branchB = "BRANCH_ABUJA_02"
+    private val testUserUid = "USER_PHARMACIST_01"
+
+    @Before
+    fun setup() {
+        application = ApplicationProvider.getApplicationContext()
+        val prefs = application.getSharedPreferences("app_settings", android.content.Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString("cached_branch_id", branchA)
+            .putString("cached_uid", testUserUid)
+            .putString("current_pharmacist_branch_id", branchA)
+            .putString("current_pharmacist_name", "Dr. Test Pharmacist")
+            .commit()
+
+        database = androidx.room.Room.inMemoryDatabaseBuilder(application, PharmacyDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        PharmacyDatabase.setTestInstance(database)
+        viewModel = PharmacyViewModel(application)
+        ShadowLooper.idleMainLooper()
+    }
+
+    @After
+    fun tearDown() {
+        ShadowLooper.idleMainLooper()
+        PharmacyDatabase.setTestInstance(null)
+        database.close()
+    }
+
+    @Test
+    fun testQuarantineAuthoritativeTransaction_idempotentRetry_preservesExactlyOnceEffect() = runBlocking {
+        val dao = database.pharmacyDao()
+        val now = System.currentTimeMillis()
+
+        // 1. Seed Parent Item and Batch
+        val item = InventoryItem(
+            id = 501,
+            name = "Amoxicillin 500mg",
+            dosage = "500mg",
+            stockQuantity = 100,
+            minRequiredStock = 10,
+            price = 15.0,
+            category = "Antibiotics",
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            lastUpdated = now
+        )
+        dao.insertInventoryItem(item)
+
+        val batch = InventoryBatch(
+            id = 801,
+            inventoryItemId = 501,
+            batchNumber = "BATCH-AMX-01",
+            stockQuantity = 100,
+            price = 15.0,
+            expiryDate = now + 90L * 86400000L,
+            status = BatchStatus.ACTIVE,
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            globalId = "GLOBAL-BATCH-801",
+            version = 1L
+        )
+        dao.insertInventoryBatch(batch)
+
+        // 2. Seed Quarantine Task
+        val task = OperationTask(
+            id = 901,
+            title = "Quarantine Expired Lot: Amoxicillin",
+            description = "Quarantine contaminated lot",
+            urgency = "Critical",
+            category = "Quality",
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            inventoryItemId = 501,
+            inventoryBatchId = 801,
+            inventoryBatchGlobalId = "GLOBAL-BATCH-801",
+            taskType = "QUARANTINE_ACTION"
+        )
+        dao.insertOperationTask(task)
+
+        // 3. First execution
+        val firstResult = dao.executeQuarantineTaskAuthoritativeTransaction(
+            taskId = 901,
+            targetItemId = 501,
+            branchId = branchA,
+            actorName = "Dr. Test Pharmacist",
+            actorUid = testUserUid,
+            targetBatchId = 801,
+            targetBatchGlobalId = "GLOBAL-BATCH-801"
+        )
+        assertTrue("First quarantine execution should succeed", firstResult)
+
+        // Verify post-mutation state
+        val updatedBatch1 = dao.getBatchByIdAndBranchDirect(801, branchA)
+        assertNotNull(updatedBatch1)
+        assertEquals(BatchStatus.QUARANTINED, updatedBatch1?.status)
+
+        val updatedItem1 = dao.getInventoryItemById(501)
+        assertNotNull(updatedItem1)
+        assertEquals(0, updatedItem1?.stockQuantity)
+
+        val updatedTask1 = dao.getOperationTaskById(901)
+        assertNotNull(updatedTask1)
+        assertTrue(updatedTask1!!.isCompleted)
+
+        val ledgers1 = dao.getLedgerEntriesByReferenceId("QUARANTINE_TASK_901")
+        assertEquals("Exactly 1 ledger entry must be created", 1, ledgers1.size)
+        assertEquals("QUARANTINE", ledgers1[0].transactionType)
+        assertEquals(100, ledgers1[0].quantity)
+
+        val outboxRecords1 = dao.getPendingOutboxRecords(0L)
+        val quarantineInvOutbox = outboxRecords1.find { it.entityType == "INVENTORY" && it.clientTransactionId == "QUARANTINE_TASK_901" }
+        val quarantineTaskOutbox = outboxRecords1.find { it.entityType == "TASK" && it.clientTransactionId == "QUARANTINE_TASK_901" }
+        assertNotNull("Inventory outbox record must carry clientTransactionId", quarantineInvOutbox)
+        assertNotNull("Task outbox record must carry clientTransactionId", quarantineTaskOutbox)
+
+        // 4. Second execution (Retry / Replay)
+        val secondResult = dao.executeQuarantineTaskAuthoritativeTransaction(
+            taskId = 901,
+            targetItemId = 501,
+            branchId = branchA,
+            actorName = "Dr. Test Pharmacist",
+            actorUid = testUserUid,
+            targetBatchId = 801,
+            targetBatchGlobalId = "GLOBAL-BATCH-801"
+        )
+        assertTrue("Replay of quarantine execution must succeed idempotently", secondResult)
+
+        // Verify that exactly-once effect is preserved (no duplicate ledger entries, no negative stock)
+        val ledgers2 = dao.getLedgerEntriesByReferenceId("QUARANTINE_TASK_901")
+        assertEquals("Retry must NOT duplicate ledger entries", 1, ledgers2.size)
+
+        val updatedItem2 = dao.getInventoryItemById(501)
+        assertEquals(0, updatedItem2?.stockQuantity)
+    }
+
+    @Test
+    fun testInventoryReconciliation_idempotentRetry_noDuplicateLedgerOrStockMovement() = runBlocking {
+        val dao = database.pharmacyDao()
+        val now = System.currentTimeMillis()
+
+        // 1. Seed Parent Item and Batch with 50 units
+        val item = InventoryItem(
+            id = 502,
+            name = "Metformin 500mg",
+            dosage = "500mg",
+            stockQuantity = 50,
+            minRequiredStock = 10,
+            price = 10.0,
+            category = "Diabetes",
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            lastUpdated = now
+        )
+        dao.insertInventoryItem(item)
+
+        val batch = InventoryBatch(
+            id = 802,
+            inventoryItemId = 502,
+            batchNumber = "BATCH-MET-01",
+            stockQuantity = 50,
+            price = 10.0,
+            expiryDate = now + 90L * 86400000L,
+            status = BatchStatus.ACTIVE,
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            globalId = "GLOBAL-BATCH-802",
+            version = 1L
+        )
+        dao.insertInventoryBatch(batch)
+
+        val task = OperationTask(
+            id = 902,
+            title = "Cycle Count: Metformin",
+            description = "Physical audit count",
+            urgency = "Normal",
+            category = "Inventory",
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            inventoryItemId = 502,
+            inventoryBatchId = 802,
+            inventoryBatchGlobalId = "GLOBAL-BATCH-802",
+            taskType = "CYCLE_COUNT"
+        )
+        dao.insertOperationTask(task)
+
+        // 2. Perform reconciliation with counted quantity = 45 (discrepancy: -5)
+        val result1 = viewModel.executeTaskInventoryReconciliation(task, countedQuantity = 45)
+        assertTrue("First reconciliation must succeed", result1.isSuccess)
+
+        // Verify post-mutation stock
+        val itemAfterRecon1 = dao.getInventoryItemById(502)
+        assertEquals(45, itemAfterRecon1?.stockQuantity)
+
+        val batchAfterRecon1 = dao.getBatchByIdAndBranchDirect(802, branchA)
+        assertEquals(45, batchAfterRecon1?.stockQuantity)
+
+        val reconRefId = "TASK_RECON_902_502"
+        val ledgers1 = dao.getLedgerEntriesByReferenceId(reconRefId)
+        assertEquals("Exactly 1 ledger entry must be created", 1, ledgers1.size)
+        assertEquals("RECONCILIATION_LOSS", ledgers1[0].transactionType)
+        assertEquals(5, ledgers1[0].quantity)
+
+        // 3. Retry reconciliation with the same task and counted quantity
+        val result2 = viewModel.executeTaskInventoryReconciliation(task, countedQuantity = 45)
+        assertTrue("Replay reconciliation must succeed idempotently", result2.isSuccess)
+
+        // Stock must NOT be reduced again to 40!
+        val itemAfterRecon2 = dao.getInventoryItemById(502)
+        assertEquals("Stock must remain at 45 and not double-deduct", 45, itemAfterRecon2?.stockQuantity)
+
+        val batchAfterRecon2 = dao.getBatchByIdAndBranchDirect(802, branchA)
+        assertEquals("Batch stock must remain at 45", 45, batchAfterRecon2?.stockQuantity)
+
+        val ledgers2 = dao.getLedgerEntriesByReferenceId(reconRefId)
+        assertEquals("No duplicate ledger entry on retry", 1, ledgers2.size)
+    }
+
+    @Test
+    fun testAtomicTaskInventoryLedgerOutboxCommit_inSingleTransaction() = runBlocking {
+        val dao = database.pharmacyDao()
+        val now = System.currentTimeMillis()
+
+        val item = InventoryItem(
+            id = 503,
+            name = "Paracetamol 500mg",
+            dosage = "500mg",
+            stockQuantity = 20,
+            minRequiredStock = 5,
+            price = 5.0,
+            category = "Analgesics",
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            lastUpdated = now
+        )
+        dao.insertInventoryItem(item)
+
+        val batch = InventoryBatch(
+            id = 803,
+            inventoryItemId = 503,
+            batchNumber = "BATCH-PARA-01",
+            stockQuantity = 20,
+            price = 5.0,
+            expiryDate = now + 90L * 86400000L,
+            status = BatchStatus.ACTIVE,
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            globalId = "GLOBAL-BATCH-803",
+            version = 1L
+        )
+        dao.insertInventoryBatch(batch)
+
+        val task = OperationTask(
+            id = 903,
+            title = "Stock Verification: Paracetamol",
+            description = "Verify and reconcile stock",
+            urgency = "High",
+            category = "Inventory",
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            inventoryItemId = 503,
+            inventoryBatchId = 803,
+            inventoryBatchGlobalId = "GLOBAL-BATCH-803",
+            taskType = "INVENTORY_AUDIT"
+        )
+        dao.insertOperationTask(task)
+
+        val mutatedBatch = batch.copy(stockQuantity = 25)
+        val updatedItem = item.copy(stockQuantity = 25)
+        val refId = "MANUAL_AUDIT_903"
+        val ledger = InventoryLedgerEntry(
+            inventoryItemId = 503,
+            itemName = item.name,
+            batchNumber = batch.batchNumber,
+            transactionType = "RECONCILIATION_GAIN",
+            debitAccount = "BRANCH:$branchA",
+            creditAccount = "SYSTEM:Gain",
+            quantity = 5,
+            unitPrice = item.price,
+            totalValue = 25.0,
+            referenceId = refId,
+            actorName = "Pharmacist",
+            timestamp = now,
+            branchId = branchA
+        )
+        val invOutbox = SyncOutboxRecord(
+            branchId = branchA,
+            entityType = "INVENTORY",
+            entityId = "503",
+            operationType = "UPSERT",
+            payloadJson = "{\"id\":503,\"stockQuantity\":25}",
+            originatingUserUid = testUserUid,
+            clientTransactionId = refId
+        )
+        val completedTask = task.copy(isCompleted = true, verifiedAt = now, verifiedBy = "Pharmacist")
+        val taskOutbox = SyncOutboxRecord(
+            branchId = branchA,
+            entityType = "TASK",
+            entityId = "903",
+            operationType = "UPSERT",
+            payloadJson = "{\"id\":903,\"isCompleted\":true}",
+            originatingUserUid = testUserUid,
+            clientTransactionId = refId
+        )
+
+        // Execute atomic transaction with all 5 entities
+        dao.executeInventoryBatchMutationTransaction(
+            updatedItem = updatedItem,
+            updatedBatches = listOf(mutatedBatch),
+            ledgerEntry = ledger,
+            outboxRecord = invOutbox,
+            taskToUpdate = completedTask,
+            taskOutboxRecord = taskOutbox
+        )
+
+        // Verify that all 5 entities are committed
+        val checkItem = dao.getInventoryItemById(503)
+        assertEquals(25, checkItem?.stockQuantity)
+
+        val checkBatch = dao.getBatchByIdAndBranchDirect(803, branchA)
+        assertEquals(25, checkBatch?.stockQuantity)
+
+        val checkLedger = dao.getLedgerEntriesByReferenceId(refId)
+        assertEquals(1, checkLedger.size)
+
+        val checkTask = dao.getOperationTaskById(903)
+        assertTrue(checkTask!!.isCompleted)
+
+        val outboxList = dao.getPendingOutboxRecords(0L)
+        assertTrue(outboxList.any { it.entityType == "INVENTORY" && it.clientTransactionId == refId })
+        assertTrue(outboxList.any { it.entityType == "TASK" && it.clientTransactionId == refId })
+
+        // Retrying the transaction with the same referenceId must NOT create duplicate ledgers or re-apply mutations
+        dao.executeInventoryBatchMutationTransaction(
+            updatedItem = updatedItem,
+            updatedBatches = listOf(mutatedBatch),
+            ledgerEntry = ledger,
+            outboxRecord = invOutbox,
+            taskToUpdate = completedTask,
+            taskOutboxRecord = taskOutbox
+        )
+        val checkLedger2 = dao.getLedgerEntriesByReferenceId(refId)
+        assertEquals("Duplicate ledger must not be created on retry", 1, checkLedger2.size)
+    }
+
+    @Test
+    fun testVerifiablyCompleteOperationTask_idempotentOnCompletedTask() = runBlocking {
+        val dao = database.pharmacyDao()
+        val now = System.currentTimeMillis()
+
+        val item = InventoryItem(
+            id = 504,
+            name = "Omeprazole 20mg",
+            dosage = "20mg",
+            stockQuantity = 30,
+            minRequiredStock = 5,
+            price = 8.0,
+            category = "Gastrointestinal",
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            lastUpdated = now
+        )
+        dao.insertInventoryItem(item)
+
+        val batch = InventoryBatch(
+            id = 804,
+            inventoryItemId = 504,
+            batchNumber = "BATCH-OMP-01",
+            stockQuantity = 30,
+            price = 8.0,
+            expiryDate = now + 90L * 86400000L,
+            status = BatchStatus.ACTIVE,
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            globalId = "GLOBAL-BATCH-804",
+            version = 1L
+        )
+        dao.insertInventoryBatch(batch)
+
+        val task = OperationTask(
+            id = 904,
+            title = "Reconcile Omeprazole",
+            description = "Audit task",
+            urgency = "Normal",
+            category = "Inventory",
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            inventoryItemId = 504,
+            inventoryBatchId = 804,
+            inventoryBatchGlobalId = "GLOBAL-BATCH-804",
+            taskType = "CYCLE_COUNT"
+        )
+        dao.insertOperationTask(task)
+
+        var completedResult1: Boolean? = null
+        viewModel.verifiablyCompleteOperationTask(
+            task = task,
+            notes = "Physical count matches",
+            channel = "INSPECTION",
+            patientName = "Staff Audit",
+            countedQuantity = 30
+        ) { success, _ ->
+            completedResult1 = success
+        }
+        for (i in 0 until 50) {
+            ShadowLooper.idleMainLooper()
+            kotlinx.coroutines.delay(50)
+            if (completedResult1 != null) break
+        }
+        ShadowLooper.idleMainLooper()
+        assertTrue("First task completion should succeed", completedResult1 == true)
+
+        val completedTask = dao.getOperationTaskById(904)
+        assertTrue(completedTask!!.isCompleted)
+
+        // Calling completion again on already-completed task
+        var completedResult2: Boolean? = null
+        viewModel.verifiablyCompleteOperationTask(
+            task = completedTask,
+            notes = "Duplicate completion attempt",
+            channel = "INSPECTION",
+            patientName = "Staff Audit",
+            countedQuantity = 30
+        ) { success, _ ->
+            completedResult2 = success
+        }
+        for (i in 0 until 50) {
+            ShadowLooper.idleMainLooper()
+            kotlinx.coroutines.delay(50)
+            if (completedResult2 != null) break
+        }
+        ShadowLooper.idleMainLooper()
+        assertTrue("Second task completion must succeed idempotently without error", completedResult2 == true)
+    }
+
+    @Test
+    fun testBranchIsolation_failClosedOnCrossBranchOperations() = runBlocking {
+        val dao = database.pharmacyDao()
+        val now = System.currentTimeMillis()
+
+        // Item in branchB
+        val item = InventoryItem(
+            id = 505,
+            name = "Ciprofloxacin 500mg",
+            dosage = "500mg",
+            stockQuantity = 40,
+            minRequiredStock = 5,
+            price = 12.0,
+            category = "Antibiotics",
+            branchId = branchB,
+            originatingUserUid = testUserUid,
+            lastUpdated = now
+        )
+        dao.insertInventoryItem(item)
+
+        // Task in branchA trying to touch item in branchB
+        val crossBranchTask = OperationTask(
+            id = 905,
+            title = "Cross-branch breach task",
+            description = "Invalid attempt",
+            urgency = "High",
+            category = "Inventory",
+            branchId = branchA,
+            originatingUserUid = testUserUid,
+            inventoryItemId = 505,
+            taskType = "CYCLE_COUNT"
+        )
+        dao.insertOperationTask(crossBranchTask)
+
+        val reconResult = viewModel.executeTaskInventoryReconciliation(crossBranchTask, countedQuantity = 40)
+        assertFalse("Cross-branch reconciliation must fail closed", reconResult.isSuccess)
+        assertTrue("Error message must explain branch lineage breach", reconResult.errorMessage?.contains("Branch lineage breach") == true)
+
+        // Attempting quarantine with mismatched branch must fail closed
+        var thrown = false
+        try {
+            dao.executeQuarantineTaskAuthoritativeTransaction(
+                taskId = 905,
+                targetItemId = 505,
+                branchId = branchB, // Requesting branchB when task is in branchA
+                actorName = "Pharmacist",
+                actorUid = testUserUid,
+                targetBatchId = null,
+                targetBatchGlobalId = null
+            )
+        } catch (e: IllegalArgumentException) {
+            thrown = true
+        }
+        assertTrue("Cross-branch quarantine must throw IllegalArgumentException and fail closed", thrown)
+    }
+}
