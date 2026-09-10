@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.OperationTask
 import com.example.ui.PharmacyViewModel
+import com.example.ui.components.operations.isInventoryWorkflowTask
 import com.example.ui.theme.AppThemeManager
 import com.example.ui.theme.TealPrimary
 
@@ -54,12 +55,10 @@ fun OperationsComplianceDialog(
     var showCustomNoteInput by remember { mutableStateOf(false) }
 
     val isStockTransfer = task.taskType == "STOCK_TRANSFER_RECEIPT" || task.title.contains("Stock Transfer Receipt", ignoreCase = true)
-    val isExpiryTask = task.taskType == "EXPIRY_AUDIT" || task.title.contains("Expiry", ignoreCase = true)
-    val isInventoryTask = task.taskType in listOf("INVENTORY_RECONCILE", "CYCLE_COUNT", "LOW_STOCK_VERIFICATION") ||
-        task.title.contains("Inventory", ignoreCase = true) ||
-        task.title.contains("Reconcile", ignoreCase = true) ||
-        task.title.contains("Cycle Count", ignoreCase = true) ||
-        task.category in listOf("Audits", "Inventory")
+    val isInventoryWorkflow = task.isInventoryWorkflowTask
+    val isQuarantineTask = task.taskType == "QUARANTINE_ACTION"
+    val isExpiryTask = task.taskType == "EXPIRY_AUDIT" || (isInventoryWorkflow && task.title.contains("Expiry", ignoreCase = true))
+    val isInventoryTask = isInventoryWorkflow && !isStockTransfer
     val isPatientTask = task.taskType == "PATIENT_FOLLOW_UP" || task.title.contains("Refill", ignoreCase = true) || task.title.contains("Patient", ignoreCase = true) || task.title.contains("Recall", ignoreCase = true)
 
     val channels = listOf("Phone Call", "WhatsApp", "SMS", "In-Person Consultation")
@@ -646,7 +645,7 @@ fun OperationsComplianceDialog(
                             }
                         }
 
-                        if (isExpiryTask && task.inventoryItemId != null && task.inventoryItemId!! > 0) {
+                        if ((isExpiryTask || isQuarantineTask) && task.inventoryItemId != null && task.inventoryItemId!! > 0) {
                             Spacer(modifier = Modifier.height(6.dp))
                             OutlinedButton(
                                 onClick = {
@@ -705,30 +704,50 @@ fun OperationsComplianceDialog(
                                 Toast.makeText(context, "Failed to verify transfer: $msg", Toast.LENGTH_LONG).show()
                             }
                         }
-                    } else if (isExpiryTask || isInventoryTask) {
-                        val countedQty = auditCountedQuantityString.trim().toIntOrNull()
-                        if (countedQty == null) {
-                            Toast.makeText(context, "Please enter the counted physical stock quantity to resolve this audit task", Toast.LENGTH_SHORT).show()
-                            return@Button
-                        }
-                        if (cleanNotes.length < 5) {
-                            Toast.makeText(context, "Resolution notes must be at least 5 characters long", Toast.LENGTH_SHORT).show()
-                            return@Button
-                        }
-                        isSavingCompliance = true
-                        viewModel.verifiablyCompleteOperationTask(
-                            task = task,
-                            notes = cleanNotes,
-                            channel = auditActionChannel,
-                            patientName = "Internal Stock Audit",
-                            countedQuantity = countedQty
-                        ) { success, msg ->
-                            isSavingCompliance = false
-                            if (success) {
-                                Toast.makeText(context, "Task completed and inventory reconciled.", Toast.LENGTH_SHORT).show()
-                                onDismiss()
-                            } else {
-                                Toast.makeText(context, "Reconciliation failed: $msg", Toast.LENGTH_LONG).show()
+                    } else if (isInventoryWorkflow) {
+                        if (isQuarantineTask) {
+                            if (cleanNotes.length < 5) {
+                                Toast.makeText(context, "Resolution notes must be at least 5 characters long", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+                            isSavingCompliance = true
+                            viewModel.executeQuarantineTask(
+                                task = task,
+                                verificationNotes = cleanNotes
+                            ) { success, msg ->
+                                isSavingCompliance = false
+                                if (success) {
+                                    Toast.makeText(context, "Batch quarantined and task completed.", Toast.LENGTH_SHORT).show()
+                                    onDismiss()
+                                } else {
+                                    Toast.makeText(context, "Quarantine failed: $msg", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        } else {
+                            val countedQty = auditCountedQuantityString.trim().toIntOrNull()
+                            if (countedQty == null) {
+                                Toast.makeText(context, "Please enter the counted physical stock quantity to resolve this audit task", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+                            if (cleanNotes.length < 5) {
+                                Toast.makeText(context, "Resolution notes must be at least 5 characters long", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+                            isSavingCompliance = true
+                            viewModel.verifiablyCompleteOperationTask(
+                                task = task,
+                                notes = cleanNotes,
+                                channel = auditActionChannel,
+                                patientName = "Internal Stock Audit",
+                                countedQuantity = countedQty
+                            ) { success, msg ->
+                                isSavingCompliance = false
+                                if (success) {
+                                    Toast.makeText(context, "Task completed and inventory reconciled.", Toast.LENGTH_SHORT).show()
+                                    onDismiss()
+                                } else {
+                                    Toast.makeText(context, "Reconciliation failed: $msg", Toast.LENGTH_LONG).show()
+                                }
                             }
                         }
                     } else if (isPatientTask) {

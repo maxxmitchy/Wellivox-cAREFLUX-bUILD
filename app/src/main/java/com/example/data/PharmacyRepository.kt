@@ -195,6 +195,9 @@ class PharmacyRepository(
     suspend fun getSaleAllocationCountForItem(itemId: Int): Int =
         pharmacyDao.getSaleAllocationCountForItem(itemId)
 
+    suspend fun insertOperationTaskIfUniqueAndOutbox(task: OperationTask, outbox: com.example.data.sync.SyncOutboxRecord): Boolean =
+        pharmacyDao.insertOperationTaskIfUniqueAndOutbox(task, outbox)
+
     suspend fun insertOperationTaskAndOutbox(task: OperationTask, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.insertOperationTaskAndOutbox(task, outbox)
 

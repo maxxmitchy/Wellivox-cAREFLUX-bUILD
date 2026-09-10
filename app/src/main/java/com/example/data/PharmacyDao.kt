@@ -15,6 +15,9 @@ interface PharmacyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOperationTask(task: OperationTask)
 
+    @Query("SELECT * FROM operations_tasks WHERE branchId = :branchId AND isCompleted = 0 AND inventoryItemId = :inventoryItemId AND taskType = :taskType")
+    suspend fun getActiveTasksForInventoryItemAndType(branchId: String, inventoryItemId: Int, taskType: String): List<OperationTask>
+
     @Delete
     suspend fun deleteOperationTask(task: OperationTask)
 
@@ -380,13 +383,28 @@ interface PharmacyDao {
     suspend fun updateInventoryBatch(batch: InventoryBatch)
 
     @Delete
-    suspend fun deleteInventoryBatch(batch: InventoryBatch)
+    suspend fun deleteInventoryBatchInternal(batch: InventoryBatch)
+
+    @Transaction
+    suspend fun deleteInventoryBatch(batch: InventoryBatch) {
+        deleteInventoryBatchInternal(batch)
+    }
 
     @Query("DELETE FROM inventory_batches WHERE id = :id")
-    suspend fun deleteInventoryBatchById(id: Int)
+    suspend fun deleteInventoryBatchByIdInternal(id: Int)
+
+    @Transaction
+    suspend fun deleteInventoryBatchById(id: Int) {
+        deleteInventoryBatchByIdInternal(id)
+    }
 
     @Query("DELETE FROM inventory_batches")
-    suspend fun clearInventoryBatches()
+    suspend fun clearInventoryBatchesInternal()
+
+    @Transaction
+    suspend fun clearInventoryBatches() {
+        clearInventoryBatchesInternal()
+    }
 
     // --- Outbound SMS / Messaging Logs Opers ---
     @Query("SELECT * FROM outbound_sms_logs ORDER BY timestamp DESC")
@@ -1481,6 +1499,27 @@ interface PharmacyDao {
     }
 
     @Transaction
+    suspend fun insertOperationTaskIfUniqueAndOutbox(task: OperationTask, outbox: com.example.data.sync.SyncOutboxRecord): Boolean {
+        if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
+        if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson)
+
+        if (task.inventoryItemId != null && task.inventoryItemId > 0 && !task.taskType.isNullOrBlank() && task.taskType !in listOf("GENERAL", "LEGACY_UNRESOLVED")) {
+            val existing = getActiveTasksForInventoryItemAndType(task.branchId, task.inventoryItemId, task.taskType)
+            val isDuplicate = existing.any {
+                val batchIdMatch = task.inventoryBatchId == null || it.inventoryBatchId == task.inventoryBatchId
+                val batchGlobalMatch = task.inventoryBatchGlobalId.isNullOrBlank() || it.inventoryBatchGlobalId == task.inventoryBatchGlobalId
+                batchIdMatch && batchGlobalMatch
+            }
+            if (isDuplicate) {
+                return false
+            }
+        }
+        insertOperationTask(task)
+        insertOutboxRecord(outbox)
+        return true
+    }
+
+    @Transaction
     suspend fun insertOperationTaskAndOutbox(task: OperationTask, outbox: com.example.data.sync.SyncOutboxRecord) {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
         if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson)
@@ -1580,6 +1619,7 @@ interface PharmacyDao {
 
     @Transaction
     suspend fun clearAllData() {
+        android.util.Log.e("PharmacyViewModel", "clearAllData called!", Exception("clearAllData trace"))
         clearOperationTasks()
         clearReceipts()
         clearInventoryItems()

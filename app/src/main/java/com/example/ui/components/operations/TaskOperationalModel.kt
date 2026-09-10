@@ -160,8 +160,9 @@ fun resolveTaskCategory(category: String?): TaskCategoryType {
 }
 
 val OperationTask.requiresVerification: Boolean
-    get() = taskType in listOf("EXPIRY_AUDIT", "CYCLE_COUNT", "LOW_STOCK_VERIFICATION", "STOCK_TRANSFER", "STOCK_TRANSFER_RECEIPT", "INVENTORY_RECONCILE", "PATIENT_FOLLOW_UP") ||
-            category in listOf("Clinical Intelligence", "AI Insight", "Stock Transfer", "Patient Follow-up") ||
+    get() = isInventoryWorkflowTask ||
+            taskType in listOf("EXPIRY_AUDIT", "CYCLE_COUNT", "LOW_STOCK_VERIFICATION", "STOCK_TRANSFER", "STOCK_TRANSFER_RECEIPT", "INVENTORY_RECONCILE", "PATIENT_FOLLOW_UP", "QUARANTINE_ACTION") ||
+            category in listOf("Clinical Intelligence", "AI Insight", "Stock Transfer", "Patient Follow-up", "Audits", "Inventory") ||
             title.contains("Verification", ignoreCase = true) ||
             title.contains("Audit", ignoreCase = true) ||
             title.contains("Reconcile", ignoreCase = true) ||
@@ -183,14 +184,38 @@ data class TaskInventoryReconciliationResult(
 )
 
 /**
- * Returns true if the task requires canonical inventory action/reconciliation to complete.
+ * Single authoritative classification for inventory-controlled workflow tasks.
+ * Supported task types:
+ * - EXPIRY_AUDIT
+ * - CYCLE_COUNT
+ * - LOW_STOCK_VERIFICATION
+ * - INVENTORY_RECONCILE
+ * - QUARANTINE_ACTION
+ *
+ * Preserves supported categories: "Audits", "Inventory".
+ * Avoids title-string matching as primary source of truth (only legacy fallback when taskType is blank).
  */
 val OperationTask.isInventoryWorkflowTask: Boolean
-    get() = (inventoryItemId != null && inventoryItemId!! > 0) &&
-            (taskType in listOf("EXPIRY_AUDIT", "CYCLE_COUNT", "LOW_STOCK_VERIFICATION", "INVENTORY_RECONCILE", "QUARANTINE_ACTION") ||
-             category in listOf("Audits", "Inventory") ||
-             title.contains("Audit", ignoreCase = true) ||
-             title.contains("Cycle Count", ignoreCase = true))
+    get() {
+        if (inventoryItemId == null || inventoryItemId <= 0) return false
+        if (taskType == "GENERAL" || taskType == "LEGACY_UNRESOLVED") return false
+        val supportedTypes = setOf(
+            "EXPIRY_AUDIT",
+            "CYCLE_COUNT",
+            "LOW_STOCK_VERIFICATION",
+            "INVENTORY_RECONCILE",
+            "QUARANTINE_ACTION"
+        )
+        if (taskType in supportedTypes) return true
+        if (category in listOf("Audits", "Inventory")) return true
+        if (taskType.isNullOrBlank()) {
+            return title.contains("Audit", ignoreCase = true) ||
+                   title.contains("Cycle Count", ignoreCase = true) ||
+                   title.contains("Reconcile", ignoreCase = true) ||
+                   title.contains("Expiry", ignoreCase = true)
+        }
+        return false
+    }
 
 
 
