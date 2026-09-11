@@ -3536,6 +3536,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         _claimingTaskIds.update { it + task.id }
         viewModelScope.launch {
             try {
+                val activeBranch = getActiveBranchId()
+                if (activeBranch.isBlank() || task.branchId != activeBranch) {
+                    android.widget.Toast.makeText(getApplication(), "Cannot claim task: cross-branch or missing branch lineage. Failing closed.", android.widget.Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+
                 var updatedDesc = task.description
                 if (task.taskType == "EXPIRY_AUDIT" && task.inventoryItemId != null) {
                     val matchedItem = repository.getInventoryItemById(task.inventoryItemId)
@@ -3612,6 +3618,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun unclaimOperationTask(task: OperationTask) {
         viewModelScope.launch {
             try {
+                val activeBranch = getActiveBranchId()
+                if (activeBranch.isBlank() || task.branchId != activeBranch) {
+                    return@launch
+                }
                 val updated = task.copy(assignedToName = null, assignedToUid = null)
                 updateOperationTaskAndOutboxHelper(updated)
                 logAuditTrail(
@@ -3625,9 +3635,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun reassignOperationTask(task: OperationTask, newAssigneeName: String, newAssigneeUid: String = "") {
+    fun reassignOperationTask(
+        task: OperationTask,
+        newAssigneeName: String,
+        newAssigneeUid: String = "",
+        onFinished: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
         viewModelScope.launch {
             try {
+                val activeBranch = getActiveBranchId()
+                if (activeBranch.isBlank() || task.branchId != activeBranch) {
+                    onFinished(false, "Cannot reassign task: cross-branch or missing branch lineage. Failing closed.")
+                    return@launch
+                }
                 val updated = task.copy(
                     assignedToName = newAssigneeName,
                     assignedToUid = newAssigneeUid.ifBlank { null }
@@ -3638,8 +3658,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     details = "Task '${updated.title}' reassigned to $newAssigneeName.",
                     affectedId = updated.id.toString()
                 )
+                onFinished(true, "Task reassigned to $newAssigneeName.")
             } catch (e: Exception) {
                 e.printStackTrace()
+                onFinished(false, "Error reassigning task: ${e.message}")
             }
         }
     }
