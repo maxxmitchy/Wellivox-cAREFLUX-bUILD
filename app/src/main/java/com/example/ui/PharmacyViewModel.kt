@@ -13,6 +13,8 @@ import com.example.BuildConfig
 import com.example.data.*
 import com.example.ui.components.operations.isInventoryWorkflowTask
 import com.example.ui.components.operations.requiresVerification
+import com.example.ui.components.operations.OperationTaskState
+import com.example.ui.components.operations.resolveEffectiveState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
@@ -617,7 +619,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun isCurrentUserAdmin(): Boolean {
         val role = _currentPharmacistRole.value?.lowercase() ?: ""
-        return role == "admin" || role == "superadmin" || role == "systemadmin" || role == "system administrator" || role == "branch manager"
+        return role == "admin" || role == "superadmin" || role == "systemadmin" || role == "system administrator" || role == "branch manager" || role == "manager" || role.contains("manager")
     }
 
     // --- Cooperative Location Preferences & Matching Engine ---
@@ -3275,19 +3277,27 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         countedQuantity: Int? = null,
         onFinished: (Boolean, String) -> Unit
     ) {
+        val activeBranch = getActiveBranchId()
+        if (activeBranch.isBlank() || task.branchId.isBlank() || task.branchId != activeBranch) {
+            onFinished(false, "Cannot complete task: cross-branch or missing branch lineage. Failing closed.")
+            return
+        }
+
+        val effectiveState = task.resolveEffectiveState()
+        if (effectiveState == OperationTaskState.LEGACY_UNRESOLVED || task.taskType == "LEGACY_UNRESOLVED") {
+            onFinished(false, "Cannot complete task: legacy unresolved task requires branch migration first. Failing closed.")
+            return
+        }
+        if (task.isCompleted) {
+            onFinished(true, "Task compliance check passed.")
+            return
+        }
+        if (task.requiresVerification && notes.trim().isBlank()) {
+            onFinished(false, "Cannot complete task: verification notes are required.")
+            return
+        }
+
         viewModelScope.launch {
-            val activeBranch = getActiveBranchId()
-            if (activeBranch.isBlank() || task.branchId != activeBranch) {
-                onFinished(false, "Cannot complete task: cross-branch or missing branch lineage. Failing closed.")
-                return@launch
-            }
-
-            val existingLocalTask = repository.getOperationTaskById(task.id) ?: task
-            if (existingLocalTask.isCompleted) {
-                onFinished(true, "Task compliance check passed.")
-                return@launch
-            }
-
             val updaterName = _currentPharmacistName.value ?: "Staff Pharmacist"
             val now = System.currentTimeMillis()
             val updated = task.copy(
@@ -3459,30 +3469,38 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         notes: String,
         onFinished: (Boolean, String) -> Unit = { _, _ -> }
     ) {
+        val isManager = _currentPharmacistRole.value == "Branch Manager" || isCurrentUserAdmin()
+        if (!isManager) {
+            onFinished(false, "Cannot approve task: supervisor role required. Failing closed.")
+            return
+        }
+        val activeBranch = getActiveBranchId()
+        if (activeBranch.isBlank() || task.branchId.isBlank() || task.branchId != activeBranch) {
+            onFinished(false, "Cannot approve task: cross-branch or missing branch lineage. Failing closed.")
+            return
+        }
+        val effectiveState = task.resolveEffectiveState()
+        if (effectiveState == OperationTaskState.RESOLVED && task.isApproved) {
+            onFinished(true, "Task is already approved.")
+            return
+        }
+        if (effectiveState == OperationTaskState.LEGACY_UNRESOLVED) {
+            onFinished(false, "Cannot approve task: legacy unresolved task requires branch migration first. Failing closed.")
+            return
+        }
+        if (task.isInventoryWorkflowTask && !task.isCompleted) {
+            onFinished(false, "Cannot approve task: inventory-workflow task must be completed and verified via its authoritative inventory action first.")
+            return
+        }
+        if (task.requiresVerification && (task.verifiedBy.isNullOrBlank() || (task.verifiedAt ?: 0L) <= 0L)) {
+            onFinished(false, "Cannot approve task: required verification has not been completed.")
+            return
+        }
         viewModelScope.launch {
             try {
-                val activeBranch = getActiveBranchId()
-                if (activeBranch.isBlank() || task.branchId != activeBranch) {
-                    onFinished(false, "Cannot approve task: cross-branch or missing branch lineage. Failing closed.")
-                    return@launch
-                }
-                if (task.isInventoryWorkflowTask && !task.isCompleted) {
-                    onFinished(false, "Cannot approve task: inventory-workflow task must be completed and verified via its authoritative inventory action first.")
-                    return@launch
-                }
-                if (task.inventoryItemId != null && task.inventoryItemId!! > 0) {
-                    val item = repository.getInventoryItemById(task.inventoryItemId!!)
-                    if (item == null || item.branchId != activeBranch) {
-                        onFinished(false, "Cannot approve task: linked inventory item does not belong to active branch. Failing closed.")
-                        return@launch
-                    }
-                }
-                if (task.requiresVerification && (task.verifiedBy.isNullOrBlank() || (task.verifiedAt ?: 0L) <= 0L)) {
-                    onFinished(false, "Cannot approve task: required verification has not been completed.")
-                    return@launch
-                }
+                val existing = repository.getOperationTaskById(task.id) ?: task
                 val managerName = _currentPharmacistName.value ?: "Branch Manager"
-                val updated = task.copy(
+                val updated = existing.copy(
                     isCompleted = true,
                     isApproved = true,
                     approvedBy = managerName,
@@ -3508,14 +3526,34 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         rejectionReason: String,
         onFinished: (Boolean, String) -> Unit = { _, _ -> }
     ) {
+        val isManager = _currentPharmacistRole.value == "Branch Manager" || isCurrentUserAdmin()
+        if (!isManager) {
+            onFinished(false, "Cannot reject task: supervisor role required. Failing closed.")
+            return
+        }
+        val activeBranch = getActiveBranchId()
+        if (activeBranch.isBlank() || task.branchId.isBlank() || task.branchId != activeBranch) {
+            onFinished(false, "Cannot reject task: cross-branch or missing branch lineage. Failing closed.")
+            return
+        }
+        if (rejectionReason.trim().isBlank()) {
+            onFinished(false, "Cannot reject task: rejection reason is required.")
+            return
+        }
+        val effectiveState = task.resolveEffectiveState()
+        if (effectiveState == OperationTaskState.LEGACY_UNRESOLVED) {
+            onFinished(false, "Cannot reject task: legacy unresolved task cannot be rejected. Failing closed.")
+            return
+        }
         viewModelScope.launch {
-            val activeBranch = getActiveBranchId()
-            if (activeBranch.isBlank() || task.branchId != activeBranch) {
-                onFinished(false, "Cannot reject task: cross-branch or missing branch lineage. Failing closed.")
+            val existing = repository.getOperationTaskById(task.id) ?: task
+            val effectiveState = existing.resolveEffectiveState()
+            if (effectiveState == OperationTaskState.LEGACY_UNRESOLVED) {
+                onFinished(false, "Cannot reject task: legacy unresolved task cannot be rejected. Failing closed.")
                 return@launch
             }
             val managerName = _currentPharmacistName.value ?: "Branch Manager"
-            val updated = task.copy(
+            val updated = existing.copy(
                 isApproved = false,
                 isCompleted = false,
                 approvedBy = null,
@@ -3537,14 +3575,24 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 val activeBranch = getActiveBranchId()
-                if (activeBranch.isBlank() || task.branchId != activeBranch) {
+                if (activeBranch.isBlank() || task.branchId.isBlank() || task.branchId != activeBranch) {
                     android.widget.Toast.makeText(getApplication(), "Cannot claim task: cross-branch or missing branch lineage. Failing closed.", android.widget.Toast.LENGTH_SHORT).show()
                     return@launch
                 }
+                if (staffName.isBlank()) {
+                    android.widget.Toast.makeText(getApplication(), "Cannot claim task: staff name is required.", android.widget.Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val existing = repository.getOperationTaskById(task.id) ?: task
+                val effectiveState = existing.resolveEffectiveState()
+                if (effectiveState != OperationTaskState.UNASSIGNED) {
+                    android.widget.Toast.makeText(getApplication(), "Cannot claim task: task is not in UNASSIGNED state ($effectiveState). Failing closed.", android.widget.Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
 
-                var updatedDesc = task.description
-                if (task.taskType == "EXPIRY_AUDIT" && task.inventoryItemId != null) {
-                    val matchedItem = repository.getInventoryItemById(task.inventoryItemId)
+                var updatedDesc = existing.description
+                if (existing.taskType == "EXPIRY_AUDIT" && existing.inventoryItemId != null) {
+                    val matchedItem = repository.getInventoryItemById(existing.inventoryItemId)
                     if (matchedItem != null) {
                         val now = System.currentTimeMillis()
                         val sdf = java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault())
@@ -3572,9 +3620,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
 
                 val currentUid = authRepository.getCurrentUser()?.uid ?: ""
-                val updated = task.copy(
+                val updated = existing.copy(
                     assignedToName = staffName,
-                    assignedToUid = if (!task.assignedToUid.isNullOrBlank()) task.assignedToUid else currentUid,
+                    assignedToUid = if (!existing.assignedToUid.isNullOrBlank()) existing.assignedToUid else currentUid,
                     description = updatedDesc
                 )
                 updateOperationTaskAndOutboxHelper(updated)
@@ -3619,10 +3667,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 val activeBranch = getActiveBranchId()
-                if (activeBranch.isBlank() || task.branchId != activeBranch) {
+                if (activeBranch.isBlank() || task.branchId.isBlank() || task.branchId != activeBranch) {
                     return@launch
                 }
-                val updated = task.copy(assignedToName = null, assignedToUid = null)
+                val existing = repository.getOperationTaskById(task.id) ?: task
+                val effectiveState = existing.resolveEffectiveState()
+                if (effectiveState != OperationTaskState.ASSIGNED) {
+                    android.util.Log.w("PharmacyViewModel", "Cannot unclaim task ${task.id}: task is not in ASSIGNED state ($effectiveState). Failing closed.")
+                    return@launch
+                }
+                val updated = existing.copy(assignedToName = null, assignedToUid = null)
                 updateOperationTaskAndOutboxHelper(updated)
                 logAuditTrail(
                     action = "UNCLAIM_TASK",
@@ -3641,14 +3695,27 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         newAssigneeUid: String = "",
         onFinished: (Boolean, String) -> Unit = { _, _ -> }
     ) {
+        val activeBranch = getActiveBranchId()
+        if (activeBranch.isBlank() || task.branchId.isBlank() || task.branchId != activeBranch) {
+            onFinished(false, "Cannot reassign task: cross-branch or missing branch lineage. Failing closed.")
+            return
+        }
+        if (newAssigneeName.isBlank()) {
+            onFinished(false, "Cannot reassign task: assignee name is required.")
+            return
+        }
+        val effectiveState = task.resolveEffectiveState()
+        if (task.isCompleted ||
+            effectiveState == OperationTaskState.RESOLVED ||
+            effectiveState == OperationTaskState.COMPLETED_PENDING_APPROVAL ||
+            effectiveState == OperationTaskState.LEGACY_UNRESOLVED) {
+            onFinished(false, "Cannot reassign task: task is in non-reassignable state ($effectiveState). Failing closed.")
+            return
+        }
         viewModelScope.launch {
             try {
-                val activeBranch = getActiveBranchId()
-                if (activeBranch.isBlank() || task.branchId != activeBranch) {
-                    onFinished(false, "Cannot reassign task: cross-branch or missing branch lineage. Failing closed.")
-                    return@launch
-                }
-                val updated = task.copy(
+                val existing = repository.getOperationTaskById(task.id) ?: task
+                val updated = existing.copy(
                     assignedToName = newAssigneeName,
                     assignedToUid = newAssigneeUid.ifBlank { null }
                 )
@@ -3670,28 +3737,33 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         task: OperationTask,
         onFinished: (Boolean, String) -> Unit = { _, _ -> }
     ) {
+        val activeBranch = getActiveBranchId()
+        if (activeBranch.isBlank() || task.branchId.isBlank() || task.branchId != activeBranch) {
+            onFinished(false, "Cannot escalate task: cross-branch or missing branch lineage. Failing closed.")
+            return
+        }
+        val effectiveState = task.resolveEffectiveState()
+        if (task.isCompleted ||
+            effectiveState == OperationTaskState.RESOLVED ||
+            effectiveState == OperationTaskState.COMPLETED_PENDING_APPROVAL ||
+            effectiveState == OperationTaskState.LEGACY_UNRESOLVED) {
+            onFinished(false, "Cannot escalate a completed, pending approval, or legacy unresolved task.")
+            return
+        }
+        val currentUrgency = task.urgency.uppercase()
+        if (currentUrgency == "CRITICAL") {
+            onFinished(false, "Task is already at maximum urgency (Critical).")
+            return
+        }
+        val newUrgency = when (currentUrgency) {
+            "LOW" -> "Medium"
+            "MEDIUM", "NORMAL" -> "High"
+            "HIGH" -> "Critical"
+            else -> "Critical"
+        }
+        val updated = task.copy(urgency = newUrgency)
         viewModelScope.launch {
             try {
-                val activeBranch = getActiveBranchId()
-                if (activeBranch.isBlank() || task.branchId != activeBranch) {
-                    onFinished(false, "Cannot escalate task: cross-branch or missing branch lineage. Failing closed.")
-                    return@launch
-                }
-                if (task.isCompleted) {
-                    onFinished(false, "Cannot escalate a completed task.")
-                    return@launch
-                }
-                val newUrgency = when (task.urgency.uppercase()) {
-                    "LOW" -> "Medium"
-                    "MEDIUM", "NORMAL" -> "High"
-                    "HIGH" -> "Critical"
-                    "CRITICAL" -> {
-                        onFinished(false, "Task is already at maximum urgency (Critical).")
-                        return@launch
-                    }
-                    else -> "High"
-                }
-                val updated = task.copy(urgency = newUrgency)
                 updateOperationTaskAndOutboxHelper(updated)
                 logAuditTrail(
                     action = "ESCALATE_TASK",
@@ -3953,26 +4025,36 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun toggleOperationTask(task: OperationTask) {
         viewModelScope.launch {
-            if (!task.isCompleted) {
-                if (task.taskType == "LEGACY_UNRESOLVED") {
-                    android.util.Log.w("PharmacyViewModel", "Cannot complete task ${task.id}: legacy unresolved task cannot be resolved via simple toggle.")
+            val activeBranch = getActiveBranchId()
+            if (activeBranch.isBlank() || task.branchId.isBlank() || task.branchId != activeBranch) {
+                android.util.Log.w("PharmacyViewModel", "Cannot toggle task ${task.id}: missing or cross-branch lineage. Failing closed.")
+                return@launch
+            }
+            val existing = repository.getOperationTaskById(task.id) ?: task
+            if (existing.resolveEffectiveState() == OperationTaskState.LEGACY_UNRESOLVED) {
+                android.util.Log.w("PharmacyViewModel", "Cannot toggle task ${existing.id}: legacy unresolved task cannot be resolved via simple toggle.")
+                return@launch
+            }
+            if (!existing.isCompleted) {
+                if (existing.taskType == "LEGACY_UNRESOLVED") {
+                    android.util.Log.w("PharmacyViewModel", "Cannot complete task ${existing.id}: legacy unresolved task cannot be resolved via simple toggle.")
                     return@launch
                 }
-                if (task.isInventoryWorkflowTask) {
-                    android.util.Log.w("PharmacyViewModel", "Cannot complete task ${task.id}: inventory-workflow task requires authoritative inventory action and verification.")
+                if (existing.isInventoryWorkflowTask) {
+                    android.util.Log.w("PharmacyViewModel", "Cannot complete task ${existing.id}: inventory-workflow task requires authoritative inventory action and verification.")
                     return@launch
                 }
-                if (task.requiresVerification && (task.verifiedBy.isNullOrBlank() || (task.verifiedAt ?: 0L) <= 0L)) {
-                    android.util.Log.w("PharmacyViewModel", "Cannot complete task ${task.id}: task requires formal verification.")
+                if (existing.requiresVerification && (existing.verifiedBy.isNullOrBlank() || (existing.verifiedAt ?: 0L) <= 0L)) {
+                    android.util.Log.w("PharmacyViewModel", "Cannot complete task ${existing.id}: task requires formal verification.")
                     return@launch
                 }
             }
-            val newCompleted = !task.isCompleted
-            val updated = task.copy(
+            val newCompleted = !existing.isCompleted
+            val updated = existing.copy(
                 isCompleted = newCompleted,
-                isApproved = if (!newCompleted) false else task.isApproved,
-                approvedBy = if (!newCompleted) null else task.approvedBy,
-                approvedAt = if (!newCompleted) null else task.approvedAt
+                isApproved = if (!newCompleted) false else existing.isApproved,
+                approvedBy = if (!newCompleted) null else existing.approvedBy,
+                approvedAt = if (!newCompleted) null else existing.approvedAt
             )
             updateOperationTaskAndOutboxHelper(updated)
             if (updated.isCompleted) {
@@ -3988,8 +4070,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun deleteOperationTask(task: OperationTask) {
         viewModelScope.launch {
-            if (task.branchId.isBlank() || task.originatingUserUid.isBlank()) {
-                android.util.Log.e("PharmacyViewModel", "Cannot delete task ${task.id}: missing lineage. Failing closed.")
+            val isManager = _currentPharmacistRole.value == "Branch Manager" || isCurrentUserAdmin()
+            if (!isManager) {
+                android.util.Log.w("PharmacyViewModel", "Cannot delete task ${task.id}: supervisor role required. Failing closed.")
+                return@launch
+            }
+            val activeBranch = getActiveBranchId()
+            if (activeBranch.isBlank() || task.branchId.isBlank() || task.branchId != activeBranch || task.originatingUserUid.isBlank()) {
+                android.util.Log.e("PharmacyViewModel", "Cannot delete task ${task.id}: missing lineage or cross-branch lineage. Failing closed.")
+                return@launch
+            }
+            val existing = repository.getOperationTaskById(task.id)
+            if (existing == null) {
+                android.util.Log.w("PharmacyViewModel", "Cannot delete task ${task.id}: task not found.")
                 return@launch
             }
             val outbox = com.example.data.sync.SyncOutboxRecord(

@@ -93,6 +93,8 @@ fun CarefluxTaskCard(
     isTaskBeingClaimed: Boolean = false,
     isUserSupervisor: Boolean = false,
     isBranchAssigned: Boolean = true,
+    currentBranchId: String? = null,
+    isSyncPending: Boolean = false,
     displayAssignee: String = task.assignedToName ?: "Unassigned",
     categoryColor: Color? = null,
     onClaimClick: ((OperationTask) -> Unit)? = null,
@@ -116,6 +118,7 @@ fun CarefluxTaskCard(
     val status = task.resolveOperationalStatus()
     val priority = resolveTaskPriority(task.urgency)
     val isAssignedToMe = !task.assignedToUid.isNullOrEmpty() && task.assignedToUid == currentUserId
+    val isBranchValid = isBranchAssigned && task.branchId.isNotBlank() && (currentBranchId.isNullOrBlank() || task.branchId == currentBranchId)
 
     val cardBorderColor = when {
         isHighlighted -> CarefluxTheme.colors.primary
@@ -221,6 +224,9 @@ fun CarefluxTaskCard(
                         TaskPriorityBadge(priority = priority, testTag = "${testTag}_priority_badge")
                         TaskStatusBadge(status = status, testTag = "${testTag}_status_badge")
                         OperationTaskStateBadge(state = effectiveState, testTag = "${testTag}_state_badge")
+                        if (isSyncPending) {
+                            TaskSyncPendingBadge(testTag = "${testTag}_sync_pending_badge")
+                        }
                         if (!task.category.isNullOrEmpty()) {
                             val catColor = categoryColor ?: CarefluxTheme.colors.primary
                             Box(
@@ -249,6 +255,7 @@ fun CarefluxTaskCard(
 
                         // Manager Revoke / Delete Button (with guaranteed 48dp touch target)
                         if (isUserSupervisor && onDeleteClick != null) {
+                            val canDelete = isBranchValid && effectiveState != OperationTaskState.RESOLVED
                             Box(
                                 modifier = Modifier
                                     .sizeIn(
@@ -257,6 +264,7 @@ fun CarefluxTaskCard(
                                     )
                                     .clip(CircleShape)
                                     .clickable(
+                                        enabled = canDelete,
                                         onClick = { onDeleteClick(task) },
                                         role = Role.Button,
                                         onClickLabel = "Revoke task"
@@ -267,7 +275,7 @@ fun CarefluxTaskCard(
                                 Icon(
                                     imageVector = Icons.Filled.Delete,
                                     contentDescription = "Revoke task",
-                                    tint = CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.7f),
+                                    tint = if (canDelete) CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.7f) else CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.25f),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -351,8 +359,8 @@ fun CarefluxTaskCard(
                     }
                 }
 
-                // Branch Unassigned Fail-Closed Notice
-                if (!isBranchAssigned) {
+                // Branch Lineage Fail-Closed Notice
+                if (!isBranchValid) {
                     Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
                     Box(
                         modifier = Modifier
@@ -374,7 +382,7 @@ fun CarefluxTaskCard(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = "Operational actions disabled: active branch selection required (Fail-Closed).",
+                                text = "Operational actions disabled: active branch lineage required (Fail-Closed).",
                                 style = CarefluxTheme.typography.helperText,
                                 color = CarefluxTheme.colors.error,
                                 fontWeight = FontWeight.SemiBold
@@ -665,7 +673,7 @@ fun CarefluxTaskCard(
                                         if (isUserSupervisor) {
                                             // Supervisor Reject Button
                                             if (onRejectClick != null) {
-                                                val canReject = isBranchAssigned
+                                                val canReject = isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED
                                                 Box(
                                                     modifier = Modifier
                                                         .sizeIn(
@@ -706,7 +714,7 @@ fun CarefluxTaskCard(
 
                                             // Supervisor Approve Button
                                             if (onApproveClick != null) {
-                                                val canApprove = isBranchAssigned
+                                                val canApprove = isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED
                                                 Box(
                                                     modifier = Modifier
                                                         .sizeIn(
@@ -817,6 +825,33 @@ fun CarefluxTaskCard(
 
                         // Task Audit Timeline
                         TaskAuditTimeline(task = task)
+
+                        if (isSyncPending) {
+                            Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(CarefluxTheme.colors.taskPendingContainer)
+                                    .border(BorderStroke(1.dp, CarefluxTheme.colors.taskPendingBorder), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .testTag("${testTag}_sync_pending_banner"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.HourglassEmpty,
+                                    contentDescription = "Pending Sync",
+                                    tint = CarefluxTheme.colors.taskPending,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "Local mutation recorded in sync outbox. Will synchronize automatically with server.",
+                                    style = CarefluxTheme.typography.helperText,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -835,7 +870,7 @@ fun CarefluxTaskCard(
                     ) {
                         // 1. Claim Task Button (Only when UNASSIGNED)
                         if (effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null) {
-                            val canClaim = isBranchAssigned && !isTaskBeingClaimed
+                            val canClaim = isBranchValid && !isTaskBeingClaimed
                             Box(
                                 modifier = Modifier
                                     .sizeIn(
@@ -883,7 +918,7 @@ fun CarefluxTaskCard(
                                         )
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
-                                            text = if (isBranchAssigned) "Claim Task" else "Claim (Locked)",
+                                            text = if (isBranchValid) "Claim Task" else "Claim (Locked)",
                                             style = CarefluxTheme.typography.taskStatus,
                                             color = if (canClaim) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
                                             fontWeight = FontWeight.Bold
@@ -895,7 +930,7 @@ fun CarefluxTaskCard(
 
                         // 2. Reassign Button (Only when ASSIGNED)
                         if (effectiveState == OperationTaskState.ASSIGNED && onReassignClick != null) {
-                            val canReassign = isBranchAssigned
+                            val canReassign = isBranchValid
                             Box(
                                 modifier = Modifier
                                     .sizeIn(
@@ -940,7 +975,7 @@ fun CarefluxTaskCard(
 
                         // 3. Escalate Button (When not already Critical)
                         if (onEscalateClick != null && !task.urgency.equals("CRITICAL", ignoreCase = true)) {
-                            val canEscalate = isBranchAssigned
+                            val canEscalate = isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED
                             Box(
                                 modifier = Modifier
                                     .sizeIn(
@@ -986,7 +1021,7 @@ fun CarefluxTaskCard(
                         // 4. Complete / Verify Compliance Button
                         val handleVerify = onVerifyComplianceClick != null || onVerifyClick != null || onCompleteClick != null || onActionClick != null
                         if (handleVerify) {
-                            val canComplete = isBranchAssigned
+                            val canComplete = isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED
                             Box(
                                 modifier = Modifier
                                     .weight(1f)

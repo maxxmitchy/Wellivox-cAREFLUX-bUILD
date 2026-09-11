@@ -2,6 +2,7 @@ package com.example.ui.components.operations
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -355,6 +356,42 @@ fun TaskSlaIndicator(
             fontWeight = if (isOverdue) FontWeight.Bold else FontWeight.Normal,
             color = color
         )
+    }
+}
+
+/**
+ * Task Sync Status Badge: Shows unambiguous indicator when a task mutation is in the local outbox awaiting sync.
+ */
+@Composable
+fun TaskSyncPendingBadge(
+    modifier: Modifier = Modifier,
+    testTag: String = "task_sync_pending_badge"
+) {
+    Box(
+        modifier = modifier
+            .clip(CarefluxTheme.shapes.badge)
+            .background(CarefluxTheme.colors.taskPendingContainer)
+            .border(1.dp, CarefluxTheme.colors.taskPendingBorder, CarefluxTheme.shapes.badge)
+            .padding(horizontal = 6.dp, vertical = 2.5.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.HourglassEmpty,
+                contentDescription = "Pending Sync",
+                tint = CarefluxTheme.colors.taskPending,
+                modifier = Modifier.size(10.dp)
+            )
+            Text(
+                text = "PENDING SYNC",
+                style = CarefluxTheme.typography.taskStatus,
+                color = CarefluxTheme.colors.taskPending,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 
