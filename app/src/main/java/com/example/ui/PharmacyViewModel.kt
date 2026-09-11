@@ -3644,6 +3644,45 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun escalateOperationTask(
+        task: OperationTask,
+        onFinished: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            try {
+                val activeBranch = getActiveBranchId()
+                if (activeBranch.isBlank() || task.branchId != activeBranch) {
+                    onFinished(false, "Cannot escalate task: cross-branch or missing branch lineage. Failing closed.")
+                    return@launch
+                }
+                if (task.isCompleted) {
+                    onFinished(false, "Cannot escalate a completed task.")
+                    return@launch
+                }
+                val newUrgency = when (task.urgency.uppercase()) {
+                    "LOW" -> "Medium"
+                    "MEDIUM", "NORMAL" -> "High"
+                    "HIGH" -> "Critical"
+                    "CRITICAL" -> {
+                        onFinished(false, "Task is already at maximum urgency (Critical).")
+                        return@launch
+                    }
+                    else -> "High"
+                }
+                val updated = task.copy(urgency = newUrgency)
+                updateOperationTaskAndOutboxHelper(updated)
+                logAuditTrail(
+                    action = "ESCALATE_TASK",
+                    details = "Task '${task.title}' urgency escalated from ${task.urgency} to $newUrgency.",
+                    affectedId = task.id.toString()
+                )
+                onFinished(true, "Task urgency escalated to $newUrgency.")
+            } catch (e: Exception) {
+                onFinished(false, "Error escalating task: ${e.message}")
+            }
+        }
+    }
+
     fun escalateOverdueTasks(currentTimeMillis: Long = System.currentTimeMillis()) {
         viewModelScope.launch {
             try {

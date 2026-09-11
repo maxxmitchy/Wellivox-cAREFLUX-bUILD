@@ -14,6 +14,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
@@ -32,8 +34,8 @@ import com.example.data.OperationTask
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.operations.isInventoryWorkflowTask
 import com.example.ui.theme.AppThemeManager
+import com.example.ui.theme.CarefluxTheme
 import com.example.ui.theme.TealPrimary
-import java.util.Locale
 
 /**
  * Compliance Verification Dialog for Operations tasks:
@@ -967,6 +969,247 @@ fun OperationsManagerApprovalDialog(
 }
 
 /**
+ * Dedicated Supervisor Reject Dialog for returning an operations task for correction.
+ */
+@Composable
+fun OperationsRejectDialog(
+    task: OperationTask,
+    viewModel: PharmacyViewModel,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var rejectionReason by remember { mutableStateOf("") }
+    var isSaving by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ThumbDown,
+                    contentDescription = null,
+                    tint = CarefluxTheme.colors.error,
+                    modifier = Modifier.size(24.dp)
+                )
+                Text(
+                    text = "Reject Task Approval",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                Text(
+                    text = "Task: ${task.title}",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Specify the discrepancy, count issue, or documentation deficiency requiring correction before this task can be approved:",
+                    fontSize = 12.sp,
+                    color = CarefluxTheme.colors.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = rejectionReason,
+                    onValueChange = { rejectionReason = it },
+                    label = { Text("Rejection Reason / Required Correction") },
+                    placeholder = { Text("e.g., Physical count mismatch on batch. Re-verify shelf stock.") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth().testTag("input_rejection_reason")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cleanReason = rejectionReason.trim().ifBlank { "Discrepancy identified during review. Physical count and verification re-audit required." }
+                    isSaving = true
+                    viewModel.rejectOperationTaskApproval(task, cleanReason) { success, msg ->
+                        isSaving = false
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        if (success) onDismiss()
+                    }
+                },
+                enabled = !isSaving,
+                colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.error),
+                modifier = Modifier.testTag("btn_confirm_reject")
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                } else {
+                    Text("Reject & Return Task", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isSaving
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+/**
+ * Reassign Dialog to reallocate an assigned task to another staff member.
+ */
+@Composable
+fun OperationsReassignDialog(
+    task: OperationTask,
+    staffList: List<Map<String, Any>>,
+    viewModel: PharmacyViewModel,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val staffOptions = remember(staffList) {
+        staffList.map { s ->
+            val name = s["displayName"]?.toString() ?: s["name"]?.toString() ?: "Staff Pharmacist"
+            val uid = s["uid"]?.toString() ?: s["id"]?.toString() ?: ""
+            val role = s["role"]?.toString() ?: "Staff"
+            Triple(name, uid, role)
+        }
+    }
+    var selectedName by remember(staffOptions) { mutableStateOf(staffOptions.firstOrNull()?.first ?: "") }
+    var selectedUid by remember(staffOptions) { mutableStateOf(staffOptions.firstOrNull()?.second ?: "") }
+    var customName by remember { mutableStateOf("") }
+    var isSaving by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.SwapHoriz,
+                    contentDescription = null,
+                    tint = CarefluxTheme.colors.primary,
+                    modifier = Modifier.size(24.dp)
+                )
+                Text(
+                    text = "Reassign Operational Task",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                Text(
+                    text = "Task: ${task.title}",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Current Assignee: ${task.assignedToName ?: "Unassigned"}",
+                    fontSize = 12.sp,
+                    color = CarefluxTheme.colors.onSurfaceVariant
+                )
+                Text(
+                    text = "Select New Assignee:",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp
+                )
+                if (staffOptions.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        staffOptions.forEach { (name, uid, role) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        selectedName = name
+                                        selectedUid = uid
+                                        customName = ""
+                                    }
+                                    .padding(vertical = 4.dp, horizontal = 6.dp)
+                            ) {
+                                RadioButton(
+                                    selected = selectedName == name && customName.isBlank(),
+                                    onClick = {
+                                        selectedName = name
+                                        selectedUid = uid
+                                        customName = ""
+                                    }
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "$name ($role)",
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selectedName == name) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = customName,
+                    onValueChange = {
+                        customName = it
+                        if (it.isNotBlank()) {
+                            selectedName = it.trim()
+                            selectedUid = ""
+                        }
+                    },
+                    label = { Text("Or Enter Colleague Name") },
+                    placeholder = { Text("e.g., Jane Pharmacist") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("input_reassign_name")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val finalName = if (customName.isNotBlank()) customName.trim() else selectedName
+                    if (finalName.isBlank()) {
+                        Toast.makeText(context, "Please select or enter an assignee name.", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
+                    isSaving = true
+                    viewModel.reassignOperationTask(task, finalName, selectedUid)
+                    Toast.makeText(context, "Task reassigned to $finalName", Toast.LENGTH_SHORT).show()
+                    isSaving = false
+                    onDismiss()
+                },
+                enabled = !isSaving,
+                colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
+                modifier = Modifier.testTag("btn_confirm_reassign")
+            ) {
+                Text("Confirm Reassignment", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isSaving
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+/**
  * 1-Tap Cold-Chain and Refrigerator Temperature Logging Dialog.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -981,26 +1224,23 @@ fun OperationsColdChainDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var selectedUnit by remember { mutableStateOf(initialUnit?.takeIf { it.isNotBlank() }) }
-    var tempVal by remember { mutableStateOf<Float?>(initialTemp) }
-    var tempSliderValue by remember { mutableFloatStateOf(initialTemp ?: 4.0f) }
+    var selectedUnit by remember { mutableStateOf(initialUnit?.takeIf { it.isNotBlank() } ?: "Main Refrigerator") }
+    var tempVal by remember { mutableFloatStateOf(initialTemp ?: 4.2f) }
     var notesText by remember { mutableStateOf("") }
     var doorSealChecked by remember { mutableStateOf(true) }
     var powerChecked by remember { mutableStateOf(true) }
     var isSubmitting by remember { mutableStateOf(false) }
 
-    val isTempSafe = tempVal != null && tempVal!! in 2.0f..8.0f
-    val isTempFreezing = tempVal != null && tempVal!! < 2.0f
+    val isTempSafe = tempVal in 2.0f..8.0f
+    val isTempFreezing = tempVal < 2.0f
 
     val tempStatusColor = when {
-        tempVal == null -> AppThemeManager.slateTextMedium
         isTempSafe -> AppThemeManager.okGreen
         isTempFreezing -> AppThemeManager.pendingOrange
         else -> AppThemeManager.warningRed
     }
 
     val tempStatusLabel = when {
-        tempVal == null -> "UNRECORDED — SELECT STORAGE UNIT & SET TEMPERATURE"
         isTempSafe -> "OPTIMAL COLD-CHAIN RANGE (2°C – 8°C)"
         isTempFreezing -> "FREEZING RISK (< 2.0°C) - RISK OF SPOILAGE"
         else -> "TEMPERATURE EXCURSION (> 8.0°C) - BREACH ALERT"
@@ -1060,7 +1300,7 @@ fun OperationsColdChainDialog(
                                 selectedContainerColor = TealPrimary,
                                 selectedLabelColor = Color.Black
                             ),
-                            modifier = Modifier.height(28.dp).testTag("cold_chain_chip_$unit")
+                            modifier = Modifier.height(28.dp)
                         )
                     }
                 }
@@ -1087,7 +1327,7 @@ fun OperationsColdChainDialog(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = if (tempVal != null) String.format(Locale.getDefault(), "%.1f", tempVal!!) else "--.-",
+                                text = String.format("%.1f", tempVal),
                                 fontSize = 32.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = tempStatusColor
@@ -1102,20 +1342,16 @@ fun OperationsColdChainDialog(
                         }
 
                         Slider(
-                            value = tempSliderValue,
-                            onValueChange = {
-                                val rounded = (kotlin.math.round(it * 10)) / 10.0f
-                                tempSliderValue = rounded
-                                tempVal = rounded
-                            },
+                            value = tempVal,
+                            onValueChange = { tempVal = (kotlin.math.round(it * 10)) / 10.0f },
                             valueRange = 0.0f..15.0f,
                             steps = 149,
                             colors = SliderDefaults.colors(
-                                thumbColor = if (tempVal != null) tempStatusColor else TealPrimary,
-                                activeTrackColor = if (tempVal != null) tempStatusColor else TealPrimary,
+                                thumbColor = tempStatusColor,
+                                activeTrackColor = tempStatusColor,
                                 inactiveTrackColor = AppThemeManager.slateBorderLight
                             ),
-                            modifier = Modifier.fillMaxWidth().testTag("cold_chain_temp_slider")
+                            modifier = Modifier.fillMaxWidth()
                         )
 
                         Row(
@@ -1164,43 +1400,35 @@ fun OperationsColdChainDialog(
             }
         },
         confirmButton = {
-            val canSave = !isSubmitting && tempVal != null && !selectedUnit.isNullOrBlank()
             Button(
                 onClick = {
-                    val recordedTemp = tempVal ?: return@Button
-                    val recordedUnit = selectedUnit ?: return@Button
                     isSubmitting = true
-                    onTempLogged(recordedTemp, recordedUnit)
+                    onTempLogged(tempVal, selectedUnit)
 
                     val coldChainTask = operationTasks.find {
                         !it.isCompleted && (it.title.contains("Cold Chain", ignoreCase = true) || it.title.contains("Fridge", ignoreCase = true))
                     }
                     val userNotes = notesText.ifBlank { "Routine cold chain check verified with digital probe." }
-                    val fullNotes = "Logged ${String.format(Locale.getDefault(), "%.1f", recordedTemp)}°C for $recordedUnit. Door Seal: ${if (doorSealChecked) "OK" else "Issue"}, Power: ${if (powerChecked) "OK" else "Alert"}. $userNotes"
+                    val fullNotes = "Logged ${String.format("%.1f", tempVal)}°C for $selectedUnit. Door Seal: ${if (doorSealChecked) "OK" else "Issue"}, Power: ${if (powerChecked) "OK" else "Alert"}. $userNotes"
 
                     if (coldChainTask != null) {
                         viewModel.verifiablyCompleteOperationTask(
                             task = coldChainTask,
                             notes = fullNotes,
                             channel = "Digital Calibrated Sensor",
-                            patientName = recordedUnit,
+                            patientName = selectedUnit,
                             onFinished = { _, _ -> }
                         )
                     }
 
-                    Toast.makeText(context, "✅ Cold-Chain Logged: ${String.format(Locale.getDefault(), "%.1f", recordedTemp)}°C saved for $recordedUnit!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "✅ Cold-Chain Logged: ${String.format("%.1f", tempVal)}°C saved for $selectedUnit!", Toast.LENGTH_SHORT).show()
                     onDismiss()
                     isSubmitting = false
                 },
-                enabled = canSave,
-                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-                modifier = Modifier.testTag("btn_save_cold_chain")
+                enabled = !isSubmitting,
+                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
             ) {
-                Text(
-                    text = if (tempVal == null || selectedUnit.isNullOrBlank()) "Select Unit & Set Temp" else "Save Cold-Chain Audit Log",
-                    color = Color.Black,
-                    fontWeight = FontWeight.Bold
-                )
+                Text("Save Cold-Chain Audit Log", color = Color.Black, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

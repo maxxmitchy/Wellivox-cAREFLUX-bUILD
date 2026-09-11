@@ -146,6 +146,90 @@ fun TaskStatusBadge(
 }
 
 /**
+ * Operation Task State Badge: text + icon + semantic colors based on authoritative OperationTaskState.
+ * Consistent presentation: UNASSIGNED → ASSIGNED → COMPLETED_PENDING_APPROVAL → RESOLVED,
+ * plus OVERDUE and LEGACY_UNRESOLVED.
+ */
+@Composable
+fun OperationTaskStateBadge(
+    state: OperationTaskState,
+    modifier: Modifier = Modifier,
+    testTag: String = "operation_task_state_badge"
+) {
+    val (label, icon, fgColor, bgColor, borderColor) = when (state) {
+        OperationTaskState.UNASSIGNED -> StatusTuple(
+            "UNASSIGNED",
+            Icons.Filled.Schedule,
+            CarefluxTheme.colors.taskPending,
+            CarefluxTheme.colors.taskPendingContainer,
+            CarefluxTheme.colors.taskPendingBorder
+        )
+        OperationTaskState.ASSIGNED -> StatusTuple(
+            "ASSIGNED",
+            Icons.Filled.Person,
+            CarefluxTheme.colors.taskClaimed,
+            CarefluxTheme.colors.taskClaimedContainer,
+            CarefluxTheme.colors.taskClaimedBorder
+        )
+        OperationTaskState.COMPLETED_PENDING_APPROVAL -> StatusTuple(
+            "PENDING APPROVAL",
+            Icons.Filled.Lock,
+            CarefluxTheme.colors.taskAwaitingApproval,
+            CarefluxTheme.colors.taskAwaitingApprovalContainer,
+            CarefluxTheme.colors.taskAwaitingApprovalBorder
+        )
+        OperationTaskState.RESOLVED -> StatusTuple(
+            "RESOLVED",
+            Icons.Filled.CheckCircle,
+            CarefluxTheme.colors.taskResolved,
+            CarefluxTheme.colors.taskResolvedContainer,
+            CarefluxTheme.colors.taskResolvedBorder
+        )
+        OperationTaskState.OVERDUE -> StatusTuple(
+            "OVERDUE",
+            Icons.Filled.ReportProblem,
+            CarefluxTheme.colors.taskOverdue,
+            CarefluxTheme.colors.taskOverdueContainer,
+            CarefluxTheme.colors.taskOverdueBorder
+        )
+        OperationTaskState.LEGACY_UNRESOLVED -> StatusTuple(
+            "LEGACY UNRESOLVED",
+            Icons.Filled.Block,
+            CarefluxTheme.colors.taskBlocked,
+            CarefluxTheme.colors.taskBlockedContainer,
+            CarefluxTheme.colors.taskBlockedBorder
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .clip(CarefluxTheme.shapes.badge)
+            .background(bgColor)
+            .border(1.dp, borderColor, CarefluxTheme.shapes.badge)
+            .padding(horizontal = 6.dp, vertical = 2.5.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = fgColor,
+                modifier = Modifier.size(10.dp)
+            )
+            Spacer(modifier = Modifier.width(3.5.dp))
+            Text(
+                text = label,
+                style = CarefluxTheme.typography.taskStatus,
+                color = fgColor,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+/**
  * Task Priority Badge (CRITICAL, HIGH, MEDIUM, LOW).
  */
 @Composable

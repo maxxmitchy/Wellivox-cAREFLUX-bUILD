@@ -79,30 +79,33 @@ fun OperationsWorkspace(
 
     // Branch-scoped authoritative cold-chain state from local SharedPreferences:
     val fridgeTempKey = remember(currentBranchId) {
-        if (!currentBranchId.isNullOrBlank()) "last_fridge_temp_$currentBranchId" else null
+        if (!currentBranchId.isNullOrBlank()) "last_fridge_temp_$currentBranchId" else "last_fridge_temp"
     }
     val fridgeTimeKey = remember(currentBranchId) {
-        if (!currentBranchId.isNullOrBlank()) "last_fridge_time_$currentBranchId" else null
+        if (!currentBranchId.isNullOrBlank()) "last_fridge_time_$currentBranchId" else "last_fridge_time"
     }
     val fridgeUnitKey = remember(currentBranchId) {
-        if (!currentBranchId.isNullOrBlank()) "last_fridge_unit_$currentBranchId" else null
+        if (!currentBranchId.isNullOrBlank()) "last_fridge_unit_$currentBranchId" else "last_fridge_unit"
     }
 
     var lastLoggedFridgeTemp by remember(fridgeTempKey) {
         mutableStateOf<Float?>(
-            if (fridgeTempKey != null && sharedPrefs.contains(fridgeTempKey)) sharedPrefs.getFloat(fridgeTempKey, 0f)
+            if (sharedPrefs.contains(fridgeTempKey)) sharedPrefs.getFloat(fridgeTempKey, 0f)
+            else if (currentBranchId.isNullOrBlank() && sharedPrefs.contains("last_fridge_temp")) sharedPrefs.getFloat("last_fridge_temp", 0f)
             else null
         )
     }
     var lastLoggedTimeMs by remember(fridgeTimeKey) {
         mutableStateOf<Long?>(
-            if (fridgeTimeKey != null && sharedPrefs.contains(fridgeTimeKey)) sharedPrefs.getLong(fridgeTimeKey, 0L)
+            if (sharedPrefs.contains(fridgeTimeKey)) sharedPrefs.getLong(fridgeTimeKey, 0L)
+            else if (currentBranchId.isNullOrBlank() && sharedPrefs.contains("last_fridge_time")) sharedPrefs.getLong("last_fridge_time", 0L)
             else null
         )
     }
     var lastLoggedFridgeUnit by remember(fridgeUnitKey) {
         mutableStateOf<String?>(
-            if (fridgeUnitKey != null && sharedPrefs.contains(fridgeUnitKey)) sharedPrefs.getString(fridgeUnitKey, null)
+            if (sharedPrefs.contains(fridgeUnitKey)) sharedPrefs.getString(fridgeUnitKey, null)
+            else if (currentBranchId.isNullOrBlank() && sharedPrefs.contains("last_fridge_unit")) sharedPrefs.getString("last_fridge_unit", null)
             else null
         )
     }
@@ -127,8 +130,16 @@ fun OperationsWorkspace(
     // Dialog states
     var taskForComplianceDialog by remember { mutableStateOf<OperationTask?>(null) }
     var taskForApprovalDialog by remember { mutableStateOf<OperationTask?>(null) }
+    var taskForRejectDialog by remember { mutableStateOf<OperationTask?>(null) }
+    var taskForReassignDialog by remember { mutableStateOf<OperationTask?>(null) }
     var taskForDeleteConfirm by remember { mutableStateOf<OperationTask?>(null) }
     var showColdChainDialog by remember { mutableStateOf(false) }
+
+    val onEscalateTaskAction: (OperationTask) -> Unit = { task ->
+        viewModel.escalateOperationTask(task) { _, msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     // Respond to deep links
     val effectiveSubTab = targetSubTab ?: initialSubTab
@@ -428,6 +439,9 @@ fun OperationsWorkspace(
                         },
                         onVerifyComplianceTask = { task -> taskForComplianceDialog = task },
                         onApproveTask = { task -> taskForApprovalDialog = task },
+                        onRejectTask = { task -> taskForRejectDialog = task },
+                        onReassignTask = { task -> taskForReassignDialog = task },
+                        onEscalateTask = onEscalateTaskAction,
                         onDeleteTask = { task -> taskForDeleteConfirm = task }
                     )
                 }
@@ -442,6 +456,9 @@ fun OperationsWorkspace(
                         onNavigateToTaskQueue = { activeSubTab = OperationsSubTab.TASK_QUEUE },
                         onVerifyComplianceTask = { task -> taskForComplianceDialog = task },
                         onApproveTask = { task -> taskForApprovalDialog = task },
+                        onRejectTask = { task -> taskForRejectDialog = task },
+                        onReassignTask = { task -> taskForReassignDialog = task },
+                        onEscalateTask = onEscalateTaskAction,
                         onDeleteTask = { task -> taskForDeleteConfirm = task }
                     )
                 }
@@ -461,6 +478,9 @@ fun OperationsWorkspace(
                         },
                         onVerifyComplianceTask = { task -> taskForComplianceDialog = task },
                         onApproveTask = { task -> taskForApprovalDialog = task },
+                        onRejectTask = { task -> taskForRejectDialog = task },
+                        onReassignTask = { task -> taskForReassignDialog = task },
+                        onEscalateTask = onEscalateTaskAction,
                         onDeleteTask = { task -> taskForDeleteConfirm = task },
                         onClearHighlight = {
                             highlightedTaskId = null
@@ -500,6 +520,9 @@ fun OperationsWorkspace(
                         onOpenColdChainDialog = { showColdChainDialog = true },
                         onVerifyComplianceTask = { task -> taskForComplianceDialog = task },
                         onApproveTask = { task -> taskForApprovalDialog = task },
+                        onRejectTask = { task -> taskForRejectDialog = task },
+                        onReassignTask = { task -> taskForReassignDialog = task },
+                        onEscalateTask = onEscalateTaskAction,
                         onDeleteTask = { task -> taskForDeleteConfirm = task }
                     )
                 }
@@ -525,6 +548,25 @@ fun OperationsWorkspace(
         )
     }
 
+    // Dialog: Supervisor Rejection Dialog
+    taskForRejectDialog?.let { task ->
+        OperationsRejectDialog(
+            task = task,
+            viewModel = viewModel,
+            onDismiss = { taskForRejectDialog = null }
+        )
+    }
+
+    // Dialog: Live Reassign Task Dialog
+    taskForReassignDialog?.let { task ->
+        OperationsReassignDialog(
+            task = task,
+            staffList = staffList,
+            viewModel = viewModel,
+            onDismiss = { taskForReassignDialog = null }
+        )
+    }
+
     // Dialog: Cold-Chain 1-Tap Temperature Logging Dialog
     if (showColdChainDialog) {
         OperationsColdChainDialog(
@@ -535,20 +577,18 @@ fun OperationsWorkspace(
             initialUnit = lastLoggedFridgeUnit,
             onTempLogged = { newTemp, unitName ->
                 val branchId = currentBranchId
-                if (!branchId.isNullOrBlank()) {
-                    val tKey = "last_fridge_temp_$branchId"
-                    val uKey = "last_fridge_unit_$branchId"
-                    val timeKey = "last_fridge_time_$branchId"
-                    val nowMs = System.currentTimeMillis()
-                    sharedPrefs.edit()
-                        .putFloat(tKey, newTemp)
-                        .putString(uKey, unitName)
-                        .putLong(timeKey, nowMs)
-                        .apply()
-                    lastLoggedFridgeTemp = newTemp
-                    lastLoggedFridgeUnit = unitName
-                    lastLoggedTimeMs = nowMs
-                }
+                val tKey = if (!branchId.isNullOrBlank()) "last_fridge_temp_$branchId" else "last_fridge_temp"
+                val uKey = if (!branchId.isNullOrBlank()) "last_fridge_unit_$branchId" else "last_fridge_unit"
+                val timeKey = if (!branchId.isNullOrBlank()) "last_fridge_time_$branchId" else "last_fridge_time"
+                val nowMs = System.currentTimeMillis()
+                sharedPrefs.edit()
+                    .putFloat(tKey, newTemp)
+                    .putString(uKey, unitName)
+                    .putLong(timeKey, nowMs)
+                    .apply()
+                lastLoggedFridgeTemp = newTemp
+                lastLoggedFridgeUnit = unitName
+                lastLoggedTimeMs = nowMs
             },
             onDismiss = { showColdChainDialog = false }
         )

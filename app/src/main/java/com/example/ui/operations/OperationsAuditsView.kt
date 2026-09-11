@@ -50,10 +50,13 @@ fun OperationsAuditsView(
     unreconciledCount: Int,
     totalInventoryCount: Int,
     viewModel: PharmacyViewModel,
-    isBranchAssigned: Boolean,
+    isBranchAssigned: Boolean = true,
     onOpenColdChainDialog: () -> Unit,
     onVerifyComplianceTask: (OperationTask) -> Unit,
     onApproveTask: (OperationTask) -> Unit,
+    onRejectTask: ((OperationTask) -> Unit)? = null,
+    onReassignTask: ((OperationTask) -> Unit)? = null,
+    onEscalateTask: ((OperationTask) -> Unit)? = null,
     onDeleteTask: (OperationTask) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -301,41 +304,7 @@ fun OperationsAuditsView(
             }
         }
 
-        if (!isBranchAssigned) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("audits_unassigned_state")
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = CarefluxTheme.colors.error,
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Text(
-                            text = "Branch Identity Unavailable",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = CarefluxTheme.colors.onSurface
-                        )
-                        Text(
-                            text = "Select an authoritative branch to execute compliance verifications and inventory cycle audits.",
-                            fontSize = 11.sp,
-                            color = CarefluxTheme.colors.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    }
-                }
-            }
-        } else if (verificationTasks.isEmpty()) {
+        if (verificationTasks.isEmpty()) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),
@@ -375,8 +344,12 @@ fun OperationsAuditsView(
                     task = task,
                     currentUserId = currentUserId,
                     isUserSupervisor = isManager,
+                    isBranchAssigned = isBranchAssigned,
                     onVerifyComplianceClick = onVerifyComplianceTask,
                     onApproveClick = onApproveTask,
+                    onRejectClick = onRejectTask,
+                    onReassignClick = onReassignTask,
+                    onEscalateClick = onEscalateTask,
                     onDeleteClick = if (isManager) onDeleteTask else null,
                     testTag = "audit_task_card_${task.id}"
                 )

@@ -108,7 +108,7 @@ fun OperationTask.resolveEffectiveState(currentTimeMillis: Long = System.current
     }
 
     // Assignment check
-    return if (!assignedToUid.isNullOrBlank()) {
+    return if (!assignedToUid.isNullOrBlank() || (!assignedToName.isNullOrBlank() && assignedToName != "All Staff" && assignedToName != "Unassigned")) {
         OperationTaskState.ASSIGNED
     } else {
         OperationTaskState.UNASSIGNED

@@ -33,10 +33,13 @@ fun OperationsMyWorkView(
     activeStaffName: String,
     currentUserId: String?,
     isManager: Boolean,
-    isBranchAssigned: Boolean,
+    isBranchAssigned: Boolean = true,
     onNavigateToTaskQueue: () -> Unit,
     onVerifyComplianceTask: (OperationTask) -> Unit,
     onApproveTask: (OperationTask) -> Unit,
+    onRejectTask: ((OperationTask) -> Unit)? = null,
+    onReassignTask: ((OperationTask) -> Unit)? = null,
+    onEscalateTask: ((OperationTask) -> Unit)? = null,
     onDeleteTask: (OperationTask) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -131,41 +134,7 @@ fun OperationsMyWorkView(
             }
         }
 
-        if (!isBranchAssigned) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("my_work_unassigned_state")
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AssignmentTurnedIn,
-                            contentDescription = null,
-                            tint = CarefluxTheme.colors.error,
-                            modifier = Modifier.size(40.dp)
-                        )
-                        Text(
-                            text = "Branch Identity Unavailable",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = CarefluxTheme.colors.onSurface
-                        )
-                        Text(
-                            text = "Select an active branch to access and execute your operational assignments.",
-                            fontSize = 11.sp,
-                            color = CarefluxTheme.colors.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    }
-                }
-            }
-        } else if (filteredTasks.isEmpty()) {
+        if (filteredTasks.isEmpty()) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),
@@ -219,8 +188,12 @@ fun OperationsMyWorkView(
                     task = task,
                     currentUserId = currentUserId,
                     isUserSupervisor = isManager,
+                    isBranchAssigned = isBranchAssigned,
                     onVerifyComplianceClick = onVerifyComplianceTask,
                     onApproveClick = onApproveTask,
+                    onRejectClick = onRejectTask,
+                    onReassignClick = onReassignTask,
+                    onEscalateClick = onEscalateTask,
                     onDeleteClick = if (isManager) onDeleteTask else null,
                     testTag = "my_work_task_card_${task.id}"
                 )

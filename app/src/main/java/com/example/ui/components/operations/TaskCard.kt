@@ -23,20 +23,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Rule
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -83,9 +89,10 @@ fun CarefluxTaskCard(
     modifier: Modifier = Modifier,
     currentUserId: String? = null,
     isHighlighted: Boolean = false,
-    isUnassigned: Boolean = task.assignedToUid.isNullOrEmpty(),
+    isUnassigned: Boolean = task.assignedToUid.isNullOrEmpty() && (task.assignedToName.isNullOrBlank() || task.assignedToName == "All Staff" || task.assignedToName == "Unassigned"),
     isTaskBeingClaimed: Boolean = false,
     isUserSupervisor: Boolean = false,
+    isBranchAssigned: Boolean = true,
     displayAssignee: String = task.assignedToName ?: "Unassigned",
     categoryColor: Color? = null,
     onClaimClick: ((OperationTask) -> Unit)? = null,
@@ -93,6 +100,9 @@ fun CarefluxTaskCard(
     onVerifyClick: ((task: OperationTask, verifier: String, channel: String, notes: String) -> Unit)? = null,
     onVerifyComplianceClick: ((OperationTask) -> Unit)? = null,
     onApproveClick: ((OperationTask) -> Unit)? = null,
+    onRejectClick: ((OperationTask) -> Unit)? = null,
+    onReassignClick: ((OperationTask) -> Unit)? = null,
+    onEscalateClick: ((OperationTask) -> Unit)? = null,
     onDeleteClick: ((OperationTask) -> Unit)? = null,
     onActionClick: ((OperationTask) -> Unit)? = null,
     onClearHighlight: (() -> Unit)? = null,
@@ -102,14 +112,16 @@ fun CarefluxTaskCard(
     var showVerificationSheet by remember { mutableStateOf(false) }
     val sdf = remember { SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault()) }
 
+    val effectiveState = task.resolveEffectiveState()
     val status = task.resolveOperationalStatus()
     val priority = resolveTaskPriority(task.urgency)
     val isAssignedToMe = !task.assignedToUid.isNullOrEmpty() && task.assignedToUid == currentUserId
 
     val cardBorderColor = when {
         isHighlighted -> CarefluxTheme.colors.primary
-        status == TaskStatusType.OVERDUE -> CarefluxTheme.colors.taskOverdueBorder
-        status == TaskStatusType.AWAITING_APPROVAL -> CarefluxTheme.colors.taskAwaitingApprovalBorder
+        effectiveState == OperationTaskState.OVERDUE || status == TaskStatusType.OVERDUE -> CarefluxTheme.colors.taskOverdueBorder
+        effectiveState == OperationTaskState.COMPLETED_PENDING_APPROVAL || status == TaskStatusType.AWAITING_APPROVAL -> CarefluxTheme.colors.taskAwaitingApprovalBorder
+        effectiveState == OperationTaskState.LEGACY_UNRESOLVED -> CarefluxTheme.colors.taskBlockedBorder
         status == TaskStatusType.AWAITING_VERIFICATION -> CarefluxTheme.colors.taskAwaitingVerificationBorder
         else -> CarefluxTheme.colors.outline
     }
@@ -206,8 +218,9 @@ fun CarefluxTaskCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.weight(1f, fill = false)
                     ) {
-                        TaskPriorityBadge(priority = priority)
-                        TaskStatusBadge(status = status)
+                        TaskPriorityBadge(priority = priority, testTag = "${testTag}_priority_badge")
+                        TaskStatusBadge(status = status, testTag = "${testTag}_status_badge")
+                        OperationTaskStateBadge(state = effectiveState, testTag = "${testTag}_state_badge")
                         if (!task.category.isNullOrEmpty()) {
                             val catColor = categoryColor ?: CarefluxTheme.colors.primary
                             Box(
@@ -334,6 +347,173 @@ fun CarefluxTaskCard(
                                 color = assigneeFg,
                                 maxLines = 1
                             )
+                        }
+                    }
+                }
+
+                // Branch Unassigned Fail-Closed Notice
+                if (!isBranchAssigned) {
+                    Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(CarefluxTheme.colors.errorContainer.copy(alpha = 0.45f))
+                            .border(BorderStroke(1.dp, CarefluxTheme.colors.errorBorder.copy(alpha = 0.6f)), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .testTag("${testTag}_branch_unassigned_explanation")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Lock,
+                                contentDescription = "Locked",
+                                tint = CarefluxTheme.colors.error,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "Operational actions disabled: active branch selection required (Fail-Closed).",
+                                style = CarefluxTheme.typography.helperText,
+                                color = CarefluxTheme.colors.error,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                // Supervisor Rejection Banner
+                if (task.approvalNotes?.startsWith("REJECTED:") == true) {
+                    Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(CarefluxTheme.colors.errorContainer.copy(alpha = 0.85f))
+                            .border(BorderStroke(1.dp, CarefluxTheme.colors.errorBorder), RoundedCornerShape(6.dp))
+                            .padding(8.dp)
+                            .testTag("${testTag}_rejection_banner")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ErrorOutline,
+                                contentDescription = "Approval Rejected",
+                                tint = CarefluxTheme.colors.error,
+                                modifier = Modifier.size(15.dp).padding(top = 1.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "APPROVAL REJECTED — CORRECTION REQUIRED",
+                                    style = CarefluxTheme.typography.taskStatus,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CarefluxTheme.colors.error
+                                )
+                                val rejectionReasonText = task.approvalNotes.removePrefix("REJECTED:").trim()
+                                if (rejectionReasonText.isNotBlank()) {
+                                    Text(
+                                        text = rejectionReasonText,
+                                        style = CarefluxTheme.typography.bodySecondary,
+                                        color = CarefluxTheme.colors.onErrorContainer,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                                Text(
+                                    text = "Please rectify documentation, adjust physical counts, and resubmit for compliance sign-off.",
+                                    style = CarefluxTheme.typography.helperText,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Inventory Workflow Verification & Reconciliation Requirements Banner
+                if (task.isInventoryWorkflowTask && !task.isCompleted) {
+                    Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(CarefluxTheme.colors.secondaryContainer.copy(alpha = 0.5f))
+                            .border(BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant), RoundedCornerShape(6.dp))
+                            .padding(8.dp)
+                            .testTag("${testTag}_inventory_requirement_banner")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Inventory,
+                                contentDescription = "Inventory Requirement",
+                                tint = CarefluxTheme.colors.primary,
+                                modifier = Modifier.size(15.dp).padding(top = 1.dp)
+                            )
+                            Column {
+                                val reqTitle = when (task.taskType) {
+                                    "CYCLE_COUNT" -> "Physical Cycle Count & Stock Reconciliation Required"
+                                    "EXPIRY_AUDIT" -> "Batch Expiry Audit & FEFO Markdown Required"
+                                    "LOW_STOCK_VERIFICATION" -> "Safety Stock Count Verification Required"
+                                    "INVENTORY_RECONCILE" -> "Discrepancy Investigation & Recount Required"
+                                    "QUARANTINE_ACTION" -> "Quarantine Segregation & Stock Adjustment Required"
+                                    "STOCK_TRANSFER" -> "Physical Stock Transfer Receipt Verification Required"
+                                    else -> "Physical Inventory Reconciliation Required"
+                                }
+                                Text(
+                                    text = reqTitle,
+                                    style = CarefluxTheme.typography.taskStatus,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CarefluxTheme.colors.primary
+                                )
+                                Text(
+                                    text = "Requires authoritative verification: inspect physical shelf stock, record physical counted quantity, and log compliance notes.",
+                                    style = CarefluxTheme.typography.helperText,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Legacy Unresolved Blocked Banner
+                if (effectiveState == OperationTaskState.LEGACY_UNRESOLVED) {
+                    Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(CarefluxTheme.colors.warningContainer.copy(alpha = 0.6f))
+                            .border(BorderStroke(1.dp, CarefluxTheme.colors.warningBorder), RoundedCornerShape(6.dp))
+                            .padding(8.dp)
+                            .testTag("${testTag}_legacy_blocked_banner")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Block,
+                                contentDescription = "Legacy Unresolved",
+                                tint = CarefluxTheme.colors.warning,
+                                modifier = Modifier.size(15.dp).padding(top = 1.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "ACTION BLOCKED: LEGACY UNRESOLVED",
+                                    style = CarefluxTheme.typography.taskStatus,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CarefluxTheme.colors.warning
+                                )
+                                Text(
+                                    text = "This record originated without required audit lineage. Direct operational actions are disabled. Contact branch admin for migration.",
+                                    style = CarefluxTheme.typography.helperText,
+                                    color = CarefluxTheme.colors.onWarningContainer
+                                )
+                            }
                         }
                     }
                 }
@@ -478,42 +658,100 @@ fun CarefluxTaskCard(
                                             maxLines = 1
                                         )
                                     }
-                                    if (isUserSupervisor && onApproveClick != null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .sizeIn(
-                                                    minWidth = CarefluxTheme.spacing.minTouchTarget,
-                                                    minHeight = CarefluxTheme.spacing.minTouchTarget
-                                                )
-                                                .clickable(
-                                                    onClick = { onApproveClick(task) },
-                                                    role = Role.Button,
-                                                    onClickLabel = "Approve Task"
-                                                )
-                                                .testTag("${testTag}_approve_btn"),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier
-                                                    .clip(CarefluxTheme.shapes.button)
-                                                    .background(CarefluxTheme.colors.primary)
-                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Filled.FactCheck,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(13.dp),
-                                                    tint = CarefluxTheme.colors.onPrimary
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(
-                                                    text = "Approve",
-                                                    style = CarefluxTheme.typography.taskStatus,
-                                                    color = CarefluxTheme.colors.onPrimary,
-                                                    fontWeight = FontWeight.Bold
-                                                )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (isUserSupervisor) {
+                                            // Supervisor Reject Button
+                                            if (onRejectClick != null) {
+                                                val canReject = isBranchAssigned
+                                                Box(
+                                                    modifier = Modifier
+                                                        .sizeIn(
+                                                            minWidth = CarefluxTheme.spacing.minTouchTarget,
+                                                            minHeight = CarefluxTheme.spacing.minTouchTarget
+                                                        )
+                                                        .clip(CarefluxTheme.shapes.button)
+                                                        .background(if (canReject) CarefluxTheme.colors.errorContainer else CarefluxTheme.colors.surfaceVariant)
+                                                        .clickable(
+                                                            enabled = canReject,
+                                                            onClick = { onRejectClick(task) },
+                                                            role = Role.Button,
+                                                            onClickLabel = "Reject Task"
+                                                        )
+                                                        .testTag("${testTag}_reject_btn"),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.ThumbDown,
+                                                            contentDescription = "Reject",
+                                                            modifier = Modifier.size(13.dp),
+                                                            tint = if (canReject) CarefluxTheme.colors.error else CarefluxTheme.colors.onSurfaceVariant
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text(
+                                                            text = "Reject",
+                                                            style = CarefluxTheme.typography.taskStatus,
+                                                            color = if (canReject) CarefluxTheme.colors.error else CarefluxTheme.colors.onSurfaceVariant,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                }
                                             }
+
+                                            // Supervisor Approve Button
+                                            if (onApproveClick != null) {
+                                                val canApprove = isBranchAssigned
+                                                Box(
+                                                    modifier = Modifier
+                                                        .sizeIn(
+                                                            minWidth = CarefluxTheme.spacing.minTouchTarget,
+                                                            minHeight = CarefluxTheme.spacing.minTouchTarget
+                                                        )
+                                                        .clip(CarefluxTheme.shapes.button)
+                                                        .background(if (canApprove) CarefluxTheme.colors.primary else CarefluxTheme.colors.surfaceVariant)
+                                                        .clickable(
+                                                            enabled = canApprove,
+                                                            onClick = { onApproveClick(task) },
+                                                            role = Role.Button,
+                                                            onClickLabel = "Approve Task"
+                                                        )
+                                                        .testTag("${testTag}_approve_btn"),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.AutoMirrored.Filled.FactCheck,
+                                                            contentDescription = "Approve",
+                                                            modifier = Modifier.size(13.dp),
+                                                            tint = if (canApprove) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text(
+                                                            text = "Approve",
+                                                            style = CarefluxTheme.typography.taskStatus,
+                                                            color = if (canApprove) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            // Non-supervisor explanation
+                                            Text(
+                                                text = "Supervisor role required",
+                                                style = CarefluxTheme.typography.helperText,
+                                                color = CarefluxTheme.colors.onSurfaceVariant,
+                                                modifier = Modifier.testTag("${testTag}_approve_disabled_explanation")
+                                            )
                                         }
                                     }
                                 }
@@ -582,16 +820,22 @@ fun CarefluxTaskCard(
                     }
                 }
 
-                // Contextual Operational Actions (when not completed)
-                if (!task.isCompleted) {
+                // Contextual Operational Actions (when not completed and not awaiting approval)
+                val canShowOperationalActions = !task.isCompleted &&
+                        effectiveState != OperationTaskState.COMPLETED_PENDING_APPROVAL &&
+                        effectiveState != OperationTaskState.RESOLVED &&
+                        effectiveState != OperationTaskState.LEGACY_UNRESOLVED
+
+                if (canShowOperationalActions) {
                     Spacer(modifier = Modifier.height(CarefluxTheme.spacing.sm))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        // Claim Task Button
-                        if (isUnassigned && onClaimClick != null) {
+                        // 1. Claim Task Button (Only when UNASSIGNED)
+                        if (effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null) {
+                            val canClaim = isBranchAssigned && !isTaskBeingClaimed
                             Box(
                                 modifier = Modifier
                                     .sizeIn(
@@ -599,7 +843,7 @@ fun CarefluxTaskCard(
                                         minHeight = CarefluxTheme.spacing.minTouchTarget
                                     )
                                     .clickable(
-                                        enabled = !isTaskBeingClaimed,
+                                        enabled = canClaim,
                                         onClick = { onClaimClick(task) },
                                         role = Role.Button,
                                         onClickLabel = "Claim Task"
@@ -612,8 +856,8 @@ fun CarefluxTaskCard(
                                     modifier = Modifier
                                         .clip(CarefluxTheme.shapes.chipPill)
                                         .background(
-                                            if (!isTaskBeingClaimed) CarefluxTheme.colors.primary
-                                            else CarefluxTheme.colors.primary.copy(alpha = 0.6f)
+                                            if (canClaim) CarefluxTheme.colors.primary
+                                            else CarefluxTheme.colors.surfaceVariant
                                         )
                                         .padding(horizontal = 12.dp, vertical = 7.dp)
                                 ) {
@@ -634,14 +878,14 @@ fun CarefluxTaskCard(
                                         Icon(
                                             imageVector = Icons.Filled.Handshake,
                                             contentDescription = null,
-                                            tint = CarefluxTheme.colors.onPrimary,
+                                            tint = if (canClaim) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
-                                            text = "Claim Task",
+                                            text = if (isBranchAssigned) "Claim Task" else "Claim (Locked)",
                                             style = CarefluxTheme.typography.taskStatus,
-                                            color = CarefluxTheme.colors.onPrimary,
+                                            color = if (canClaim) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -649,14 +893,106 @@ fun CarefluxTaskCard(
                             }
                         }
 
-                        // Complete / Verify Compliance Button
+                        // 2. Reassign Button (Only when ASSIGNED)
+                        if (effectiveState == OperationTaskState.ASSIGNED && onReassignClick != null) {
+                            val canReassign = isBranchAssigned
+                            Box(
+                                modifier = Modifier
+                                    .sizeIn(
+                                        minWidth = CarefluxTheme.spacing.minTouchTarget,
+                                        minHeight = CarefluxTheme.spacing.minTouchTarget
+                                    )
+                                    .clickable(
+                                        enabled = canReassign,
+                                        onClick = { onReassignClick(task) },
+                                        role = Role.Button,
+                                        onClickLabel = "Reassign Task"
+                                    )
+                                    .testTag("${testTag}_reassign_btn"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clip(CarefluxTheme.shapes.chipPill)
+                                        .background(
+                                            if (canReassign) CarefluxTheme.colors.secondaryContainer
+                                            else CarefluxTheme.colors.surfaceVariant
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.SwapHoriz,
+                                        contentDescription = "Reassign",
+                                        tint = if (canReassign) CarefluxTheme.colors.onSecondaryContainer else CarefluxTheme.colors.onSurfaceVariant,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Reassign",
+                                        style = CarefluxTheme.typography.taskStatus,
+                                        color = if (canReassign) CarefluxTheme.colors.onSecondaryContainer else CarefluxTheme.colors.onSurfaceVariant,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        // 3. Escalate Button (When not already Critical)
+                        if (onEscalateClick != null && !task.urgency.equals("CRITICAL", ignoreCase = true)) {
+                            val canEscalate = isBranchAssigned
+                            Box(
+                                modifier = Modifier
+                                    .sizeIn(
+                                        minWidth = CarefluxTheme.spacing.minTouchTarget,
+                                        minHeight = CarefluxTheme.spacing.minTouchTarget
+                                    )
+                                    .clickable(
+                                        enabled = canEscalate,
+                                        onClick = { onEscalateClick(task) },
+                                        role = Role.Button,
+                                        onClickLabel = "Escalate Urgency"
+                                    )
+                                    .testTag("${testTag}_escalate_btn"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clip(CarefluxTheme.shapes.chipPill)
+                                        .background(
+                                            if (canEscalate) CarefluxTheme.colors.warningContainer
+                                            else CarefluxTheme.colors.surfaceVariant
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.TrendingUp,
+                                        contentDescription = "Escalate",
+                                        tint = if (canEscalate) CarefluxTheme.colors.warning else CarefluxTheme.colors.onSurfaceVariant,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Escalate",
+                                        style = CarefluxTheme.typography.taskStatus,
+                                        color = if (canEscalate) CarefluxTheme.colors.warning else CarefluxTheme.colors.onSurfaceVariant,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        // 4. Complete / Verify Compliance Button
                         val handleVerify = onVerifyComplianceClick != null || onVerifyClick != null || onCompleteClick != null || onActionClick != null
                         if (handleVerify) {
+                            val canComplete = isBranchAssigned
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
                                     .clickable(
+                                        enabled = canComplete,
                                         onClick = {
                                             when {
                                                 onVerifyComplianceClick != null -> onVerifyComplianceClick(task)
@@ -677,20 +1013,28 @@ fun CarefluxTaskCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(CarefluxTheme.shapes.chipPill)
-                                        .background(CarefluxTheme.colors.success)
+                                        .background(
+                                            if (canComplete) CarefluxTheme.colors.success
+                                            else CarefluxTheme.colors.surfaceVariant
+                                        )
                                         .padding(horizontal = 14.dp, vertical = 8.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.CheckCircle,
                                         contentDescription = null,
-                                        tint = CarefluxTheme.colors.onPrimary,
+                                        tint = if (canComplete) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
+                                    val actionLabel = when {
+                                        task.isInventoryWorkflowTask -> "Verify & Reconcile"
+                                        onVerifyComplianceClick != null || onVerifyClick != null -> "Complete with Compliance"
+                                        else -> "Complete Task"
+                                    }
                                     Text(
-                                        text = if (onVerifyComplianceClick != null || onVerifyClick != null) "Complete with Compliance" else "Complete Task",
+                                        text = actionLabel,
                                         style = CarefluxTheme.typography.buttonLabel,
-                                        color = CarefluxTheme.colors.onPrimary,
+                                        color = if (canComplete) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1
                                     )
