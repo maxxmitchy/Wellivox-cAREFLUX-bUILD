@@ -39,7 +39,7 @@ fun OperationsExceptionsView(
     tasks: List<OperationTask>,
     lastColdChainTemp: Float?,
     lastColdChainUnit: String?,
-    isBranchAssigned: Boolean = true,
+    isBranchAssigned: Boolean,
     onOpenColdChainDialog: () -> Unit,
     onClaimTask: (OperationTask) -> Unit,
     onVerifyComplianceTask: (OperationTask) -> Unit,

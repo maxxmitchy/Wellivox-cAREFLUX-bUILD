@@ -56,7 +56,7 @@ fun OperationsOverviewView(
     reconciledRatio: Float,
     unreconciledCount: Int,
     totalInventoryCount: Int = 0,
-    isBranchAssigned: Boolean = true,
+    isBranchAssigned: Boolean,
     onNavigateToSubTab: (OperationsSubTab) -> Unit,
     onOpenColdChainDialog: () -> Unit,
     onTriggerAuditTasks: () -> Unit,
@@ -397,7 +397,41 @@ fun OperationsOverviewView(
             }
         }
 
-        if (urgentItems.isEmpty()) {
+        if (!isBranchAssigned) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("overview_unassigned_state")
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = CarefluxTheme.colors.error,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Text(
+                            text = "Branch Identity Unavailable",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        Text(
+                            text = "Select an authoritative branch to view active operations and triage priority exceptions.",
+                            fontSize = 11.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            }
+        } else if (urgentItems.isEmpty()) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),

@@ -33,7 +33,7 @@ fun OperationsMyWorkView(
     activeStaffName: String,
     currentUserId: String?,
     isManager: Boolean,
-    isBranchAssigned: Boolean = true,
+    isBranchAssigned: Boolean,
     onNavigateToTaskQueue: () -> Unit,
     onVerifyComplianceTask: (OperationTask) -> Unit,
     onApproveTask: (OperationTask) -> Unit,
@@ -131,7 +131,41 @@ fun OperationsMyWorkView(
             }
         }
 
-        if (filteredTasks.isEmpty()) {
+        if (!isBranchAssigned) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("my_work_unassigned_state")
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AssignmentTurnedIn,
+                            contentDescription = null,
+                            tint = CarefluxTheme.colors.error,
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Text(
+                            text = "Branch Identity Unavailable",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        Text(
+                            text = "Select an active branch to access and execute your operational assignments.",
+                            fontSize = 11.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            }
+        } else if (filteredTasks.isEmpty()) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),

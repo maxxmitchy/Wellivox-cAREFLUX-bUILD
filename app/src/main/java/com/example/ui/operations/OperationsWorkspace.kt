@@ -79,33 +79,30 @@ fun OperationsWorkspace(
 
     // Branch-scoped authoritative cold-chain state from local SharedPreferences:
     val fridgeTempKey = remember(currentBranchId) {
-        if (!currentBranchId.isNullOrBlank()) "last_fridge_temp_$currentBranchId" else "last_fridge_temp"
+        if (!currentBranchId.isNullOrBlank()) "last_fridge_temp_$currentBranchId" else null
     }
     val fridgeTimeKey = remember(currentBranchId) {
-        if (!currentBranchId.isNullOrBlank()) "last_fridge_time_$currentBranchId" else "last_fridge_time"
+        if (!currentBranchId.isNullOrBlank()) "last_fridge_time_$currentBranchId" else null
     }
     val fridgeUnitKey = remember(currentBranchId) {
-        if (!currentBranchId.isNullOrBlank()) "last_fridge_unit_$currentBranchId" else "last_fridge_unit"
+        if (!currentBranchId.isNullOrBlank()) "last_fridge_unit_$currentBranchId" else null
     }
 
     var lastLoggedFridgeTemp by remember(fridgeTempKey) {
         mutableStateOf<Float?>(
-            if (sharedPrefs.contains(fridgeTempKey)) sharedPrefs.getFloat(fridgeTempKey, 0f)
-            else if (currentBranchId.isNullOrBlank() && sharedPrefs.contains("last_fridge_temp")) sharedPrefs.getFloat("last_fridge_temp", 0f)
+            if (fridgeTempKey != null && sharedPrefs.contains(fridgeTempKey)) sharedPrefs.getFloat(fridgeTempKey, 0f)
             else null
         )
     }
     var lastLoggedTimeMs by remember(fridgeTimeKey) {
         mutableStateOf<Long?>(
-            if (sharedPrefs.contains(fridgeTimeKey)) sharedPrefs.getLong(fridgeTimeKey, 0L)
-            else if (currentBranchId.isNullOrBlank() && sharedPrefs.contains("last_fridge_time")) sharedPrefs.getLong("last_fridge_time", 0L)
+            if (fridgeTimeKey != null && sharedPrefs.contains(fridgeTimeKey)) sharedPrefs.getLong(fridgeTimeKey, 0L)
             else null
         )
     }
     var lastLoggedFridgeUnit by remember(fridgeUnitKey) {
         mutableStateOf<String?>(
-            if (sharedPrefs.contains(fridgeUnitKey)) sharedPrefs.getString(fridgeUnitKey, null)
-            else if (currentBranchId.isNullOrBlank() && sharedPrefs.contains("last_fridge_unit")) sharedPrefs.getString("last_fridge_unit", null)
+            if (fridgeUnitKey != null && sharedPrefs.contains(fridgeUnitKey)) sharedPrefs.getString(fridgeUnitKey, null)
             else null
         )
     }
@@ -538,18 +535,20 @@ fun OperationsWorkspace(
             initialUnit = lastLoggedFridgeUnit,
             onTempLogged = { newTemp, unitName ->
                 val branchId = currentBranchId
-                val tKey = if (!branchId.isNullOrBlank()) "last_fridge_temp_$branchId" else "last_fridge_temp"
-                val uKey = if (!branchId.isNullOrBlank()) "last_fridge_unit_$branchId" else "last_fridge_unit"
-                val timeKey = if (!branchId.isNullOrBlank()) "last_fridge_time_$branchId" else "last_fridge_time"
-                val nowMs = System.currentTimeMillis()
-                sharedPrefs.edit()
-                    .putFloat(tKey, newTemp)
-                    .putString(uKey, unitName)
-                    .putLong(timeKey, nowMs)
-                    .apply()
-                lastLoggedFridgeTemp = newTemp
-                lastLoggedFridgeUnit = unitName
-                lastLoggedTimeMs = nowMs
+                if (!branchId.isNullOrBlank()) {
+                    val tKey = "last_fridge_temp_$branchId"
+                    val uKey = "last_fridge_unit_$branchId"
+                    val timeKey = "last_fridge_time_$branchId"
+                    val nowMs = System.currentTimeMillis()
+                    sharedPrefs.edit()
+                        .putFloat(tKey, newTemp)
+                        .putString(uKey, unitName)
+                        .putLong(timeKey, nowMs)
+                        .apply()
+                    lastLoggedFridgeTemp = newTemp
+                    lastLoggedFridgeUnit = unitName
+                    lastLoggedTimeMs = nowMs
+                }
             },
             onDismiss = { showColdChainDialog = false }
         )

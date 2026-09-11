@@ -33,6 +33,7 @@ import com.example.ui.PharmacyViewModel
 import com.example.ui.components.operations.isInventoryWorkflowTask
 import com.example.ui.theme.AppThemeManager
 import com.example.ui.theme.TealPrimary
+import java.util.Locale
 
 /**
  * Compliance Verification Dialog for Operations tasks:
@@ -980,23 +981,26 @@ fun OperationsColdChainDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var selectedUnit by remember { mutableStateOf(initialUnit?.takeIf { it.isNotBlank() } ?: "Main Refrigerator") }
-    var tempVal by remember { mutableFloatStateOf(initialTemp ?: 4.2f) }
+    var selectedUnit by remember { mutableStateOf(initialUnit?.takeIf { it.isNotBlank() }) }
+    var tempVal by remember { mutableStateOf<Float?>(initialTemp) }
+    var tempSliderValue by remember { mutableFloatStateOf(initialTemp ?: 4.0f) }
     var notesText by remember { mutableStateOf("") }
     var doorSealChecked by remember { mutableStateOf(true) }
     var powerChecked by remember { mutableStateOf(true) }
     var isSubmitting by remember { mutableStateOf(false) }
 
-    val isTempSafe = tempVal in 2.0f..8.0f
-    val isTempFreezing = tempVal < 2.0f
+    val isTempSafe = tempVal != null && tempVal!! in 2.0f..8.0f
+    val isTempFreezing = tempVal != null && tempVal!! < 2.0f
 
     val tempStatusColor = when {
+        tempVal == null -> AppThemeManager.slateTextMedium
         isTempSafe -> AppThemeManager.okGreen
         isTempFreezing -> AppThemeManager.pendingOrange
         else -> AppThemeManager.warningRed
     }
 
     val tempStatusLabel = when {
+        tempVal == null -> "UNRECORDED — SELECT STORAGE UNIT & SET TEMPERATURE"
         isTempSafe -> "OPTIMAL COLD-CHAIN RANGE (2°C – 8°C)"
         isTempFreezing -> "FREEZING RISK (< 2.0°C) - RISK OF SPOILAGE"
         else -> "TEMPERATURE EXCURSION (> 8.0°C) - BREACH ALERT"
@@ -1056,7 +1060,7 @@ fun OperationsColdChainDialog(
                                 selectedContainerColor = TealPrimary,
                                 selectedLabelColor = Color.Black
                             ),
-                            modifier = Modifier.height(28.dp)
+                            modifier = Modifier.height(28.dp).testTag("cold_chain_chip_$unit")
                         )
                     }
                 }
@@ -1083,7 +1087,7 @@ fun OperationsColdChainDialog(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = String.format("%.1f", tempVal),
+                                text = if (tempVal != null) String.format(Locale.getDefault(), "%.1f", tempVal!!) else "--.-",
                                 fontSize = 32.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = tempStatusColor
@@ -1098,16 +1102,20 @@ fun OperationsColdChainDialog(
                         }
 
                         Slider(
-                            value = tempVal,
-                            onValueChange = { tempVal = (kotlin.math.round(it * 10)) / 10.0f },
+                            value = tempSliderValue,
+                            onValueChange = {
+                                val rounded = (kotlin.math.round(it * 10)) / 10.0f
+                                tempSliderValue = rounded
+                                tempVal = rounded
+                            },
                             valueRange = 0.0f..15.0f,
                             steps = 149,
                             colors = SliderDefaults.colors(
-                                thumbColor = tempStatusColor,
-                                activeTrackColor = tempStatusColor,
+                                thumbColor = if (tempVal != null) tempStatusColor else TealPrimary,
+                                activeTrackColor = if (tempVal != null) tempStatusColor else TealPrimary,
                                 inactiveTrackColor = AppThemeManager.slateBorderLight
                             ),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().testTag("cold_chain_temp_slider")
                         )
 
                         Row(
@@ -1156,35 +1164,43 @@ fun OperationsColdChainDialog(
             }
         },
         confirmButton = {
+            val canSave = !isSubmitting && tempVal != null && !selectedUnit.isNullOrBlank()
             Button(
                 onClick = {
+                    val recordedTemp = tempVal ?: return@Button
+                    val recordedUnit = selectedUnit ?: return@Button
                     isSubmitting = true
-                    onTempLogged(tempVal, selectedUnit)
+                    onTempLogged(recordedTemp, recordedUnit)
 
                     val coldChainTask = operationTasks.find {
                         !it.isCompleted && (it.title.contains("Cold Chain", ignoreCase = true) || it.title.contains("Fridge", ignoreCase = true))
                     }
                     val userNotes = notesText.ifBlank { "Routine cold chain check verified with digital probe." }
-                    val fullNotes = "Logged ${String.format("%.1f", tempVal)}°C for $selectedUnit. Door Seal: ${if (doorSealChecked) "OK" else "Issue"}, Power: ${if (powerChecked) "OK" else "Alert"}. $userNotes"
+                    val fullNotes = "Logged ${String.format(Locale.getDefault(), "%.1f", recordedTemp)}°C for $recordedUnit. Door Seal: ${if (doorSealChecked) "OK" else "Issue"}, Power: ${if (powerChecked) "OK" else "Alert"}. $userNotes"
 
                     if (coldChainTask != null) {
                         viewModel.verifiablyCompleteOperationTask(
                             task = coldChainTask,
                             notes = fullNotes,
                             channel = "Digital Calibrated Sensor",
-                            patientName = selectedUnit,
+                            patientName = recordedUnit,
                             onFinished = { _, _ -> }
                         )
                     }
 
-                    Toast.makeText(context, "✅ Cold-Chain Logged: ${String.format("%.1f", tempVal)}°C saved for $selectedUnit!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "✅ Cold-Chain Logged: ${String.format(Locale.getDefault(), "%.1f", recordedTemp)}°C saved for $recordedUnit!", Toast.LENGTH_SHORT).show()
                     onDismiss()
                     isSubmitting = false
                 },
-                enabled = !isSubmitting,
-                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
+                enabled = canSave,
+                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                modifier = Modifier.testTag("btn_save_cold_chain")
             ) {
-                Text("Save Cold-Chain Audit Log", color = Color.Black, fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (tempVal == null || selectedUnit.isNullOrBlank()) "Select Unit & Set Temp" else "Save Cold-Chain Audit Log",
+                    color = Color.Black,
+                    fontWeight = FontWeight.Bold
+                )
             }
         },
         dismissButton = {

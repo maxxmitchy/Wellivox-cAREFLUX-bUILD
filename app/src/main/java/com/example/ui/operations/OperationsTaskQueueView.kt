@@ -51,7 +51,7 @@ fun OperationsTaskQueueView(
     staffList: List<Map<String, Any>>,
     highlightTaskId: Long?,
     viewModel: PharmacyViewModel,
-    isBranchAssigned: Boolean = true,
+    isBranchAssigned: Boolean,
     onClaimTask: (OperationTask) -> Unit,
     onVerifyComplianceTask: (OperationTask) -> Unit,
     onApproveTask: (OperationTask) -> Unit,
@@ -553,7 +553,41 @@ fun OperationsTaskQueueView(
         }
 
         // --- 3. Task List Content ---
-        if (sortedTasks.isEmpty()) {
+        if (!isBranchAssigned) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).testTag("task_queue_unassigned_state")
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = CarefluxTheme.colors.error,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Text(
+                            text = "Branch Identity Unavailable",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        Text(
+                            text = "Select an active branch to dispatch and manage operational task queues.",
+                            fontSize = 11.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            }
+        } else if (sortedTasks.isEmpty()) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),
