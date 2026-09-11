@@ -43,13 +43,14 @@ fun OperationsAuditsView(
     tasks: List<OperationTask>,
     currentUserId: String?,
     isManager: Boolean,
-    lastColdChainTemp: Float,
-    lastColdChainUnit: String,
-    lastColdChainTimeMs: Long,
+    lastColdChainTemp: Float?,
+    lastColdChainUnit: String?,
+    lastColdChainTimeMs: Long?,
     reconciledRatio: Float,
     unreconciledCount: Int,
     totalInventoryCount: Int,
     viewModel: PharmacyViewModel,
+    isBranchAssigned: Boolean = true,
     onOpenColdChainDialog: () -> Unit,
     onVerifyComplianceTask: (OperationTask) -> Unit,
     onApproveTask: (OperationTask) -> Unit,
@@ -61,12 +62,19 @@ fun OperationsAuditsView(
         tasks.filter { !it.isCompleted && (it.requiresVerification || it.taskType == "EXPIRY_AUDIT" || it.taskType == "INVENTORY_RECONCILE") }
     }
 
-    val isColdChainSafe = lastColdChainTemp in 2.0f..8.0f
-    val isTargetMet = reconciledRatio >= 0.80f
-    val progressColor = if (isTargetMet) AppThemeManager.okGreen else Color(0xFFF59E0B)
+    val isColdChainSafe = lastColdChainTemp != null && lastColdChainTemp in 2.0f..8.0f
+    val isColdChainExcursion = lastColdChainTemp != null && (lastColdChainTemp > 8.0f || lastColdChainTemp < 2.0f)
+    val isTargetMet = totalInventoryCount > 0 && reconciledRatio >= 0.80f
+    val progressColor = when {
+        totalInventoryCount == 0 -> CarefluxTheme.colors.onSurfaceVariant
+        isTargetMet -> AppThemeManager.okGreen
+        else -> Color(0xFFF59E0B)
+    }
 
     val ratioPct = (reconciledRatio * 100).toInt()
-    val ratioFormatted = if (reconciledRatio > 0f && (reconciledRatio * 100f) < 1.0f) {
+    val ratioFormatted = if (totalInventoryCount == 0) {
+        "N/A"
+    } else if (reconciledRatio > 0f && (reconciledRatio * 100f) < 1.0f) {
         String.format(Locale.US, "%.1f%%", reconciledRatio * 100f)
     } else {
         "$ratioPct%"
@@ -119,7 +127,11 @@ fun OperationsAuditsView(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = if (isTargetMet) "Target Met (≥80% Reconciled)" else "Action Needed (<80% Target)",
+                                    text = when {
+                                        totalInventoryCount == 0 -> "No inventory cataloged"
+                                        isTargetMet -> "Target Met (≥80% Reconciled)"
+                                        else -> "Action Needed (<80% Target)"
+                                    },
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = progressColor
@@ -132,7 +144,7 @@ fun OperationsAuditsView(
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Text(
-                                text = "$ratioFormatted / 80%",
+                                text = if (totalInventoryCount == 0) "0 Items" else "$ratioFormatted / 80%",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = progressColor,
@@ -144,7 +156,7 @@ fun OperationsAuditsView(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     LinearProgressIndicator(
-                        progress = { reconciledRatio.coerceIn(0f, 1f) },
+                        progress = { if (totalInventoryCount == 0) 0f else reconciledRatio.coerceIn(0f, 1f) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp)
@@ -162,12 +174,12 @@ fun OperationsAuditsView(
                     ) {
                         val verifiedCount = (totalInventoryCount - unreconciledCount).coerceAtLeast(0)
                         Text(
-                            text = "$verifiedCount of $totalInventoryCount items count-verified in last 14 days",
+                            text = if (totalInventoryCount == 0) "No cataloged inventory in this branch" else "$verifiedCount of $totalInventoryCount items count-verified in last 14 days",
                             fontSize = 10.sp,
                             color = CarefluxTheme.colors.onSurfaceVariant
                         )
 
-                        if (unreconciledCount > 0) {
+                        if (unreconciledCount > 0 && isBranchAssigned) {
                             CarefluxButton(
                                 text = "Generate Audit Tasks",
                                 onClick = {
@@ -223,15 +235,26 @@ fun OperationsAuditsView(
                             }
                         }
 
+                        val badgeBg = when {
+                            isColdChainSafe -> AppThemeManager.okGreen.copy(alpha = 0.15f)
+                            isColdChainExcursion -> CarefluxTheme.colors.error.copy(alpha = 0.15f)
+                            else -> CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f)
+                        }
+                        val badgeColor = when {
+                            isColdChainSafe -> AppThemeManager.okGreen
+                            isColdChainExcursion -> CarefluxTheme.colors.error
+                            else -> CarefluxTheme.colors.onSurfaceVariant
+                        }
+
                         Surface(
-                            color = if (isColdChainSafe) AppThemeManager.okGreen.copy(alpha = 0.15f) else CarefluxTheme.colors.error.copy(alpha = 0.15f),
+                            color = badgeBg,
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Text(
-                                text = String.format(Locale.getDefault(), "%.1f°C", lastColdChainTemp),
+                                text = if (lastColdChainTemp != null) String.format(Locale.getDefault(), "%.1f°C", lastColdChainTemp) else "--.-°C",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isColdChainSafe) AppThemeManager.okGreen else CarefluxTheme.colors.error,
+                                color = badgeColor,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -245,7 +268,7 @@ fun OperationsAuditsView(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Unit: $lastColdChainUnit",
+                            text = lastColdChainUnit?.takeIf { it.isNotBlank() }?.let { "Unit: $it" } ?: if (lastColdChainTemp != null) "Cold Storage Unit" else "No reading recorded",
                             fontSize = 11.sp,
                             color = CarefluxTheme.colors.onSurfaceVariant
                         )

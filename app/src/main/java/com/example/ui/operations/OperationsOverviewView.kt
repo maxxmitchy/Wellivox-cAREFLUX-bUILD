@@ -50,11 +50,13 @@ fun OperationsOverviewView(
     activeStaffName: String,
     currentUserId: String?,
     isManager: Boolean,
-    lastColdChainTemp: Float,
-    lastColdChainUnit: String,
-    lastColdChainTimeMs: Long,
+    lastColdChainTemp: Float?,
+    lastColdChainUnit: String?,
+    lastColdChainTimeMs: Long?,
     reconciledRatio: Float,
     unreconciledCount: Int,
+    totalInventoryCount: Int = 0,
+    isBranchAssigned: Boolean = true,
     onNavigateToSubTab: (OperationsSubTab) -> Unit,
     onOpenColdChainDialog: () -> Unit,
     onTriggerAuditTasks: () -> Unit,
@@ -90,8 +92,8 @@ fun OperationsOverviewView(
         openTasks.filter { it.urgency.equals("CRITICAL", ignoreCase = true) || it.urgency.equals("HIGH", ignoreCase = true) }
     }
 
-    val isColdChainSafe = lastColdChainTemp in 2.0f..8.0f
-    val isColdChainExcursion = lastColdChainTemp > 8.0f || lastColdChainTemp < 2.0f
+    val isColdChainSafe = lastColdChainTemp != null && lastColdChainTemp in 2.0f..8.0f
+    val isColdChainExcursion = lastColdChainTemp != null && (lastColdChainTemp > 8.0f || lastColdChainTemp < 2.0f)
 
     val urgentItems = remember(criticalTasks, overdueTasks, awaitingApprovalTasks) {
         (criticalTasks + overdueTasks + awaitingApprovalTasks).distinctBy { it.id }.take(5)
@@ -127,14 +129,14 @@ fun OperationsOverviewView(
                                 letterSpacing = 1.sp
                             )
                             Text(
-                                text = if (criticalTasks.isNotEmpty() || overdueTasks.isNotEmpty()) {
-                                    "${criticalTasks.size + overdueTasks.size} issues requiring attention"
-                                } else {
-                                    "All operational nodes nominal"
+                                text = when {
+                                    !isBranchAssigned -> "Select an authoritative branch"
+                                    criticalTasks.isNotEmpty() || overdueTasks.isNotEmpty() -> "${criticalTasks.size + overdueTasks.size} issues requiring attention"
+                                    else -> "All operational nodes nominal"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = if (criticalTasks.isNotEmpty() || overdueTasks.isNotEmpty()) {
+                                color = if (!isBranchAssigned || criticalTasks.isNotEmpty() || overdueTasks.isNotEmpty()) {
                                     CarefluxTheme.colors.error
                                 } else {
                                     CarefluxTheme.colors.onSurface
@@ -144,9 +146,10 @@ fun OperationsOverviewView(
 
                         // Operational Health Badge
                         val healthColor = when {
+                            !isBranchAssigned -> CarefluxTheme.colors.error
                             criticalTasks.isNotEmpty() || overdueTasks.isNotEmpty() || isColdChainExcursion -> CarefluxTheme.colors.error
                             openTasks.isNotEmpty() -> CarefluxTheme.colors.warning
-                            else -> CarefluxTheme.colors.primary
+                            else -> AppThemeManager.okGreen
                         }
                         Box(
                             modifier = Modifier
@@ -157,6 +160,7 @@ fun OperationsOverviewView(
                         ) {
                             Text(
                                 text = when {
+                                    !isBranchAssigned -> "UNASSIGNED"
                                     criticalTasks.isNotEmpty() -> "CRITICAL ATTENTION"
                                     overdueTasks.isNotEmpty() -> "OVERDUE ITEMS"
                                     isColdChainExcursion -> "COLD-CHAIN ALERT"
@@ -219,12 +223,19 @@ fun OperationsOverviewView(
                 // Cold-Chain Health Card
                 Card(
                     colors = CardDefaults.cardColors(
-                        containerColor = if (isColdChainSafe) CarefluxTheme.colors.surface else CarefluxTheme.colors.errorContainer.copy(alpha = 0.5f)
+                        containerColor = when {
+                            isColdChainExcursion -> CarefluxTheme.colors.errorContainer.copy(alpha = 0.5f)
+                            else -> CarefluxTheme.colors.surface
+                        }
                     ),
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(
                         1.dp,
-                        if (isColdChainSafe) CarefluxTheme.colors.outlineVariant else CarefluxTheme.colors.error
+                        when {
+                            isColdChainExcursion -> CarefluxTheme.colors.error
+                            isColdChainSafe -> AppThemeManager.okGreen.copy(alpha = 0.4f)
+                            else -> CarefluxTheme.colors.outlineVariant
+                        }
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -238,7 +249,11 @@ fun OperationsOverviewView(
                             Icon(
                                 imageVector = Icons.Default.AcUnit,
                                 contentDescription = null,
-                                tint = if (isColdChainSafe) CarefluxTheme.colors.primary else CarefluxTheme.colors.error,
+                                tint = when {
+                                    isColdChainExcursion -> CarefluxTheme.colors.error
+                                    isColdChainSafe -> AppThemeManager.okGreen
+                                    else -> CarefluxTheme.colors.primary
+                                },
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
@@ -256,21 +271,33 @@ fun OperationsOverviewView(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = String.format(Locale.getDefault(), "%.1f°C", lastColdChainTemp),
+                                text = if (lastColdChainTemp != null) String.format(Locale.getDefault(), "%.1f°C", lastColdChainTemp) else "--.-°C",
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isColdChainSafe) AppThemeManager.okGreen else CarefluxTheme.colors.error
+                                color = when {
+                                    isColdChainSafe -> AppThemeManager.okGreen
+                                    isColdChainExcursion -> CarefluxTheme.colors.error
+                                    else -> CarefluxTheme.colors.onSurfaceVariant
+                                }
                             )
                             Text(
-                                text = if (isColdChainSafe) "(2°–8°C Safe)" else "(Excursion Alert)",
+                                text = when {
+                                    isColdChainSafe -> "(2°–8°C Safe)"
+                                    isColdChainExcursion -> "(Excursion Alert)"
+                                    else -> "(Not Recorded)"
+                                },
                                 fontSize = 10.sp,
-                                color = if (isColdChainSafe) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.error,
+                                color = when {
+                                    isColdChainSafe -> CarefluxTheme.colors.onSurfaceVariant
+                                    isColdChainExcursion -> CarefluxTheme.colors.error
+                                    else -> CarefluxTheme.colors.onSurfaceVariant
+                                },
                                 modifier = Modifier.padding(bottom = 2.dp)
                             )
                         }
 
                         Text(
-                            text = lastColdChainUnit,
+                            text = lastColdChainUnit?.takeIf { it.isNotBlank() } ?: (if (lastColdChainTemp != null) "Cold Storage Unit" else "No unit recorded"),
                             fontSize = 11.sp,
                             color = CarefluxTheme.colors.onSurfaceVariant
                         )
@@ -317,14 +344,14 @@ fun OperationsOverviewView(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
-                            text = "${(reconciledRatio * 100).toInt()}% Reconciled",
+                            text = if (totalInventoryCount == 0) "No Inventory" else "${(reconciledRatio * 100).toInt()}% Reconciled",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (reconciledRatio >= 0.8f) AppThemeManager.okGreen else CarefluxTheme.colors.warning
+                            color = if (totalInventoryCount > 0 && reconciledRatio >= 0.8f) AppThemeManager.okGreen else if (totalInventoryCount == 0) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.warning
                         )
 
                         Text(
-                            text = if (unreconciledCount > 0) "$unreconciledCount unverified items" else "All shelf items verified",
+                            text = if (totalInventoryCount == 0) "No items registered" else if (unreconciledCount > 0) "$unreconciledCount unverified items" else "All shelf items verified",
                             fontSize = 11.sp,
                             color = CarefluxTheme.colors.onSurfaceVariant
                         )

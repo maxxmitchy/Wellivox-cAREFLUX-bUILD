@@ -33,6 +33,7 @@ fun OperationsMyWorkView(
     activeStaffName: String,
     currentUserId: String?,
     isManager: Boolean,
+    isBranchAssigned: Boolean = true,
     onNavigateToTaskQueue: () -> Unit,
     onVerifyComplianceTask: (OperationTask) -> Unit,
     onApproveTask: (OperationTask) -> Unit,

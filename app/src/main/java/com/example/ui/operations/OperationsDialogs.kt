@@ -974,14 +974,14 @@ fun OperationsColdChainDialog(
     viewModel: PharmacyViewModel,
     operationTasks: List<OperationTask>,
     activeStaffName: String,
-    initialTemp: Float = 4.2f,
-    initialUnit: String = "Main Refrigerator",
+    initialTemp: Float? = null,
+    initialUnit: String? = null,
     onTempLogged: (Float, String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var selectedUnit by remember { mutableStateOf(initialUnit) }
-    var tempVal by remember { mutableFloatStateOf(initialTemp) }
+    var selectedUnit by remember { mutableStateOf(initialUnit?.takeIf { it.isNotBlank() } ?: "Main Refrigerator") }
+    var tempVal by remember { mutableFloatStateOf(initialTemp ?: 4.2f) }
     var notesText by remember { mutableStateOf("") }
     var doorSealChecked by remember { mutableStateOf(true) }
     var powerChecked by remember { mutableStateOf(true) }

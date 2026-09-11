@@ -1,5 +1,6 @@
 package com.example.ui.operations
 
+import java.util.Locale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,8 +37,9 @@ import com.example.ui.theme.CarefluxTheme
 @Composable
 fun OperationsExceptionsView(
     tasks: List<OperationTask>,
-    lastColdChainTemp: Float,
-    lastColdChainUnit: String,
+    lastColdChainTemp: Float?,
+    lastColdChainUnit: String?,
+    isBranchAssigned: Boolean = true,
     onOpenColdChainDialog: () -> Unit,
     onClaimTask: (OperationTask) -> Unit,
     onVerifyComplianceTask: (OperationTask) -> Unit,
@@ -52,28 +54,31 @@ fun OperationsExceptionsView(
         val list = mutableListOf<Pair<OperationalExceptionData, () -> Unit>>()
 
         // 1. Cold-Chain excursion check
-        if (lastColdChainTemp > 8.0f) {
-            list.add(
-                OperationalExceptionData(
-                    type = OperationalExceptionType.COLD_CHAIN_EXCURSION,
-                    whatHappened = "$lastColdChainUnit logged at ${String.format("%.1f°C", lastColdChainTemp)}, exceeding the 8.0°C maximum safe storage threshold.",
-                    whatShouldIDo = "Inspect cooling unit door seal, verify power mains, and re-calibrate temperature log.",
-                    affectedItem = lastColdChainUnit,
-                    severity = "CRITICAL",
-                    primaryActionLabel = "Log Calibrated Temp"
-                ) to onOpenColdChainDialog
-            )
-        } else if (lastColdChainTemp < 2.0f) {
-            list.add(
-                OperationalExceptionData(
-                    type = OperationalExceptionType.COLD_CHAIN_EXCURSION,
-                    whatHappened = "$lastColdChainUnit logged at ${String.format("%.1f°C", lastColdChainTemp)}, presenting a freezing risk for biologicals/vaccines.",
-                    whatShouldIDo = "Check thermostat controls to prevent product freezing and potency loss.",
-                    affectedItem = lastColdChainUnit,
-                    severity = "CRITICAL",
-                    primaryActionLabel = "Log Calibrated Temp"
-                ) to onOpenColdChainDialog
-            )
+        val unitName = lastColdChainUnit?.takeIf { it.isNotBlank() } ?: "Cold Storage Unit"
+        if (lastColdChainTemp != null) {
+            if (lastColdChainTemp > 8.0f) {
+                list.add(
+                    OperationalExceptionData(
+                        type = OperationalExceptionType.COLD_CHAIN_EXCURSION,
+                        whatHappened = "$unitName logged at ${String.format(Locale.getDefault(), "%.1f°C", lastColdChainTemp)}, exceeding the 8.0°C maximum safe storage threshold.",
+                        whatShouldIDo = "Inspect cooling unit door seal, verify power mains, and re-calibrate temperature log.",
+                        affectedItem = unitName,
+                        severity = "CRITICAL",
+                        primaryActionLabel = "Log Calibrated Temp"
+                    ) to onOpenColdChainDialog
+                )
+            } else if (lastColdChainTemp < 2.0f) {
+                list.add(
+                    OperationalExceptionData(
+                        type = OperationalExceptionType.COLD_CHAIN_EXCURSION,
+                        whatHappened = "$unitName logged at ${String.format(Locale.getDefault(), "%.1f°C", lastColdChainTemp)}, presenting a freezing risk for biologicals/vaccines.",
+                        whatShouldIDo = "Check thermostat controls to prevent product freezing and potency loss.",
+                        affectedItem = unitName,
+                        severity = "CRITICAL",
+                        primaryActionLabel = "Log Calibrated Temp"
+                    ) to onOpenColdChainDialog
+                )
+            }
         }
 
         // 2. Overdue tasks
@@ -186,7 +191,41 @@ fun OperationsExceptionsView(
             }
         }
 
-        if (exceptionItems.isEmpty()) {
+        if (!isBranchAssigned) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).testTag("exceptions_empty_state")
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = CarefluxTheme.colors.error,
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Text(
+                            text = "Branch Identity Unavailable",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        Text(
+                            text = "Select an active branch to monitor operational exceptions and temperature telemetry.",
+                            fontSize = 11.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            }
+        } else if (exceptionItems.isEmpty()) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),

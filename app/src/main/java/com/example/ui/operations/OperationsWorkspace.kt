@@ -2,6 +2,7 @@ package com.example.ui.operations
 
 import android.content.Context
 import android.widget.Toast
+import java.util.Locale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,11 +62,13 @@ fun OperationsWorkspace(
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle(initialValue = true)
     val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
     val syncQueueSize = outboxRecords.size
+    val currentBranchId by viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle()
     val branchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
     val currentPharmacistName by viewModel.currentPharmacistName.collectAsStateWithLifecycle()
     val currentPharmacistRole by viewModel.currentPharmacistRole.collectAsStateWithLifecycle()
 
-    val activeStaffName = currentPharmacistName?.ifBlank { "Staff Pharmacist" } ?: "Staff Pharmacist"
+    val isBranchAssigned = !currentBranchId.isNullOrBlank()
+    val activeStaffName = currentPharmacistName?.takeIf { it.isNotBlank() } ?: "Duty Pharmacist"
     val currentUserId = remember { viewModel.getCurrentUserUid() }
     val isManager = (currentPharmacistRole ?: "").let { role ->
         role.contains("manager", ignoreCase = true) ||
@@ -74,15 +77,37 @@ fun OperationsWorkspace(
         role.contains("admin", ignoreCase = true)
     }
 
-    // Cold-Chain reading from local prefs
-    var lastLoggedFridgeTemp by remember {
-        mutableFloatStateOf(sharedPrefs.getFloat("last_fridge_temp", 4.2f))
+    // Branch-scoped authoritative cold-chain state from local SharedPreferences:
+    val fridgeTempKey = remember(currentBranchId) {
+        if (!currentBranchId.isNullOrBlank()) "last_fridge_temp_$currentBranchId" else "last_fridge_temp"
     }
-    var lastLoggedTimeMs by remember {
-        mutableLongStateOf(sharedPrefs.getLong("last_fridge_time", System.currentTimeMillis() - 3600000L))
+    val fridgeTimeKey = remember(currentBranchId) {
+        if (!currentBranchId.isNullOrBlank()) "last_fridge_time_$currentBranchId" else "last_fridge_time"
     }
-    var lastLoggedFridgeUnit by remember {
-        mutableStateOf(sharedPrefs.getString("last_fridge_unit", "Main Refrigerator") ?: "Main Refrigerator")
+    val fridgeUnitKey = remember(currentBranchId) {
+        if (!currentBranchId.isNullOrBlank()) "last_fridge_unit_$currentBranchId" else "last_fridge_unit"
+    }
+
+    var lastLoggedFridgeTemp by remember(fridgeTempKey) {
+        mutableStateOf<Float?>(
+            if (sharedPrefs.contains(fridgeTempKey)) sharedPrefs.getFloat(fridgeTempKey, 0f)
+            else if (currentBranchId.isNullOrBlank() && sharedPrefs.contains("last_fridge_temp")) sharedPrefs.getFloat("last_fridge_temp", 0f)
+            else null
+        )
+    }
+    var lastLoggedTimeMs by remember(fridgeTimeKey) {
+        mutableStateOf<Long?>(
+            if (sharedPrefs.contains(fridgeTimeKey)) sharedPrefs.getLong(fridgeTimeKey, 0L)
+            else if (currentBranchId.isNullOrBlank() && sharedPrefs.contains("last_fridge_time")) sharedPrefs.getLong("last_fridge_time", 0L)
+            else null
+        )
+    }
+    var lastLoggedFridgeUnit by remember(fridgeUnitKey) {
+        mutableStateOf<String?>(
+            if (sharedPrefs.contains(fridgeUnitKey)) sharedPrefs.getString(fridgeUnitKey, null)
+            else if (currentBranchId.isNullOrBlank() && sharedPrefs.contains("last_fridge_unit")) sharedPrefs.getString("last_fridge_unit", null)
+            else null
+        )
     }
 
     // Rolling 14-Day Cycle Count Calculation
@@ -139,7 +164,7 @@ fun OperationsWorkspace(
     }
     val exceptionsCount = remember(operationTasks, lastLoggedFridgeTemp, now) {
         var count = 0
-        if (lastLoggedFridgeTemp > 8.0f || lastLoggedFridgeTemp < 2.0f) count++
+        if (lastLoggedFridgeTemp != null && (lastLoggedFridgeTemp!! > 8.0f || lastLoggedFridgeTemp!! < 2.0f)) count++
         count += operationTasks.count { !it.isCompleted && it.dueTimestamp != null && it.dueTimestamp < now }
         count += operationTasks.count { !it.isCompleted && (it.urgency.equals("CRITICAL", ignoreCase = true) || it.urgency.equals("HIGH", ignoreCase = true)) && (it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff") }
         count += operationTasks.count { !it.isCompleted && it.requiresApproval && !it.isApproved }
@@ -186,7 +211,7 @@ fun OperationsWorkspace(
                                 .background(CarefluxTheme.colors.outlineVariant)
                         )
                         Text(
-                            text = branchName?.ifBlank { "Central Branch" } ?: "Central Branch",
+                            text = branchName?.takeIf { it.isNotBlank() } ?: (if (isBranchAssigned) "Branch: $currentBranchId" else "Unassigned Branch"),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurfaceVariant
@@ -201,11 +226,29 @@ fun OperationsWorkspace(
                 }
 
                 // Quick Cold-Chain status chip
+                val isColdExcursion = lastLoggedFridgeTemp != null && (lastLoggedFridgeTemp!! > 8.0f || lastLoggedFridgeTemp!! < 2.0f)
+                val isColdSafe = lastLoggedFridgeTemp != null && lastLoggedFridgeTemp!! in 2.0f..8.0f
+                val chipColor = when {
+                    isColdSafe -> AppThemeManager.okGreen.copy(alpha = 0.12f)
+                    isColdExcursion -> CarefluxTheme.colors.error.copy(alpha = 0.12f)
+                    else -> CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f)
+                }
+                val chipBorderColor = when {
+                    isColdSafe -> AppThemeManager.okGreen.copy(alpha = 0.3f)
+                    isColdExcursion -> CarefluxTheme.colors.error.copy(alpha = 0.3f)
+                    else -> CarefluxTheme.colors.outlineVariant
+                }
+                val chipContentColor = when {
+                    isColdSafe -> AppThemeManager.okGreen
+                    isColdExcursion -> CarefluxTheme.colors.error
+                    else -> CarefluxTheme.colors.onSurfaceVariant
+                }
+
                 Surface(
                     onClick = { showColdChainDialog = true },
                     shape = RoundedCornerShape(8.dp),
-                    color = if (lastLoggedFridgeTemp in 2.0f..8.0f) AppThemeManager.okGreen.copy(alpha = 0.12f) else CarefluxTheme.colors.error.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, if (lastLoggedFridgeTemp in 2.0f..8.0f) AppThemeManager.okGreen.copy(alpha = 0.3f) else CarefluxTheme.colors.error.copy(alpha = 0.3f)),
+                    color = chipColor,
+                    border = BorderStroke(1.dp, chipBorderColor),
                     modifier = Modifier.testTag("btn_quick_cold_chain")
                 ) {
                     Row(
@@ -216,14 +259,14 @@ fun OperationsWorkspace(
                         Icon(
                             imageVector = Icons.Default.AcUnit,
                             contentDescription = "Cold-chain",
-                            tint = if (lastLoggedFridgeTemp in 2.0f..8.0f) AppThemeManager.okGreen else CarefluxTheme.colors.error,
+                            tint = chipContentColor,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = String.format("%.1f°C", lastLoggedFridgeTemp),
+                            text = if (lastLoggedFridgeTemp != null) String.format(Locale.getDefault(), "%.1f°C", lastLoggedFridgeTemp) else "--.-°C",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (lastLoggedFridgeTemp in 2.0f..8.0f) AppThemeManager.okGreen else CarefluxTheme.colors.error
+                            color = chipContentColor
                         )
                     }
                 }
@@ -307,6 +350,44 @@ fun OperationsWorkspace(
             }
         }
 
+        // Branch Identity Fail-Closed Banner
+        if (!isBranchAssigned) {
+            Surface(
+                color = CarefluxTheme.colors.errorContainer,
+                border = BorderStroke(1.dp, CarefluxTheme.colors.error),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("branch_unassigned_banner")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = "Branch Unassigned",
+                        tint = CarefluxTheme.colors.error,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Branch Identity Unavailable",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = CarefluxTheme.colors.error
+                        )
+                        Text(
+                            text = "Operational queues, cold-chain telemetry, and compliance audits require an authoritative branch selection.",
+                            fontSize = 11.sp,
+                            color = CarefluxTheme.colors.onErrorContainer
+                        )
+                    }
+                }
+            }
+        }
+
         // Offline / Pending Sync banner
         val connectivityState = ConnectivityState(
             mode = resolveConnectivityMode(
@@ -336,6 +417,8 @@ fun OperationsWorkspace(
                         lastColdChainTimeMs = lastLoggedTimeMs,
                         reconciledRatio = reconciledRatio,
                         unreconciledCount = unreconciledCount,
+                        totalInventoryCount = totalInventory.size,
+                        isBranchAssigned = isBranchAssigned,
                         onNavigateToSubTab = { activeSubTab = it },
                         onOpenColdChainDialog = { showColdChainDialog = true },
                         onTriggerAuditTasks = {
@@ -358,6 +441,7 @@ fun OperationsWorkspace(
                         activeStaffName = activeStaffName,
                         currentUserId = currentUserId,
                         isManager = isManager,
+                        isBranchAssigned = isBranchAssigned,
                         onNavigateToTaskQueue = { activeSubTab = OperationsSubTab.TASK_QUEUE },
                         onVerifyComplianceTask = { task -> taskForComplianceDialog = task },
                         onApproveTask = { task -> taskForApprovalDialog = task },
@@ -374,6 +458,7 @@ fun OperationsWorkspace(
                         staffList = staffList,
                         highlightTaskId = highlightedTaskId,
                         viewModel = viewModel,
+                        isBranchAssigned = isBranchAssigned,
                         onClaimTask = { task ->
                             viewModel.claimOperationTask(task, activeStaffName)
                         },
@@ -392,6 +477,7 @@ fun OperationsWorkspace(
                         tasks = operationTasks,
                         lastColdChainTemp = lastLoggedFridgeTemp,
                         lastColdChainUnit = lastLoggedFridgeUnit,
+                        isBranchAssigned = isBranchAssigned,
                         onOpenColdChainDialog = { showColdChainDialog = true },
                         onClaimTask = { task ->
                             viewModel.claimOperationTask(task, activeStaffName)
@@ -413,6 +499,7 @@ fun OperationsWorkspace(
                         unreconciledCount = unreconciledCount,
                         totalInventoryCount = totalInventory.size,
                         viewModel = viewModel,
+                        isBranchAssigned = isBranchAssigned,
                         onOpenColdChainDialog = { showColdChainDialog = true },
                         onVerifyComplianceTask = { task -> taskForComplianceDialog = task },
                         onApproveTask = { task -> taskForApprovalDialog = task },
@@ -450,14 +537,19 @@ fun OperationsWorkspace(
             initialTemp = lastLoggedFridgeTemp,
             initialUnit = lastLoggedFridgeUnit,
             onTempLogged = { newTemp, unitName ->
+                val branchId = currentBranchId
+                val tKey = if (!branchId.isNullOrBlank()) "last_fridge_temp_$branchId" else "last_fridge_temp"
+                val uKey = if (!branchId.isNullOrBlank()) "last_fridge_unit_$branchId" else "last_fridge_unit"
+                val timeKey = if (!branchId.isNullOrBlank()) "last_fridge_time_$branchId" else "last_fridge_time"
+                val nowMs = System.currentTimeMillis()
+                sharedPrefs.edit()
+                    .putFloat(tKey, newTemp)
+                    .putString(uKey, unitName)
+                    .putLong(timeKey, nowMs)
+                    .apply()
                 lastLoggedFridgeTemp = newTemp
                 lastLoggedFridgeUnit = unitName
-                lastLoggedTimeMs = System.currentTimeMillis()
-                sharedPrefs.edit()
-                    .putFloat("last_fridge_temp", newTemp)
-                    .putString("last_fridge_unit", unitName)
-                    .putLong("last_fridge_time", lastLoggedTimeMs)
-                    .apply()
+                lastLoggedTimeMs = nowMs
             },
             onDismiss = { showColdChainDialog = false }
         )

@@ -51,6 +51,7 @@ fun OperationsTaskQueueView(
     staffList: List<Map<String, Any>>,
     highlightTaskId: Long?,
     viewModel: PharmacyViewModel,
+    isBranchAssigned: Boolean = true,
     onClaimTask: (OperationTask) -> Unit,
     onVerifyComplianceTask: (OperationTask) -> Unit,
     onApproveTask: (OperationTask) -> Unit,
