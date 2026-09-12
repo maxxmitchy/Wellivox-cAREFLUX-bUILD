@@ -899,6 +899,49 @@ class PharmacyRepository(
     suspend fun getSupplierByGlobalId(globalId: String): Supplier? = pharmacyDao.getSupplierByGlobalId(globalId)
     fun getSuppliersByBranch(branchId: String): Flow<List<Supplier>> = pharmacyDao.getSuppliersByBranch(branchId)
     suspend fun getSuppliersByBranchDirect(branchId: String): List<Supplier> = pharmacyDao.getSuppliersByBranchDirect(branchId)
+    suspend fun getPurchaseOrderCountBySupplier(branchId: String, supplierId: Long): Int = pharmacyDao.getPurchaseOrderCountBySupplier(branchId, supplierId)
+
+    suspend fun executeSupplierCreationTransaction(
+        supplier: Supplier,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long = pharmacyDao.executeSupplierCreationTransaction(supplier, outboxRecord)
+
+    suspend fun executeSupplierProfileUpdateTransaction(
+        supplierId: Long,
+        branchId: String,
+        expectedVersion: Long,
+        name: String,
+        contactPerson: String,
+        email: String,
+        phone: String,
+        address: String,
+        paymentTerms: String,
+        leadTimeDays: Int,
+        now: Long,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) = pharmacyDao.executeSupplierProfileUpdateTransaction(
+        supplierId, branchId, expectedVersion, name, contactPerson, email, phone, address, paymentTerms, leadTimeDays, now, outboxRecord
+    )
+
+    suspend fun executeSupplierStatusTransaction(
+        supplierId: Long,
+        branchId: String,
+        expectedVersion: Long,
+        isActive: Boolean,
+        now: Long,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) = pharmacyDao.executeSupplierStatusTransaction(
+        supplierId, branchId, expectedVersion, isActive, now, outboxRecord
+    )
+
+    suspend fun executeSupplierSafeDeletionTransaction(
+        supplierId: Long,
+        branchId: String,
+        userUid: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) = pharmacyDao.executeSupplierSafeDeletionTransaction(
+        supplierId, branchId, userUid, outboxRecord
+    )
 
     // --- Purchase Orders ---
     suspend fun insertPurchaseOrder(po: PurchaseOrder): Long = pharmacyDao.insertPurchaseOrder(po)

@@ -10306,6 +10306,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun canCurrentUserDispatchPo(): Boolean = isCurrentUserAuthorizedForProcurement()
     fun canCurrentUserClosePo(): Boolean = isCurrentUserAuthorizedForProcurement()
     fun canCurrentUserCancelPo(): Boolean = isCurrentUserAuthorizedForProcurement()
+    fun canCurrentUserManageSuppliers(): Boolean = isCurrentUserAuthorizedForProcurement()
 
     fun setCurrentPharmacistRole(role: String?) {
         _currentPharmacistRole.value = role
@@ -10329,8 +10330,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     onResult(false, "Tenant lineage missing: cannot create supplier without active branch and user.")
                     return@launch
                 }
+                if (!canCurrentUserManageSuppliers()) {
+                    val role = _currentPharmacistRole.value?.trim() ?: "Unknown"
+                    onResult(false, "Unauthorized: Role '$role' is not authorized to register suppliers.")
+                    return@launch
+                }
                 if (name.trim().isBlank()) {
                     onResult(false, "Supplier name cannot be blank.")
+                    return@launch
+                }
+                if (leadTimeDays <= 0) {
+                    onResult(false, "Lead time must be greater than zero.")
+                    return@launch
+                }
+
+                val existingSuppliers = repository.getSuppliersByBranchDirect(branchId)
+                if (existingSuppliers.any { it.name.equals(name.trim(), ignoreCase = true) }) {
+                    onResult(false, "A supplier with the name '${name.trim()}' already exists in this branch.")
                     return@launch
                 }
 
@@ -10346,14 +10362,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     phone = phone.trim(),
                     address = address.trim(),
                     paymentTerms = paymentTerms.trim(),
-                    leadTimeDays = if (leadTimeDays > 0) leadTimeDays else 3,
+                    leadTimeDays = leadTimeDays,
                     isActive = true,
                     createdAt = now,
                     updatedAt = now,
                     originatingUserUid = userUid,
                     version = 1L
                 )
-                repository.insertSupplier(supplier)
 
                 val payloadMap = mapOf(
                     "globalId" to globalId,
@@ -10379,13 +10394,284 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     payloadJson = org.json.JSONObject(payloadMap).toString(),
                     originatingUserUid = userUid
                 )
-                repository.insertOutboxRecord(outbox)
+                repository.executeSupplierCreationTransaction(supplier, outbox)
 
                 logAuditTrail("SUPPLIER_CREATE", "Registered vendor '${supplier.name}' with terms '${supplier.paymentTerms}'.")
                 onResult(true, "Supplier '${supplier.name}' created successfully.")
             } catch (e: Exception) {
                 e.printStackTrace()
                 onResult(false, "Failed to create supplier: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun updateSupplier(
+        supplierId: Long,
+        name: String,
+        contactPerson: String = "",
+        email: String = "",
+        phone: String = "",
+        address: String = "",
+        paymentTerms: String = "Net 30",
+        leadTimeDays: Int = 3,
+        expectedVersion: Long? = null,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    onResult(false, "Tenant lineage missing: cannot edit supplier without active branch and user.")
+                    return@launch
+                }
+                if (!canCurrentUserManageSuppliers()) {
+                    val role = _currentPharmacistRole.value?.trim() ?: "Unknown"
+                    onResult(false, "Unauthorized: Role '$role' is not authorized to edit suppliers.")
+                    return@launch
+                }
+                if (name.trim().isBlank()) {
+                    onResult(false, "Supplier name cannot be blank.")
+                    return@launch
+                }
+                if (leadTimeDays <= 0) {
+                    onResult(false, "Lead time must be greater than zero.")
+                    return@launch
+                }
+
+                val existing = repository.getSupplierById(supplierId)
+                if (existing == null) {
+                    onResult(false, "Supplier not found: ID $supplierId")
+                    return@launch
+                }
+                if (existing.branchId != branchId) {
+                    onResult(false, "Cross-branch supplier edit rejected: supplier belongs to branch '${existing.branchId}'.")
+                    return@launch
+                }
+
+                val branchSuppliers = repository.getSuppliersByBranchDirect(branchId)
+                if (branchSuppliers.any { it.id != supplierId && it.name.equals(name.trim(), ignoreCase = true) }) {
+                    onResult(false, "Another supplier with the name '${name.trim()}' already exists in this branch.")
+                    return@launch
+                }
+
+                val targetVersion = expectedVersion ?: existing.version
+                val now = System.currentTimeMillis()
+                val newVersion = targetVersion + 1L
+
+                val payloadMap = mapOf(
+                    "globalId" to existing.globalId,
+                    "branchId" to existing.branchId,
+                    "name" to name.trim(),
+                    "contactPerson" to contactPerson.trim(),
+                    "email" to email.trim(),
+                    "phone" to phone.trim(),
+                    "address" to address.trim(),
+                    "paymentTerms" to paymentTerms.trim(),
+                    "leadTimeDays" to leadTimeDays,
+                    "isActive" to existing.isActive,
+                    "createdAt" to existing.createdAt,
+                    "updatedAt" to now,
+                    "originatingUserUid" to existing.originatingUserUid,
+                    "version" to newVersion
+                )
+                val outbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "SUPPLIER",
+                    entityId = existing.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(payloadMap).toString(),
+                    originatingUserUid = userUid
+                )
+
+                repository.executeSupplierProfileUpdateTransaction(
+                    supplierId = supplierId,
+                    branchId = branchId,
+                    expectedVersion = targetVersion,
+                    name = name.trim(),
+                    contactPerson = contactPerson.trim(),
+                    email = email.trim(),
+                    phone = phone.trim(),
+                    address = address.trim(),
+                    paymentTerms = paymentTerms.trim(),
+                    leadTimeDays = leadTimeDays,
+                    now = now,
+                    outboxRecord = outbox
+                )
+
+                logAuditTrail("SUPPLIER_UPDATE", "Updated vendor profile for '${name.trim()}' (v$newVersion).")
+                onResult(true, "Supplier '${name.trim()}' updated successfully.")
+            } catch (e: IllegalStateException) {
+                onResult(false, "Conflict: ${e.localizedMessage}")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onResult(false, "Failed to update supplier: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun deactivateSupplier(
+        supplierId: Long,
+        expectedVersion: Long? = null,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        setSupplierActiveStatus(supplierId, false, expectedVersion, onResult)
+    }
+
+    fun reactivateSupplier(
+        supplierId: Long,
+        expectedVersion: Long? = null,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        setSupplierActiveStatus(supplierId, true, expectedVersion, onResult)
+    }
+
+    private fun setSupplierActiveStatus(
+        supplierId: Long,
+        isActive: Boolean,
+        expectedVersion: Long? = null,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    onResult(false, "Tenant lineage missing: cannot modify supplier without active branch and user.")
+                    return@launch
+                }
+                if (!canCurrentUserManageSuppliers()) {
+                    val role = _currentPharmacistRole.value?.trim() ?: "Unknown"
+                    onResult(false, "Unauthorized: Role '$role' is not authorized to modify supplier status.")
+                    return@launch
+                }
+
+                val existing = repository.getSupplierById(supplierId)
+                if (existing == null) {
+                    onResult(false, "Supplier not found: ID $supplierId")
+                    return@launch
+                }
+                if (existing.branchId != branchId) {
+                    onResult(false, "Cross-branch supplier status change rejected.")
+                    return@launch
+                }
+                if (existing.isActive == isActive) {
+                    val statusText = if (isActive) "active" else "inactive"
+                    onResult(true, "Supplier '${existing.name}' is already $statusText.")
+                    return@launch
+                }
+
+                val targetVersion = expectedVersion ?: existing.version
+                val now = System.currentTimeMillis()
+                val newVersion = targetVersion + 1L
+
+                val payloadMap = mapOf(
+                    "globalId" to existing.globalId,
+                    "branchId" to existing.branchId,
+                    "name" to existing.name,
+                    "contactPerson" to existing.contactPerson,
+                    "email" to existing.email,
+                    "phone" to existing.phone,
+                    "address" to existing.address,
+                    "paymentTerms" to existing.paymentTerms,
+                    "leadTimeDays" to existing.leadTimeDays,
+                    "isActive" to isActive,
+                    "createdAt" to existing.createdAt,
+                    "updatedAt" to now,
+                    "originatingUserUid" to existing.originatingUserUid,
+                    "version" to newVersion
+                )
+                val outbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "SUPPLIER",
+                    entityId = existing.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(payloadMap).toString(),
+                    originatingUserUid = userUid
+                )
+
+                repository.executeSupplierStatusTransaction(
+                    supplierId = supplierId,
+                    branchId = branchId,
+                    expectedVersion = targetVersion,
+                    isActive = isActive,
+                    now = now,
+                    outboxRecord = outbox
+                )
+
+                val actionName = if (isActive) "SUPPLIER_REACTIVATE" else "SUPPLIER_DEACTIVATE"
+                val actionLabel = if (isActive) "reactivated" else "deactivated"
+                logAuditTrail(actionName, "${if (isActive) "Reactivated" else "Deactivated"} vendor '${existing.name}'.")
+                onResult(true, "Supplier '${existing.name}' $actionLabel successfully.")
+            } catch (e: IllegalStateException) {
+                onResult(false, "Conflict: ${e.localizedMessage}")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onResult(false, "Failed to update supplier status: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    fun deleteSupplier(
+        supplierId: Long,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    onResult(false, "Tenant lineage missing: cannot delete supplier without active branch and user.")
+                    return@launch
+                }
+                if (!canCurrentUserManageSuppliers()) {
+                    val role = _currentPharmacistRole.value?.trim() ?: "Unknown"
+                    onResult(false, "Unauthorized: Role '$role' is not authorized to delete suppliers.")
+                    return@launch
+                }
+
+                val existing = repository.getSupplierById(supplierId)
+                if (existing == null) {
+                    onResult(false, "Supplier not found: ID $supplierId")
+                    return@launch
+                }
+                if (existing.branchId != branchId) {
+                    onResult(false, "Cross-branch supplier deletion rejected.")
+                    return@launch
+                }
+
+                val poCount = repository.getPurchaseOrderCountBySupplier(branchId, supplierId)
+                if (poCount > 0) {
+                    onResult(false, "Cannot delete supplier '${existing.name}' with $poCount linked purchase order(s). Deactivate the supplier instead to preserve audit history.")
+                    return@launch
+                }
+
+                val outbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "SUPPLIER",
+                    entityId = existing.globalId,
+                    operationType = "DELETE",
+                    payloadJson = org.json.JSONObject(mapOf(
+                        "globalId" to existing.globalId,
+                        "branchId" to existing.branchId,
+                        "name" to existing.name,
+                        "deletedAt" to System.currentTimeMillis()
+                    )).toString(),
+                    originatingUserUid = userUid
+                )
+
+                repository.executeSupplierSafeDeletionTransaction(
+                    supplierId = supplierId,
+                    branchId = branchId,
+                    userUid = userUid,
+                    outboxRecord = outbox
+                )
+
+                logAuditTrail("SUPPLIER_DELETE", "Deleted vendor record '${existing.name}' (0 linked POs).")
+                onResult(true, "Supplier '${existing.name}' deleted successfully.")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onResult(false, "Failed to delete supplier: ${e.localizedMessage}")
             }
         }
     }
@@ -10409,6 +10695,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 if (lineItems.isEmpty()) {
                     onResult(false, "A purchase order must have at least one line item.", null)
                     return@launch
+                }
+
+                if (supplierId > 0L) {
+                    val supplier = repository.getSupplierById(supplierId)
+                    if (supplier != null) {
+                        if (supplier.branchId != branchId) {
+                            onResult(false, "Cross-branch purchase order rejected: Supplier belongs to branch '${supplier.branchId}'.", null)
+                            return@launch
+                        }
+                        if (!supplier.isActive) {
+                            onResult(false, "Cannot create purchase order: Supplier '${supplier.name}' is inactive.", null)
+                            return@launch
+                        }
+                    }
                 }
 
                 val now = System.currentTimeMillis()

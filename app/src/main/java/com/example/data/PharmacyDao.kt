@@ -2563,6 +2563,184 @@ interface PharmacyDao {
     @Query("SELECT * FROM suppliers WHERE branchId = :branchId ORDER BY name ASC")
     suspend fun getSuppliersByBranchDirect(branchId: String): List<Supplier>
 
+    @Query("SELECT COUNT(*) FROM purchase_orders WHERE branchId = :branchId AND supplierId = :supplierId")
+    suspend fun getPurchaseOrderCountBySupplier(branchId: String, supplierId: Long): Int
+
+    @Query("""
+        UPDATE suppliers
+        SET name = :name,
+            contactPerson = :contactPerson,
+            email = :email,
+            phone = :phone,
+            address = :address,
+            paymentTerms = :paymentTerms,
+            leadTimeDays = :leadTimeDays,
+            updatedAt = :updatedAt,
+            version = version + 1
+        WHERE id = :supplierId AND branchId = :branchId AND version = :expectedVersion
+    """)
+    suspend fun compareAndSwapSupplierProfile(
+        supplierId: Long,
+        branchId: String,
+        expectedVersion: Long,
+        name: String,
+        contactPerson: String,
+        email: String,
+        phone: String,
+        address: String,
+        paymentTerms: String,
+        leadTimeDays: Int,
+        updatedAt: Long
+    ): Int
+
+    @Query("""
+        UPDATE suppliers
+        SET isActive = :isActive,
+            updatedAt = :updatedAt,
+            version = version + 1
+        WHERE id = :supplierId AND branchId = :branchId AND version = :expectedVersion
+    """)
+    suspend fun compareAndSwapSupplierActiveStatus(
+        supplierId: Long,
+        branchId: String,
+        expectedVersion: Long,
+        isActive: Boolean,
+        updatedAt: Long
+    ): Int
+
+    @Transaction
+    suspend fun executeSupplierCreationTransaction(
+        supplier: Supplier,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        if (supplier.branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (supplier.name.isBlank()) throw IllegalArgumentException("Supplier name cannot be blank")
+        if (supplier.leadTimeDays <= 0) throw IllegalArgumentException("leadTimeDays must be > 0")
+        if (outboxRecord.branchId != supplier.branchId || outboxRecord.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage mismatch")
+        }
+
+        val supplierId = insertSupplier(supplier)
+        insertOutboxRecord(outboxRecord)
+        return supplierId
+    }
+
+    @Transaction
+    suspend fun executeSupplierProfileUpdateTransaction(
+        supplierId: Long,
+        branchId: String,
+        expectedVersion: Long,
+        name: String,
+        contactPerson: String,
+        email: String,
+        phone: String,
+        address: String,
+        paymentTerms: String,
+        leadTimeDays: Int,
+        now: Long,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) {
+        if (supplierId <= 0) throw IllegalArgumentException("Invalid supplier ID: $supplierId")
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (name.isBlank()) throw IllegalArgumentException("Supplier name cannot be blank")
+        if (leadTimeDays <= 0) throw IllegalArgumentException("leadTimeDays must be > 0")
+
+        val supplier = getSupplierById(supplierId)
+            ?: throw IllegalArgumentException("Supplier $supplierId not found")
+        if (supplier.branchId != branchId) {
+            throw IllegalArgumentException("Branch mismatch on Supplier $supplierId")
+        }
+
+        val updatedRows = compareAndSwapSupplierProfile(
+            supplierId = supplierId,
+            branchId = branchId,
+            expectedVersion = expectedVersion,
+            name = name,
+            contactPerson = contactPerson,
+            email = email,
+            phone = phone,
+            address = address,
+            paymentTerms = paymentTerms,
+            leadTimeDays = leadTimeDays,
+            updatedAt = now
+        )
+
+        if (updatedRows != 1) {
+            throw IllegalStateException("Stale Supplier state: atomic update failed for Supplier $supplierId (expected version $expectedVersion)")
+        }
+
+        if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage mismatch")
+        }
+        insertOutboxRecord(outboxRecord)
+    }
+
+    @Transaction
+    suspend fun executeSupplierStatusTransaction(
+        supplierId: Long,
+        branchId: String,
+        expectedVersion: Long,
+        isActive: Boolean,
+        now: Long,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) {
+        if (supplierId <= 0) throw IllegalArgumentException("Invalid supplier ID: $supplierId")
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+
+        val supplier = getSupplierById(supplierId)
+            ?: throw IllegalArgumentException("Supplier $supplierId not found")
+        if (supplier.branchId != branchId) {
+            throw IllegalArgumentException("Branch mismatch on Supplier $supplierId")
+        }
+
+        val updatedRows = compareAndSwapSupplierActiveStatus(
+            supplierId = supplierId,
+            branchId = branchId,
+            expectedVersion = expectedVersion,
+            isActive = isActive,
+            updatedAt = now
+        )
+
+        if (updatedRows != 1) {
+            throw IllegalStateException("Stale Supplier state: atomic update failed for Supplier $supplierId (expected version $expectedVersion)")
+        }
+
+        if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage mismatch")
+        }
+        insertOutboxRecord(outboxRecord)
+    }
+
+    @Transaction
+    suspend fun executeSupplierSafeDeletionTransaction(
+        supplierId: Long,
+        branchId: String,
+        userUid: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) {
+        if (supplierId <= 0) throw IllegalArgumentException("Invalid supplier ID: $supplierId")
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+
+        val supplier = getSupplierById(supplierId)
+            ?: throw IllegalArgumentException("Supplier $supplierId not found")
+        if (supplier.branchId != branchId) {
+            throw IllegalArgumentException("Branch mismatch on Supplier $supplierId")
+        }
+
+        val linkedPoCount = getPurchaseOrderCountBySupplier(branchId, supplierId)
+        if (linkedPoCount > 0) {
+            throw IllegalStateException("Cannot delete supplier $supplierId: $linkedPoCount purchase order(s) exist. Deactivate instead.")
+        }
+
+        deleteSupplier(supplier)
+
+        if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage mismatch")
+        }
+        insertOutboxRecord(outboxRecord)
+    }
+
     // --- Purchase Orders ---
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPurchaseOrder(po: PurchaseOrder): Long

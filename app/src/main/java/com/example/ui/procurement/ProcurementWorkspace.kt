@@ -199,6 +199,7 @@ fun ProcurementWorkspace(
         SupplierDetailSheet(
             supplier = liveSupplier,
             linkedPurchaseOrders = linkedOrders,
+            viewModel = viewModel,
             onBack = { selectedSupplierForDetail = null },
             onCreatePoWithSupplier = {
                 preselectedSupplierIdForPo = liveSupplier.id
