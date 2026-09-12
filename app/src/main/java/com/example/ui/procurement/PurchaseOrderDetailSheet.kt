@@ -115,6 +115,9 @@ fun PurchaseOrderDetailSheet(
         } else "Not specified"
     }
 
+    val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
+    val syncState = ProcurementSyncPresentation.resolvePoSyncState(currentPo.poGlobalId, currentPo.clientTransactionId, outboxRecords)
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -158,25 +161,55 @@ fun PurchaseOrderDetailSheet(
             }
 
             // Status Badge
-            Box(
-                modifier = Modifier
-                    .clip(CarefluxTheme.shapes.badge)
-                    .background(statusContainer)
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                    .semantics {
-                        contentDescription = "Status: $displayStatus"
-                        liveRegion = LiveRegionMode.Polite
-                    }
-                    .testTag("po_detail_status_badge")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = displayStatus,
-                    style = CarefluxTheme.typography.caption.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    ),
-                    color = statusContent
-                )
+                if (syncState != ProcurementEntitySyncState.SYNCED) {
+                    val syncBg = ProcurementSyncPresentation.getContainerColor(syncState)
+                    val syncFg = ProcurementSyncPresentation.getContentColor(syncState)
+                    Box(
+                        modifier = Modifier
+                            .clip(CarefluxTheme.shapes.badge)
+                            .background(syncBg)
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                            .semantics {
+                                contentDescription = "Sync: ${syncState.label}"
+                                liveRegion = LiveRegionMode.Polite
+                            }
+                            .testTag("po_detail_sync_badge")
+                    ) {
+                        Text(
+                            text = syncState.label,
+                            style = CarefluxTheme.typography.caption.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            ),
+                            color = syncFg
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(CarefluxTheme.shapes.badge)
+                        .background(statusContainer)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .semantics {
+                            contentDescription = "Status: $displayStatus"
+                            liveRegion = LiveRegionMode.Polite
+                        }
+                        .testTag("po_detail_status_badge")
+                ) {
+                    Text(
+                        text = displayStatus,
+                        style = CarefluxTheme.typography.caption.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        ),
+                        color = statusContent
+                    )
+                }
             }
         }
 

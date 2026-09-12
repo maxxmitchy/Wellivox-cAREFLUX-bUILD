@@ -278,6 +278,12 @@ class PharmacyRepository(
     suspend fun getOutboxRecordByClientTxId(clientTxId: String): com.example.data.sync.SyncOutboxRecord? =
         pharmacyDao.getOutboxRecordByClientTxId(clientTxId)
 
+    suspend fun countPendingOutboxForEntityOrTx(entityId: String): Int =
+        pharmacyDao.countPendingOutboxForEntityOrTx(entityId)
+
+    suspend fun countOutboxRecordForEntityAndOp(entityType: String, entityId: String, operationType: String): Int =
+        pharmacyDao.countOutboxRecordForEntityAndOp(entityType, entityId, operationType)
+
     // --- Branch-Scoped Data Operations ---
     fun getCustomersForBranch(branchId: String): Flow<List<Customer>> =
         pharmacyDao.getCustomersForBranch(branchId)

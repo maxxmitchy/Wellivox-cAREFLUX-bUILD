@@ -1671,6 +1671,12 @@ interface PharmacyDao {
     @Query("DELETE FROM sync_outbox")
     suspend fun clearSyncOutbox()
 
+    @Query("SELECT COUNT(*) FROM sync_outbox WHERE (entityId = :entityId OR clientTransactionId = :entityId) AND (status = 'PENDING' OR status = 'IN_PROGRESS')")
+    suspend fun countPendingOutboxForEntityOrTx(entityId: String): Int
+
+    @Query("SELECT COUNT(*) FROM sync_outbox WHERE entityType = :entityType AND (entityId = :entityId OR clientTransactionId = :entityId) AND operationType = :operationType")
+    suspend fun countOutboxRecordForEntityAndOp(entityType: String, entityId: String, operationType: String): Int
+
     // --- Branch-Scoped Queries ---
     @Query("SELECT * FROM inventory_items WHERE branchId = :branchId ORDER BY name ASC")
     fun getInventoryForBranch(branchId: String): Flow<List<InventoryItem>>

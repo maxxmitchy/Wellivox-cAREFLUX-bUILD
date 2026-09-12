@@ -10735,13 +10735,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     val lineCost = qty * cost
                     totalPoCost += lineCost
                     val lineGlobalId = java.util.UUID.randomUUID().toString()
+                    val lineClientTxId = "$clientTxId-LINE-$lineGlobalId"
 
                     val line = PurchaseOrderLine(
                         id = 0,
                         lineGlobalId = lineGlobalId,
                         poId = 0L,
                         poGlobalId = poGlobalId,
-                        clientTransactionId = clientTxId,
+                        clientTransactionId = lineClientTxId,
                         branchId = branchId,
                         inventoryItemId = itemId,
                         productNameSnapshot = item.name,
@@ -10761,7 +10762,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     val linePayload = mapOf(
                         "lineGlobalId" to lineGlobalId,
                         "poGlobalId" to poGlobalId,
-                        "clientTransactionId" to clientTxId,
+                        "clientTransactionId" to lineClientTxId,
                         "branchId" to branchId,
                         "inventoryItemId" to itemId,
                         "productNameSnapshot" to item.name,
@@ -10783,7 +10784,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             entityId = lineGlobalId,
                             operationType = "UPSERT",
                             payloadJson = org.json.JSONObject(linePayload).toString(),
-                            clientTransactionId = clientTxId,
+                            clientTransactionId = lineClientTxId,
                             originatingUserUid = userUid
                         )
                     )

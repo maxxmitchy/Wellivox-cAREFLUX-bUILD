@@ -74,6 +74,7 @@ fun PurchaseOrdersView(
     onSelectPo: (PurchaseOrder) -> Unit,
     onCreatePoClick: () -> Unit,
     modifier: Modifier = Modifier,
+    outboxRecords: List<com.example.data.sync.SyncOutboxRecord> = emptyList(),
     errorMessage: String? = null,
     onRetry: (() -> Unit)? = null
 ) {
@@ -279,6 +280,7 @@ fun PurchaseOrdersView(
                     items(filteredOrders, key = { it.id }) { po ->
                         PurchaseOrderCard(
                             po = po,
+                            outboxRecords = outboxRecords,
                             onClick = { onSelectPo(po) }
                         )
                     }
@@ -295,7 +297,8 @@ fun PurchaseOrdersView(
 fun PurchaseOrderCard(
     po: PurchaseOrder,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    outboxRecords: List<com.example.data.sync.SyncOutboxRecord> = emptyList()
 ) {
     val dateFormatted = remember(po.orderDate) {
         if (po.orderDate > 0) {
@@ -313,6 +316,8 @@ fun PurchaseOrderCard(
     val statusContainer = PurchaseOrderStatusPresentation.getContainerColor(po.status)
     val statusContent = PurchaseOrderStatusPresentation.getContentColor(po.status)
 
+    val syncState = ProcurementSyncPresentation.resolvePoSyncState(po.poGlobalId, po.clientTransactionId, outboxRecords)
+
     CarefluxCard(
         onClick = onClick,
         modifier = modifier
@@ -324,7 +329,7 @@ fun PurchaseOrderCard(
                 .fillMaxWidth()
                 .padding(14.dp)
         ) {
-            // Top Row: PO Number + Status Badge
+            // Top Row: PO Number + Badges
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -346,26 +351,56 @@ fun PurchaseOrderCard(
                     )
                 }
 
-                // Status Badge with Accessible Text Semantics
-                Box(
-                    modifier = Modifier
-                        .clip(CarefluxTheme.shapes.badge)
-                        .background(statusContainer)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .semantics {
-                            contentDescription = "Status: $displayStatus"
-                            liveRegion = LiveRegionMode.Polite
-                        }
-                        .testTag("po_status_badge_${po.id}")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = displayStatus,
-                        style = CarefluxTheme.typography.caption.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
-                        ),
-                        color = statusContent
-                    )
+                    if (syncState != ProcurementEntitySyncState.SYNCED) {
+                        val syncBg = ProcurementSyncPresentation.getContainerColor(syncState)
+                        val syncFg = ProcurementSyncPresentation.getContentColor(syncState)
+                        Box(
+                            modifier = Modifier
+                                .clip(CarefluxTheme.shapes.badge)
+                                .background(syncBg)
+                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                                .semantics {
+                                    contentDescription = "Sync: ${syncState.label}"
+                                    liveRegion = LiveRegionMode.Polite
+                                }
+                                .testTag("po_sync_badge_${po.id}")
+                        ) {
+                            Text(
+                                text = syncState.label,
+                                style = CarefluxTheme.typography.caption.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp
+                                ),
+                                color = syncFg
+                            )
+                        }
+                    }
+
+                    // Status Badge with Accessible Text Semantics
+                    Box(
+                        modifier = Modifier
+                            .clip(CarefluxTheme.shapes.badge)
+                            .background(statusContainer)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .semantics {
+                                contentDescription = "Status: $displayStatus"
+                                liveRegion = LiveRegionMode.Polite
+                            }
+                            .testTag("po_status_badge_${po.id}")
+                    ) {
+                        Text(
+                            text = displayStatus,
+                            style = CarefluxTheme.typography.caption.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            ),
+                            color = statusContent
+                        )
+                    }
                 }
             }
 

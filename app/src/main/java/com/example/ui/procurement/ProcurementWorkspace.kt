@@ -328,6 +328,7 @@ fun ProcurementWorkspace(
                             purchaseOrders = purchaseOrders,
                             isLoading = false,
                             branchName = displayBranch,
+                            outboxRecords = outboxRecords,
                             onSelectPo = { po -> selectedPoForDetail = po },
                             onCreatePoClick = {
                                 preselectedSupplierIdForPo = null
@@ -340,6 +341,7 @@ fun ProcurementWorkspace(
                             suppliers = suppliers,
                             isLoading = false,
                             branchName = displayBranch,
+                            outboxRecords = outboxRecords,
                             onSelectSupplier = { supplier -> selectedSupplierForDetail = supplier },
                             onCreateSupplierClick = { showCreateSupplierDialog = true }
                         )
