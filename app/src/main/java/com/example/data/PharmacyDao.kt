@@ -529,6 +529,15 @@ interface PharmacyDao {
     @Query("SELECT * FROM user_branch_access WHERE userId = :userId")
     suspend fun getUserBranchAccessDirect(userId: Int): List<UserBranchAccess>
 
+    @Query("SELECT * FROM user_branch_access WHERE userId = :userId AND branchId = :branchId LIMIT 1")
+    suspend fun getUserBranchAccessForBranch(userId: Int, branchId: String): UserBranchAccess?
+
+    @Query("SELECT uba.* FROM user_branch_access uba INNER JOIN users u ON uba.userId = u.id WHERE u.globalId = :userGlobalId")
+    fun getUserBranchAccessByGlobalId(userGlobalId: String): Flow<List<UserBranchAccess>>
+
+    @Query("SELECT uba.* FROM user_branch_access uba INNER JOIN users u ON uba.userId = u.id WHERE u.globalId = :userGlobalId")
+    suspend fun getUserBranchAccessByGlobalIdDirect(userGlobalId: String): List<UserBranchAccess>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertUserBranchAccess(access: UserBranchAccess): Long
 
@@ -1670,12 +1679,6 @@ interface PharmacyDao {
 
     @Query("DELETE FROM sync_outbox")
     suspend fun clearSyncOutbox()
-
-    @Query("SELECT COUNT(*) FROM sync_outbox WHERE (entityId = :entityId OR clientTransactionId = :entityId) AND (status = 'PENDING' OR status = 'IN_PROGRESS')")
-    suspend fun countPendingOutboxForEntityOrTx(entityId: String): Int
-
-    @Query("SELECT COUNT(*) FROM sync_outbox WHERE entityType = :entityType AND (entityId = :entityId OR clientTransactionId = :entityId) AND operationType = :operationType")
-    suspend fun countOutboxRecordForEntityAndOp(entityType: String, entityId: String, operationType: String): Int
 
     // --- Branch-Scoped Queries ---
     @Query("SELECT * FROM inventory_items WHERE branchId = :branchId ORDER BY name ASC")

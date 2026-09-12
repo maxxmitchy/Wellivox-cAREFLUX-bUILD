@@ -103,16 +103,12 @@ class FirestoreRemoteDataSourceImpl(
 
     override fun observeStaffMembers(branchId: String): Flow<List<Map<String, Any>>> = callbackFlow {
         val fs = firestore
-        if (fs == null) {
+        if (fs == null || branchId.isBlank()) {
             trySend(emptyList())
             awaitClose { }
             return@callbackFlow
         }
-        val query = if (branchId.isBlank()) {
-            fs.collection("registered_pharmacists")
-        } else {
-            fs.collection("registered_pharmacists").whereEqualTo("branchId", branchId)
-        }
+        val query = fs.collection("registered_pharmacists").whereEqualTo("branchId", branchId)
         val listener = try {
             query.addSnapshotListener { snapshot, error ->
                 if (error != null) {
@@ -852,11 +848,11 @@ class FirestoreRemoteDataSourceImpl(
 
     override suspend fun switchActiveBranch(uid: String, branchId: String, branchName: String): Result<Unit> {
         return try {
-            if (uid.isNotBlank()) {
+            if (uid.isNotBlank() && branchId.isNotBlank()) {
                 firestore.collection("registered_pharmacists").document(uid)
                     .update(mapOf(
-                        "branchId" to branchId,
-                        "branchName" to branchName,
+                        "activeBranchId" to branchId,
+                        "activeBranchName" to branchName,
                         "lastLoginAt" to System.currentTimeMillis()
                     )).await()
             }

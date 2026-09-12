@@ -60,7 +60,7 @@ fun BranchTeamTab(
     val currentName by viewModel.currentPharmacistName.collectAsStateWithLifecycle()
     val currentPhone by viewModel.currentPharmacistPhone.collectAsStateWithLifecycle()
     val staffList by viewModel.branchStaffList.collectAsStateWithLifecycle()
-    val allBranches by viewModel.allBranches.collectAsStateWithLifecycle()
+    val authorizedBranches by viewModel.authorizedBranches.collectAsStateWithLifecycle()
 
     var showRoleDialogForStaff by remember { mutableStateOf<Map<String, Any>?>(null) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
@@ -993,13 +993,13 @@ fun BranchTeamTab(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    if (allBranches.isEmpty()) {
+                    if (authorizedBranches.isEmpty()) {
                         Box(
                             modifier = Modifier.fillMaxWidth().padding(24.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "No other registered pharmacy branches found in network.",
+                                text = "No authorized branches found for this account.",
                                 fontSize = 12.sp,
                                 color = AppThemeManager.slateTextMedium,
                                 textAlign = TextAlign.Center
@@ -1007,7 +1007,7 @@ fun BranchTeamTab(
                         }
                     } else {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(allBranches) { branchMap ->
+                            items(authorizedBranches) { branchMap ->
                                 val bId = branchMap["id"] as? String ?: branchMap["code"] as? String ?: ""
                                 val bName = branchMap["name"] as? String ?: "Pharmacy Branch"
                                 val lga = branchMap["lga"] as? String ?: ""

@@ -20,6 +20,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
@@ -387,6 +388,53 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             ?: ""
     }
 
+    suspend fun isUserAuthorizedForBranch(branchId: String): Boolean {
+        val uid = getCurrentUserUid()
+        if (uid.isBlank() || branchId.isBlank()) return false
+        return repository.isUserAuthorizedForBranch(uid, branchId)
+    }
+
+    fun startObservingAuthorizedBranches() {
+        authorizedBranchesJob?.cancel()
+        val uid = getCurrentUserUid()
+        if (uid.isBlank()) {
+            _authorizedBranches.value = emptyList()
+            return
+        }
+        authorizedBranchesJob = viewModelScope.launch {
+            repository.getUserBranchAccessByGlobalId(uid)
+                .combine(_allBranches) { accessList, branches ->
+                    accessList.map { access ->
+                        val remoteBranch = branches.firstOrNull {
+                            val bId = it["id"] as? String ?: it["code"] as? String ?: ""
+                            bId == access.branchId
+                        }
+                        if (remoteBranch != null) {
+                            remoteBranch + mapOf("isPrimary" to access.isPrimary, "authorized" to true)
+                        } else {
+                            mapOf(
+                                "id" to access.branchId,
+                                "code" to access.branchId,
+                                "name" to if (access.branchId == _currentPharmacistBranchId.value) {
+                                    _currentPharmacistBranchName.value ?: "Branch ${access.branchId}"
+                                } else {
+                                    "Branch ${access.branchId}"
+                                },
+                                "lga" to "",
+                                "state" to "",
+                                "isPrimary" to access.isPrimary,
+                                "authorized" to true
+                            )
+                        }
+                    }
+                }
+                .catch { e -> android.util.Log.w("PharmacyViewModel", "observeAuthorizedBranches failed: ${e.localizedMessage}") }
+                .collect { list ->
+                    _authorizedBranches.value = list
+                }
+        }
+    }
+
     private val _currentPharmacistRole = kotlinx.coroutines.flow.MutableStateFlow<String?>(prefs.getString("cached_role", "Pharmacist"))
     val currentPharmacistRole: StateFlow<String?> = _currentPharmacistRole.asStateFlow()
 
@@ -402,6 +450,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     // Realtime staff list in the same branch
     private val _branchStaffList = kotlinx.coroutines.flow.MutableStateFlow<List<Map<String, Any>>>(emptyList())
     val branchStaffList: StateFlow<List<Map<String, Any>>> = _branchStaffList.asStateFlow()
+
+    // Authoritative Branch Access State Flow
+    private var authorizedBranchesJob: kotlinx.coroutines.Job? = null
+    private val _authorizedBranches = kotlinx.coroutines.flow.MutableStateFlow<List<Map<String, Any>>>(emptyList())
+    val authorizedBranches: StateFlow<List<Map<String, Any>>> = _authorizedBranches.asStateFlow()
 
     // Sync and Connection Monitor State Flows
     private val _syncState = kotlinx.coroutines.flow.MutableStateFlow<SyncState>(SyncState.Synced)
@@ -884,6 +937,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     _allBranches.value = list
                 }
         }
+        startObservingAuthorizedBranches()
 
         _canonicalProductCatalog.value = defaultCanonicalProducts
         viewModelScope.launch {
@@ -6352,8 +6406,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             com.example.data.auth.AuthRepository.setSessionTokenProvider {
                 "TEST_BEARER_TOKEN_$uid"
             }
+            startObservingAuthorizedBranches()
         } else {
             com.example.data.auth.AuthRepository.clearTestOverrides()
+            _authorizedBranches.value = emptyList()
         }
     }
 
@@ -7484,21 +7540,61 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     .collect { snapshot ->
                     if (snapshot != null) {
                         val bId = snapshot["branchId"] as? String ?: ""
+                        val activeBId = snapshot["activeBranchId"] as? String ?: bId
                         val bName = snapshot["branchName"] as? String ?: "Careflux Rx"
+                        val activeBName = snapshot["activeBranchName"] as? String ?: bName
                         val role = snapshot["role"] as? String ?: "Pharmacist"
                         val displayName = snapshot["displayName"] as? String ?: user.displayName ?: "Staff Pharmacist"
                         val phoneNumber = snapshot["phoneNumber"] as? String ?: "+2348000000000"
 
-                        _currentPharmacistBranchId.value = bId
-                        _currentPharmacistBranchName.value = bName
+                        // 1. Ensure local User in Room
+                        val localUser = repository.getOrCreateLocalUser(
+                            globalId = user.uid,
+                            fullName = displayName,
+                            phoneNumber = phoneNumber,
+                            role = role
+                        )
+
+                        // 2. Compatibility path for single-branch user: seed UserBranchAccess if bId is present
+                        if (bId.isNotBlank()) {
+                            repository.ensureUserBranchAccess(
+                                userId = localUser.id,
+                                branchId = bId,
+                                isPrimary = true
+                            )
+                        }
+
+                        // Start observing authorized branches for user
+                        startObservingAuthorizedBranches()
+
+                        // Determine active branch: preserve current if authorized; otherwise activeBId or bId
+                        val currentActive = _currentPharmacistBranchId.value
+                        val resolvedBranchId: String
+                        val resolvedBranchName: String
+                        if (!currentActive.isNullOrBlank() && repository.isUserAuthorizedForBranch(user.uid, currentActive)) {
+                            resolvedBranchId = currentActive
+                            resolvedBranchName = _currentPharmacistBranchName.value ?: bName
+                        } else if (activeBId.isNotBlank() && repository.isUserAuthorizedForBranch(user.uid, activeBId)) {
+                            resolvedBranchId = activeBId
+                            resolvedBranchName = activeBName
+                        } else if (bId.isNotBlank() && repository.isUserAuthorizedForBranch(user.uid, bId)) {
+                            resolvedBranchId = bId
+                            resolvedBranchName = bName
+                        } else {
+                            resolvedBranchId = ""
+                            resolvedBranchName = "Not Configured"
+                        }
+
+                        _currentPharmacistBranchId.value = resolvedBranchId
+                        _currentPharmacistBranchName.value = resolvedBranchName
                         _currentPharmacistRole.value = role
                         _currentPharmacistName.value = displayName
                         _currentPharmacistPhone.value = phoneNumber
                         _isProfileLoading.value = false
 
                         prefs.edit()
-                            .putString("cached_branch_id", bId)
-                            .putString("cached_branch_name", bName)
+                            .putString("cached_branch_id", resolvedBranchId)
+                            .putString("cached_branch_name", resolvedBranchName)
                             .putString("cached_role", role)
                             .putString("cached_name", displayName)
                             .putString("cached_phone", phoneNumber)
@@ -7507,15 +7603,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         // Register active device & FCM token binding
                         viewModelScope.launch {
                             try {
-                                deviceRepository.handleUserAuthenticated(user.uid, role, bId)
+                                deviceRepository.handleUserAuthenticated(user.uid, role, resolvedBranchId)
                             } catch (e: Exception) {
                                 // Fail-safe
                             }
                         }
 
-                        if (bId.isNotEmpty() && bId != activeSyncBranchId) {
-                            activeSyncBranchId = bId
-                            setupBranchRealtimeSync(bId)
+                        if (resolvedBranchId.isNotEmpty() && resolvedBranchId != activeSyncBranchId) {
+                            activeSyncBranchId = resolvedBranchId
+                            setupBranchRealtimeSync(resolvedBranchId)
                             triggerImmediateSync()
                         }
                     } else {
@@ -7546,6 +7642,22 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 "role" to existingRole,
                                 "isApproved" to existingApproved
                             )
+
+                            val localUser = repository.getOrCreateLocalUser(
+                                globalId = user.uid,
+                                fullName = user.displayName ?: userEmail.substringBefore("@") ?: "Staff Pharmacist",
+                                phoneNumber = "+2348000000000",
+                                role = existingRole
+                            )
+                            if (existingBranchId.isNotBlank()) {
+                                repository.ensureUserBranchAccess(
+                                    userId = localUser.id,
+                                    branchId = existingBranchId,
+                                    isPrimary = true
+                                )
+                            }
+                            startObservingAuthorizedBranches()
+
                             _currentPharmacistRole.value = existingRole
                             if (existingBranchId.isNotBlank()) {
                                 _currentPharmacistBranchId.value = existingBranchId
@@ -7580,12 +7692,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             activeSyncJobs.forEach { it.cancel() }
             activeSyncJobs.clear()
 
+            if (userBranchId.isBlank()) {
+                _branchStaffList.value = emptyList()
+                return
+            }
+
             // Job 0: Sync Branch Feature Toggles and Settings in realtime
             val job0 = viewModelScope.launch {
                 repository.observeBranchSettings(userBranchId)
                     .catch { e -> android.util.Log.w("PharmacyViewModel", "observeBranchSettings failed: ${e.localizedMessage}") }
                     .collect { snapshot ->
-                        if (branchGenerationToken.get() != currentGen) {
+                        if (branchGenerationToken.get() != currentGen || _currentPharmacistBranchId.value != userBranchId) {
                             android.util.Log.d("PharmacyViewModel", "Stale generation ($currentGen vs ${branchGenerationToken.get()}), ignoring observeBranchSettings")
                             return@collect
                         }
@@ -7604,10 +7721,21 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
             // Job 1: Sync staff members in the same branch in realtime (for Manager view)
             val job1 = viewModelScope.launch {
+                val uid = getCurrentUserUid()
+                if (uid.isNotBlank()) {
+                    val authorized = repository.isUserAuthorizedForBranch(uid, userBranchId)
+                    if (!authorized) {
+                        android.util.Log.w("PharmacyViewModel", "Refusing to observe staff for unauthorized branch $userBranchId")
+                        if (branchGenerationToken.get() == currentGen) {
+                            _branchStaffList.value = emptyList()
+                        }
+                        return@launch
+                    }
+                }
                 repository.observeStaffMembers(userBranchId)
                     .catch { e -> android.util.Log.w("PharmacyViewModel", "observeStaffMembers failed: ${e.localizedMessage}") }
                     .collect { list ->
-                        if (branchGenerationToken.get() != currentGen) {
+                        if (branchGenerationToken.get() != currentGen || _currentPharmacistBranchId.value != userBranchId) {
                             android.util.Log.d("PharmacyViewModel", "Stale generation ($currentGen vs ${branchGenerationToken.get()}), ignoring observeStaffMembers")
                             return@collect
                         }
@@ -9209,9 +9337,25 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             )
             result.fold(
                 onSuccess = { (branchName, finalRole) ->
+                    val localUser = repository.getOrCreateLocalUser(
+                        globalId = user.uid,
+                        fullName = user.displayName ?: user.email?.substringBefore("@") ?: "Staff Pharmacist",
+                        phoneNumber = _currentPharmacistPhone.value?.ifBlank { "+2348000000000" } ?: "+2348000000000",
+                        role = finalRole
+                    )
+                    repository.ensureUserBranchAccess(localUser.id, cleanCode, isPrimary = false)
+                    startObservingAuthorizedBranches()
+
                     _currentPharmacistBranchId.value = cleanCode
                     _currentPharmacistBranchName.value = branchName
                     _currentPharmacistRole.value = finalRole
+                    prefs.edit()
+                        .putString("cached_branch_id", cleanCode)
+                        .putString("cached_branch_name", branchName)
+                        .putString("cached_role", finalRole)
+                        .apply()
+                    _branchStaffList.value = emptyList()
+                    branchGenerationToken.incrementAndGet()
                     setupBranchRealtimeSync(cleanCode)
                     onFinished(true, "Successfully joined branch: $branchName ($cleanCode).")
                     logAuditTrail("JOIN_BRANCH", "User joined branch '$branchName' with code $cleanCode as $finalRole.")
@@ -9253,9 +9397,25 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             )
             result.fold(
                 onSuccess = { randomCode ->
+                    val localUser = repository.getOrCreateLocalUser(
+                        globalId = user.uid,
+                        fullName = user.displayName ?: user.email?.substringBefore("@") ?: "Staff Pharmacist",
+                        phoneNumber = _currentPharmacistPhone.value?.ifBlank { "+2348000000000" } ?: "+2348000000000",
+                        role = "Branch Manager"
+                    )
+                    repository.ensureUserBranchAccess(localUser.id, randomCode, isPrimary = false)
+                    startObservingAuthorizedBranches()
+
                     _currentPharmacistBranchId.value = randomCode
                     _currentPharmacistBranchName.value = cleanName
                     _currentPharmacistRole.value = "Branch Manager"
+                    prefs.edit()
+                        .putString("cached_branch_id", randomCode)
+                        .putString("cached_branch_name", cleanName)
+                        .putString("cached_role", "Branch Manager")
+                        .apply()
+                    _branchStaffList.value = emptyList()
+                    branchGenerationToken.incrementAndGet()
                     setupBranchRealtimeSync(randomCode)
                     onFinished(true, "Branch registered successfully! Store Code: $randomCode")
                     logAuditTrail("CREATE_BRANCH", "Created branch '$cleanName' and self-assigned as Branch Manager under $randomCode")
@@ -9333,22 +9493,38 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun switchActiveBranch(branchId: String, branchName: String, onFinished: ((Boolean, String) -> Unit)? = null) {
-        if (branchId.isBlank()) {
+        val cleanBranchId = branchId.trim()
+        if (cleanBranchId.isBlank()) {
             onFinished?.invoke(false, "Invalid branch code")
             return
         }
 
-        val user = authRepository.getCurrentUser()
-        
-        _currentPharmacistBranchId.value = branchId
-        _currentPharmacistBranchName.value = branchName
-        
-        prefs.edit()
-            .putString("cached_branch_id", branchId)
-            .putString("cached_branch_name", branchName)
-            .apply()
-            
         viewModelScope.launch {
+            val userUid = getCurrentUserUid()
+            if (userUid.isBlank()) {
+                onFinished?.invoke(false, "Authentication required to switch branch")
+                return@launch
+            }
+
+            // Authoritative authorization check against UserBranchAccess model
+            val isAuthorized = repository.isUserAuthorizedForBranch(userUid, cleanBranchId)
+            if (!isAuthorized) {
+                onFinished?.invoke(false, "Unauthorized: You do not have access to branch $cleanBranchId")
+                return@launch
+            }
+
+            // Target branch is authorized! Safely switch active context
+            _currentPharmacistBranchId.value = cleanBranchId
+            _currentPharmacistBranchName.value = branchName
+
+            prefs.edit()
+                .putString("cached_branch_id", cleanBranchId)
+                .putString("cached_branch_name", branchName)
+                .apply()
+
+            // Scope 4: Clear stale roster immediately upon branch switch
+            _branchStaffList.value = emptyList()
+
             val gen = branchGenerationToken.incrementAndGet()
             try {
                 // Cancel active listeners deterministically before switching branch sync scope
@@ -9363,19 +9539,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
                 // Do NOT wipe local Room data — offline mutations across branches are preserved safely in Room
             } catch (e: Exception) {
-                android.util.Log.w("PharmacyViewModel", "Data wipe on branch switch failed: ${e.localizedMessage}")
+                android.util.Log.w("PharmacyViewModel", "Listener cancellation on branch switch failed: ${e.localizedMessage}")
             }
 
-            setupBranchRealtimeSync(branchId)
+            setupBranchRealtimeSync(cleanBranchId)
             triggerImmediateSync()
 
+            val user = authRepository.getCurrentUser()
             if (user != null) {
-                val result = repository.switchActiveBranch(user.uid, branchId, branchName)
+                val result = repository.switchActiveBranch(user.uid, cleanBranchId, branchName)
                 result.fold(
                     onSuccess = {
-                        logAuditTrail("SWITCH_BRANCH", "User switched active branch context to '$branchName' ($branchId)")
+                        logAuditTrail("SWITCH_BRANCH", "User switched active branch context to '$branchName' ($cleanBranchId)")
                         try {
-                            deviceRepository.updateBranchAssociation(branchId)
+                            deviceRepository.updateBranchAssociation(cleanBranchId)
                         } catch (e: Exception) {
                             android.util.Log.w("PharmacyViewModel", "Device branch association sync failed: ${e.localizedMessage}")
                         }
@@ -9387,7 +9564,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     }
                 )
             } else {
-                logAuditTrail("SWITCH_BRANCH_LOCAL", "Switched active branch context to '$branchName' ($branchId)")
+                logAuditTrail("SWITCH_BRANCH_LOCAL", "Switched active branch context to '$branchName' ($cleanBranchId)")
                 onFinished?.invoke(true, "Switched active branch to $branchName")
             }
         }
@@ -10735,14 +10912,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     val lineCost = qty * cost
                     totalPoCost += lineCost
                     val lineGlobalId = java.util.UUID.randomUUID().toString()
-                    val lineClientTxId = "$clientTxId-LINE-$lineGlobalId"
 
                     val line = PurchaseOrderLine(
                         id = 0,
                         lineGlobalId = lineGlobalId,
                         poId = 0L,
                         poGlobalId = poGlobalId,
-                        clientTransactionId = lineClientTxId,
+                        clientTransactionId = clientTxId,
                         branchId = branchId,
                         inventoryItemId = itemId,
                         productNameSnapshot = item.name,
@@ -10762,7 +10938,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     val linePayload = mapOf(
                         "lineGlobalId" to lineGlobalId,
                         "poGlobalId" to poGlobalId,
-                        "clientTransactionId" to lineClientTxId,
+                        "clientTransactionId" to clientTxId,
                         "branchId" to branchId,
                         "inventoryItemId" to itemId,
                         "productNameSnapshot" to item.name,
@@ -10784,7 +10960,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             entityId = lineGlobalId,
                             operationType = "UPSERT",
                             payloadJson = org.json.JSONObject(linePayload).toString(),
-                            clientTransactionId = lineClientTxId,
+                            clientTransactionId = clientTxId,
                             originatingUserUid = userUid
                         )
                     )

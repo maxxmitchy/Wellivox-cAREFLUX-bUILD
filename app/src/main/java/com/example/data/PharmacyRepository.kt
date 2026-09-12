@@ -278,12 +278,6 @@ class PharmacyRepository(
     suspend fun getOutboxRecordByClientTxId(clientTxId: String): com.example.data.sync.SyncOutboxRecord? =
         pharmacyDao.getOutboxRecordByClientTxId(clientTxId)
 
-    suspend fun countPendingOutboxForEntityOrTx(entityId: String): Int =
-        pharmacyDao.countPendingOutboxForEntityOrTx(entityId)
-
-    suspend fun countOutboxRecordForEntityAndOp(entityType: String, entityId: String, operationType: String): Int =
-        pharmacyDao.countOutboxRecordForEntityAndOp(entityType, entityId, operationType)
-
     // --- Branch-Scoped Data Operations ---
     fun getCustomersForBranch(branchId: String): Flow<List<Customer>> =
         pharmacyDao.getCustomersForBranch(branchId)
@@ -736,13 +730,72 @@ class PharmacyRepository(
 
     suspend fun getUserByPhone(phone: String): User? = pharmacyDao.getUserByPhone(phone)
 
+    suspend fun getUserByGlobalId(globalId: String): User? = pharmacyDao.getUserByGlobalId(globalId)
+
     suspend fun insertUser(user: User): Long = pharmacyDao.insertUser(user)
 
     suspend fun updateUser(user: User) = pharmacyDao.updateUser(user)
 
     fun getUserBranchAccess(userId: Int): Flow<List<UserBranchAccess>> = pharmacyDao.getUserBranchAccess(userId)
 
+    suspend fun getUserBranchAccessDirect(userId: Int): List<UserBranchAccess> = pharmacyDao.getUserBranchAccessDirect(userId)
+
+    suspend fun getUserBranchAccessForBranch(userId: Int, branchId: String): UserBranchAccess? =
+        pharmacyDao.getUserBranchAccessForBranch(userId, branchId)
+
+    fun getUserBranchAccessByGlobalId(userGlobalId: String): Flow<List<UserBranchAccess>> =
+        pharmacyDao.getUserBranchAccessByGlobalId(userGlobalId)
+
+    suspend fun getUserBranchAccessByGlobalIdDirect(userGlobalId: String): List<UserBranchAccess> =
+        pharmacyDao.getUserBranchAccessByGlobalIdDirect(userGlobalId)
+
     suspend fun insertUserBranchAccess(access: UserBranchAccess): Long = pharmacyDao.insertUserBranchAccess(access)
+
+    suspend fun isUserAuthorizedForBranch(userGlobalId: String, branchId: String): Boolean {
+        if (userGlobalId.isBlank() || branchId.isBlank()) return false
+        val user = pharmacyDao.getUserByGlobalId(userGlobalId) ?: return false
+        val role = user.role
+        if (role.equals("Admin", ignoreCase = true) ||
+            role.equals("SuperAdmin", ignoreCase = true) ||
+            role.equals("SUPER_ADMIN", ignoreCase = true) ||
+            role.equals("ADMIN", ignoreCase = true)
+        ) {
+            return true
+        }
+        val access = pharmacyDao.getUserBranchAccessForBranch(user.id, branchId)
+        return access != null
+    }
+
+    suspend fun getOrCreateLocalUser(
+        globalId: String,
+        fullName: String = "Staff Pharmacist",
+        phoneNumber: String = "+2348000000000",
+        role: String = "Pharmacist"
+    ): User {
+        val existing = pharmacyDao.getUserByGlobalId(globalId)
+        if (existing != null) return existing
+        val newUser = User(
+            globalId = globalId,
+            fullName = fullName.ifBlank { "Staff Pharmacist" },
+            phoneNumber = phoneNumber.ifBlank { "+2348000000000" },
+            role = role.ifBlank { "Pharmacist" }
+        )
+        val id = pharmacyDao.insertUser(newUser)
+        return newUser.copy(id = id.toInt())
+    }
+
+    suspend fun ensureUserBranchAccess(userId: Int, branchId: String, isPrimary: Boolean = false): UserBranchAccess {
+        val existing = pharmacyDao.getUserBranchAccessForBranch(userId, branchId)
+        if (existing != null) return existing
+        val newAccess = UserBranchAccess(
+            userId = userId,
+            branchId = branchId,
+            isPrimary = isPrimary,
+            grantedAt = System.currentTimeMillis()
+        )
+        val id = pharmacyDao.insertUserBranchAccess(newAccess)
+        return newAccess.copy(id = id.toInt())
+    }
 
     // --- Customer Branch ---
     fun getCustomerBranches(customerId: Int): Flow<List<CustomerBranch>> = pharmacyDao.getCustomerBranches(customerId)

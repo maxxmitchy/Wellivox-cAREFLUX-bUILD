@@ -39,7 +39,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,9 +102,6 @@ fun SupplierDetailSheet(
         } else "Not specified"
     }
 
-    val outboxRecords = if (viewModel != null) viewModel.outboxRecords.collectAsStateWithLifecycle().value else emptyList()
-    val syncState = ProcurementSyncPresentation.resolveSupplierSyncState(supplier.globalId, outboxRecords)
-
     // Derived truthful procurement metrics
     val totalOrdersCount = linkedPurchaseOrders.size
     val openOrdersCount = remember(linkedPurchaseOrders) {
@@ -166,55 +162,25 @@ fun SupplierDetailSheet(
                 )
             }
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (syncState != ProcurementEntitySyncState.SYNCED) {
-                    val syncBg = ProcurementSyncPresentation.getContainerColor(syncState)
-                    val syncFg = ProcurementSyncPresentation.getContentColor(syncState)
-                    Box(
-                        modifier = Modifier
-                            .clip(CarefluxTheme.shapes.badge)
-                            .background(syncBg)
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
-                            .semantics {
-                                contentDescription = "Sync: ${syncState.label}"
-                                liveRegion = LiveRegionMode.Polite
-                            }
-                            .testTag("supplier_detail_sync_badge")
-                    ) {
-                        Text(
-                            text = syncState.label,
-                            style = CarefluxTheme.typography.caption.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
-                            ),
-                            color = syncFg
-                        )
+            Box(
+                modifier = Modifier
+                    .clip(CarefluxTheme.shapes.badge)
+                    .background(statusContainer)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .semantics {
+                        contentDescription = "Vendor Status: $statusLabel"
+                        liveRegion = LiveRegionMode.Polite
                     }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .clip(CarefluxTheme.shapes.badge)
-                        .background(statusContainer)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .semantics {
-                            contentDescription = "Vendor Status: $statusLabel"
-                            liveRegion = LiveRegionMode.Polite
-                        }
-                        .testTag("supplier_detail_status_badge")
-                ) {
-                    Text(
-                        text = statusLabel,
-                        style = CarefluxTheme.typography.caption.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
-                        ),
-                        color = statusContent
-                    )
-                }
+                    .testTag("supplier_detail_status_badge")
+            ) {
+                Text(
+                    text = statusLabel,
+                    style = CarefluxTheme.typography.caption.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    ),
+                    color = statusContent
+                )
             }
         }
 

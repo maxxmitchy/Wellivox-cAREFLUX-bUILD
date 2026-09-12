@@ -87,37 +87,6 @@ class CloudSyncWorker(
                         // Skip without altering status until user authenticates
                         continue
                     }
-
-                    // Validate cross-branch payload pollution
-                    val payloadMap = try {
-                        val jsonObject = org.json.JSONObject(record.payloadJson)
-                        val map = mutableMapOf<String, Any?>()
-                        val keys = jsonObject.keys()
-                        while (keys.hasNext()) {
-                            val key = keys.next()
-                            val value = jsonObject.get(key)
-                            map[key] = if (value == org.json.JSONObject.NULL) null else value
-                        }
-                        map
-                    } catch (ex: Exception) {
-                        emptyMap<String, Any?>()
-                    }
-
-                    val payloadBranchId = payloadMap["branchId"] as? String
-                    if (!payloadBranchId.isNullOrBlank() && payloadBranchId != record.branchId) {
-                        android.util.Log.w(
-                            "CloudSyncWorker",
-                            "Cross-branch payload pollution: record.branchId=${record.branchId} vs payload.branchId=$payloadBranchId. Marking BLOCKED."
-                        )
-                        dao.updateOutboxRecord(
-                            record.copy(
-                                status = "BLOCKED",
-                                errorMessage = "Cross-branch payload pollution: payload branchId $payloadBranchId != record.branchId ${record.branchId}"
-                            )
-                        )
-                        continue
-                    }
-
                     val userRole = repository.getPharmacistRole(currentUserUid)
                         ?: try {
                             applicationContext.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
@@ -129,40 +98,26 @@ class CloudSyncWorker(
                         userRole.equals("Admin", ignoreCase = true) ||
                         userRole.equals("SuperAdmin", ignoreCase = true) ||
                         userRole.equals("SystemAdmin", ignoreCase = true) ||
-                        userRole.equals("System Administrator", ignoreCase = true) ||
-                        userRole.equals("SUPER_ADMIN", ignoreCase = true)
+                        userRole.equals("System Administrator", ignoreCase = true)
                     )
                     if (!isSystemAdmin) {
-                        val isAuthor = record.originatingUserUid == currentUserUid
-                        val isPrimaryPharmacistBranch = try {
-                            val primaryBranch = repository.getPharmacistBranchId(currentUserUid)
-                            primaryBranch == record.branchId
-                        } catch (e: Exception) {
-                            false
-                        }
-                        val hasLocalBranchAccess = try {
-                            val localUser = dao.getUserByGlobalId(currentUserUid)
-                                ?: dao.getUserById(currentUserUid.toIntOrNull() ?: -1)
-                            if (localUser != null) {
-                                dao.getUserBranchAccessDirect(localUser.id).any { it.branchId == record.branchId }
-                            } else {
-                                false
-                            }
-                        } catch (e: Exception) {
-                            false
-                        }
-                        val isMessagingAuthorized = try {
-                            dao.isMessagingActorAuthorizedForBranch(currentUserUid, record.branchId)
-                        } catch (e: Exception) {
-                            false
-                        }
-
-                        val isAuthorized = isAuthor || isPrimaryPharmacistBranch || hasLocalBranchAccess || isMessagingAuthorized
-
-                        if (!isAuthorized) {
+                        if (branchId.isNullOrBlank()) {
                             android.util.Log.w(
                                 "CloudSyncWorker",
-                                "Outbox record ${record.id} cannot be processed by user ($currentUserUid) unauthorized for branch (${record.branchId}). Marking BLOCKED."
+                                "Outbox record ${record.id} cannot be processed by non-admin user ($currentUserUid) with missing branchId. Marking BLOCKED."
+                            )
+                            dao.updateOutboxRecord(
+                                record.copy(
+                                    status = "BLOCKED",
+                                    errorMessage = "Non-admin user $currentUserUid authorized branch is unknown or missing"
+                                )
+                            )
+                            continue
+                        }
+                        if (branchId != record.branchId) {
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Outbox record ${record.id} branch (${record.branchId}) differs from active user branch ($branchId). Marking BLOCKED."
                             )
                             dao.updateOutboxRecord(
                                 record.copy(
@@ -184,6 +139,19 @@ class CloudSyncWorker(
                     // Process Outbox Record based on entityType and operationType
                     try {
                         var uploadResult: kotlin.Result<Unit> = kotlin.Result.failure(Exception("Unknown entityType"))
+                        val payloadMap = try {
+                            val jsonObject = org.json.JSONObject(inProgressRecord.payloadJson)
+                            val map = mutableMapOf<String, Any?>()
+                            val keys = jsonObject.keys()
+                            while (keys.hasNext()) {
+                                val key = keys.next()
+                                val value = jsonObject.get(key)
+                                map[key] = if (value == org.json.JSONObject.NULL) null else value
+                            }
+                            map
+                        } catch (ex: Exception) {
+                            emptyMap<String, Any?>()
+                        }
 
                         if (inProgressRecord.operationType == "DELETE") {
                             val targetCollection = when (inProgressRecord.entityType) {
@@ -209,7 +177,7 @@ class CloudSyncWorker(
                             if (targetCollection != null) {
                                 val docId = if ((inProgressRecord.entityType == "SALE" || inProgressRecord.entityType == "SALE_TRANSACTION") && inProgressRecord.clientTransactionId.isNotBlank()) {
                                     inProgressRecord.clientTransactionId
-                                } else if (inProgressRecord.entityType == "PAYMENT" || inProgressRecord.entityType == "PAYMENT_TRANSACTION" || inProgressRecord.entityType == "PURCHASE_ORDER" || inProgressRecord.entityType == "PURCHASE_RECEIPT" || inProgressRecord.entityType == "SUPPLIER") {
+                                } else if (inProgressRecord.entityType == "PAYMENT" || inProgressRecord.entityType == "PAYMENT_TRANSACTION" || inProgressRecord.entityType == "PURCHASE_ORDER" || inProgressRecord.entityType == "PURCHASE_RECEIPT") {
                                     inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
                                 } else if (inProgressRecord.entityType == "INVENTORY_BATCH") {
                                     "${inProgressRecord.branchId}_batch_${inProgressRecord.entityId}"
@@ -935,44 +903,14 @@ class CloudSyncWorker(
                     val remoteSupplierDocs = repository.getRemoteDocumentsWhereEquals("suppliers", "branchId", branchId).getOrDefault(emptyList())
                     for (doc in remoteSupplierDocs) {
                         val docBranchId = doc["branchId"] as? String
-                        // CASE D & E: Remote supplier has missing or different branchId -> reject/skip
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
                         val globalId = doc["globalId"] as? String ?: continue
                         val name = doc["name"] as? String ?: continue
                         val originatingUserUid = doc["originatingUserUid"] as? String ?: continue
                         val version = (doc["version"] as? Number)?.toLong() ?: 1L
-                        val remoteUpdatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime
-                        val isRemoteDeleted = (doc["deleted"] as? Boolean) == true ||
-                                (doc["isDeleted"] as? Boolean) == true ||
-                                ((doc["deletedAt"] as? Number)?.toLong() ?: 0L) > 0L
 
                         val existing = dao.getSupplierByGlobalId(globalId)
-
-                        // CASE G: Remote supplier is deleted
-                        if (isRemoteDeleted) {
-                            if (existing != null) {
-                                val linkedPoCount = dao.getPurchaseOrderCountBySupplier(existing.branchId, existing.id)
-                                if (linkedPoCount == 0) {
-                                    dao.deleteSupplier(existing)
-                                } else {
-                                    dao.updateSupplier(
-                                        existing.copy(
-                                            isActive = false,
-                                            updatedAt = remoteUpdatedAt,
-                                            version = maxOf(existing.version, version)
-                                        )
-                                    )
-                                }
-                            }
-                            continue
-                        }
-
-                        // CASE G (Local Deletion): If locally deleted with an outbox record, do not silently resurrect!
                         if (existing == null) {
-                            val hasDeleteOutbox = dao.countOutboxRecordForEntityAndOp("SUPPLIER", globalId, "DELETE") > 0
-                            if (hasDeleteOutbox) {
-                                continue
-                            }
                             val newSupplier = com.example.data.Supplier(
                                 id = 0,
                                 globalId = globalId,
@@ -986,39 +924,26 @@ class CloudSyncWorker(
                                 leadTimeDays = (doc["leadTimeDays"] as? Number)?.toInt() ?: 3,
                                 isActive = (doc["isActive"] as? Boolean) ?: true,
                                 createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime,
-                                updatedAt = remoteUpdatedAt,
+                                updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
                                 originatingUserUid = originatingUserUid,
                                 version = version
                             )
                             dao.insertSupplier(newSupplier)
-                        } else {
-                            // CASE C: Local supplier has a pending outbox mutation.
-                            // Do NOT blindly replace the pending local state with stale remote data.
-                            val hasPendingOutbox = dao.countPendingOutboxForEntityOrTx(globalId) > 0
-                            if (hasPendingOutbox) {
-                                continue
-                            }
-
-                            // CASE A, B, F: Remote vs Local version reconciliation
-                            val isRemoteNewer = version > existing.version ||
-                                    (version == existing.version && remoteUpdatedAt > existing.updatedAt)
-
-                            if (isRemoteNewer) {
-                                dao.updateSupplier(
-                                    existing.copy(
-                                        name = name,
-                                        contactPerson = doc["contactPerson"] as? String ?: "",
-                                        email = doc["email"] as? String ?: "",
-                                        phone = doc["phone"] as? String ?: "",
-                                        address = doc["address"] as? String ?: "",
-                                        paymentTerms = doc["paymentTerms"] as? String ?: "Net 30",
-                                        leadTimeDays = (doc["leadTimeDays"] as? Number)?.toInt() ?: 3,
-                                        isActive = (doc["isActive"] as? Boolean) ?: true,
-                                        updatedAt = remoteUpdatedAt,
-                                        version = version
-                                    )
+                        } else if (version > existing.version) {
+                            dao.updateSupplier(
+                                existing.copy(
+                                    name = name,
+                                    contactPerson = doc["contactPerson"] as? String ?: "",
+                                    email = doc["email"] as? String ?: "",
+                                    phone = doc["phone"] as? String ?: "",
+                                    address = doc["address"] as? String ?: "",
+                                    paymentTerms = doc["paymentTerms"] as? String ?: "Net 30",
+                                    leadTimeDays = (doc["leadTimeDays"] as? Number)?.toInt() ?: 3,
+                                    isActive = (doc["isActive"] as? Boolean) ?: true,
+                                    updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                                    version = version
                                 )
-                            }
+                            )
                         }
                     }
 
@@ -1033,14 +958,9 @@ class CloudSyncWorker(
                         val status = doc["status"] as? String ?: com.example.data.PurchaseOrder.STATUS_DRAFT
                         if (status !in com.example.data.PurchaseOrder.VALID_STATUSES) continue
                         val version = (doc["version"] as? Number)?.toLong() ?: 1L
-                        val remoteUpdatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime
 
                         val existing = dao.getPurchaseOrderByGlobalId(poGlobalId)
                         if (existing == null) {
-                            val hasDeleteOutbox = dao.countOutboxRecordForEntityAndOp("PURCHASE_ORDER", poGlobalId, "DELETE") > 0 ||
-                                    dao.countOutboxRecordForEntityAndOp("PURCHASE_ORDER", clientTxId, "DELETE") > 0
-                            if (hasDeleteOutbox) continue
-
                             val newPo = com.example.data.PurchaseOrder(
                                 id = 0,
                                 poGlobalId = poGlobalId,
@@ -1057,32 +977,23 @@ class CloudSyncWorker(
                                 totalCost = (doc["totalCost"] as? Number)?.toDouble() ?: 0.0,
                                 notes = doc["notes"] as? String ?: "",
                                 createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime,
-                                updatedAt = remoteUpdatedAt,
+                                updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
                                 originatingUserUid = originatingUserUid,
                                 version = version
                             )
                             dao.insertPurchaseOrder(newPo)
-                        } else {
-                            val hasPendingPoOutbox = dao.countPendingOutboxForEntityOrTx(poGlobalId) > 0 ||
-                                    dao.countPendingOutboxForEntityOrTx(clientTxId) > 0
-                            if (hasPendingPoOutbox) continue
-
-                            val isRemoteNewer = version > existing.version ||
-                                    (version == existing.version && remoteUpdatedAt > existing.updatedAt)
-
-                            if (isRemoteNewer) {
-                                dao.updatePurchaseOrder(
-                                    existing.copy(
-                                        status = status,
-                                        totalCost = (doc["totalCost"] as? Number)?.toDouble() ?: existing.totalCost,
-                                        notes = doc["notes"] as? String ?: existing.notes,
-                                        approvedAt = (doc["approvedAt"] as? Number)?.toLong() ?: existing.approvedAt,
-                                        approvedByUserUid = doc["approvedByUserUid"] as? String ?: existing.approvedByUserUid,
-                                        updatedAt = remoteUpdatedAt,
-                                        version = version
-                                    )
+                        } else if (version > existing.version) {
+                            dao.updatePurchaseOrder(
+                                existing.copy(
+                                    status = status,
+                                    totalCost = (doc["totalCost"] as? Number)?.toDouble() ?: existing.totalCost,
+                                    notes = doc["notes"] as? String ?: existing.notes,
+                                    approvedAt = (doc["approvedAt"] as? Number)?.toLong() ?: existing.approvedAt,
+                                    approvedByUserUid = doc["approvedByUserUid"] as? String ?: existing.approvedByUserUid,
+                                    updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                                    version = version
                                 )
-                            }
+                            )
                         }
                     }
 
@@ -1099,16 +1010,12 @@ class CloudSyncWorker(
                         val unitCost = (doc["unitCost"] as? Number)?.toDouble() ?: 0.0
                         if (qtyOrdered <= 0 || unitCost <= 0.0) continue
                         val version = (doc["version"] as? Number)?.toLong() ?: 1L
-                        val remoteUpdatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime
 
                         val parentPo = dao.getPurchaseOrderByGlobalId(poGlobalId)
                         val parentPoId = parentPo?.id ?: 0L
 
                         val existing = dao.getPurchaseOrderLineByGlobalId(lineGlobalId)
                         if (existing == null) {
-                            val hasDeleteOutbox = dao.countOutboxRecordForEntityAndOp("PURCHASE_ORDER_LINE", lineGlobalId, "DELETE") > 0
-                            if (hasDeleteOutbox) continue
-
                             val newLine = com.example.data.PurchaseOrderLine(
                                 id = 0,
                                 lineGlobalId = lineGlobalId,
@@ -1125,29 +1032,21 @@ class CloudSyncWorker(
                                 totalCost = (doc["totalCost"] as? Number)?.toDouble() ?: (qtyOrdered * unitCost),
                                 status = doc["status"] as? String ?: com.example.data.PurchaseOrderLine.STATUS_PENDING,
                                 createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime,
-                                updatedAt = remoteUpdatedAt,
+                                updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
                                 originatingUserUid = originatingUserUid,
                                 version = version
                             )
                             dao.insertPurchaseOrderLine(newLine)
-                        } else {
-                            val hasPendingLineOutbox = dao.countPendingOutboxForEntityOrTx(lineGlobalId) > 0
-                            if (hasPendingLineOutbox) continue
-
-                            val isRemoteNewer = version > existing.version ||
-                                    (version == existing.version && remoteUpdatedAt > existing.updatedAt)
-
-                            if (isRemoteNewer) {
-                                dao.updatePurchaseOrderLine(
-                                    existing.copy(
-                                        poId = if (existing.poId == 0L) parentPoId else existing.poId,
-                                        quantityReceived = (doc["quantityReceived"] as? Number)?.toInt() ?: existing.quantityReceived,
-                                        status = doc["status"] as? String ?: existing.status,
-                                        updatedAt = remoteUpdatedAt,
-                                        version = version
-                                    )
+                        } else if (version > existing.version) {
+                            dao.updatePurchaseOrderLine(
+                                existing.copy(
+                                    poId = if (existing.poId == 0L) parentPoId else existing.poId,
+                                    quantityReceived = (doc["quantityReceived"] as? Number)?.toInt() ?: existing.quantityReceived,
+                                    status = doc["status"] as? String ?: existing.status,
+                                    updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                                    version = version
                                 )
-                            }
+                            )
                         }
                     }
 
