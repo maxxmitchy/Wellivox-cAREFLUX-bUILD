@@ -151,6 +151,42 @@ service cloud.firestore {
         (isManager() && getBranchId() == resource.data.branchId) ||
         request.auth.uid == uid
       );
+
+      // Subcollection for multi-branch access
+      match /branch_access/{branchId} {
+        allow read: if isAuth() && (
+          isAdmin() ||
+          request.auth.uid == uid ||
+          (userExists() && getBranchId() != null && getBranchId() == branchId)
+        );
+
+        allow create, update: if isAuth() && (
+          isAdmin() ||
+          (
+            request.auth.uid == uid &&
+            request.resource.data.branchId == branchId &&
+            exists(/databases/$(database)/documents/branches/$(branchId))
+          ) ||
+          (
+            isManager() &&
+            getBranchId() == branchId
+          )
+        );
+
+        allow delete: if isAuth() && (
+          isAdmin() ||
+          request.auth.uid == uid ||
+          (isManager() && getBranchId() == branchId)
+        );
+      }
+    }
+
+    // Collection Group Query for multi-branch staff roster
+    match /{path=**}/branch_access/{branchId} {
+      allow read: if isAuth() && (
+        isAdmin() ||
+        request.auth.uid != null
+      );
     }
 
 

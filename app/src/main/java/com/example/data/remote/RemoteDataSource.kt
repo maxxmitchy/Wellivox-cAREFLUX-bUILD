@@ -54,6 +54,11 @@ interface RemoteDataSource {
     suspend fun updateBranchFeatures(branchId: String, features: Map<String, Boolean>): Result<Unit>
     suspend fun deletePharmacist(pharmacistUid: String, branchId: String?, role: String?): Result<Unit>
 
+    // Multi-branch Access Operations
+    fun observeUserBranchAccess(uid: String): Flow<List<Map<String, Any>>> = kotlinx.coroutines.flow.emptyFlow()
+    suspend fun getUserBranchAccessRemote(uid: String): Result<List<Map<String, Any>>> = Result.success(emptyList())
+    suspend fun saveUserBranchAccessRemote(uid: String, branchId: String, data: Map<String, Any?>): Result<Unit> = Result.success(Unit)
+
     // Sale Sync & Outbound Operations
     suspend fun syncSaleTransaction(request: SaleSyncRequest): SyncResult
     suspend fun deductInventoryStockOnlineTransaction(branchId: String, itemId: Int, quantity: Int): Result<Unit> = Result.success(Unit)

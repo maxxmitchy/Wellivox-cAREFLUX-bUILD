@@ -368,6 +368,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     // --- Branch Multi-User & Real-time Integration Engine ---
     private var userProfileJob: kotlinx.coroutines.Job? = null
+    private var userBranchAccessJob: kotlinx.coroutines.Job? = null
     private val activeSyncJobs = mutableListOf<kotlinx.coroutines.Job>()
     private var activeSyncBranchId: String? = null
 
@@ -7534,6 +7535,62 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun handleUserAuthenticated(user: com.example.data.auth.AuthUser) {
         try {
             userProfileJob?.cancel()
+            userBranchAccessJob?.cancel()
+
+            // 1. Remote -> Local branch access reconciliation
+            userBranchAccessJob = viewModelScope.launch {
+                try {
+                    val remoteAccessResult = repository.getUserBranchAccessRemote(user.uid)
+                    if (remoteAccessResult.isSuccess) {
+                        val list = remoteAccessResult.getOrNull() ?: emptyList()
+                        if (list.isNotEmpty()) {
+                            val localUser = repository.getOrCreateLocalUser(
+                                globalId = user.uid,
+                                fullName = user.displayName ?: "Staff Pharmacist",
+                                role = "Pharmacist"
+                            )
+                            for (item in list) {
+                                val bId = (item["branchId"] as? String)?.trim() ?: ""
+                                if (bId.isNotBlank()) {
+                                    val isPrimary = item["isPrimary"] as? Boolean ?: false
+                                    repository.ensureUserBranchAccess(localUser.id, bId, isPrimary = isPrimary)
+                                }
+                            }
+                            startObservingAuthorizedBranches()
+                        }
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w("PharmacyViewModel", "One-shot branch access reconciliation error: ${e.localizedMessage}")
+                }
+
+                repository.observeUserBranchAccessRemote(user.uid)
+                    .catch { e -> android.util.Log.w("PharmacyViewModel", "observeUserBranchAccessRemote failed: ${e.localizedMessage}") }
+                    .collect { remoteList ->
+                        if (remoteList.isNotEmpty()) {
+                            val localUser = repository.getOrCreateLocalUser(
+                                globalId = user.uid,
+                                fullName = user.displayName ?: "Staff Pharmacist",
+                                role = "Pharmacist"
+                            )
+                            var hasNew = false
+                            for (item in remoteList) {
+                                val bId = (item["branchId"] as? String)?.trim() ?: ""
+                                if (bId.isNotBlank()) {
+                                    val isPrimary = item["isPrimary"] as? Boolean ?: false
+                                    val existing = repository.getUserBranchAccessForBranch(localUser.id, bId)
+                                    if (existing == null) {
+                                        repository.ensureUserBranchAccess(localUser.id, bId, isPrimary = isPrimary)
+                                        hasNew = true
+                                    }
+                                }
+                            }
+                            if (hasNew) {
+                                startObservingAuthorizedBranches()
+                            }
+                        }
+                    }
+            }
+
             userProfileJob = viewModelScope.launch {
                 repository.observePharmacist(user.uid)
                     .catch { e -> android.util.Log.w("PharmacyViewModel", "observePharmacist failed: ${e.localizedMessage}") }
@@ -7562,6 +7619,29 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 branchId = bId,
                                 isPrimary = true
                             )
+                            // Background migrate legacy single-branch to remote branch_access subcollection if missing
+                            viewModelScope.launch {
+                                try {
+                                    repository.saveUserBranchAccessRemote(
+                                        uid = user.uid,
+                                        branchId = bId,
+                                        data = mapOf(
+                                            "branchId" to bId,
+                                            "uid" to user.uid,
+                                            "email" to user.email.orEmpty(),
+                                            "displayName" to displayName,
+                                            "phoneNumber" to phoneNumber,
+                                            "role" to role,
+                                            "isApproved" to true,
+                                            "isPrimary" to true,
+                                            "grantedAt" to System.currentTimeMillis(),
+                                            "grantedBy" to user.uid
+                                        )
+                                    )
+                                } catch (e: Exception) {
+                                    // Non-blocking
+                                }
+                            }
                         }
 
                         // Start observing authorized branches for user
@@ -7581,8 +7661,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             resolvedBranchId = bId
                             resolvedBranchName = bName
                         } else {
-                            resolvedBranchId = ""
-                            resolvedBranchName = "Not Configured"
+                            val firstAuth = repository.getUserBranchAccessByGlobalIdDirect(user.uid).firstOrNull()
+                            if (firstAuth != null) {
+                                resolvedBranchId = firstAuth.branchId
+                                resolvedBranchName = "Branch ${firstAuth.branchId}"
+                            } else {
+                                resolvedBranchId = ""
+                                resolvedBranchName = "Not Configured"
+                            }
                         }
 
                         _currentPharmacistBranchId.value = resolvedBranchId

@@ -797,6 +797,15 @@ class PharmacyRepository(
         return newAccess.copy(id = id.toInt())
     }
 
+    fun observeUserBranchAccessRemote(uid: String): Flow<List<Map<String, Any>>> =
+        remoteDataSource.observeUserBranchAccess(uid)
+
+    suspend fun getUserBranchAccessRemote(uid: String): Result<List<Map<String, Any>>> =
+        remoteDataSource.getUserBranchAccessRemote(uid)
+
+    suspend fun saveUserBranchAccessRemote(uid: String, branchId: String, data: Map<String, Any?>): Result<Unit> =
+        remoteDataSource.saveUserBranchAccessRemote(uid, branchId, data)
+
     // --- Customer Branch ---
     fun getCustomerBranches(customerId: Int): Flow<List<CustomerBranch>> = pharmacyDao.getCustomerBranches(customerId)
 

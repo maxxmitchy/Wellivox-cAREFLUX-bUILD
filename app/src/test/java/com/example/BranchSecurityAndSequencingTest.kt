@@ -282,6 +282,7 @@ class RecordingRemoteDataSource : RemoteDataSource {
     val callLog = mutableListOf<String>()
     var failBranchSwitch = false
     val registeredDevices = mutableMapOf<String, DeviceRecord>()
+    val remoteBranchAccess = mutableMapOf<String, MutableMap<String, MutableMap<String, Any>>>()
 
     data class DeviceRecord(
         val deviceId: String,
@@ -299,7 +300,16 @@ class RecordingRemoteDataSource : RemoteDataSource {
 
     override fun observePharmacist(uid: String): kotlinx.coroutines.flow.Flow<Map<String, Any>?> = kotlinx.coroutines.flow.emptyFlow()
     override fun observeBranchSettings(branchId: String): kotlinx.coroutines.flow.Flow<Map<String, Any>?> = kotlinx.coroutines.flow.emptyFlow()
-    override fun observeStaffMembers(branchId: String): kotlinx.coroutines.flow.Flow<List<Map<String, Any>>> = kotlinx.coroutines.flow.emptyFlow()
+    override fun observeStaffMembers(branchId: String): kotlinx.coroutines.flow.Flow<List<Map<String, Any>>> {
+        val staff = mutableListOf<Map<String, Any>>()
+        for ((uid, branches) in remoteBranchAccess) {
+            val branchData = branches[branchId]
+            if (branchData != null) {
+                staff.add(branchData.toMap())
+            }
+        }
+        return kotlinx.coroutines.flow.flowOf(staff)
+    }
     override fun observeBranchInventory(branchId: String): kotlinx.coroutines.flow.Flow<List<Map<String, Any>>> = kotlinx.coroutines.flow.emptyFlow()
     override fun observeBranchCustomers(branchId: String): kotlinx.coroutines.flow.Flow<List<Map<String, Any>>> = kotlinx.coroutines.flow.emptyFlow()
     override fun observeBranchCustomerMedications(branchId: String): kotlinx.coroutines.flow.Flow<List<Map<String, Any>>> = kotlinx.coroutines.flow.emptyFlow()
@@ -330,8 +340,41 @@ class RecordingRemoteDataSource : RemoteDataSource {
 
     override suspend fun claimRescueListing(listingId: String, deviceId: String, deviceModel: String): Result<Boolean> = Result.success(true)
     override suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean): Result<Unit> = Result.success(Unit)
-    override suspend fun joinBranch(uid: String, email: String, displayName: String, phoneNumber: String, branchCode: String, deviceId: String, deviceModel: String, requestedRole: String): Result<Pair<String, String>> = Result.success(Pair("b1", requestedRole))
-    override suspend fun registerBranch(uid: String, email: String, displayName: String, phoneNumber: String, name: String, lga: String, state: String, deviceId: String, deviceModel: String): Result<String> = Result.success("b1")
+    override suspend fun joinBranch(uid: String, email: String, displayName: String, phoneNumber: String, branchCode: String, deviceId: String, deviceModel: String, requestedRole: String): Result<Pair<String, String>> {
+        callLog.add("joinBranch:$uid:$branchCode")
+        val userMap = remoteBranchAccess.getOrPut(uid) { mutableMapOf() }
+        userMap[branchCode] = mutableMapOf(
+            "branchId" to branchCode,
+            "uid" to uid,
+            "email" to email,
+            "displayName" to displayName,
+            "phoneNumber" to phoneNumber,
+            "role" to requestedRole,
+            "isApproved" to true,
+            "isPrimary" to (userMap.isEmpty()),
+            "grantedAt" to System.currentTimeMillis(),
+            "grantedBy" to uid
+        )
+        return Result.success(Pair("Branch $branchCode", requestedRole))
+    }
+    override suspend fun registerBranch(uid: String, email: String, displayName: String, phoneNumber: String, name: String, lga: String, state: String, deviceId: String, deviceModel: String): Result<String> {
+        val code = "CF-999999"
+        callLog.add("registerBranch:$uid:$code")
+        val userMap = remoteBranchAccess.getOrPut(uid) { mutableMapOf() }
+        userMap[code] = mutableMapOf(
+            "branchId" to code,
+            "uid" to uid,
+            "email" to email,
+            "displayName" to displayName,
+            "phoneNumber" to phoneNumber,
+            "role" to "Branch Manager",
+            "isApproved" to true,
+            "isPrimary" to (userMap.isEmpty()),
+            "grantedAt" to System.currentTimeMillis(),
+            "grantedBy" to uid
+        )
+        return Result.success(code)
+    }
     override suspend fun deleteBranch(branchId: String): Result<Unit> = Result.success(Unit)
     override suspend fun deleteDeviceNode(nodeId: String): Result<Unit> = Result.success(Unit)
     override suspend fun appointManager(branchId: String, branchName: String, pharmacistUid: String, pharmacistName: String, pharmacistEmail: String): Result<Unit> = Result.success(Unit)
@@ -348,6 +391,24 @@ class RecordingRemoteDataSource : RemoteDataSource {
     override suspend fun updateBranchDetails(branchId: String, newName: String, newLga: String, newState: String): Result<Unit> = Result.success(Unit)
     override suspend fun updateBranchFeatures(branchId: String, features: Map<String, Boolean>): Result<Unit> = Result.success(Unit)
     override suspend fun deletePharmacist(pharmacistUid: String, branchId: String?, role: String?): Result<Unit> = Result.success(Unit)
+
+    override fun observeUserBranchAccess(uid: String): kotlinx.coroutines.flow.Flow<List<Map<String, Any>>> {
+        val userAccess = remoteBranchAccess[uid]?.values?.map { it.toMap() } ?: emptyList()
+        return kotlinx.coroutines.flow.flowOf(userAccess)
+    }
+
+    override suspend fun getUserBranchAccessRemote(uid: String): Result<List<Map<String, Any>>> {
+        val userAccess = remoteBranchAccess[uid]?.values?.map { it.toMap() } ?: emptyList()
+        return Result.success(userAccess)
+    }
+
+    override suspend fun saveUserBranchAccessRemote(uid: String, branchId: String, data: Map<String, Any?>): Result<Unit> {
+        val userMap = remoteBranchAccess.getOrPut(uid) { mutableMapOf() }
+        val docMap = userMap.getOrPut(branchId) { mutableMapOf() }
+        data.forEach { (k, v) -> if (v != null) docMap[k] = v }
+        callLog.add("saveUserBranchAccessRemote:$uid:$branchId")
+        return Result.success(Unit)
+    }
     override suspend fun syncSaleTransaction(request: com.example.data.sync.SaleSyncRequest): com.example.data.sync.SyncResult = com.example.data.sync.SyncResult(com.example.data.sync.SyncStatus.SYNCED, request.clientTransactionId, "id")
     override suspend fun logOutboundSms(logData: Map<String, Any?>): Result<Unit> = Result.success(Unit)
 
