@@ -52,6 +52,8 @@ class BranchSecurityAndSequencingTest {
         assertTrue(content.contains("isBranchManager"))
         assertTrue(content.contains("maduemeziachinedu6@gmail.com"))
         assertTrue(content.contains("allow list: if false;"))
+        assertTrue(content.contains("'Cashier'"))
+        assertTrue(content.contains("resource.data.role != 'Branch Manager'"))
         
         // Explicit branch collection matches verification
         assertTrue(content.contains("match /branch_inventory/{docId}"))
@@ -273,6 +275,90 @@ class BranchSecurityAndSequencingTest {
         assertTrue(result.isSuccess)
         val (branchName, role) = result.getOrThrow()
         assertEquals("Intern Pharmacist", role)
+        db.close()
+    }
+
+    @Test
+    fun testUpdateStaffCredentialsSynchronizesLocalUser() = runBlocking {
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(
+            context,
+            com.example.data.PharmacyDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val repo = PharmacyRepository(db.pharmacyDao(), recordingRemote)
+        
+        // Seed a local user
+        val user = com.example.data.User(
+            id = 1,
+            globalId = "uid_staff_789",
+            fullName = "Staff Member",
+            role = "Pharmacist",
+            phoneNumber = "+2348011111111",
+            isActive = true
+        )
+        db.pharmacyDao().insertUser(user)
+
+        // Invalid role rejected
+        val invalidResult = repo.updateStaffCredentials("uid_staff_789", "staff@test.com", "HackerRole", true)
+        assertTrue(invalidResult.isFailure)
+
+        // Valid role update to Cashier
+        val validResult = repo.updateStaffCredentials("uid_staff_789", "staff@test.com", "Cashier", false)
+        assertTrue(validResult.isSuccess)
+
+        val updated = db.pharmacyDao().getUserByGlobalId("uid_staff_789")
+        assertNotNull(updated)
+        assertEquals("Cashier", updated?.role)
+        assertFalse(updated?.isActive ?: true)
+        db.close()
+    }
+
+    @Test
+    fun testDeletePharmacistRemovesBranchAccessAndCascades() = runBlocking {
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(
+            context,
+            com.example.data.PharmacyDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val repo = PharmacyRepository(db.pharmacyDao(), recordingRemote)
+
+        val user = com.example.data.User(
+            id = 2,
+            globalId = "uid_staff_999",
+            fullName = "Branch Staff",
+            role = "Pharmacist",
+            phoneNumber = "+2348022222222",
+            isActive = true
+        )
+        db.pharmacyDao().insertUser(user)
+
+        val access1 = com.example.data.UserBranchAccess(
+            userId = 2,
+            branchId = "BR_1",
+            isPrimary = true
+        )
+        val access2 = com.example.data.UserBranchAccess(
+            userId = 2,
+            branchId = "BR_2",
+            isPrimary = false
+        )
+        db.pharmacyDao().insertUserBranchAccess(access1)
+        db.pharmacyDao().insertUserBranchAccess(access2)
+
+        // Delete from BR_1 only: user still active because BR_2 remains
+        val delResult1 = repo.deletePharmacist("uid_staff_999", "BR_1", "Pharmacist")
+        assertTrue(delResult1.isSuccess)
+        val remainingAccess = db.pharmacyDao().getUserBranchAccessDirect(2)
+        assertEquals(1, remainingAccess.size)
+        assertEquals("BR_2", remainingAccess[0].branchId)
+        val userAfterFirst = db.pharmacyDao().getUserByGlobalId("uid_staff_999")
+        assertTrue(userAfterFirst?.isActive == true)
+
+        // Delete from BR_2: no branches remain, user is deactivated
+        val delResult2 = repo.deletePharmacist("uid_staff_999", "BR_2", "Pharmacist")
+        assertTrue(delResult2.isSuccess)
+        val finalAccess = db.pharmacyDao().getUserBranchAccessDirect(2)
+        assertTrue(finalAccess.isEmpty())
+        val userAfterSecond = db.pharmacyDao().getUserByGlobalId("uid_staff_999")
+        assertFalse(userAfterSecond?.isActive ?: true)
         db.close()
     }
 }

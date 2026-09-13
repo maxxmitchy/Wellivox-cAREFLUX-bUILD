@@ -733,14 +733,34 @@ fun BranchTeamTab(
                                         ) {
                                             Text(role, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = TealTertiary)
                                         }
+                                        if (!isApproved) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(AppThemeManager.warningRedContainer)
+                                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                                            ) {
+                                                Text("DEACTIVATED", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = AppThemeManager.warningRed)
+                                            }
+                                        }
                                     }
                                     Text(email, fontSize = 11.sp, color = AppThemeManager.slateTextMedium)
                                     Text("Terminal: $deviceModel", fontSize = 9.sp, color = AppThemeManager.slateTextMedium.copy(alpha = 0.8f))
                                 }
 
-                                // Manager exclusive configuration
-                                if ((currentRole == "Branch Manager" || viewModel.isCurrentUserAdmin()) && role != "Branch Manager") {
-                                    IconButton(onClick = { showRoleDialogForStaff = staff }) {
+                                // Manager / Admin exclusive configuration
+                                val currentAuthUser = viewModel.authRepository.getCurrentUser()
+                                val isOperatorAdmin = viewModel.isCurrentUserSystemAdmin()
+                                val isOperatorBranchManager = currentRole == "Branch Manager"
+                                val isSelf = (currentAuthUser?.uid == uid) ||
+                                    (!currentAuthUser?.email.isNullOrBlank() && currentAuthUser?.email.equals(email, ignoreCase = true))
+                                val canEdit = isOperatorAdmin || (isOperatorBranchManager && role != "Branch Manager" && !isSelf)
+
+                                if (canEdit) {
+                                    IconButton(
+                                        onClick = { showRoleDialogForStaff = staff },
+                                        modifier = Modifier.testTag("edit_staff_button_$uid")
+                                    ) {
                                         Icon(Icons.Default.Settings, contentDescription = "Edit permissions", tint = TealPrimary, modifier = Modifier.size(18.dp))
                                     }
                                 }
@@ -763,6 +783,7 @@ fun BranchTeamTab(
         val dispName = staff["displayName"]?.toString() ?: "Staff Member"
         var selectedRoleState by remember { mutableStateOf(staff["role"]?.toString() ?: "Pharmacist") }
         var isApprovedState by remember { mutableStateOf(staff["isApproved"] as? Boolean ?: true) }
+        var showConfirmDelete by remember { mutableStateOf(false) }
 
         AlertDialog(
             onDismissRequest = { showRoleDialogForStaff = null },
@@ -791,7 +812,11 @@ fun BranchTeamTab(
                             fontWeight = FontWeight.Bold,
                             color = TealPrimary
                         )
-                        val roles = listOf("Pharmacist", "Intern Pharmacist", "Technician")
+                        val roles = if (viewModel.isCurrentUserSystemAdmin()) {
+                            listOf("Branch Manager", "Pharmacist", "Intern Pharmacist", "Technician", "Cashier")
+                        } else {
+                            listOf("Pharmacist", "Intern Pharmacist", "Technician", "Cashier")
+                        }
                         roles.forEach { r ->
                             Row(
                                 modifier = Modifier
@@ -852,6 +877,52 @@ fun BranchTeamTab(
                                 checkedTrackColor = TealPrimary
                             )
                         )
+                    }
+
+                    // Staff removal from branch
+                    if (showConfirmDelete) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = AppThemeManager.warningRedContainerSoft),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Remove $dispName from branch $branchName?", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AppThemeManager.warningRed)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { showConfirmDelete = false },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Cancel", fontSize = 11.sp)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            viewModel.deletePharmacist(uid, dispName, branchId, staff["role"]?.toString()) { success, msg ->
+                                                if (success) {
+                                                    showRoleDialogForStaff = null
+                                                }
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = AppThemeManager.warningRed),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Confirm Remove", fontSize = 11.sp, color = Color.White)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { showConfirmDelete = true },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AppThemeManager.warningRed),
+                            border = BorderStroke(1.dp, AppThemeManager.warningRed.copy(alpha = 0.5f)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Remove From Branch", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             },

@@ -541,6 +541,12 @@ interface PharmacyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertUserBranchAccess(access: UserBranchAccess): Long
 
+    @Query("DELETE FROM user_branch_access WHERE userId = :userId AND branchId = :branchId")
+    suspend fun deleteUserBranchAccess(userId: Int, branchId: String): Int
+
+    @Query("DELETE FROM user_branch_access WHERE userId = :userId")
+    suspend fun deleteAllUserBranchAccess(userId: Int): Int
+
     // --- Customer Branch Opers ---
     @Query("SELECT * FROM customer_branches WHERE customerId = :customerId")
     fun getCustomerBranches(customerId: Int): Flow<List<CustomerBranch>>

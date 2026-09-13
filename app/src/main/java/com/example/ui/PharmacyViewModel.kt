@@ -676,6 +676,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         return role == "admin" || role == "superadmin" || role == "systemadmin" || role == "system administrator" || role == "branch manager" || role == "manager" || role.contains("manager")
     }
 
+    fun isCurrentUserSystemAdmin(): Boolean {
+        val email = authRepository.getCurrentUser()?.email?.lowercase()?.trim() ?: ""
+        val role = _currentPharmacistRole.value?.lowercase()?.trim() ?: ""
+        return email == "maduemeziachinedu6@gmail.com" || role == "admin" || role == "superadmin" || role == "systemadmin" || role == "system administrator"
+    }
+
     // --- Cooperative Location Preferences & Matching Engine ---
     fun getPharmacyName(): String {
         return prefs.getString("pharmacy_name", "Community Pharmacy") ?: "Community Pharmacy"
@@ -7549,6 +7555,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 fullName = user.displayName ?: "Staff Pharmacist",
                                 role = "Pharmacist"
                             )
+                            val remoteBranchIds = list.mapNotNull { (it["branchId"] as? String)?.trim() }.filter { it.isNotBlank() }.toSet()
+                            if (remoteBranchIds.isNotEmpty()) {
+                                val currentLocalAccess = repository.getUserBranchAccessDirect(localUser.id)
+                                for (access in currentLocalAccess) {
+                                    if (access.branchId !in remoteBranchIds) {
+                                        repository.deleteUserBranchAccess(localUser.id, access.branchId)
+                                    }
+                                }
+                            }
                             for (item in list) {
                                 val bId = (item["branchId"] as? String)?.trim() ?: ""
                                 if (bId.isNotBlank()) {
@@ -7572,6 +7587,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 fullName = user.displayName ?: "Staff Pharmacist",
                                 role = "Pharmacist"
                             )
+                            val remoteBranchIds = remoteList.mapNotNull { (it["branchId"] as? String)?.trim() }.filter { it.isNotBlank() }.toSet()
+                            if (remoteBranchIds.isNotEmpty()) {
+                                val currentLocalAccess = repository.getUserBranchAccessDirect(localUser.id)
+                                for (access in currentLocalAccess) {
+                                    if (access.branchId !in remoteBranchIds) {
+                                        repository.deleteUserBranchAccess(localUser.id, access.branchId)
+                                    }
+                                }
+                            }
                             var hasNew = false
                             for (item in remoteList) {
                                 val bId = (item["branchId"] as? String)?.trim() ?: ""
@@ -7601,6 +7625,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         val bName = snapshot["branchName"] as? String ?: "Careflux Rx"
                         val activeBName = snapshot["activeBranchName"] as? String ?: bName
                         val role = snapshot["role"] as? String ?: "Pharmacist"
+                        val isApproved = snapshot["isApproved"] as? Boolean ?: true
+                        val isSuspended = snapshot["isSuspended"] as? Boolean ?: false
+                        val effectiveActive = isApproved && !isSuspended
                         val displayName = snapshot["displayName"] as? String ?: user.displayName ?: "Staff Pharmacist"
                         val phoneNumber = snapshot["phoneNumber"] as? String ?: "+2348000000000"
 
@@ -7611,6 +7638,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             phoneNumber = phoneNumber,
                             role = role
                         )
+                        if (localUser.isActive != effectiveActive || localUser.role != role) {
+                            repository.updateLocalUser(localUser.copy(isActive = effectiveActive, role = role, updatedAt = System.currentTimeMillis()))
+                        }
 
                         // 2. Compatibility path for single-branch user: seed UserBranchAccess if bId is present
                         if (bId.isNotBlank()) {
@@ -7673,7 +7703,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
                         _currentPharmacistBranchId.value = resolvedBranchId
                         _currentPharmacistBranchName.value = resolvedBranchName
-                        _currentPharmacistRole.value = role
+                        val effectiveRole = if (effectiveActive) role else "Inactive"
+                        _currentPharmacistRole.value = effectiveRole
                         _currentPharmacistName.value = displayName
                         _currentPharmacistPhone.value = phoneNumber
                         _isProfileLoading.value = false
@@ -7681,7 +7712,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         prefs.edit()
                             .putString("cached_branch_id", resolvedBranchId)
                             .putString("cached_branch_name", resolvedBranchName)
-                            .putString("cached_role", role)
+                            .putString("cached_role", effectiveRole)
                             .putString("cached_name", displayName)
                             .putString("cached_phone", phoneNumber)
                             .apply()
@@ -9369,30 +9400,135 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    // Role-Based Team Management - Allowed only for Branch Managers
-    fun updateStaffRoleOrApproval(staffUid: String, newRole: String, isApproved: Boolean, staffEmail: String? = null) {
+    // Role-Based Team Management - Allowed only for Branch Managers and Admins
+    fun updateStaffRoleOrApproval(
+        staffUid: String,
+        newRole: String,
+        isApproved: Boolean,
+        staffEmail: String? = null,
+        onFinished: ((Boolean, String) -> Unit)? = null
+    ) {
+        val currentAuthUser = authRepository.getCurrentUser()
+        if (currentAuthUser == null) {
+            val msg = "Authentication required."
+            android.widget.Toast.makeText(getApplication(), msg, android.widget.Toast.LENGTH_SHORT).show()
+            onFinished?.invoke(false, msg)
+            return
+        }
+
+        val operatorUid = currentAuthUser.uid
+        val operatorEmail = currentAuthUser.email
+        val isSystemAdmin = isCurrentUserSystemAdmin()
+        val currentRole = _currentPharmacistRole.value ?: ""
+        val isBranchManager = currentRole == "Branch Manager"
+        val activeBranchId = _currentPharmacistBranchId.value ?: ""
+
+        // 1. Authorization: Only Branch Managers or System Admins can configure staff
+        if (!isSystemAdmin && (!isBranchManager || activeBranchId.isBlank())) {
+            val msg = "Access Denied: Only Branch Managers can configure staff roles"
+            android.widget.Toast.makeText(getApplication(), msg, android.widget.Toast.LENGTH_SHORT).show()
+            onFinished?.invoke(false, msg)
+            return
+        }
+
+        // 2. Prevent Self Privilege Escalation: A user cannot modify their own role or approve/reactivate themselves unless System Admin
+        val isSelf = operatorUid == staffUid || (!operatorEmail.isNullOrBlank() && !staffEmail.isNullOrBlank() && operatorEmail.equals(staffEmail, ignoreCase = true))
+        if (!isSystemAdmin && isSelf) {
+            val msg = "Access Denied: You cannot modify your own role or authorization status."
+            android.widget.Toast.makeText(getApplication(), msg, android.widget.Toast.LENGTH_SHORT).show()
+            onFinished?.invoke(false, msg)
+            return
+        }
+
+        // 3. Role Integrity: Validate allowed staff roles
+        val allowedStaffRoles = setOf("Pharmacist", "Intern Pharmacist", "Technician", "Cashier")
+        val isElevatingToManagerOrAdmin = newRole == "Branch Manager" || newRole.contains("Admin", ignoreCase = true)
+        if (isElevatingToManagerOrAdmin && !isSystemAdmin) {
+            val msg = "Access Denied: Only administrators can appoint Branch Managers."
+            android.widget.Toast.makeText(getApplication(), msg, android.widget.Toast.LENGTH_SHORT).show()
+            onFinished?.invoke(false, msg)
+            return
+        }
+        if (newRole !in allowedStaffRoles && !(isSystemAdmin && (newRole == "Branch Manager" || newRole == "Admin"))) {
+            val msg = "Invalid staff role: $newRole"
+            android.widget.Toast.makeText(getApplication(), msg, android.widget.Toast.LENGTH_SHORT).show()
+            onFinished?.invoke(false, msg)
+            return
+        }
+
+        // 4. Protect existing Branch Managers: A branch manager cannot modify/demote/deactivate another Branch Manager
+        val targetExistingMember = _branchStaffList.value.find { member ->
+            val mUid = member["uid"]?.toString() ?: member["id"]?.toString() ?: ""
+            val mEmail = member["email"]?.toString()
+            mUid == staffUid || (!staffEmail.isNullOrBlank() && mEmail.equals(staffEmail, ignoreCase = true))
+        }
+        val targetExistingRole = targetExistingMember?.get("role")?.toString()
+        if (!isSystemAdmin && targetExistingRole == "Branch Manager") {
+            val msg = "Access Denied: Cannot modify another Branch Manager."
+            android.widget.Toast.makeText(getApplication(), msg, android.widget.Toast.LENGTH_SHORT).show()
+            onFinished?.invoke(false, msg)
+            return
+        }
+
+        // 5. Cross-Branch Protection: Target must belong to the active branch
+        if (!isSystemAdmin && targetExistingMember == null && activeBranchId.isNotBlank()) {
+            val msg = "Access Denied: Staff member does not belong to the active branch."
+            android.widget.Toast.makeText(getApplication(), msg, android.widget.Toast.LENGTH_SHORT).show()
+            onFinished?.invoke(false, msg)
+            return
+        }
+
         viewModelScope.launch {
             try {
-                if (_currentPharmacistRole.value != "Branch Manager" && !isCurrentUserAdmin()) {
-                    android.widget.Toast.makeText(getApplication(), "Access Denied: Only Branch Managers can configure staff roles", android.widget.Toast.LENGTH_SHORT).show()
+                // Authoritative remote mutation first
+                val result = repository.updateStaffCredentials(staffUid, staffEmail, newRole, isApproved, activeBranchId)
+                if (result.isFailure) {
+                    val msg = result.exceptionOrNull()?.message ?: "Failed to update staff configuration"
+                    android.widget.Toast.makeText(getApplication(), msg, android.widget.Toast.LENGTH_SHORT).show()
+                    onFinished?.invoke(false, msg)
                     return@launch
                 }
-                repository.updateStaffCredentials(staffUid, staffEmail, newRole, isApproved)
 
-                // If currently logged-in user is the target staff member, update in-memory state immediately
-                val currentAuthUser = authRepository.getCurrentUser()
-                val targetEmail = staffEmail?.ifBlank { null } ?: if (staffUid.contains("@")) staffUid else null
-                if (currentAuthUser != null &&
-                    (currentAuthUser.uid == staffUid ||
-                     (!targetEmail.isNullOrBlank() && currentAuthUser.email.equals(targetEmail, ignoreCase = true)))) {
-                    _currentPharmacistRole.value = newRole
-                    prefs.edit().putString("cached_role", newRole).apply()
+                // If currently logged-in user was modified, update active authorization immediately
+                if (isSelf) {
+                    if (!isApproved) {
+                        _currentPharmacistRole.value = "Inactive"
+                        prefs.edit().putString("cached_role", "Inactive").apply()
+                    } else {
+                        _currentPharmacistRole.value = newRole
+                        prefs.edit().putString("cached_role", newRole).apply()
+                    }
                 }
 
-                logAuditTrail("MANAGE_STAFF", "Configured credentials of staff Member uid: $staffUid ($targetEmail). Role set to '$newRole', Active state: $isApproved")
+                // Update in-memory roster for active branch
+                val targetEmail = staffEmail?.ifBlank { null } ?: if (staffUid.contains("@")) staffUid else null
+                _branchStaffList.value = _branchStaffList.value.map { member ->
+                    val mUid = member["uid"]?.toString() ?: member["id"]?.toString() ?: ""
+                    val mEmail = member["email"]?.toString()
+                    val matches = mUid == staffUid ||
+                            (!targetEmail.isNullOrBlank() && mEmail.equals(targetEmail, ignoreCase = true))
+                    if (matches) {
+                        member.toMutableMap().apply {
+                            this["role"] = newRole
+                            this["isApproved"] = isApproved
+                        }
+                    } else {
+                        member
+                    }
+                }
+
+                logAuditTrail(
+                    action = "CONFIGURE_STAFF_ROLE",
+                    details = "Updated permissions for staff $staffUid ($targetEmail) in branch $activeBranchId: Role=$newRole, Approved=$isApproved",
+                    affectedId = staffUid
+                )
                 android.widget.Toast.makeText(getApplication(), "Staff credentials configured successfully", android.widget.Toast.LENGTH_SHORT).show()
+                onFinished?.invoke(true, "Success")
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("PharmacyViewModel", "Failed to update staff credentials: ${e.message}")
+                val msg = "Failed to update staff configuration: ${e.message}"
+                android.widget.Toast.makeText(getApplication(), msg, android.widget.Toast.LENGTH_SHORT).show()
+                onFinished?.invoke(false, msg)
             }
         }
     }
@@ -9716,15 +9852,51 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             onFinished(false, "Authentication required.")
             return
         }
+
+        val operatorUid = user.uid
+        val isSystemAdmin = isCurrentUserSystemAdmin()
+        val currentRole = _currentPharmacistRole.value ?: ""
+        val isBranchManager = currentRole == "Branch Manager"
+        val activeBranchId = _currentPharmacistBranchId.value ?: ""
+
+        // 1. Authorization: Only Branch Managers or System Admins can remove staff
+        if (!isSystemAdmin && (!isBranchManager || activeBranchId.isBlank())) {
+            onFinished(false, "Access Denied: Only Branch Managers can remove staff.")
+            return
+        }
+
+        // 2. Prevent self-deletion
+        if (!isSystemAdmin && operatorUid == pharmacistUid) {
+            onFinished(false, "Access Denied: You cannot delete your own account.")
+            return
+        }
+
+        // 3. Protect Branch Managers from deletion by non-admins
+        if (!isSystemAdmin && role == "Branch Manager") {
+            onFinished(false, "Access Denied: Cannot delete Branch Manager accounts.")
+            return
+        }
+
+        // 4. Cross-Branch Protection
+        val targetBranchId = branchId ?: activeBranchId
+        if (!isSystemAdmin && targetBranchId != activeBranchId) {
+            onFinished(false, "Access Denied: Cross-branch staff removal is prohibited.")
+            return
+        }
+
         viewModelScope.launch {
-            val result = repository.deletePharmacist(pharmacistUid, branchId, role)
+            val result = repository.deletePharmacist(pharmacistUid, targetBranchId, role)
             result.fold(
                 onSuccess = {
-                    logAuditTrail("DELETE_PHARMACIST", "Deleted pharmacist account: $pharmacistName ($pharmacistUid)")
-                    onFinished(true, "Pharmacist account deleted successfully.")
+                    logAuditTrail("DELETE_PHARMACIST", "Deleted pharmacist account: $pharmacistName ($pharmacistUid) from branch $targetBranchId")
+                    _branchStaffList.value = _branchStaffList.value.filter {
+                        val mUid = it["uid"]?.toString() ?: it["id"]?.toString() ?: ""
+                        mUid != pharmacistUid
+                    }
+                    onFinished(true, "Staff removed successfully.")
                 },
                 onFailure = { e ->
-                    onFinished(false, "Failed to delete pharmacist account: ${e.localizedMessage}")
+                    onFinished(false, "Failed to remove staff: ${e.localizedMessage}")
                 }
             )
         }

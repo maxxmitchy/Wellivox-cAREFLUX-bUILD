@@ -226,8 +226,32 @@ class PharmacyRepository(
     suspend fun claimRescueListing(listingId: String, deviceId: String, deviceModel: String): Result<Boolean> =
         remoteDataSource.claimRescueListing(listingId, deviceId, deviceModel)
 
-    suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean): Result<Unit> =
-        remoteDataSource.updateStaffCredentials(staffUid, staffEmail, newRole, isApproved)
+    suspend fun updateStaffCredentials(
+        staffUid: String,
+        staffEmail: String?,
+        newRole: String,
+        isApproved: Boolean,
+        branchId: String? = null
+    ): Result<Unit> {
+        val validRoles = setOf("Branch Manager", "Pharmacist", "Intern Pharmacist", "Technician", "Cashier")
+        if (newRole !in validRoles) {
+            return Result.failure(IllegalArgumentException("Invalid staff role: $newRole"))
+        }
+        val remoteResult = remoteDataSource.updateStaffCredentials(staffUid, staffEmail, newRole, isApproved, branchId)
+        if (remoteResult.isSuccess) {
+            val localUser = pharmacyDao.getUserByGlobalId(staffUid)
+                ?: if (!staffEmail.isNullOrBlank()) pharmacyDao.getUserByPhone(staffEmail) else null
+            if (localUser != null) {
+                val updatedUser = localUser.copy(
+                    role = newRole,
+                    isActive = isApproved,
+                    updatedAt = System.currentTimeMillis()
+                )
+                pharmacyDao.updateUser(updatedUser)
+            }
+        }
+        return remoteResult
+    }
 
     suspend fun joinBranch(uid: String, email: String, displayName: String, phoneNumber: String, branchCode: String, deviceId: String, deviceModel: String, requestedRole: String = "Pharmacist"): Result<Pair<String, String>> =
         remoteDataSource.joinBranch(uid, email, displayName, phoneNumber, branchCode, deviceId, deviceModel, requestedRole)
@@ -253,8 +277,25 @@ class PharmacyRepository(
     suspend fun updateBranchFeatures(branchId: String, features: Map<String, Boolean>): Result<Unit> =
         remoteDataSource.updateBranchFeatures(branchId, features)
 
-    suspend fun deletePharmacist(pharmacistUid: String, branchId: String?, role: String?): Result<Unit> =
-        remoteDataSource.deletePharmacist(pharmacistUid, branchId, role)
+    suspend fun deletePharmacist(pharmacistUid: String, branchId: String?, role: String?): Result<Unit> {
+        val remoteResult = remoteDataSource.deletePharmacist(pharmacistUid, branchId, role)
+        if (remoteResult.isSuccess) {
+            val localUser = pharmacyDao.getUserByGlobalId(pharmacistUid)
+            if (localUser != null) {
+                if (!branchId.isNullOrBlank()) {
+                    pharmacyDao.deleteUserBranchAccess(localUser.id, branchId)
+                    val remaining = pharmacyDao.getUserBranchAccessDirect(localUser.id)
+                    if (remaining.isEmpty()) {
+                        pharmacyDao.updateUser(localUser.copy(isActive = false, updatedAt = System.currentTimeMillis()))
+                    }
+                } else {
+                    pharmacyDao.deleteAllUserBranchAccess(localUser.id)
+                    pharmacyDao.updateUser(localUser.copy(isActive = false, updatedAt = System.currentTimeMillis()))
+                }
+            }
+        }
+        return remoteResult
+    }
 
     suspend fun syncSaleTransaction(request: SaleSyncRequest): SyncResult =
         remoteDataSource.syncSaleTransaction(request)
@@ -754,6 +795,7 @@ class PharmacyRepository(
     suspend fun isUserAuthorizedForBranch(userGlobalId: String, branchId: String): Boolean {
         if (userGlobalId.isBlank() || branchId.isBlank()) return false
         val user = pharmacyDao.getUserByGlobalId(userGlobalId) ?: return false
+        if (!user.isActive) return false
         val role = user.role
         if (role.equals("Admin", ignoreCase = true) ||
             role.equals("SuperAdmin", ignoreCase = true) ||
@@ -764,6 +806,16 @@ class PharmacyRepository(
         }
         val access = pharmacyDao.getUserBranchAccessForBranch(user.id, branchId)
         return access != null
+    }
+
+    suspend fun deleteUserBranchAccess(userId: Int, branchId: String): Int =
+        pharmacyDao.deleteUserBranchAccess(userId, branchId)
+
+    suspend fun deleteAllUserBranchAccess(userId: Int): Int =
+        pharmacyDao.deleteAllUserBranchAccess(userId)
+
+    suspend fun updateLocalUser(user: User) {
+        pharmacyDao.updateUser(user)
     }
 
     suspend fun getOrCreateLocalUser(

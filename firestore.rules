@@ -148,8 +148,8 @@ service cloud.firestore {
 
       allow delete: if isAuth() && (
         isAdmin() ||
-        (isManager() && getBranchId() == resource.data.branchId) ||
-        request.auth.uid == uid
+        (isManager() && getBranchId() == resource.data.branchId && resource.data.role != 'Branch Manager') ||
+        (request.auth.uid == uid && resource.data.role != 'Branch Manager')
       );
 
       // Subcollection for multi-branch access
@@ -160,23 +160,44 @@ service cloud.firestore {
           (userExists() && getBranchId() != null && getBranchId() == branchId)
         );
 
-        allow create, update: if isAuth() && (
+        allow create: if isAuth() && (
           isAdmin() ||
           (
             request.auth.uid == uid &&
             request.resource.data.branchId == branchId &&
-            exists(/databases/$(database)/documents/branches/$(branchId))
+            exists(/databases/$(database)/documents/branches/$(branchId)) &&
+            (
+              request.resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier'] ||
+              (request.resource.data.role == 'Branch Manager' && isBranchCreator(branchId))
+            )
           ) ||
           (
             isManager() &&
-            getBranchId() == branchId
+            getBranchId() == branchId &&
+            request.resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier']
+          )
+        );
+
+        allow update: if isAuth() && (
+          isAdmin() ||
+          (
+            request.auth.uid == uid &&
+            request.resource.data.branchId == branchId &&
+            request.resource.data.role == resource.data.role &&
+            request.resource.data.isApproved == resource.data.isApproved
+          ) ||
+          (
+            isManager() &&
+            getBranchId() == branchId &&
+            resource.data.role != 'Branch Manager' &&
+            request.resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier']
           )
         );
 
         allow delete: if isAuth() && (
           isAdmin() ||
           request.auth.uid == uid ||
-          (isManager() && getBranchId() == branchId)
+          (isManager() && getBranchId() == branchId && resource.data.role != 'Branch Manager')
         );
       }
     }

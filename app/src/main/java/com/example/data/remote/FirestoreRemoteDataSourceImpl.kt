@@ -668,24 +668,61 @@ class FirestoreRemoteDataSourceImpl(
         }
     }
 
-    override suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean): Result<Unit> {
+    override suspend fun updateStaffCredentials(
+        staffUid: String,
+        staffEmail: String?,
+        newRole: String,
+        isApproved: Boolean
+    ): Result<Unit> = updateStaffCredentials(staffUid, staffEmail, newRole, isApproved, null)
+
+    override suspend fun updateStaffCredentials(
+        staffUid: String,
+        staffEmail: String?,
+        newRole: String,
+        isApproved: Boolean,
+        branchId: String?
+    ): Result<Unit> {
+        val validRoles = setOf("Branch Manager", "Pharmacist", "Intern Pharmacist", "Technician", "Cashier")
+        if (newRole !in validRoles) {
+            return Result.failure(IllegalArgumentException("Invalid staff role: $newRole"))
+        }
         return try {
             val updates = mapOf(
                 "role" to newRole,
                 "isApproved" to isApproved
             )
-            if (staffUid.isNotBlank()) {
+            if (!branchId.isNullOrBlank() && staffUid.isNotBlank()) {
                 firestore.collection("registered_pharmacists").document(staffUid)
+                    .collection("branch_access").document(branchId)
                     .set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
+            }
+            if (staffUid.isNotBlank()) {
+                val userDoc = firestore.collection("registered_pharmacists").document(staffUid).get().await()
+                val currentBranch = (userDoc.data?.get("activeBranchId") as? String)
+                    ?: (userDoc.data?.get("branchId") as? String)
+                if (branchId.isNullOrBlank() || currentBranch == branchId) {
+                    firestore.collection("registered_pharmacists").document(staffUid)
+                        .set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
+                }
                 val snap = firestore.collection("registered_pharmacists").whereEqualTo("uid", staffUid).get().await()
                 for (doc in snap.documents) {
-                    doc.reference.set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
+                    val docBranch = (doc.data?.get("activeBranchId") as? String) ?: (doc.data?.get("branchId") as? String)
+                    if (branchId.isNullOrBlank() || docBranch == branchId) {
+                        doc.reference.set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
+                    }
                 }
             }
             if (!staffEmail.isNullOrBlank()) {
                 val snap = firestore.collection("registered_pharmacists").whereEqualTo("email", staffEmail).get().await()
                 for (doc in snap.documents) {
-                    doc.reference.set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
+                    val docBranch = (doc.data?.get("activeBranchId") as? String) ?: (doc.data?.get("branchId") as? String)
+                    if (!branchId.isNullOrBlank()) {
+                        doc.reference.collection("branch_access").document(branchId)
+                            .set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
+                    }
+                    if (branchId.isNullOrBlank() || docBranch == branchId) {
+                        doc.reference.set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
+                    }
                 }
             }
             Result.success(Unit)
@@ -720,10 +757,10 @@ class FirestoreRemoteDataSourceImpl(
             val canonicalRole = when (requestedRole.trim()) {
                 "Intern Pharmacist" -> "Intern Pharmacist"
                 "Technician", "Pharmacy Technician" -> "Technician"
+                "Cashier" -> "Cashier"
                 else -> "Pharmacist"
             }
-            val existingRole = existingData["role"] as? String
-            val finalRole = if (!existingRole.isNullOrBlank()) existingRole else canonicalRole
+            val finalRole = canonicalRole
 
             val updateMap = hashMapOf<String, Any>()
             updateMap.putAll(existingData)
@@ -1031,8 +1068,35 @@ class FirestoreRemoteDataSourceImpl(
     override suspend fun deletePharmacist(pharmacistUid: String, branchId: String?, role: String?): Result<Unit> {
         return try {
             val batch = firestore.batch()
-            val docRef = firestore.collection("registered_pharmacists").document(pharmacistUid)
-            batch.delete(docRef)
+            if (!branchId.isNullOrBlank()) {
+                val accessRef = firestore.collection("registered_pharmacists").document(pharmacistUid)
+                    .collection("branch_access").document(branchId)
+                batch.delete(accessRef)
+
+                val accessSnap = firestore.collection("registered_pharmacists").document(pharmacistUid)
+                    .collection("branch_access").get().await()
+                val remainingDocs = accessSnap.documents.filter { it.id != branchId }
+
+                if (remainingDocs.isEmpty()) {
+                    val docRef = firestore.collection("registered_pharmacists").document(pharmacistUid)
+                    batch.delete(docRef)
+                } else {
+                    val nextBranch = remainingDocs.first()
+                    val nextBranchId = nextBranch.id
+                    val nextBranchName = (nextBranch.data?.get("branchName") as? String) ?: ""
+                    val nextRole = (nextBranch.data?.get("role") as? String) ?: "Pharmacist"
+                    val docRef = firestore.collection("registered_pharmacists").document(pharmacistUid)
+                    batch.update(docRef, mapOf(
+                        "branchId" to nextBranchId,
+                        "activeBranchId" to nextBranchId,
+                        "branchName" to nextBranchName,
+                        "role" to nextRole
+                    ))
+                }
+            } else {
+                val docRef = firestore.collection("registered_pharmacists").document(pharmacistUid)
+                batch.delete(docRef)
+            }
             if (!branchId.isNullOrBlank() && role == "Branch Manager") {
                 val branchRef = firestore.collection("branches").document(branchId)
                 batch.update(branchRef, mapOf(
