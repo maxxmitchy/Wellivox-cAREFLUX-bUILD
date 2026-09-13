@@ -361,6 +361,73 @@ class BranchSecurityAndSequencingTest {
         assertFalse(userAfterSecond?.isActive ?: true)
         db.close()
     }
+
+    @Test
+    fun testCorrection_noPermissiveRecursiveBranchAccessReadConditionRemains() {
+        val rulesFile = if (File("firestore.rules").exists()) File("firestore.rules") else File("../firestore.rules")
+        assertTrue("firestore.rules must exist at root", rulesFile.exists())
+        val content = rulesFile.readText()
+
+        // Verify that the broad permissive condition is removed
+        assertFalse(
+            "Permissive request.auth.uid != null must be completely removed from firestore.rules",
+            content.contains("request.auth.uid != null")
+        )
+        // Verify recursive collection group match exists and is constrained
+        assertTrue(content.contains("match /{path=**}/branch_access/{branchId}"))
+    }
+
+    @Test
+    fun testCorrection_branchAccessReadIsBranchConstrained() {
+        val rulesFile = if (File("firestore.rules").exists()) File("firestore.rules") else File("../firestore.rules")
+        val content = rulesFile.readText()
+
+        // Must define and use isAuthorizedForBranch
+        assertTrue("Must declare isAuthorizedForBranch helper", content.contains("function isAuthorizedForBranch("))
+        assertTrue("Must check caller active branch or branch access in helper", content.contains("getBranchId() == targetBranchId"))
+        assertTrue("Must check multi-branch subcollection access in helper", content.contains("branch_access/$(targetBranchId)"))
+        assertTrue("Must allow branch manager in helper", content.contains("isBranchManager(targetBranchId)"))
+        assertTrue("Must allow branch creator in helper", content.contains("isBranchCreator(targetBranchId)"))
+
+        // Both subcollection and collectionGroup must use authorization
+        assertTrue("CollectionGroup branch_access must use isAuthorizedForBranch", content.contains("isAuthorizedForBranch(branchId)"))
+        assertTrue("CollectionGroup must allow staff member themselves", content.contains("resource.data.uid == request.auth.uid"))
+    }
+
+    @Test
+    fun testCorrection_managerCannotElevateUserToBranchManagerOrAdmin() {
+        val rulesFile = if (File("firestore.rules").exists()) File("firestore.rules") else File("../firestore.rules")
+        val content = rulesFile.readText()
+
+        // In registered_pharmacists manager update path
+        assertTrue("Manager update path must disallow Branch Manager target role", content.contains("request.resource.data.role != 'Branch Manager'"))
+        assertTrue("Manager update path must disallow System Admin target privilege", content.contains("request.resource.data.isSystemAdmin == false"))
+        // Allowed roles must be strictly constrained to non-manager staff
+        assertTrue("Target role must be strictly constrained to staff roles", content.contains("request.resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier']"))
+    }
+
+    @Test
+    fun testCorrection_managerCannotMutateAnotherBranchManagerOrPrivilegedAccount() {
+        val rulesFile = if (File("firestore.rules").exists()) File("firestore.rules") else File("../firestore.rules")
+        val content = rulesFile.readText()
+
+        // Existing target account cannot be a Branch Manager
+        assertTrue("Manager cannot mutate existing Branch Manager", content.contains("resource.data.role != 'Branch Manager'"))
+        // Existing target account cannot be System Admin
+        assertTrue("Manager cannot mutate existing System Admin", content.contains("resource.data.isSystemAdmin == false"))
+        // Existing target account must be in staff roles
+        assertTrue("Target existing role must be non-privileged staff", content.contains("resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier']"))
+    }
+
+    @Test
+    fun testCorrection_crossBranchManagerMutationIsRejected() {
+        val rulesFile = if (File("firestore.rules").exists()) File("firestore.rules") else File("../firestore.rules")
+        val content = rulesFile.readText()
+
+        // Manager can only mutate within same branchId
+        assertTrue("Manager update must match manager branchId", content.contains("resource.data.branchId == getBranchId()"))
+        assertTrue("Manager update cannot change branchId", content.contains("request.resource.data.branchId == resource.data.branchId"))
+    }
 }
 
 // Recording Remote Data Source to track call sequence and simulate network failures

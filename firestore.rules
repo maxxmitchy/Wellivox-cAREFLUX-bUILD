@@ -57,6 +57,17 @@ service cloud.firestore {
         get(/databases/$(database)/documents/branches/$(targetBranchId)).data.managerId == request.auth.uid;
     }
 
+    function isAuthorizedForBranch(targetBranchId) {
+      return targetBranchId != null &&
+        targetBranchId != "" &&
+        (
+          (userExists() && getBranchId() == targetBranchId) ||
+          exists(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(targetBranchId)) ||
+          isBranchManager(targetBranchId) ||
+          isBranchCreator(targetBranchId)
+        );
+    }
+
 
     // ============================================================
     // 1. PHARMACIST PROFILES
@@ -100,12 +111,22 @@ service cloud.firestore {
         // Administrator full access
         isAdmin() ||
 
-        // Branch Manager managing staff within their assigned branch
+        // Branch Manager managing non-privileged staff within their assigned branch
         (
           isManager() &&
-          getBranchId() == resource.data.branchId &&
+          request.auth.uid != uid &&
+          getBranchId() != null &&
+          getBranchId() != "" &&
+          resource.data.branchId == getBranchId() &&
           request.resource.data.branchId == resource.data.branchId &&
-          (!('isSystemAdmin' in request.resource.data) || request.resource.data.isSystemAdmin == resource.data.isSystemAdmin)
+          // Cannot mutate another Branch Manager or privileged account
+          resource.data.role != 'Branch Manager' &&
+          resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier'] &&
+          (!('isSystemAdmin' in resource.data) || resource.data.isSystemAdmin == false) &&
+          // Cannot elevate to Branch Manager, Admin, or System Admin
+          request.resource.data.role != 'Branch Manager' &&
+          request.resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier'] &&
+          (!('isSystemAdmin' in request.resource.data) || request.resource.data.isSystemAdmin == false)
         ) ||
 
         // Standard Self-Updates
@@ -148,7 +169,16 @@ service cloud.firestore {
 
       allow delete: if isAuth() && (
         isAdmin() ||
-        (isManager() && getBranchId() == resource.data.branchId && resource.data.role != 'Branch Manager') ||
+        (
+          isManager() &&
+          request.auth.uid != uid &&
+          getBranchId() != null &&
+          getBranchId() != "" &&
+          getBranchId() == resource.data.branchId &&
+          resource.data.role != 'Branch Manager' &&
+          resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier'] &&
+          (!('isSystemAdmin' in resource.data) || resource.data.isSystemAdmin == false)
+        ) ||
         (request.auth.uid == uid && resource.data.role != 'Branch Manager')
       );
 
@@ -157,7 +187,7 @@ service cloud.firestore {
         allow read: if isAuth() && (
           isAdmin() ||
           request.auth.uid == uid ||
-          (userExists() && getBranchId() != null && getBranchId() == branchId)
+          isAuthorizedForBranch(branchId)
         );
 
         allow create: if isAuth() && (
@@ -173,7 +203,9 @@ service cloud.firestore {
           ) ||
           (
             isManager() &&
+            request.auth.uid != uid &&
             getBranchId() == branchId &&
+            request.resource.data.role != 'Branch Manager' &&
             request.resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier']
           )
         );
@@ -188,25 +220,36 @@ service cloud.firestore {
           ) ||
           (
             isManager() &&
+            request.auth.uid != uid &&
             getBranchId() == branchId &&
             resource.data.role != 'Branch Manager' &&
+            resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier'] &&
+            request.resource.data.role != 'Branch Manager' &&
             request.resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier']
           )
         );
 
         allow delete: if isAuth() && (
           isAdmin() ||
-          request.auth.uid == uid ||
-          (isManager() && getBranchId() == branchId && resource.data.role != 'Branch Manager')
+          (request.auth.uid == uid && resource.data.role != 'Branch Manager') ||
+          (
+            isManager() &&
+            request.auth.uid != uid &&
+            getBranchId() == branchId &&
+            resource.data.role != 'Branch Manager' &&
+            resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier']
+          )
         );
       }
     }
 
-    // Collection Group Query for multi-branch staff roster
+    // Collection Group Query for multi-branch staff roster (strictly tenant/branch-constrained)
     match /{path=**}/branch_access/{branchId} {
       allow read: if isAuth() && (
         isAdmin() ||
-        request.auth.uid != null
+        (resource.data.uid != null && resource.data.uid == request.auth.uid) ||
+        isAuthorizedForBranch(branchId) ||
+        (resource.data.branchId != null && isAuthorizedForBranch(resource.data.branchId))
       );
     }
 
