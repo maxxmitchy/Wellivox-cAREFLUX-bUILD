@@ -674,7 +674,8 @@ abstract class PharmacyDatabase : RoomDatabase() {
 
         fun createNonblankUniqueIndexes(db: SupportSQLiteDatabase) {
             db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_inventory_ledger_entries_referenceId_nonblank` ON `inventory_ledger_entries` (`referenceId`) WHERE `referenceId` IS NOT NULL AND TRIM(`referenceId`) != ''")
-            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_sync_outbox_clientTransactionId_nonblank` ON `sync_outbox` (`clientTransactionId`) WHERE `clientTransactionId` IS NOT NULL AND TRIM(`clientTransactionId`) != ''")
+            db.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_sync_outbox_clientTransactionId_nonblank` ON `sync_outbox` (`clientTransactionId`, `entityType`) WHERE `clientTransactionId` IS NOT NULL AND TRIM(`clientTransactionId`) != ''")
         }
 
         val DB_CALLBACK = object : RoomDatabase.Callback() {
