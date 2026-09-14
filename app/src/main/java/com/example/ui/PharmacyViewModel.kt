@@ -7228,7 +7228,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 val user = authRepository.getCurrentUser()
-                val currentBranchId = _currentPharmacistBranchId.value
+                val activeBranchId = _currentPharmacistBranchId.value
+                val persistedBranchId = deviceRepository.getDeviceBranchId()
+                val effectiveBranchId = persistedBranchId ?: activeBranchId
+
+                if (persistedBranchId == null && !activeBranchId.isNullOrBlank()) {
+                    deviceRepository.setDeviceBranchId(activeBranchId)
+                }
+
                 val deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
 
                 val dataMap = hashMapOf<String, Any>(
@@ -7241,8 +7248,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "lga" to getPharmacyLga(),
                     "state" to getPharmacyState()
                 )
-                if (!currentBranchId.isNullOrBlank()) {
-                    dataMap["branchId"] = currentBranchId
+                if (!effectiveBranchId.isNullOrBlank()) {
+                    dataMap["branchId"] = effectiveBranchId
                 }
                 if (user != null) {
                     dataMap["ownerEmail"] = user.email.orEmpty()
@@ -9707,11 +9714,29 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             onFinished(false, "Authentication required.")
             return
         }
+        val cleanNodeId = nodeId.trim()
+        if (cleanNodeId.isBlank()) {
+            onFinished(false, "Device ID cannot be blank.")
+            return
+        }
+
+        val isSystemAdmin = isCurrentUserSystemAdmin()
+        val currentRole = _currentPharmacistRole.value ?: ""
+        val isBranchManager = currentRole == "Branch Manager"
+
+        if (!isSystemAdmin && !isBranchManager) {
+            onFinished(false, "Access Denied: Only Branch Managers or Admins can remove terminals.")
+            return
+        }
+
         viewModelScope.launch {
-            val result = repository.deleteDeviceNode(nodeId)
+            if (cleanNodeId == deviceId) {
+                deviceRepository.clearDeviceRegistration(clearDeviceUuid = false)
+            }
+            val result = repository.deleteDeviceNode(cleanNodeId)
             result.fold(
                 onSuccess = {
-                    logAuditTrail("DELETE_NODE", "Deleted device node $nodeId from registry")
+                    logAuditTrail("DELETE_NODE", "Deleted device node $cleanNodeId from registry")
                     onFinished(true, "Device node deleted successfully.")
                 },
                 onFailure = { e ->

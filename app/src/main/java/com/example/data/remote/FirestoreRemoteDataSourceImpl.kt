@@ -1072,12 +1072,17 @@ class FirestoreRemoteDataSourceImpl(
     }
 
     override suspend fun deleteDeviceNode(nodeId: String): Result<Unit> {
+        val cleanId = nodeId.trim()
+        if (cleanId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Device node ID cannot be blank."))
+        }
         return try {
-            firestore.collection("device_configs").document(nodeId).delete().await()
+            firestore.collection("device_configs").document(cleanId).delete().await()
+            firestore.collection("devices").document(cleanId).delete().await()
             val batch = firestore.batch()
-            val directRef = firestore.collection("registered_pharmacists").document(nodeId)
+            val directRef = firestore.collection("registered_pharmacists").document(cleanId)
             batch.update(directRef, mapOf("deviceId" to "", "deviceModel" to ""))
-            val queried = firestore.collection("registered_pharmacists").whereEqualTo("deviceId", nodeId).get().await()
+            val queried = firestore.collection("registered_pharmacists").whereEqualTo("deviceId", cleanId).get().await()
             for (doc in queried.documents) {
                 batch.update(doc.reference, mapOf("deviceId" to "", "deviceModel" to ""))
             }
@@ -1225,6 +1230,20 @@ class FirestoreRemoteDataSourceImpl(
         return try {
             val batch = firestore.batch()
             if (!branchId.isNullOrBlank()) {
+                val userDevices = firestore.collection("devices")
+                    .whereEqualTo("currentUid", pharmacistUid)
+                    .whereEqualTo("currentBranchId", branchId)
+                    .get().await()
+                for (devDoc in userDevices.documents) {
+                    batch.update(devDoc.reference, mapOf(
+                        "currentUid" to null,
+                        "currentRole" to null,
+                        "currentBranchId" to null,
+                        "isActive" to false,
+                        "updatedAt" to System.currentTimeMillis()
+                    ))
+                }
+
                 val accessRef = firestore.collection("registered_pharmacists").document(pharmacistUid)
                     .collection("branch_access").document(branchId)
                 batch.delete(accessRef)
@@ -1462,21 +1481,69 @@ class FirestoreRemoteDataSourceImpl(
         currentBranchId: String?,
         isActive: Boolean
     ): Result<Unit> {
+        val cleanDeviceId = deviceId.trim()
+        if (cleanDeviceId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Device ID cannot be blank."))
+        }
+        val cleanBranchId = currentBranchId?.trim()
+        if (cleanBranchId != null && cleanBranchId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Branch ID cannot be blank if specified."))
+        }
         return try {
             val now = System.currentTimeMillis()
-            val docRef = firestore.collection("devices").document(deviceId)
+            val docRef = firestore.collection("devices").document(cleanDeviceId)
             val existing = docRef.get().await()
             val registeredAt = if (existing.exists()) {
                 (existing.get("registeredAt") as? Number)?.toLong() ?: now
             } else {
                 now
             }
+            val existingBranchId = if (existing.exists()) {
+                existing.getString("branchId") ?: existing.getString("assignedBranchId")
+            } else null
+
+            // If device belongs to an authoritative branch, prevent unauthorized branch hijacking
+            if (!existingBranchId.isNullOrBlank() && !cleanBranchId.isNullOrBlank() && existingBranchId != cleanBranchId) {
+                val callerUid = currentUid ?: getCurrentUserUid()
+                val isAdmin = if (!callerUid.isNullOrBlank()) {
+                    val pDoc = firestore.collection("registered_pharmacists").document(callerUid).get().await()
+                    pDoc.getString("role")?.contains("Admin", ignoreCase = true) == true
+                } else false
+
+                if (!isAdmin) {
+                    return Result.failure(IllegalStateException("Device '$cleanDeviceId' belongs to branch '$existingBranchId' and cannot be reassigned to '$cleanBranchId'."))
+                }
+            }
+
+            // Verify caller authorization for target branch
+            if (!cleanBranchId.isNullOrBlank()) {
+                val callerUid = currentUid ?: getCurrentUserUid()
+                if (!callerUid.isNullOrBlank()) {
+                    val pDoc = firestore.collection("registered_pharmacists").document(callerUid).get().await()
+                    val pRole = pDoc.getString("role").orEmpty()
+                    val isAdmin = pRole.contains("Admin", ignoreCase = true)
+                    if (!isAdmin) {
+                        val accessDoc = firestore.collection("registered_pharmacists").document(callerUid)
+                            .collection("branch_access").document(cleanBranchId).get().await()
+                        val isUserBranch = accessDoc.exists() ||
+                            pDoc.getString("branchId") == cleanBranchId ||
+                            pDoc.getString("activeBranchId") == cleanBranchId
+                        if (!isUserBranch) {
+                            return Result.failure(SecurityException("Caller '$callerUid' is not authorized for branch '$cleanBranchId'."))
+                        }
+                    }
+                }
+            }
+
+            val authoritativeBranchId = existingBranchId ?: cleanBranchId
+
             val data = hashMapOf<String, Any?>(
-                "deviceId" to deviceId,
+                "deviceId" to cleanDeviceId,
                 "fcmToken" to fcmToken,
                 "currentUid" to currentUid,
                 "currentRole" to currentRole,
-                "currentBranchId" to currentBranchId,
+                "currentBranchId" to cleanBranchId,
+                "branchId" to authoritativeBranchId,
                 "platform" to "android",
                 "isActive" to isActive,
                 "registeredAt" to registeredAt,
@@ -1494,12 +1561,20 @@ class FirestoreRemoteDataSourceImpl(
         deviceId: String,
         fcmToken: String
     ): Result<Unit> {
+        val cleanDeviceId = deviceId.trim()
+        if (cleanDeviceId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Device ID cannot be blank."))
+        }
+        val cleanToken = fcmToken.trim()
+        if (cleanToken.isBlank()) {
+            return Result.failure(IllegalArgumentException("FCM token cannot be blank."))
+        }
         return try {
             val now = System.currentTimeMillis()
-            val docRef = firestore.collection("devices").document(deviceId)
+            val docRef = firestore.collection("devices").document(cleanDeviceId)
             val data = mapOf(
-                "deviceId" to deviceId,
-                "fcmToken" to fcmToken,
+                "deviceId" to cleanDeviceId,
+                "fcmToken" to cleanToken,
                 "platform" to "android",
                 "updatedAt" to now,
                 "lastSeenAt" to now
@@ -1518,18 +1593,54 @@ class FirestoreRemoteDataSourceImpl(
         currentBranchId: String?,
         isActive: Boolean
     ): Result<Unit> {
+        val cleanDeviceId = deviceId.trim()
+        if (cleanDeviceId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Device ID cannot be blank."))
+        }
+        val cleanBranchId = currentBranchId?.trim()
+        if (cleanBranchId != null && cleanBranchId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Branch ID cannot be blank if specified."))
+        }
         return try {
             val now = System.currentTimeMillis()
-            val docRef = firestore.collection("devices").document(deviceId)
+            val docRef = firestore.collection("devices").document(cleanDeviceId)
+            val existing = docRef.get().await()
+            val existingBranchId = if (existing.exists()) {
+                existing.getString("branchId") ?: existing.getString("assignedBranchId")
+            } else null
+
+            // Verify caller authorization
+            if (!cleanBranchId.isNullOrBlank()) {
+                val callerUid = currentUid ?: getCurrentUserUid()
+                if (!callerUid.isNullOrBlank()) {
+                    val pDoc = firestore.collection("registered_pharmacists").document(callerUid).get().await()
+                    val pRole = pDoc.getString("role").orEmpty()
+                    val isAdmin = pRole.contains("Admin", ignoreCase = true)
+                    if (!isAdmin) {
+                        val accessDoc = firestore.collection("registered_pharmacists").document(callerUid)
+                            .collection("branch_access").document(cleanBranchId).get().await()
+                        val isUserBranch = accessDoc.exists() ||
+                            pDoc.getString("branchId") == cleanBranchId ||
+                            pDoc.getString("activeBranchId") == cleanBranchId
+                        if (!isUserBranch) {
+                            return Result.failure(SecurityException("Caller '$callerUid' is not authorized for branch '$cleanBranchId'."))
+                        }
+                    }
+                }
+            }
+
             val data = hashMapOf<String, Any?>(
-                "deviceId" to deviceId,
+                "deviceId" to cleanDeviceId,
                 "currentUid" to currentUid,
                 "currentRole" to currentRole,
-                "currentBranchId" to currentBranchId,
+                "currentBranchId" to cleanBranchId,
                 "isActive" to isActive,
                 "updatedAt" to now,
                 "lastSeenAt" to now
             )
+            if (existingBranchId != null) {
+                data["branchId"] = existingBranchId
+            }
             docRef.set(data, com.google.firebase.firestore.SetOptions.merge()).await()
             Result.success(Unit)
         } catch (e: Exception) {
@@ -1540,11 +1651,15 @@ class FirestoreRemoteDataSourceImpl(
     override suspend fun unregisterDevice(
         deviceId: String
     ): Result<Unit> {
+        val cleanDeviceId = deviceId.trim()
+        if (cleanDeviceId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Device ID cannot be blank."))
+        }
         return try {
             val now = System.currentTimeMillis()
-            val docRef = firestore.collection("devices").document(deviceId)
+            val docRef = firestore.collection("devices").document(cleanDeviceId)
             val data = hashMapOf<String, Any?>(
-                "deviceId" to deviceId,
+                "deviceId" to cleanDeviceId,
                 "isActive" to false,
                 "currentUid" to null,
                 "currentBranchId" to null,

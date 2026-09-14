@@ -324,6 +324,125 @@ class DeviceRepositoryTest {
         assertEquals(1, fakeRemote.registeredDevices.size)
         assertEquals("token_iteration_3", fakeRemote.registeredDevices[initialDeviceId]?.fcmToken)
     }
+
+    // 17. Slice 4: Device ownership remains pinned across staff/session changes
+    @Test
+    fun testDeviceOwnershipRemainsPinnedAcrossStaffChanges() = runBlocking {
+        val repo = DeviceRepository(context, fakeRemote)
+        repo.bindDeviceToBranch("branch_ikeja")
+        assertEquals("branch_ikeja", repo.getDeviceBranchId())
+
+        // Staff from branch_ikeja logs in
+        repo.handleUserAuthenticated("staff_1", "Pharmacist", "branch_ikeja")
+        assertEquals("branch_ikeja", repo.getDeviceBranchId())
+        assertEquals("branch_ikeja", repo.getCachedBranchId())
+
+        // Staff logs out
+        repo.handleUserLoggedOut()
+        // Pinned branch ownership MUST persist even after logout
+        assertEquals("branch_ikeja", repo.getDeviceBranchId())
+        assertNull(repo.getCachedBranchId())
+        assertFalse(repo.isDeviceActive())
+    }
+
+    // 18. Slice 4: Terminal branch validation enforces branch match
+    @Test
+    fun testTerminalBranchValidation() {
+        val repo = DeviceRepository(context, fakeRemote)
+        repo.bindDeviceToBranch("branch_ikeja")
+
+        assertTrue("Matching branch must be valid", repo.isTerminalBranchValid("branch_ikeja"))
+        assertFalse("Cross-branch active branch must fail", repo.isTerminalBranchValid("branch_lekki"))
+        assertFalse("Null active branch must fail", repo.isTerminalBranchValid(null))
+        assertFalse("Blank active branch must fail", repo.isTerminalBranchValid("   "))
+    }
+
+    // 19. Slice 4: Staff-device-branch session integrity validation
+    @Test
+    fun testSessionAndTerminalIntegrityValidation() {
+        val repo = DeviceRepository(context, fakeRemote)
+        repo.bindDeviceToBranch("branch_ikeja")
+
+        val authorizedBranches = setOf("branch_ikeja", "branch_surulere")
+
+        // Case A: Valid session - user authorized for branch_ikeja and device belongs to branch_ikeja
+        val validResult = repo.validateSessionAndTerminal(
+            authenticatedUid = "user_valid",
+            authorizedBranchIds = authorizedBranches,
+            activeBranchId = "branch_ikeja"
+        )
+        assertTrue(validResult.isSuccess)
+        assertTrue(repo.validateSessionIntegrity("user_valid", authorizedBranches, "branch_ikeja"))
+
+        // Case B: Cross-branch terminal mismatch - user authorized for branch_surulere, but device belongs to branch_ikeja
+        val mismatchResult = repo.validateSessionAndTerminal(
+            authenticatedUid = "user_valid",
+            authorizedBranchIds = authorizedBranches,
+            activeBranchId = "branch_surulere"
+        )
+        assertTrue(mismatchResult.isFailure)
+        assertFalse(repo.validateSessionIntegrity("user_valid", authorizedBranches, "branch_surulere"))
+
+        // Case C: Unauthorized branch - user is NOT authorized for branch_kano
+        val unauthorizedResult = repo.validateSessionAndTerminal(
+            authenticatedUid = "user_valid",
+            authorizedBranchIds = authorizedBranches,
+            activeBranchId = "branch_kano"
+        )
+        assertTrue(unauthorizedResult.isFailure)
+        assertFalse(repo.validateSessionIntegrity("user_valid", authorizedBranches, "branch_kano"))
+
+        // Case D: Unauthenticated user
+        val unauthResult = repo.validateSessionAndTerminal(
+            authenticatedUid = null,
+            authorizedBranchIds = authorizedBranches,
+            activeBranchId = "branch_ikeja"
+        )
+        assertTrue(unauthResult.isFailure)
+        assertFalse(repo.validateSessionIntegrity(null, authorizedBranches, "branch_ikeja"))
+
+        // Case E: Blank active branch
+        val blankBranchResult = repo.validateSessionAndTerminal(
+            authenticatedUid = "user_valid",
+            authorizedBranchIds = authorizedBranches,
+            activeBranchId = ""
+        )
+        assertTrue(blankBranchResult.isFailure)
+        assertFalse(repo.validateSessionIntegrity("user_valid", authorizedBranches, ""))
+    }
+
+    // 20. Slice 4: Blank parameters fail closed
+    @Test
+    fun testBlankParametersFailClosed() = runBlocking {
+        val repo = DeviceRepository(context, fakeRemote)
+        val emptyUidResult = repo.handleUserAuthenticated("   ", "Pharmacist", "branch_a")
+        assertTrue(emptyUidResult.isFailure)
+
+        val emptyBranchResult = repo.handleUserAuthenticated("user_1", "Pharmacist", "   ")
+        assertTrue(emptyBranchResult.isFailure)
+
+        val emptySwitchResult = repo.updateBranchAssociation("   ")
+        assertTrue(emptySwitchResult.isFailure)
+    }
+
+    // 21. Slice 4: Safe lifecycle clearing
+    @Test
+    fun testClearDeviceRegistration() = runBlocking {
+        val repo = DeviceRepository(context, fakeRemote)
+        repo.handleUserAuthenticated("user_123", "Pharmacist", "branch_ikeja")
+        repo.bindDeviceToBranch("branch_ikeja")
+        assertTrue(repo.isDeviceActive())
+
+        repo.clearDeviceRegistration(clearDeviceUuid = false)
+
+        assertNull(repo.getCachedUid())
+        assertNull(repo.getCachedRole())
+        assertNull(repo.getCachedBranchId())
+        assertNull(repo.getDeviceBranchId())
+        assertFalse(repo.isDeviceActive())
+        assertFalse(repo.isSyncPending())
+        assertNotNull(repo.getDeviceId()) // UUID preserved
+    }
 }
 
 class FakeDeviceRemoteDataSource : RemoteDataSource {

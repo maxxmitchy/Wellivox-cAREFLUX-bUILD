@@ -297,11 +297,25 @@ service cloud.firestore {
 
     match /devices/{deviceId} {
 
-      // Individual device reading restricted to device owner or admin
+      // Individual device reading restricted to device owner within branch or branch member/manager or admin
       allow get: if isAuth() && (
-        resource.data.currentUid == null ||
-        resource.data.currentUid == request.auth.uid ||
-        isAdmin()
+        isAdmin() ||
+        (
+          (resource.data.currentUid == request.auth.uid || resource.data.currentUid == null) &&
+          (
+            !('branchId' in resource.data) ||
+            resource.data.branchId == null ||
+            resource.data.branchId == getBranchId() ||
+            resource.data.branchId == getProfile().branchId
+          )
+        ) ||
+        (
+          getBranchId() != null &&
+          (
+            ('branchId' in resource.data && resource.data.branchId == getBranchId()) ||
+            ('currentBranchId' in resource.data && resource.data.currentBranchId == getBranchId())
+          )
+        )
       );
 
       // Enumerate / list devices is STRICTLY FORBIDDEN to clients
@@ -317,17 +331,27 @@ service cloud.firestore {
             request.resource.data.isActive == false &&
             request.resource.data.currentUid == null &&
             request.resource.data.currentRole == null &&
-            request.resource.data.currentBranchId == null
+            request.resource.data.currentBranchId == null &&
+            (!('branchId' in request.resource.data) || request.resource.data.branchId == null)
           )
           ||
-          // Authenticated initial registration with strict profile binding
+          // Authenticated initial registration with strict profile binding and branch check
           (
             isAuth() &&
             request.resource.data.currentUid == request.auth.uid &&
             request.resource.data.isActive == true &&
             userExists() &&
             request.resource.data.currentRole == getProfile().role &&
-            request.resource.data.currentBranchId == getProfile().branchId
+            (
+              request.resource.data.currentBranchId == getProfile().branchId ||
+              (getBranchId() != null && request.resource.data.currentBranchId == getBranchId())
+            ) &&
+            (
+              !('branchId' in request.resource.data) ||
+              request.resource.data.branchId == null ||
+              request.resource.data.branchId == getProfile().branchId ||
+              (getBranchId() != null && request.resource.data.branchId == getBranchId())
+            )
           )
         );
 
@@ -335,6 +359,14 @@ service cloud.firestore {
       allow update: if request.resource.data.deviceId == resource.data.deviceId
         && request.resource.data.registeredAt == resource.data.registeredAt
         && request.resource.data.platform == resource.data.platform
+        // PREVENT branchId tampering! Authoritative branch cannot be rewritten to another branch
+        && (
+          !('branchId' in resource.data) ||
+          resource.data.branchId == null ||
+          !('branchId' in request.resource.data) ||
+          request.resource.data.branchId == resource.data.branchId ||
+          isAdmin()
+        )
         && (
           // Case A: User Login / Claim Device (From inactive/unbound state or existing session)
           (
@@ -343,7 +375,17 @@ service cloud.firestore {
             request.resource.data.isActive == true &&
             userExists() &&
             request.resource.data.currentRole == getProfile().role &&
-            request.resource.data.currentBranchId == getProfile().branchId &&
+            (
+              request.resource.data.currentBranchId == getProfile().branchId ||
+              (getBranchId() != null && request.resource.data.currentBranchId == getBranchId())
+            ) &&
+            (
+              !('branchId' in resource.data) ||
+              resource.data.branchId == null ||
+              resource.data.branchId == getProfile().branchId ||
+              (getBranchId() != null && resource.data.branchId == getBranchId()) ||
+              isAdmin()
+            ) &&
             (
               resource.data.currentUid == null ||
               resource.data.isActive == false ||
@@ -373,8 +415,24 @@ service cloud.firestore {
         );
 
       allow delete: if isAuth() && (
-        resource.data.currentUid == request.auth.uid ||
-        isAdmin()
+        isAdmin() ||
+        (
+          isManager() &&
+          getBranchId() != null &&
+          (
+            ('branchId' in resource.data && resource.data.branchId == getBranchId()) ||
+            ('currentBranchId' in resource.data && resource.data.currentBranchId == getBranchId())
+          )
+        ) ||
+        (
+          resource.data.currentUid == request.auth.uid &&
+          (
+            !('branchId' in resource.data) ||
+            resource.data.branchId == null ||
+            resource.data.branchId == getBranchId() ||
+            resource.data.branchId == getProfile().branchId
+          )
+        )
       );
     }
 
@@ -519,7 +577,7 @@ service cloud.firestore {
       allow read: if isAuth() && (
         isAdmin() ||
         (getBranchId() != null && resource.data.branchId == getBranchId()) ||
-        resource.data.ownerUid == request.auth.uid
+        (resource.data.ownerUid == request.auth.uid && (resource.data.branchId == null || resource.data.branchId == getBranchId()))
       );
 
       allow create: if isAuth() &&
@@ -539,18 +597,19 @@ service cloud.firestore {
           isAdmin() ||
           (
             (
-              (resource.data.ownerUid == request.auth.uid && request.resource.data.ownerUid == resource.data.ownerUid) ||
+              (resource.data.ownerUid == request.auth.uid && (resource.data.branchId == null || resource.data.branchId == getBranchId())) ||
               (isManager() && getBranchId() != null && resource.data.branchId == getBranchId())
             ) &&
             request.resource.data.ownerUid == resource.data.ownerUid &&
-            request.resource.data.branchId == resource.data.branchId
+            request.resource.data.branchId == resource.data.branchId &&
+            (!('branchId' in request.resource.data) || request.resource.data.branchId == resource.data.branchId)
           )
         );
 
       allow delete: if isAuth() && (
         isAdmin() ||
         (isManager() && getBranchId() != null && resource.data.branchId == getBranchId()) ||
-        resource.data.ownerUid == request.auth.uid
+        (resource.data.ownerUid == request.auth.uid && (resource.data.branchId == null || resource.data.branchId == getBranchId()))
       );
     }
 
