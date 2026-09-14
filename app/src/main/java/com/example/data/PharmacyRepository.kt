@@ -253,29 +253,186 @@ class PharmacyRepository(
         return remoteResult
     }
 
-    suspend fun joinBranch(uid: String, email: String, displayName: String, phoneNumber: String, branchCode: String, deviceId: String, deviceModel: String, requestedRole: String = "Pharmacist"): Result<Pair<String, String>> =
-        remoteDataSource.joinBranch(uid, email, displayName, phoneNumber, branchCode, deviceId, deviceModel, requestedRole)
+    suspend fun joinBranch(
+        uid: String,
+        email: String,
+        displayName: String,
+        phoneNumber: String,
+        branchCode: String,
+        deviceId: String,
+        deviceModel: String,
+        requestedRole: String = "Pharmacist"
+    ): Result<Pair<String, String>> {
+        val cleanCode = branchCode.trim().uppercase()
+        if (cleanCode.isBlank()) {
+            return Result.failure(IllegalArgumentException("Branch code cannot be blank."))
+        }
+        val remoteResult = remoteDataSource.joinBranch(uid, email, displayName, phoneNumber, cleanCode, deviceId, deviceModel, requestedRole)
+        if (remoteResult.isSuccess) {
+            val (branchName, resolvedRole) = remoteResult.getOrThrow()
+            val localUser = getOrCreateLocalUser(
+                globalId = uid,
+                fullName = displayName.ifBlank { email.substringBefore("@") },
+                phoneNumber = phoneNumber,
+                role = resolvedRole
+            )
+            val existingAccess = pharmacyDao.getUserBranchAccessDirect(localUser.id)
+            val isPrimary = existingAccess.isEmpty()
+            ensureUserBranchAccess(localUser.id, cleanCode, isPrimary = isPrimary)
+        }
+        return remoteResult
+    }
 
-    suspend fun registerBranch(uid: String, email: String, displayName: String, phoneNumber: String, name: String, lga: String, state: String, deviceId: String, deviceModel: String): Result<String> =
-        remoteDataSource.registerBranch(uid, email, displayName, phoneNumber, name, lga, state, deviceId, deviceModel)
+    suspend fun registerBranch(
+        uid: String,
+        email: String,
+        displayName: String,
+        phoneNumber: String,
+        name: String,
+        lga: String,
+        state: String,
+        deviceId: String,
+        deviceModel: String,
+        branchCode: String? = null
+    ): Result<String> {
+        val cleanName = name.trim()
+        val cleanLga = lga.trim()
+        val cleanState = state.trim()
+        if (uid.isBlank() || cleanName.isBlank() || cleanLga.isBlank() || cleanState.isBlank()) {
+            return Result.failure(IllegalArgumentException("Branch registration requires non-empty UID, name, LGA, and State."))
+        }
+        val remoteResult = remoteDataSource.registerBranch(uid, email, displayName, phoneNumber, cleanName, cleanLga, cleanState, deviceId, deviceModel, branchCode)
+        if (remoteResult.isSuccess) {
+            val finalBranchCode = remoteResult.getOrThrow()
+            val localUser = getOrCreateLocalUser(
+                globalId = uid,
+                fullName = displayName.ifBlank { email.substringBefore("@") },
+                phoneNumber = phoneNumber,
+                role = "Branch Manager"
+            )
+            val existingAccess = pharmacyDao.getUserBranchAccessDirect(localUser.id)
+            val isPrimary = existingAccess.isEmpty()
+            ensureUserBranchAccess(localUser.id, finalBranchCode, isPrimary = isPrimary)
+        }
+        return remoteResult
+    }
 
-    suspend fun deleteBranch(branchId: String): Result<Unit> =
-        remoteDataSource.deleteBranch(branchId)
+    suspend fun deleteBranch(callerUid: String, branchId: String): Result<Unit> {
+        val cleanBranchId = branchId.trim()
+        if (cleanBranchId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Branch ID cannot be blank."))
+        }
+        if (callerUid.isNotBlank()) {
+            val isAuth = isUserAuthorizedForBranchAdmin(callerUid, cleanBranchId)
+            if (!isAuth) {
+                return Result.failure(SecurityException("Unauthorized: Caller is not authorized to delete branch $cleanBranchId."))
+            }
+        }
+        val pendingOutbox = pharmacyDao.getPendingOutboxForBranchDirect(cleanBranchId)
+        if (pendingOutbox.isNotEmpty()) {
+            return Result.failure(IllegalStateException("Cannot delete branch with ${pendingOutbox.size} pending outbox operations."))
+        }
+        val activeInventory = pharmacyDao.getActiveInventoryByBranchDirect(cleanBranchId)
+        if (activeInventory.isNotEmpty()) {
+            return Result.failure(IllegalStateException("Cannot delete branch with active inventory (${activeInventory.size} items)."))
+        }
+
+        val remoteResult = remoteDataSource.deleteBranch(cleanBranchId)
+        if (remoteResult.isSuccess) {
+            pharmacyDao.deleteBranchAccessForBranch(cleanBranchId)
+        }
+        return remoteResult
+    }
+
+    suspend fun deleteBranch(branchId: String): Result<Unit> = deleteBranch("", branchId)
 
     suspend fun deleteDeviceNode(nodeId: String): Result<Unit> =
         remoteDataSource.deleteDeviceNode(nodeId)
 
-    suspend fun appointManager(branchId: String, branchName: String, pharmacistUid: String, pharmacistName: String, pharmacistEmail: String): Result<Unit> =
-        remoteDataSource.appointManager(branchId, branchName, pharmacistUid, pharmacistName, pharmacistEmail)
+    suspend fun appointManager(
+        callerUid: String,
+        branchId: String,
+        branchName: String,
+        pharmacistUid: String,
+        pharmacistName: String,
+        pharmacistEmail: String
+    ): Result<Unit> {
+        val cleanBranchId = branchId.trim()
+        if (cleanBranchId.isBlank() || pharmacistUid.isBlank()) {
+            return Result.failure(IllegalArgumentException("Branch ID and pharmacist UID cannot be blank."))
+        }
+        if (callerUid.isNotBlank()) {
+            val isAuth = isUserAuthorizedForBranchAdmin(callerUid, cleanBranchId)
+            if (!isAuth) {
+                return Result.failure(SecurityException("Unauthorized: Caller is not authorized to appoint a manager for branch $cleanBranchId."))
+            }
+        }
+        val remoteResult = remoteDataSource.appointManager(cleanBranchId, branchName, pharmacistUid, pharmacistName, pharmacistEmail)
+        if (remoteResult.isSuccess) {
+            val localUser = pharmacyDao.getUserByGlobalId(pharmacistUid)
+                ?: if (pharmacistEmail.isNotBlank()) pharmacyDao.getUserByPhone(pharmacistEmail) else null
+            if (localUser != null) {
+                pharmacyDao.updateUser(localUser.copy(role = "Branch Manager", isActive = true, updatedAt = System.currentTimeMillis()))
+                ensureUserBranchAccess(localUser.id, cleanBranchId, isPrimary = false)
+            }
+        }
+        return remoteResult
+    }
+
+    suspend fun appointManager(
+        branchId: String,
+        branchName: String,
+        pharmacistUid: String,
+        pharmacistName: String,
+        pharmacistEmail: String
+    ): Result<Unit> = appointManager("", branchId, branchName, pharmacistUid, pharmacistName, pharmacistEmail)
 
     suspend fun switchActiveBranch(uid: String, branchId: String, branchName: String): Result<Unit> =
         remoteDataSource.switchActiveBranch(uid, branchId, branchName)
 
+    suspend fun updateBranchDetails(
+        callerUid: String,
+        branchId: String,
+        newName: String,
+        newLga: String,
+        newState: String
+    ): Result<Unit> {
+        val cleanBranchId = branchId.trim()
+        if (cleanBranchId.isBlank() || newName.isBlank()) {
+            return Result.failure(IllegalArgumentException("Branch ID and name cannot be blank."))
+        }
+        if (callerUid.isNotBlank()) {
+            val isAuth = isUserAuthorizedForBranchAdmin(callerUid, cleanBranchId)
+            if (!isAuth) {
+                return Result.failure(SecurityException("Unauthorized: Caller is not authorized to modify details of branch $cleanBranchId."))
+            }
+        }
+        return remoteDataSource.updateBranchDetails(cleanBranchId, newName, newLga, newState)
+    }
+
     suspend fun updateBranchDetails(branchId: String, newName: String, newLga: String, newState: String): Result<Unit> =
-        remoteDataSource.updateBranchDetails(branchId, newName, newLga, newState)
+        updateBranchDetails("", branchId, newName, newLga, newState)
+
+    suspend fun updateBranchFeatures(
+        callerUid: String,
+        branchId: String,
+        features: Map<String, Boolean>
+    ): Result<Unit> {
+        val cleanBranchId = branchId.trim()
+        if (cleanBranchId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Branch ID cannot be blank."))
+        }
+        if (callerUid.isNotBlank()) {
+            val isAuth = isUserAuthorizedForBranchAdmin(callerUid, cleanBranchId)
+            if (!isAuth) {
+                return Result.failure(SecurityException("Unauthorized: Caller is not authorized to modify features of branch $cleanBranchId."))
+            }
+        }
+        return remoteDataSource.updateBranchFeatures(cleanBranchId, features)
+    }
 
     suspend fun updateBranchFeatures(branchId: String, features: Map<String, Boolean>): Result<Unit> =
-        remoteDataSource.updateBranchFeatures(branchId, features)
+        updateBranchFeatures("", branchId, features)
 
     suspend fun deletePharmacist(pharmacistUid: String, branchId: String?, role: String?): Result<Unit> {
         val remoteResult = remoteDataSource.deletePharmacist(pharmacistUid, branchId, role)
@@ -807,6 +964,26 @@ class PharmacyRepository(
         val access = pharmacyDao.getUserBranchAccessForBranch(user.id, branchId)
         return access != null
     }
+
+    suspend fun isUserAuthorizedForBranchAdmin(userGlobalId: String, branchId: String): Boolean {
+        if (userGlobalId.isBlank() || branchId.isBlank()) return false
+        val user = pharmacyDao.getUserByGlobalId(userGlobalId) ?: return false
+        if (!user.isActive) return false
+        val role = user.role
+        if (role.equals("Admin", ignoreCase = true) ||
+            role.equals("SuperAdmin", ignoreCase = true) ||
+            role.equals("SUPER_ADMIN", ignoreCase = true) ||
+            role.equals("ADMIN", ignoreCase = true)
+        ) {
+            return true
+        }
+        val access = pharmacyDao.getUserBranchAccessForBranch(user.id, branchId) ?: return false
+        return role.equals("Branch Manager", ignoreCase = true) ||
+               role.equals("BRANCH_MANAGER", ignoreCase = true)
+    }
+
+    suspend fun deleteBranchAccessForBranch(branchId: String): Int =
+        pharmacyDao.deleteBranchAccessForBranch(branchId)
 
     suspend fun deleteUserBranchAccess(userId: Int, branchId: String): Int =
         pharmacyDao.deleteUserBranchAccess(userId, branchId)

@@ -544,6 +544,9 @@ interface PharmacyDao {
     @Query("DELETE FROM user_branch_access WHERE userId = :userId AND branchId = :branchId")
     suspend fun deleteUserBranchAccess(userId: Int, branchId: String): Int
 
+    @Query("DELETE FROM user_branch_access WHERE branchId = :branchId")
+    suspend fun deleteBranchAccessForBranch(branchId: String): Int
+
     @Query("DELETE FROM user_branch_access WHERE userId = :userId")
     suspend fun deleteAllUserBranchAccess(userId: Int): Int
 
@@ -1680,6 +1683,9 @@ interface PharmacyDao {
     @Query("SELECT * FROM sync_outbox WHERE branchId = :branchId ORDER BY createdAt ASC")
     fun getOutboxRecordsForBranch(branchId: String): Flow<List<com.example.data.sync.SyncOutboxRecord>>
 
+    @Query("SELECT * FROM sync_outbox WHERE branchId = :branchId AND (status = 'PENDING' OR status = 'IN_PROGRESS' OR status = 'FAILED')")
+    suspend fun getPendingOutboxForBranchDirect(branchId: String): List<com.example.data.sync.SyncOutboxRecord>
+
     @Query("SELECT * FROM sync_outbox WHERE clientTransactionId = :clientTxId LIMIT 1")
     suspend fun getOutboxRecordByClientTxId(clientTxId: String): com.example.data.sync.SyncOutboxRecord?
 
@@ -1689,6 +1695,9 @@ interface PharmacyDao {
     // --- Branch-Scoped Queries ---
     @Query("SELECT * FROM inventory_items WHERE branchId = :branchId ORDER BY name ASC")
     fun getInventoryForBranch(branchId: String): Flow<List<InventoryItem>>
+
+    @Query("SELECT * FROM inventory_items WHERE branchId = :branchId AND stockQuantity > 0")
+    suspend fun getActiveInventoryByBranchDirect(branchId: String): List<InventoryItem>
 
     @Query("SELECT * FROM inventory_items WHERE branchId = :branchId AND stockQuantity <= minRequiredStock")
     fun getLowStockItemsForBranch(branchId: String): Flow<List<InventoryItem>>

@@ -142,6 +142,13 @@ service cloud.firestore {
             (!('isSuspended' in resource.data) && !('isSuspended' in request.resource.data)) ||
             request.resource.data.isSuspended == resource.data.isSuspended
           ) &&
+          // Active branch switching authorization
+          (
+            (!('activeBranchId' in request.resource.data)) ||
+            request.resource.data.activeBranchId == "" ||
+            request.resource.data.activeBranchId == null ||
+            isAuthorizedForBranch(request.resource.data.activeBranchId)
+          ) &&
           // Role & Approval handling:
           (
             // Normal profile update without branch switching (Role, Approval, BranchId preserved unless creator/manager or joining from empty)
@@ -231,6 +238,7 @@ service cloud.firestore {
 
         allow delete: if isAuth() && (
           isAdmin() ||
+          isBranchCreator(branchId) ||
           (request.auth.uid == uid && resource.data.role != 'Branch Manager') ||
           (
             isManager() &&
@@ -270,9 +278,7 @@ service cloud.firestore {
       allow update: if isAuth() && (
         isAdmin() ||
         (
-          isManager() &&
-          getBranchId() == branchId &&
-          (resource.data.createdBy == request.auth.uid || resource.data.managerId == request.auth.uid) &&
+          (isBranchManager(branchId) || isBranchCreator(branchId)) &&
           request.resource.data.id == resource.data.id &&
           request.resource.data.createdBy == resource.data.createdBy
         )
@@ -280,7 +286,7 @@ service cloud.firestore {
 
       allow delete: if isAuth() && (
         isAdmin() ||
-        (isManager() && getBranchId() == branchId && resource.data.createdBy == request.auth.uid)
+        isBranchCreator(branchId)
       );
     }
 

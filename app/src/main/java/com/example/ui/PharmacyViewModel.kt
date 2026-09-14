@@ -432,6 +432,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 .catch { e -> android.util.Log.w("PharmacyViewModel", "observeAuthorizedBranches failed: ${e.localizedMessage}") }
                 .collect { list ->
                     _authorizedBranches.value = list
+                    val currentActive = _currentPharmacistBranchId.value
+                    if (!currentActive.isNullOrBlank() && !isCurrentUserSystemAdmin()) {
+                        val isStillAuthorized = list.any {
+                            val id = it["id"] as? String ?: it["code"] as? String ?: ""
+                            id == currentActive
+                        }
+                        if (!isStillAuthorized) {
+                            val nextBranch = list.firstOrNull { it["isPrimary"] == true } ?: list.firstOrNull()
+                            if (nextBranch != null) {
+                                val nextId = nextBranch["id"] as? String ?: nextBranch["code"] as? String ?: ""
+                                val nextName = nextBranch["name"] as? String ?: "Careflux Rx"
+                                switchActiveBranch(nextId, nextName)
+                            } else {
+                                switchActiveBranch("", "Not Configured")
+                            }
+                        }
+                    }
                 }
         }
     }
@@ -9656,13 +9673,24 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             return
         }
         viewModelScope.launch {
-            val result = repository.deleteBranch(branchId)
+            val result = repository.deleteBranch(user.uid, branchId)
             result.fold(
                 onSuccess = {
                     logAuditTrail("DELETE_BRANCH", "Deleted branch $branchId from director")
                     if (_currentPharmacistBranchId.value == branchId) {
-                        _currentPharmacistBranchId.value = ""
-                        _currentPharmacistBranchName.value = "Not Configured"
+                        val remaining = _authorizedBranches.value.filter {
+                            val id = it["id"] as? String ?: it["code"] as? String
+                            id != branchId
+                        }
+                        val next = remaining.firstOrNull { it["isPrimary"] == true } ?: remaining.firstOrNull()
+                        if (next != null) {
+                            val nextId = next["id"] as? String ?: next["code"] as? String ?: ""
+                            val nextName = next["name"] as? String ?: "Careflux Rx"
+                            switchActiveBranch(nextId, nextName)
+                        } else {
+                            _currentPharmacistBranchId.value = ""
+                            _currentPharmacistBranchName.value = "Not Configured"
+                        }
                     }
                     onFinished(true, "Branch deleted successfully.")
                 },
@@ -9694,13 +9722,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun appointManager(branchId: String, branchName: String, pharmacistUid: String, pharmacistName: String, pharmacistEmail: String, onFinished: (Boolean, String) -> Unit) {
+        val currentUser = authRepository.getCurrentUser()
+        if (currentUser == null) {
+            onFinished(false, "Authentication required.")
+            return
+        }
         viewModelScope.launch {
-            val result = repository.appointManager(branchId, branchName, pharmacistUid, pharmacistName, pharmacistEmail)
+            val result = repository.appointManager(currentUser.uid, branchId, branchName, pharmacistUid, pharmacistName, pharmacistEmail)
             result.fold(
                 onSuccess = {
                     logAuditTrail("APPOINT_MANAGER", "Appointed $pharmacistName as Manager of $branchName ($branchId)")
-                    val currentUser = authRepository.getCurrentUser()
-                    if (currentUser != null && currentUser.uid == pharmacistUid) {
+                    if (currentUser.uid == pharmacistUid) {
                         _currentPharmacistBranchId.value = branchId
                         _currentPharmacistBranchName.value = branchName
                         _currentPharmacistRole.value = "Branch Manager"
@@ -9799,7 +9831,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             return
         }
         viewModelScope.launch {
-            val result = repository.updateBranchDetails(branchId, newName, newLga, newState)
+            val result = repository.updateBranchDetails(user.uid, branchId, newName, newLga, newState)
             result.fold(
                 onSuccess = {
                     logAuditTrail("UPDATE_BRANCH", "Updated details of branch $branchId to Name: $newName, LGA: $newLga, State: $newState")
@@ -9823,7 +9855,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             return
         }
         viewModelScope.launch {
-            val result = repository.updateBranchFeatures(branchId, features)
+            val result = repository.updateBranchFeatures(user.uid, branchId, features)
             result.fold(
                 onSuccess = {
                     logAuditTrail("UPDATE_BRANCH_FEATURES", "Updated feature toggles of branch $branchId: $features")

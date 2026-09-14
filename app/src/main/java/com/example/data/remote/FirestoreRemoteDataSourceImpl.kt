@@ -741,19 +741,31 @@ class FirestoreRemoteDataSourceImpl(
         deviceModel: String,
         requestedRole: String
     ): Result<Pair<String, String>> {
+        val cleanCode = branchCode.trim().uppercase()
+        if (cleanCode.isBlank() || !cleanCode.matches(Regex("^[A-Za-z0-9_-]{3,32}$"))) {
+            return Result.failure(IllegalArgumentException("Invalid branch enrollment code format."))
+        }
+        if (uid.isBlank()) {
+            return Result.failure(IllegalArgumentException("User identity required to join branch."))
+        }
         return try {
-            val branchDoc = firestore.collection("branches").document(branchCode).get().await()
+            val branchDoc = firestore.collection("branches").document(cleanCode).get().await()
             if (!branchDoc.exists()) {
-                return Result.failure(IllegalArgumentException("Branch with Code '$branchCode' does not exist."))
+                return Result.failure(IllegalArgumentException("Branch with Code '$cleanCode' does not exist."))
+            }
+            val isActive = branchDoc.getBoolean("isActive") ?: true
+            val isDeactivated = branchDoc.getBoolean("isDeactivated") ?: false
+            if (!isActive || isDeactivated) {
+                return Result.failure(IllegalStateException("Branch '$cleanCode' is deactivated and cannot accept new enrollments."))
             }
             val branchName = branchDoc.getString("name")
             if (branchName.isNullOrBlank()) {
-                return Result.failure(IllegalStateException("Branch with Code '$branchCode' exists but has no valid registered branch name."))
+                return Result.failure(IllegalStateException("Branch with Code '$cleanCode' exists but has no valid registered branch name."))
             }
             val pharmacistDoc = firestore.collection("registered_pharmacists").document(uid).get().await()
             val existingData = if (pharmacistDoc.exists()) pharmacistDoc.data ?: mapOf() else mapOf()
 
-            // Canonical role resolution: Only valid staff roles are permitted for join
+            // Canonical role resolution: Only non-privileged staff roles are permitted for join
             val canonicalRole = when (requestedRole.trim()) {
                 "Intern Pharmacist" -> "Intern Pharmacist"
                 "Technician", "Pharmacy Technician" -> "Technician"
@@ -761,6 +773,10 @@ class FirestoreRemoteDataSourceImpl(
                 else -> "Pharmacist"
             }
             val finalRole = canonicalRole
+
+            val existingBranchId = existingData["branchId"] as? String
+            val existingBranchName = existingData["branchName"] as? String
+            val existingRole = existingData["role"] as? String
 
             val updateMap = hashMapOf<String, Any>()
             updateMap.putAll(existingData)
@@ -771,9 +787,23 @@ class FirestoreRemoteDataSourceImpl(
             }
             updateMap["deviceId"] = deviceId
             updateMap["deviceModel"] = deviceModel
-            updateMap["branchId"] = branchCode
-            updateMap["branchName"] = branchName
-            updateMap["role"] = finalRole
+
+            // Preserve existing primary branch if present
+            if (!existingBranchId.isNullOrBlank()) {
+                updateMap["branchId"] = existingBranchId
+                updateMap["branchName"] = existingBranchName ?: ""
+                if (existingRole != null) {
+                    updateMap["role"] = existingRole
+                }
+            } else {
+                updateMap["branchId"] = cleanCode
+                updateMap["branchName"] = branchName
+                updateMap["role"] = finalRole
+            }
+
+            // Set active branch context to joined branch
+            updateMap["activeBranchId"] = cleanCode
+            updateMap["activeBranchName"] = branchName
             if (updateMap["isApproved"] == null) {
                 updateMap["isApproved"] = true
             }
@@ -785,51 +815,51 @@ class FirestoreRemoteDataSourceImpl(
             }
             updateMap["lastLoginAt"] = System.currentTimeMillis()
 
-            val existingBranchId = existingData["branchId"] as? String
-            val existingBranchName = existingData["branchName"] as? String
+            val batch = firestore.batch()
 
             // 1. Preserve existing branch membership remotely if present
-            if (!existingBranchId.isNullOrBlank() && existingBranchId != branchCode) {
+            if (!existingBranchId.isNullOrBlank() && existingBranchId != cleanCode) {
+                val legacyAccessRef = firestore.collection("registered_pharmacists").document(uid)
+                    .collection("branch_access").document(existingBranchId)
                 val legacyAccessData = hashMapOf<String, Any?>(
                     "branchId" to existingBranchId,
                     "uid" to uid,
                     "email" to email,
                     "displayName" to (updateMap["displayName"] ?: displayName),
                     "phoneNumber" to (updateMap["phoneNumber"] ?: phoneNumber),
-                    "role" to (existingData["role"] ?: finalRole),
+                    "role" to (existingRole ?: "Pharmacist"),
                     "isApproved" to (existingData["isApproved"] ?: true),
                     "isPrimary" to true,
                     "grantedAt" to (existingData["registeredAt"] as? Long ?: System.currentTimeMillis()),
                     "grantedBy" to uid,
                     "deviceModel" to deviceModel
                 )
-                firestore.collection("registered_pharmacists").document(uid)
-                    .collection("branch_access").document(existingBranchId)
-                    .set(legacyAccessData, com.google.firebase.firestore.SetOptions.merge()).await()
+                batch.set(legacyAccessRef, legacyAccessData, com.google.firebase.firestore.SetOptions.merge())
             }
 
             // 2. Establish new branch membership remotely
+            val newAccessRef = firestore.collection("registered_pharmacists").document(uid)
+                .collection("branch_access").document(cleanCode)
             val newAccessData = hashMapOf<String, Any?>(
-                "branchId" to branchCode,
+                "branchId" to cleanCode,
                 "uid" to uid,
                 "email" to email,
                 "displayName" to (updateMap["displayName"] ?: displayName),
                 "phoneNumber" to (updateMap["phoneNumber"] ?: phoneNumber),
                 "role" to finalRole,
                 "isApproved" to (updateMap["isApproved"] ?: true),
-                "isPrimary" to (existingBranchId.isNullOrBlank() || existingBranchId == branchCode),
+                "isPrimary" to (existingBranchId.isNullOrBlank() || existingBranchId == cleanCode),
                 "grantedAt" to System.currentTimeMillis(),
                 "grantedBy" to uid,
                 "deviceModel" to deviceModel
             )
-            firestore.collection("registered_pharmacists").document(uid)
-                .collection("branch_access").document(branchCode)
-                .set(newAccessData, com.google.firebase.firestore.SetOptions.merge()).await()
+            batch.set(newAccessRef, newAccessData, com.google.firebase.firestore.SetOptions.merge())
 
-            updateMap["activeBranchId"] = branchCode
-            updateMap["activeBranchName"] = branchName
+            // 3. Update root user doc
+            val userRef = firestore.collection("registered_pharmacists").document(uid)
+            batch.set(userRef, updateMap)
 
-            firestore.collection("registered_pharmacists").document(uid).set(updateMap).await()
+            batch.commit().await()
             Result.success(Pair(branchName, finalRole))
         } catch (e: Exception) {
             Result.failure(e)
@@ -846,16 +876,53 @@ class FirestoreRemoteDataSourceImpl(
         state: String,
         deviceId: String,
         deviceModel: String
+    ): Result<String> = registerBranch(uid, email, displayName, phoneNumber, name, lga, state, deviceId, deviceModel, null)
+
+    override suspend fun registerBranch(
+        uid: String,
+        email: String,
+        displayName: String,
+        phoneNumber: String,
+        name: String,
+        lga: String,
+        state: String,
+        deviceId: String,
+        deviceModel: String,
+        branchCode: String?
     ): Result<String> {
+        val cleanName = name.trim()
+        val cleanLga = lga.trim()
+        val cleanState = state.trim()
+        if (uid.isBlank() || cleanName.isBlank() || cleanLga.isBlank() || cleanState.isBlank()) {
+            return Result.failure(IllegalArgumentException("Branch registration requires non-empty UID, name, LGA, and State."))
+        }
         return try {
-            val randomCode = "CF-" + (100000..999999).random().toString()
+            val finalBranchCode = if (!branchCode.isNullOrBlank()) {
+                branchCode.trim().uppercase()
+            } else {
+                "CF-" + (100000..999999).random().toString()
+            }
+
+            val branchRef = firestore.collection("branches").document(finalBranchCode)
+            val existingBranchDoc = branchRef.get().await()
+            if (existingBranchDoc.exists()) {
+                val creator = existingBranchDoc.getString("createdBy")
+                if (creator != null && creator != uid) {
+                    return Result.failure(IllegalStateException("Branch code '$finalBranchCode' already registered by another user."))
+                }
+            }
+
             val branchMap = mapOf(
-                "id" to randomCode,
-                "name" to name,
-                "lga" to lga,
-                "state" to state,
+                "id" to finalBranchCode,
+                "name" to cleanName,
+                "lga" to cleanLga,
+                "state" to cleanState,
                 "createdBy" to uid,
+                "managerId" to uid,
+                "managerName" to displayName.ifBlank { email.substringBefore("@") },
+                "managerEmail" to email,
                 "createdAt" to System.currentTimeMillis(),
+                "isActive" to true,
                 "aiContentEnabled" to false,
                 "carefluxAiEnabled" to false,
                 "clinicalEnabled" to false,
@@ -864,10 +931,13 @@ class FirestoreRemoteDataSourceImpl(
                 "marketplaceEnabled" to false,
                 "procurementEnabled" to false
             )
-            firestore.collection("branches").document(randomCode).set(branchMap).await()
 
             val pharmacistDoc = firestore.collection("registered_pharmacists").document(uid).get().await()
             val existingData = if (pharmacistDoc.exists()) pharmacistDoc.data ?: mapOf() else mapOf()
+
+            val existingBranchId = existingData["branchId"] as? String
+            val existingBranchName = existingData["branchName"] as? String
+            val existingRole = existingData["role"] as? String
 
             val updateMap = hashMapOf<String, Any>()
             updateMap.putAll(existingData)
@@ -878,9 +948,23 @@ class FirestoreRemoteDataSourceImpl(
             }
             updateMap["deviceId"] = deviceId
             updateMap["deviceModel"] = deviceModel
-            updateMap["branchId"] = randomCode
-            updateMap["branchName"] = name
-            updateMap["role"] = "Branch Manager"
+
+            // Preserve primary branch if user already belongs to one
+            if (!existingBranchId.isNullOrBlank()) {
+                updateMap["branchId"] = existingBranchId
+                updateMap["branchName"] = existingBranchName ?: ""
+                if (existingRole != null) {
+                    updateMap["role"] = existingRole
+                }
+            } else {
+                updateMap["branchId"] = finalBranchCode
+                updateMap["branchName"] = cleanName
+                updateMap["role"] = "Branch Manager"
+            }
+
+            // Explicit active branch switch to newly created branch
+            updateMap["activeBranchId"] = finalBranchCode
+            updateMap["activeBranchName"] = cleanName
             updateMap["isApproved"] = true
             if (updateMap["phoneNumber"] == null || (updateMap["phoneNumber"] as? String).isNullOrBlank()) {
                 updateMap["phoneNumber"] = phoneNumber.ifBlank { "+2348000000000" }
@@ -890,63 +974,95 @@ class FirestoreRemoteDataSourceImpl(
             }
             updateMap["lastLoginAt"] = System.currentTimeMillis()
 
-            val existingBranchId = existingData["branchId"] as? String
+            val batch = firestore.batch()
+            batch.set(branchRef, branchMap, com.google.firebase.firestore.SetOptions.merge())
 
-            // 1. Preserve existing branch membership remotely if present
-            if (!existingBranchId.isNullOrBlank() && existingBranchId != randomCode) {
+            // 1. Preserve legacy single branch membership remotely if present
+            if (!existingBranchId.isNullOrBlank() && existingBranchId != finalBranchCode) {
+                val legacyAccessRef = firestore.collection("registered_pharmacists").document(uid)
+                    .collection("branch_access").document(existingBranchId)
                 val legacyAccessData = hashMapOf<String, Any?>(
                     "branchId" to existingBranchId,
                     "uid" to uid,
                     "email" to email,
                     "displayName" to (updateMap["displayName"] ?: displayName),
                     "phoneNumber" to (updateMap["phoneNumber"] ?: phoneNumber),
-                    "role" to (existingData["role"] ?: "Pharmacist"),
+                    "role" to (existingRole ?: "Pharmacist"),
                     "isApproved" to (existingData["isApproved"] ?: true),
                     "isPrimary" to true,
                     "grantedAt" to (existingData["registeredAt"] as? Long ?: System.currentTimeMillis()),
                     "grantedBy" to uid,
                     "deviceModel" to deviceModel
                 )
-                firestore.collection("registered_pharmacists").document(uid)
-                    .collection("branch_access").document(existingBranchId)
-                    .set(legacyAccessData, com.google.firebase.firestore.SetOptions.merge()).await()
+                batch.set(legacyAccessRef, legacyAccessData, com.google.firebase.firestore.SetOptions.merge())
             }
 
-            // 2. Establish newly created branch membership remotely
+            // 2. Establish newly created branch membership remotely as Branch Manager
+            val newAccessRef = firestore.collection("registered_pharmacists").document(uid)
+                .collection("branch_access").document(finalBranchCode)
             val newAccessData = hashMapOf<String, Any?>(
-                "branchId" to randomCode,
+                "branchId" to finalBranchCode,
                 "uid" to uid,
                 "email" to email,
                 "displayName" to (updateMap["displayName"] ?: displayName),
                 "phoneNumber" to (updateMap["phoneNumber"] ?: phoneNumber),
                 "role" to "Branch Manager",
                 "isApproved" to true,
-                "isPrimary" to (existingBranchId.isNullOrBlank() || existingBranchId == randomCode),
+                "isPrimary" to (existingBranchId.isNullOrBlank() || existingBranchId == finalBranchCode),
                 "grantedAt" to System.currentTimeMillis(),
                 "grantedBy" to uid,
                 "deviceModel" to deviceModel
             )
-            firestore.collection("registered_pharmacists").document(uid)
-                .collection("branch_access").document(randomCode)
-                .set(newAccessData, com.google.firebase.firestore.SetOptions.merge()).await()
+            batch.set(newAccessRef, newAccessData, com.google.firebase.firestore.SetOptions.merge())
 
-            updateMap["activeBranchId"] = randomCode
-            updateMap["activeBranchName"] = name
+            // 3. Update root user doc
+            val userRef = firestore.collection("registered_pharmacists").document(uid)
+            batch.set(userRef, updateMap)
 
-            firestore.collection("registered_pharmacists").document(uid).set(updateMap).await()
-            Result.success(randomCode)
+            batch.commit().await()
+            Result.success(finalBranchCode)
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
     override suspend fun deleteBranch(branchId: String): Result<Unit> {
+        if (branchId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Branch ID cannot be blank."))
+        }
         return try {
-            firestore.collection("branches").document(branchId).delete().await()
-            val staff = firestore.collection("registered_pharmacists").whereEqualTo("branchId", branchId).get().await()
             val batch = firestore.batch()
+            val branchRef = firestore.collection("branches").document(branchId)
+            batch.delete(branchRef)
+
+            val staff = firestore.collection("registered_pharmacists").whereEqualTo("branchId", branchId).get().await()
             for (doc in staff.documents) {
-                batch.update(doc.reference, mapOf("branchId" to "", "branchName" to ""))
+                val accessRef = doc.reference.collection("branch_access").document(branchId)
+                batch.delete(accessRef)
+
+                val accessSnap = doc.reference.collection("branch_access").get().await()
+                val remainingDocs = accessSnap.documents.filter { it.id != branchId }
+
+                if (remainingDocs.isNotEmpty()) {
+                    val nextBranch = remainingDocs.first()
+                    val nextBranchId = nextBranch.id
+                    val nextBranchName = (nextBranch.data?.get("branchName") as? String) ?: ""
+                    val nextRole = (nextBranch.data?.get("role") as? String) ?: "Pharmacist"
+                    batch.update(doc.reference, mapOf(
+                        "branchId" to nextBranchId,
+                        "branchName" to nextBranchName,
+                        "activeBranchId" to nextBranchId,
+                        "activeBranchName" to nextBranchName,
+                        "role" to nextRole
+                    ))
+                } else {
+                    batch.update(doc.reference, mapOf(
+                        "branchId" to "",
+                        "branchName" to "",
+                        "activeBranchId" to "",
+                        "activeBranchName" to ""
+                    ))
+                }
             }
             batch.commit().await()
             Result.success(Unit)
@@ -979,23 +1095,43 @@ class FirestoreRemoteDataSourceImpl(
         pharmacistName: String,
         pharmacistEmail: String
     ): Result<Unit> {
+        if (branchId.isBlank() || pharmacistUid.isBlank()) {
+            return Result.failure(IllegalArgumentException("Branch ID and Pharmacist UID cannot be blank."))
+        }
         return try {
             val batch = firestore.batch()
+
+            // 1. Update target pharmacist root doc
             val pharmacistRef = firestore.collection("registered_pharmacists").document(pharmacistUid)
-            batch.update(pharmacistRef, mapOf(
-                "branchId" to branchId,
-                "branchName" to branchName,
+            batch.set(pharmacistRef, mapOf(
                 "role" to "Branch Manager",
-                "isApproved" to true
-            ))
+                "isApproved" to true,
+                "lastLoginAt" to System.currentTimeMillis()
+            ), com.google.firebase.firestore.SetOptions.merge())
+
+            // 2. Update target pharmacist branch_access
+            val accessRef = firestore.collection("registered_pharmacists").document(pharmacistUid)
+                .collection("branch_access").document(branchId)
+            batch.set(accessRef, mapOf(
+                "branchId" to branchId,
+                "uid" to pharmacistUid,
+                "role" to "Branch Manager",
+                "isApproved" to true,
+                "grantedAt" to System.currentTimeMillis()
+            ), com.google.firebase.firestore.SetOptions.merge())
+
+            // 3. Update branch manager info
             val branchRef = firestore.collection("branches").document(branchId)
             batch.update(branchRef, mapOf(
                 "managerId" to pharmacistUid,
                 "managerName" to pharmacistName,
-                "managerEmail" to pharmacistEmail
+                "managerEmail" to pharmacistEmail,
+                "updatedAt" to System.currentTimeMillis()
             ))
+
             batch.commit().await()
 
+            // 4. Demote previous managers for this branch
             val otherManagers = firestore.collection("registered_pharmacists")
                 .whereEqualTo("branchId", branchId)
                 .whereEqualTo("role", "Branch Manager")
@@ -1006,6 +1142,8 @@ class FirestoreRemoteDataSourceImpl(
             for (doc in otherManagers.documents) {
                 if (doc.id != pharmacistUid) {
                     demoteBatch.update(doc.reference, mapOf("role" to "Pharmacist"))
+                    val otherAccessRef = doc.reference.collection("branch_access").document(branchId)
+                    demoteBatch.set(otherAccessRef, mapOf("role" to "Pharmacist"), com.google.firebase.firestore.SetOptions.merge())
                     count++
                 }
             }
@@ -1035,6 +1173,9 @@ class FirestoreRemoteDataSourceImpl(
     }
 
     override suspend fun updateBranchDetails(branchId: String, newName: String, newLga: String, newState: String): Result<Unit> {
+        if (branchId.isBlank() || newName.isBlank()) {
+            return Result.failure(IllegalArgumentException("Branch ID and name cannot be blank."))
+        }
         return try {
             val branchRef = firestore.collection("branches").document(branchId)
             firestore.runTransaction { transaction ->
@@ -1042,10 +1183,15 @@ class FirestoreRemoteDataSourceImpl(
                 if (!snapshot.exists()) {
                     throw NoSuchElementException("Branch not found")
                 }
+                val docId = snapshot.getString("id") ?: snapshot.id
+                if (docId != branchId) {
+                    throw IllegalStateException("Branch ID mismatch")
+                }
                 transaction.update(branchRef, mapOf(
                     "name" to newName.trim(),
                     "lga" to newLga.trim(),
-                    "state" to newState.trim()
+                    "state" to newState.trim(),
+                    "updatedAt" to System.currentTimeMillis()
                 ))
             }.await()
             Result.success(Unit)
@@ -1055,10 +1201,20 @@ class FirestoreRemoteDataSourceImpl(
     }
 
     override suspend fun updateBranchFeatures(branchId: String, features: Map<String, Boolean>): Result<Unit> {
+        if (branchId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Branch ID cannot be blank."))
+        }
         return try {
             val branchRef = firestore.collection("branches").document(branchId)
-            val updateMap = features.mapValues { it.value as Any }
-            branchRef.set(updateMap, com.google.firebase.firestore.SetOptions.merge()).await()
+            firestore.runTransaction { transaction ->
+                val snapshot = transaction.get(branchRef)
+                if (!snapshot.exists()) {
+                    throw NoSuchElementException("Branch not found")
+                }
+                val updateMap = features.mapValues { it.value as Any }.toMutableMap()
+                updateMap["updatedAt"] = System.currentTimeMillis()
+                transaction.update(branchRef, updateMap)
+            }.await()
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
