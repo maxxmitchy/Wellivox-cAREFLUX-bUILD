@@ -209,9 +209,8 @@ service cloud.firestore {
             )
           ) ||
           (
-            isManager() &&
+            (isBranchManager(branchId) || (isManager() && getBranchId() == branchId)) &&
             request.auth.uid != uid &&
-            getBranchId() == branchId &&
             request.resource.data.role != 'Branch Manager' &&
             request.resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier']
           )
@@ -226,9 +225,8 @@ service cloud.firestore {
             request.resource.data.isApproved == resource.data.isApproved
           ) ||
           (
-            isManager() &&
+            (isBranchManager(branchId) || (isManager() && getBranchId() == branchId)) &&
             request.auth.uid != uid &&
-            getBranchId() == branchId &&
             resource.data.role != 'Branch Manager' &&
             resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier'] &&
             request.resource.data.role != 'Branch Manager' &&
@@ -239,11 +237,11 @@ service cloud.firestore {
         allow delete: if isAuth() && (
           isAdmin() ||
           isBranchCreator(branchId) ||
+          isBranchManager(branchId) ||
           (request.auth.uid == uid && resource.data.role != 'Branch Manager') ||
           (
-            isManager() &&
+            (isBranchManager(branchId) || (isManager() && getBranchId() == branchId)) &&
             request.auth.uid != uid &&
-            getBranchId() == branchId &&
             resource.data.role != 'Branch Manager' &&
             resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier']
           )

@@ -81,6 +81,8 @@ class DeviceRepository(
         }
     }
 
+    fun isPinnedBranch(): Boolean = prefs.getBoolean(KEY_IS_PINNED_BRANCH, false) || prefs.getBoolean("device_owner_branch_pinned", false)
+
     fun isTerminalBranchValid(activeBranchId: String?): Boolean {
         if (activeBranchId.isNullOrBlank()) return false
         val ownerBranch = getDeviceBranchId() ?: return true
@@ -160,6 +162,13 @@ class DeviceRepository(
             return@withContext Result.failure(IllegalArgumentException("User ID and Branch ID must not be blank."))
         }
 
+        if (isPinnedBranch() && !isTerminalBranchValid(cleanBranchId)) {
+            val ownerBranch = getDeviceBranchId()
+            return@withContext Result.failure(
+                SecurityException("Terminal mismatch: Device is pinned to branch '$ownerBranch', cannot authenticate session for branch '$cleanBranchId'.")
+            )
+        }
+
         val editor = prefs.edit()
             .putString(KEY_CACHED_UID, cleanUid)
             .putString(KEY_CACHED_ROLE, cleanRole)
@@ -183,6 +192,13 @@ class DeviceRepository(
             return@withContext Result.failure(IllegalArgumentException("Branch ID must not be blank."))
         }
 
+        if (isPinnedBranch() && !isTerminalBranchValid(cleanBranchId)) {
+            val ownerBranch = getDeviceBranchId()
+            return@withContext Result.failure(
+                SecurityException("Terminal mismatch: Device is pinned to branch '$ownerBranch', cannot associate branch '$cleanBranchId'.")
+            )
+        }
+
         // Active session branch is updated for the session, but persisted device ownership
         // (KEY_DEVICE_OWNER_BRANCH_ID) remains tied to the device's authoritative branch
         prefs.edit()
@@ -199,7 +215,7 @@ class DeviceRepository(
         } catch (e: Exception) {
             // Ignore if offline
         }
-        val isPinned = prefs.getBoolean(KEY_IS_PINNED_BRANCH, false)
+        val isPinned = isPinnedBranch()
         val editor = prefs.edit()
             .remove(KEY_CACHED_UID)
             .remove(KEY_CACHED_ROLE)

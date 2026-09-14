@@ -129,6 +129,46 @@ class CloudSyncWorker(
                         }
                     }
 
+                    // Terminal pin enforcement: if physical terminal is pinned, reject cross-branch outbox operations
+                    val devicePrefs = try {
+                        applicationContext.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
+                    } catch (e: Exception) {
+                        null
+                    }
+                    val isPinned = devicePrefs?.getBoolean("device_owner_branch_pinned", false) ?: false
+                    val pinnedBranch = devicePrefs?.getString("device_owner_branch_id", null)?.takeIf { it.isNotBlank() }
+                    if (isPinned && !pinnedBranch.isNullOrBlank() && pinnedBranch != record.branchId && !isSystemAdmin) {
+                        android.util.Log.w(
+                            "CloudSyncWorker",
+                            "Outbox record ${record.id} branch (${record.branchId}) differs from terminal pinned branch ($pinnedBranch). Marking BLOCKED."
+                        )
+                        dao.updateOutboxRecord(
+                            record.copy(
+                                status = "BLOCKED",
+                                errorMessage = "Terminal mismatch: pinned to $pinnedBranch, record belongs to ${record.branchId}"
+                            )
+                        )
+                        continue
+                    }
+
+                    // User authority check for cross-user offline records
+                    if (!isSystemAdmin && currentUserUid != record.originatingUserUid) {
+                        val isAuthorized = try {
+                            repository.isUserAuthorizedForBranch(currentUserUid, record.branchId)
+                        } catch (e: Exception) {
+                            false
+                        }
+                        if (!isAuthorized) {
+                            dao.updateOutboxRecord(
+                                record.copy(
+                                    status = "BLOCKED",
+                                    errorMessage = "Current user $currentUserUid not authorized for record branch ${record.branchId}"
+                                )
+                            )
+                            continue
+                        }
+                    }
+
                     // Mark status as IN_PROGRESS before attempting network operation
                     val inProgressRecord = record.copy(
                         status = "IN_PROGRESS",
@@ -174,7 +214,11 @@ class CloudSyncWorker(
                                 "APP_NOTIFICATION" -> "branch_app_notifications"
                                 else -> null
                             }
-                            if (targetCollection != null) {
+                            if (inProgressRecord.entityType == "ROSTER_REMOVE_STAFF" || inProgressRecord.entityType == "ROSTER_STAFF_ACCESS") {
+                                val targetUid = payloadMap["pharmacistUid"] as? String ?: inProgressRecord.entityId
+                                val targetRole = payloadMap["role"] as? String
+                                uploadResult = repository.deletePharmacist(targetUid, inProgressRecord.branchId, targetRole)
+                            } else if (targetCollection != null) {
                                 val docId = if ((inProgressRecord.entityType == "SALE" || inProgressRecord.entityType == "SALE_TRANSACTION") && inProgressRecord.clientTransactionId.isNotBlank()) {
                                     inProgressRecord.clientTransactionId
                                 } else if (inProgressRecord.entityType == "PAYMENT" || inProgressRecord.entityType == "PAYMENT_TRANSACTION" || inProgressRecord.entityType == "PURCHASE_ORDER" || inProgressRecord.entityType == "PURCHASE_RECEIPT") {
@@ -288,6 +332,49 @@ class CloudSyncWorker(
                                     if (payloadMap.isNotEmpty()) {
                                         uploadResult = repository.upsertRemoteDocument("branch_app_notifications", docId, payloadMap)
                                     }
+                                }
+                                "ROSTER_APPOINT_MANAGER" -> {
+                                    val branchName = payloadMap["branchName"] as? String ?: "Careflux Rx"
+                                    val pharmacistUid = payloadMap["pharmacistUid"] as? String ?: inProgressRecord.entityId
+                                    val pharmacistName = payloadMap["pharmacistName"] as? String ?: ""
+                                    val pharmacistEmail = payloadMap["pharmacistEmail"] as? String ?: ""
+                                    uploadResult = repository.appointManager(
+                                        callerUid = inProgressRecord.originatingUserUid,
+                                        branchId = inProgressRecord.branchId,
+                                        branchName = branchName,
+                                        pharmacistUid = pharmacistUid,
+                                        pharmacistName = pharmacistName,
+                                        pharmacistEmail = pharmacistEmail
+                                    )
+                                }
+                                "ROSTER_UPDATE_BRANCH" -> {
+                                    val newName = payloadMap["newName"] as? String ?: ""
+                                    val newLga = payloadMap["newLga"] as? String ?: ""
+                                    val newState = payloadMap["newState"] as? String ?: ""
+                                    uploadResult = repository.updateBranchDetails(
+                                        callerUid = inProgressRecord.originatingUserUid,
+                                        branchId = inProgressRecord.branchId,
+                                        newName = newName,
+                                        newLga = newLga,
+                                        newState = newState
+                                    )
+                                }
+                                "ROSTER_REMOVE_STAFF" -> {
+                                    val pharmacistUid = payloadMap["pharmacistUid"] as? String ?: inProgressRecord.entityId
+                                    val role = payloadMap["role"] as? String
+                                    uploadResult = repository.deletePharmacist(
+                                        pharmacistUid = pharmacistUid,
+                                        branchId = inProgressRecord.branchId,
+                                        role = role
+                                    )
+                                }
+                                "ROSTER_STAFF_ACCESS" -> {
+                                    val targetUid = inProgressRecord.entityId
+                                    uploadResult = repository.saveUserBranchAccessRemote(
+                                        uid = targetUid,
+                                        branchId = inProgressRecord.branchId,
+                                        data = payloadMap
+                                    )
                                 }
                             }
                         }

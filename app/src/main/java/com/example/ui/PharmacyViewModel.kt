@@ -439,13 +439,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             id == currentActive
                         }
                         if (!isStillAuthorized) {
-                            val nextBranch = list.firstOrNull { it["isPrimary"] == true } ?: list.firstOrNull()
+                            val nextBranch = list.firstOrNull {
+                                val bId = it["id"] as? String ?: it["code"] as? String ?: ""
+                                (it["isPrimary"] == true || list.size == 1) && deviceRepository.isTerminalBranchValid(bId)
+                            } ?: list.firstOrNull {
+                                val bId = it["id"] as? String ?: it["code"] as? String ?: ""
+                                deviceRepository.isTerminalBranchValid(bId)
+                            }
                             if (nextBranch != null) {
                                 val nextId = nextBranch["id"] as? String ?: nextBranch["code"] as? String ?: ""
                                 val nextName = nextBranch["name"] as? String ?: "Careflux Rx"
                                 switchActiveBranch(nextId, nextName)
                             } else {
-                                switchActiveBranch("", "Not Configured")
+                                fallbackToUnconfiguredBranch("Branch membership revoked or restricted by terminal pin")
                             }
                         }
                     }
@@ -678,7 +684,66 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         return java.util.UUID.randomUUID().hashCode() and 0x7FFFFFFF
     }
 
+    fun fallbackToUnconfiguredBranch(reason: String = "Not Configured") {
+        _currentPharmacistBranchId.value = ""
+        _currentPharmacistBranchName.value = "Not Configured"
+        prefs.edit()
+            .remove("cached_branch_id")
+            .remove("cached_branch_name")
+            .apply()
+        _branchStaffList.value = emptyList()
+
+        val jobsToCancel = activeSyncJobs.toList()
+        activeSyncJobs.clear()
+        jobsToCancel.forEach { job ->
+            try {
+                job.cancel()
+            } catch (e: Exception) {
+                // ignore
+            }
+        }
+        activeSyncBranchId = null
+        logAuditTrail("BRANCH_UNCONFIGURED", "Active branch reset to unconfigured: $reason")
+    }
+
     fun handleUserLoggedOut() {
+        try {
+            userProfileJob?.cancel()
+            userBranchAccessJob?.cancel()
+            authorizedBranchesJob?.cancel()
+
+            val jobsToCancel = activeSyncJobs.toList()
+            activeSyncJobs.clear()
+            jobsToCancel.forEach { job ->
+                try {
+                    job.cancel()
+                } catch (e: Exception) {
+                    // ignore
+                }
+            }
+
+            _currentPharmacistBranchId.value = ""
+            _currentPharmacistBranchName.value = "Not Configured"
+            _currentPharmacistRole.value = null
+            _currentPharmacistName.value = null
+            _currentPharmacistPhone.value = null
+            _authorizedBranches.value = emptyList()
+            _branchStaffList.value = emptyList()
+            activeSyncBranchId = null
+
+            prefs.edit()
+                .remove("cached_branch_id")
+                .remove("cached_branch_name")
+                .remove("cached_role")
+                .remove("cached_name")
+                .remove("cached_phone")
+                .apply()
+
+            logAuditTrail("USER_LOGOUT", "User session cleared from memory and persistent storage")
+        } catch (e: Exception) {
+            android.util.Log.w("PharmacyViewModel", "Error clearing local session state on logout: ${e.localizedMessage}")
+        }
+
         viewModelScope.launch {
             try {
                 deviceRepository.handleUserLoggedOut()
@@ -856,8 +921,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         deviceRepository.retrieveInitialToken(viewModelScope)
 
         val cachedBId = prefs.getString("cached_branch_id", null)
-        if (!cachedBId.isNullOrEmpty()) {
-            setupBranchRealtimeSync(cachedBId)
+        val startupUid = getCurrentUserUid()
+        if (!cachedBId.isNullOrEmpty() && startupUid.isNotBlank()) {
+            viewModelScope.launch {
+                val isAuthorized = repository.isUserAuthorizedForBranch(startupUid, cachedBId) || isCurrentUserSystemAdmin()
+                val isTerminalValid = deviceRepository.isTerminalBranchValid(cachedBId)
+                if (isAuthorized && isTerminalValid) {
+                    setupBranchRealtimeSync(cachedBId)
+                } else {
+                    fallbackToUnconfiguredBranch("Stored branch session invalid or unauthorized on startup")
+                }
+            }
+        } else if (!cachedBId.isNullOrEmpty() && startupUid.isBlank()) {
+            fallbackToUnconfiguredBranch("No active authenticated session on startup")
         }
         viewModelScope.launch {
             kotlinx.coroutines.delay(1500)
@@ -7605,36 +7681,33 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 repository.observeUserBranchAccessRemote(user.uid)
                     .catch { e -> android.util.Log.w("PharmacyViewModel", "observeUserBranchAccessRemote failed: ${e.localizedMessage}") }
                     .collect { remoteList ->
-                        if (remoteList.isNotEmpty()) {
-                            val localUser = repository.getOrCreateLocalUser(
-                                globalId = user.uid,
-                                fullName = user.displayName ?: "Staff Pharmacist",
-                                role = "Pharmacist"
-                            )
-                            val remoteBranchIds = remoteList.mapNotNull { (it["branchId"] as? String)?.trim() }.filter { it.isNotBlank() }.toSet()
-                            if (remoteBranchIds.isNotEmpty()) {
-                                val currentLocalAccess = repository.getUserBranchAccessDirect(localUser.id)
-                                for (access in currentLocalAccess) {
-                                    if (access.branchId !in remoteBranchIds) {
-                                        repository.deleteUserBranchAccess(localUser.id, access.branchId)
-                                    }
+                        val localUser = repository.getOrCreateLocalUser(
+                            globalId = user.uid,
+                            fullName = user.displayName ?: "Staff Pharmacist",
+                            role = "Pharmacist"
+                        )
+                        val remoteBranchIds = remoteList.mapNotNull { (it["branchId"] as? String)?.trim() }.filter { it.isNotBlank() }.toSet()
+                        val currentLocalAccess = repository.getUserBranchAccessDirect(localUser.id)
+                        var accessChanged = false
+                        for (access in currentLocalAccess) {
+                            if (access.branchId !in remoteBranchIds) {
+                                repository.deleteUserBranchAccess(localUser.id, access.branchId)
+                                accessChanged = true
+                            }
+                        }
+                        for (item in remoteList) {
+                            val bId = (item["branchId"] as? String)?.trim() ?: ""
+                            if (bId.isNotBlank()) {
+                                val isPrimary = item["isPrimary"] as? Boolean ?: false
+                                val existing = repository.getUserBranchAccessForBranch(localUser.id, bId)
+                                if (existing == null || existing.isPrimary != isPrimary) {
+                                    repository.ensureUserBranchAccess(localUser.id, bId, isPrimary = isPrimary)
+                                    accessChanged = true
                                 }
                             }
-                            var hasNew = false
-                            for (item in remoteList) {
-                                val bId = (item["branchId"] as? String)?.trim() ?: ""
-                                if (bId.isNotBlank()) {
-                                    val isPrimary = item["isPrimary"] as? Boolean ?: false
-                                    val existing = repository.getUserBranchAccessForBranch(localUser.id, bId)
-                                    if (existing == null) {
-                                        repository.ensureUserBranchAccess(localUser.id, bId, isPrimary = isPrimary)
-                                        hasNew = true
-                                    }
-                                }
-                            }
-                            if (hasNew) {
-                                startObservingAuthorizedBranches()
-                            }
+                        }
+                        if (accessChanged || _authorizedBranches.value.isEmpty()) {
+                            startObservingAuthorizedBranches()
                         }
                     }
             }
@@ -7725,8 +7798,39 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             }
                         }
 
-                        _currentPharmacistBranchId.value = resolvedBranchId
-                        _currentPharmacistBranchName.value = resolvedBranchName
+                        // Terminal Pinning Enforcement:
+                        val pinnedBranch = deviceRepository.getDeviceBranchId()
+                        val isPinned = deviceRepository.isPinnedBranch()
+                        val finalBranchId: String
+                        val finalBranchName: String
+
+                        if (isPinned && !pinnedBranch.isNullOrBlank()) {
+                            val isUserAuthorizedForPinned = repository.isUserAuthorizedForBranch(user.uid, pinnedBranch) || isCurrentUserSystemAdmin()
+                            if (!isUserAuthorizedForPinned) {
+                                android.util.Log.w(
+                                    "PharmacyViewModel",
+                                    "Terminal branch mismatch: Terminal pinned to '$pinnedBranch' but user '${user.uid}' is not authorized. Blocking session."
+                                )
+                                fallbackToUnconfiguredBranch("Terminal is bound to branch '$pinnedBranch', but user is not authorized for this branch.")
+                                _isProfileLoading.value = false
+                                return@collect
+                            } else {
+                                finalBranchId = pinnedBranch
+                                finalBranchName = if (resolvedBranchId == pinnedBranch) resolvedBranchName else "Branch $pinnedBranch"
+                            }
+                        } else {
+                            finalBranchId = resolvedBranchId
+                            finalBranchName = resolvedBranchName
+                        }
+
+                        if (finalBranchId.isBlank()) {
+                            fallbackToUnconfiguredBranch("No authorized branch available")
+                            _isProfileLoading.value = false
+                            return@collect
+                        }
+
+                        _currentPharmacistBranchId.value = finalBranchId
+                        _currentPharmacistBranchName.value = finalBranchName
                         val effectiveRole = if (effectiveActive) role else "Inactive"
                         _currentPharmacistRole.value = effectiveRole
                         _currentPharmacistName.value = displayName
@@ -7734,8 +7838,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         _isProfileLoading.value = false
 
                         prefs.edit()
-                            .putString("cached_branch_id", resolvedBranchId)
-                            .putString("cached_branch_name", resolvedBranchName)
+                            .putString("cached_branch_id", finalBranchId)
+                            .putString("cached_branch_name", finalBranchName)
                             .putString("cached_role", effectiveRole)
                             .putString("cached_name", displayName)
                             .putString("cached_phone", phoneNumber)
@@ -7744,15 +7848,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         // Register active device & FCM token binding
                         viewModelScope.launch {
                             try {
-                                deviceRepository.handleUserAuthenticated(user.uid, role, resolvedBranchId)
+                                deviceRepository.handleUserAuthenticated(user.uid, role, finalBranchId)
                             } catch (e: Exception) {
                                 // Fail-safe
                             }
                         }
 
-                        if (resolvedBranchId.isNotEmpty() && resolvedBranchId != activeSyncBranchId) {
-                            activeSyncBranchId = resolvedBranchId
-                            setupBranchRealtimeSync(resolvedBranchId)
+                        if (finalBranchId.isNotEmpty() && finalBranchId != activeSyncBranchId) {
+                            activeSyncBranchId = finalBranchId
+                            setupBranchRealtimeSync(finalBranchId)
                             triggerImmediateSync()
                         }
                     } else {
@@ -9765,7 +9869,33 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     onFinished(true, "Successfully appointed $pharmacistName as Manager of $branchName!")
                 },
                 onFailure = { e ->
-                    onFinished(false, "Failed to appoint manager: ${e.localizedMessage}")
+                    try {
+                        val payload = mapOf(
+                            "pharmacistUid" to pharmacistUid,
+                            "branchId" to branchId,
+                            "branchName" to branchName,
+                            "pharmacistName" to pharmacistName,
+                            "pharmacistEmail" to pharmacistEmail
+                        )
+                        val outbox = com.example.data.sync.SyncOutboxRecord(
+                            branchId = branchId,
+                            entityType = "ROSTER_APPOINT_MANAGER",
+                            entityId = pharmacistUid,
+                            operationType = "UPSERT",
+                            payloadJson = org.json.JSONObject(payload).toString(),
+                            originatingUserUid = currentUser.uid
+                        )
+                        repository.insertOutboxRecord(outbox)
+                        logAuditTrail("APPOINT_MANAGER_QUEUED", "Offline: queued manager appointment for $pharmacistName to $branchId")
+                        if (currentUser.uid == pharmacistUid) {
+                            _currentPharmacistBranchId.value = branchId
+                            _currentPharmacistBranchName.value = branchName
+                            _currentPharmacistRole.value = "Branch Manager"
+                        }
+                        onFinished(true, "Appointed $pharmacistName as Manager (offline queued for sync)")
+                    } catch (queueErr: Exception) {
+                        onFinished(false, "Failed to appoint manager: ${e.localizedMessage}")
+                    }
                 }
             )
         }
@@ -9774,7 +9904,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun switchActiveBranch(branchId: String, branchName: String, onFinished: ((Boolean, String) -> Unit)? = null) {
         val cleanBranchId = branchId.trim()
         if (cleanBranchId.isBlank()) {
-            onFinished?.invoke(false, "Invalid branch code")
+            fallbackToUnconfiguredBranch(branchName.ifBlank { "Not Configured" })
+            onFinished?.invoke(true, "Switched active branch to unconfigured")
             return
         }
 
@@ -9786,9 +9917,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
 
             // Authoritative authorization check against UserBranchAccess model
-            val isAuthorized = repository.isUserAuthorizedForBranch(userUid, cleanBranchId)
+            val isAuthorized = repository.isUserAuthorizedForBranch(userUid, cleanBranchId) || isCurrentUserSystemAdmin()
             if (!isAuthorized) {
                 onFinished?.invoke(false, "Unauthorized: You do not have access to branch $cleanBranchId")
+                return@launch
+            }
+
+            // Terminal restriction check
+            if (!deviceRepository.isTerminalBranchValid(cleanBranchId)) {
+                val ownerBranch = deviceRepository.getDeviceBranchId()
+                onFinished?.invoke(false, "Terminal restricted: Device is pinned to branch '$ownerBranch' and cannot operate in branch '$cleanBranchId'")
                 return@launch
             }
 
@@ -9863,7 +10001,27 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     onFinished(true, "Branch details updated successfully.")
                 },
                 onFailure = { e ->
-                    onFinished(false, "Failed to update branch details: ${e.localizedMessage}")
+                    try {
+                        val payload = mapOf(
+                            "branchId" to branchId,
+                            "newName" to newName,
+                            "newLga" to newLga,
+                            "newState" to newState
+                        )
+                        val outbox = com.example.data.sync.SyncOutboxRecord(
+                            branchId = branchId,
+                            entityType = "ROSTER_UPDATE_BRANCH",
+                            entityId = branchId,
+                            operationType = "UPSERT",
+                            payloadJson = org.json.JSONObject(payload).toString(),
+                            originatingUserUid = user.uid
+                        )
+                        repository.insertOutboxRecord(outbox)
+                        logAuditTrail("UPDATE_BRANCH_QUEUED", "Offline: queued branch details update for $branchId")
+                        onFinished(true, "Branch details updated locally (queued for sync).")
+                    } catch (queueErr: Exception) {
+                        onFinished(false, "Failed to update branch details: ${e.localizedMessage}")
+                    }
                 }
             )
         }
@@ -9953,7 +10111,30 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     onFinished(true, "Staff removed successfully.")
                 },
                 onFailure = { e ->
-                    onFinished(false, "Failed to remove staff: ${e.localizedMessage}")
+                    try {
+                        val payload = mapOf(
+                            "pharmacistUid" to pharmacistUid,
+                            "branchId" to targetBranchId,
+                            "role" to (role ?: "Pharmacist")
+                        )
+                        val outbox = com.example.data.sync.SyncOutboxRecord(
+                            branchId = targetBranchId,
+                            entityType = "ROSTER_REMOVE_STAFF",
+                            entityId = pharmacistUid,
+                            operationType = "DELETE",
+                            payloadJson = org.json.JSONObject(payload).toString(),
+                            originatingUserUid = operatorUid
+                        )
+                        repository.insertOutboxRecord(outbox)
+                        logAuditTrail("DELETE_PHARMACIST_QUEUED", "Offline: queued staff removal for $pharmacistName ($pharmacistUid) from branch $targetBranchId")
+                        _branchStaffList.value = _branchStaffList.value.filter {
+                            val mUid = it["uid"]?.toString() ?: it["id"]?.toString() ?: ""
+                            mUid != pharmacistUid
+                        }
+                        onFinished(true, "Staff removed locally (queued for sync).")
+                    } catch (queueErr: Exception) {
+                        onFinished(false, "Failed to remove staff: ${e.localizedMessage}")
+                    }
                 }
             )
         }
