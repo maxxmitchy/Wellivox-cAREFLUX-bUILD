@@ -234,6 +234,72 @@ beforeEach(async () => {
       name: 'Prefix Attack Item',
       stockQuantity: 10,
     });
+
+    // Branches
+    await db.doc('branches/BRANCH_A').set({
+      id: 'BRANCH_A',
+      name: 'Branch Alpha',
+      createdBy: 'creator_a',
+      managerId: 'manager_a',
+    });
+
+    await db.doc('branches/BRANCH_B').set({
+      id: 'BRANCH_B',
+      name: 'Branch Beta',
+      createdBy: 'creator_b',
+      managerId: 'manager_b',
+    });
+
+    // Suspended Pharmacist
+    await db.doc('registered_pharmacists/suspended_user').set({
+      uid: 'suspended_user',
+      fullName: 'Suspended Staff',
+      branchId: 'BRANCH_A',
+      role: 'Pharmacist',
+      isSystemAdmin: false,
+      isApproved: true,
+      isSuspended: true,
+    });
+
+    // Branch Creator A
+    await db.doc('registered_pharmacists/creator_a').set({
+      uid: 'creator_a',
+      fullName: 'Creator Alpha',
+      branchId: 'BRANCH_A',
+      role: 'Branch Manager',
+      isSystemAdmin: false,
+      isApproved: true,
+      isSuspended: false,
+    });
+
+    // Branch Access records
+    await db.doc('registered_pharmacists/pharm_a/branch_access/BRANCH_A').set({
+      uid: 'pharm_a',
+      branchId: 'BRANCH_A',
+      role: 'Pharmacist',
+      isApproved: true,
+    });
+
+    await db.doc('registered_pharmacists/pharm_b/branch_access/BRANCH_B').set({
+      uid: 'pharm_b',
+      branchId: 'BRANCH_B',
+      role: 'Pharmacist',
+      isApproved: true,
+    });
+
+    // Canonical Products
+    await db.doc('canonical_products/prod_1').set({
+      id: 'prod_1',
+      name: 'Amoxicillin Trihydrate 500mg',
+      standardPrice: 25.0,
+    });
+
+    // Key Creation Requests
+    await db.doc('key_creation_requests/req_pharm_a').set({
+      requestId: 'req_pharm_a',
+      requestedBy: 'pharm_a',
+      status: 'PENDING',
+    });
   });
 });
 
@@ -291,6 +357,38 @@ function getUnapprovedContext() {
 
 function getUnauthContext() {
   return testEnv.unauthenticatedContext();
+}
+
+function getSuspendedContext() {
+  return testEnv.authenticatedContext('suspended_user', {
+    branchId: 'BRANCH_A',
+    role: 'Pharmacist',
+    isSystemAdmin: false,
+    isApproved: true,
+    isSuspended: true,
+  });
+}
+
+function getUnregisteredContext() {
+  return testEnv.authenticatedContext('unregistered_user');
+}
+
+function getCreatorAContext() {
+  return testEnv.authenticatedContext('creator_a', {
+    branchId: 'BRANCH_A',
+    role: 'Branch Manager',
+    isSystemAdmin: false,
+    isApproved: true,
+  });
+}
+
+function getUnauthorizedRoleContext() {
+  return testEnv.authenticatedContext('hacker_user', {
+    branchId: 'BRANCH_A',
+    role: 'SuperHacker',
+    isSystemAdmin: false,
+    isApproved: true,
+  });
 }
 
 // ============================================================
@@ -1042,4 +1140,321 @@ test('72. BranchIdRebindMutationDenied: Staff cannot mutate branchId on existing
       branchId: 'BRANCH_B',
     })
   );
+});
+
+// ============================================================
+// PHASE 26 — ADVANCED ADVERSARIAL SECURITY CERTIFICATION
+// ============================================================
+
+test('73. BranchIsolation_SuspendedStaffDeniedAccess: Suspended staff cannot read or write branch inventory', async () => {
+  const db = getSuspendedContext().firestore();
+  await assertFails(db.doc('branch_inventory/BRANCH_A_inv1').get());
+  await assertFails(
+    db.doc('branch_inventory/BRANCH_A_inv_hack').set({
+      id: 'inv_hack',
+      branchId: 'BRANCH_A',
+      name: 'Suspended Write',
+      stockQuantity: 10,
+    })
+  );
+});
+
+test('74. BranchIsolation_UnapprovedStaffDeniedAccess: Unapproved staff cannot read branch inventory or customers', async () => {
+  const db = getUnapprovedContext().firestore();
+  await assertFails(db.doc('branch_inventory/BRANCH_A_inv1').get());
+  await assertFails(db.doc('branch_customers/BRANCH_B_cust1').get());
+});
+
+test('75. AuthBoundary_UnregisteredUserFailsClosed: Authenticated user without registered pharmacist profile fails closed', async () => {
+  const db = getUnregisteredContext().firestore();
+  await assertFails(db.doc('branch_inventory/BRANCH_A_inv1').get());
+  await assertFails(db.doc('branch_customers/BRANCH_B_cust1').get());
+  await assertFails(db.doc('medication_sales/sale1_a').get());
+});
+
+test('76. RoleEscalation_ForgedRoleDeniedPrivileges: Forged role value fails privileged operations', async () => {
+  const db = getUnauthorizedRoleContext().firestore();
+  await assertFails(db.doc('registered_pharmacists/pharm_b').delete());
+  await assertFails(
+    db.doc('canonical_products/prod_1').update({
+      standardPrice: 0.0,
+    })
+  );
+});
+
+test('77. RosterSecurity_StaffCannotDeleteOtherStaff: Ordinary staff cannot delete another staff profile', async () => {
+  const db = getPharmAContext().firestore();
+  await assertFails(db.doc('registered_pharmacists/pharm_b').delete());
+  await assertFails(db.doc('registered_pharmacists/manager_a').delete());
+});
+
+test('78. RosterSecurity_ManagerCannotDeleteOtherManager: Branch manager cannot delete another branch manager', async () => {
+  const db = getManagerAContext().firestore();
+  await assertFails(db.doc('registered_pharmacists/manager_a').delete());
+  await assertFails(db.doc('registered_pharmacists/creator_a').delete());
+});
+
+test('79. RosterSecurity_SelfRegistrationApprovalEscalationDenied: Initial signup with isApproved true is denied', async () => {
+  const newStaffCtx = testEnv.authenticatedContext('new_staff');
+  const db = newStaffCtx.firestore();
+  await assertFails(
+    db.doc('registered_pharmacists/new_staff').set({
+      uid: 'new_staff',
+      fullName: 'Attacker Staff',
+      branchId: 'BRANCH_A',
+      role: 'Pharmacist',
+      isApproved: true,
+    })
+  );
+});
+
+test('80. RosterSecurity_BranchHopViaEmptyBranchDenied: Clearing branchId and attempting to join Branch B as approved is denied', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc('registered_pharmacists/unassigned_staff').set({
+      uid: 'unassigned_staff',
+      fullName: 'Unassigned Staff',
+      branchId: '',
+      role: 'Pharmacist',
+      isApproved: true,
+    });
+  });
+
+  const db = testEnv.authenticatedContext('unassigned_staff', {
+    branchId: '',
+    role: 'Pharmacist',
+    isApproved: true,
+  }).firestore();
+
+  await assertFails(
+    db.doc('registered_pharmacists/unassigned_staff').update({
+      branchId: 'BRANCH_B',
+      isApproved: true,
+    })
+  );
+});
+
+test('81. BranchAccess_AuthorizedReadAllowed: User can read their own branch_access record', async () => {
+  const db = getPharmAContext().firestore();
+  await assertSucceeds(
+    db.doc('registered_pharmacists/pharm_a/branch_access/BRANCH_A').get()
+  );
+});
+
+test('82. BranchAccess_ManagerReadAllowed: Branch manager can read branch_access for staff in their branch', async () => {
+  const db = getManagerAContext().firestore();
+  await assertSucceeds(
+    db.doc('registered_pharmacists/pharm_a/branch_access/BRANCH_A').get()
+  );
+});
+
+test('83. BranchAccess_CrossBranchReadDenied: Staff in Branch A cannot read another user branch_access in Branch B', async () => {
+  const db = getPharmAContext().firestore();
+  await assertFails(
+    db.doc('registered_pharmacists/pharm_b/branch_access/BRANCH_B').get()
+  );
+});
+
+test('84. BranchAccess_CreateForOtherUserDenied: Ordinary user cannot create branch_access record for another user', async () => {
+  const db = getPharmAContext().firestore();
+  await assertFails(
+    db.doc('registered_pharmacists/pharm_b/branch_access/BRANCH_A').set({
+      uid: 'pharm_b',
+      branchId: 'BRANCH_A',
+      role: 'Pharmacist',
+      isApproved: false,
+    })
+  );
+});
+
+test('85. BranchAccess_SelfCreationApprovalEscalationDenied: Self-creating branch_access with isApproved true is denied', async () => {
+  const db = getPharmAContext().firestore();
+  await assertFails(
+    db.doc('registered_pharmacists/pharm_a/branch_access/BRANCH_B').set({
+      uid: 'pharm_a',
+      branchId: 'BRANCH_B',
+      role: 'Pharmacist',
+      isApproved: true,
+    })
+  );
+  await assertSucceeds(
+    db.doc('registered_pharmacists/pharm_a/branch_access/BRANCH_B').set({
+      uid: 'pharm_a',
+      branchId: 'BRANCH_B',
+      role: 'Pharmacist',
+      isApproved: false,
+    })
+  );
+});
+
+test('86. BranchAccess_SelfRoleEscalationDenied: Self-creating branch_access as Branch Manager when not creator is denied', async () => {
+  const db = getPharmAContext().firestore();
+  await assertFails(
+    db.doc('registered_pharmacists/pharm_a/branch_access/BRANCH_B').set({
+      uid: 'pharm_a',
+      branchId: 'BRANCH_B',
+      role: 'Branch Manager',
+      isApproved: false,
+    })
+  );
+});
+
+test('87. BranchAccess_SelfUpdateApprovalDenied: Ordinary user cannot mutate isApproved on their own branch_access', async () => {
+  const db = getPharmAContext().firestore();
+  await assertFails(
+    db.doc('registered_pharmacists/pharm_a/branch_access/BRANCH_B').update({
+      isApproved: true,
+    })
+  );
+});
+
+test('88. BranchAccess_ManagerUpdateAllowedForOwnBranch: Branch Manager can update staff branch_access in their branch', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc('registered_pharmacists/pharm_b/branch_access/BRANCH_A').set({
+      uid: 'pharm_b',
+      branchId: 'BRANCH_A',
+      role: 'Pharmacist',
+      isApproved: false,
+    });
+  });
+
+  const db = getManagerAContext().firestore();
+  await assertSucceeds(
+    db.doc('registered_pharmacists/pharm_b/branch_access/BRANCH_A').update({
+      isApproved: true,
+      role: 'Pharmacist',
+    })
+  );
+});
+
+test('89. BranchAccess_CrossBranchManagerUpdateDenied: Manager from Branch A cannot update branch_access for Branch B', async () => {
+  const db = getManagerAContext().firestore();
+  await assertFails(
+    db.doc('registered_pharmacists/pharm_b/branch_access/BRANCH_B').update({
+      isApproved: true,
+    })
+  );
+});
+
+test('90. BranchAccess_DeleteDeniedForOrdinaryStaff: Ordinary staff cannot delete another user branch_access', async () => {
+  const db = getPharmAContext().firestore();
+  await assertFails(
+    db.doc('registered_pharmacists/pharm_b/branch_access/BRANCH_B').delete()
+  );
+});
+
+test('91. CollectionGroup_BranchAccessStrictlyEnforced: Unfiltered collection-group queries rejected, scoped queries enforced', async () => {
+  const dbA = getPharmAContext().firestore();
+
+  await assertFails(dbA.collectionGroup('branch_access').get());
+
+  await assertSucceeds(
+    dbA.collectionGroup('branch_access').where('uid', '==', 'pharm_a').get()
+  );
+
+  await assertFails(
+    dbA.collectionGroup('branch_access').where('branchId', '==', 'BRANCH_B').get()
+  );
+
+  const dbManager = getManagerAContext().firestore();
+  await assertSucceeds(
+    dbManager.collectionGroup('branch_access').where('branchId', '==', 'BRANCH_A').get()
+  );
+
+  const dbAdmin = getAdminContext().firestore();
+  await assertSucceeds(
+    dbAdmin.collectionGroup('branch_access').get()
+  );
+});
+
+test('92. CanonicalFormulary_WriteDeniedForNonAdmin: Ordinary staff and managers cannot modify canonical products', async () => {
+  const dbPharm = getPharmAContext().firestore();
+  const dbMgr = getManagerAContext().firestore();
+  const dbAdmin = getAdminContext().firestore();
+
+  await assertSucceeds(dbPharm.doc('canonical_products/prod_1').get());
+
+  await assertFails(
+    dbPharm.doc('canonical_products/prod_1').update({ standardPrice: 0.0 })
+  );
+  await assertFails(
+    dbMgr.doc('canonical_products/prod_1').update({ standardPrice: 0.0 })
+  );
+
+  await assertSucceeds(
+    dbAdmin.doc('canonical_products/prod_1').update({ standardPrice: 30.0 })
+  );
+});
+
+test('93. Branches_ManagementBoundariesEnforced: Non-managers cannot modify branches and cross-branch manager edits denied', async () => {
+  const dbPharm = getPharmAContext().firestore();
+  const dbMgrA = getManagerAContext().firestore();
+  const dbUnauth = getUnauthContext().firestore();
+
+  await assertSucceeds(dbPharm.doc('branches/BRANCH_A').get());
+  await assertFails(dbUnauth.doc('branches/BRANCH_A').get());
+
+  await assertFails(
+    dbPharm.doc('branches/BRANCH_A').update({ name: 'Tampered Alpha' })
+  );
+
+  await assertSucceeds(
+    dbMgrA.doc('branches/BRANCH_A').update({ name: 'Alpha Verified' })
+  );
+
+  await assertFails(
+    dbMgrA.doc('branches/BRANCH_B').update({ name: 'Cross Tamper' })
+  );
+
+  await assertFails(dbPharm.doc('branches/BRANCH_A').delete());
+});
+
+test('94. QueryIsolation_MultiBranchInQueryRejected: Queries combining multiple branch IDs fail closed', async () => {
+  const dbA = getPharmAContext().firestore();
+
+  await assertFails(
+    dbA.collection('branch_inventory').where('branchId', 'in', ['BRANCH_A', 'BRANCH_B']).get()
+  );
+
+  await assertSucceeds(
+    dbA.collection('branch_inventory').where('branchId', '==', 'BRANCH_A').get()
+  );
+
+  await assertFails(
+    dbA.collection('branch_customers').where('branchId', '==', 'BRANCH_B').get()
+  );
+
+  await assertFails(
+    dbA.collection('branch_customers').get()
+  );
+});
+
+test('95. CompleteCRUD_BranchInventoryDeleteIsolation: Staff can delete own branch item but not other branch item', async () => {
+  const dbA = getPharmAContext().firestore();
+  await assertFails(dbA.doc('branch_inventory/BRANCH_B_inv1').delete());
+  await assertSucceeds(dbA.doc('branch_inventory/BRANCH_A_inv1').delete());
+});
+
+test('96. KeyCreationRequests_UserBoundariesEnforced: Requests restricted to requester and admin', async () => {
+  const dbA = getPharmAContext().firestore();
+  const dbB = getPharmBContext().firestore();
+
+  await assertSucceeds(dbA.doc('key_creation_requests/req_pharm_a').get());
+  await assertFails(dbB.doc('key_creation_requests/req_pharm_a').get());
+
+  await assertFails(
+    dbA.doc('key_creation_requests/req_spoof').set({
+      requestId: 'req_spoof',
+      requestedBy: 'pharm_b',
+    })
+  );
+});
+
+test('97. AdminAuditLogs_ReadRestrictedToAdminOnly: Non-admins cannot read admin audit logs', async () => {
+  const dbA = getPharmAContext().firestore();
+  const dbMgr = getManagerAContext().firestore();
+  const dbAdmin = getAdminContext().firestore();
+
+  await assertFails(dbA.doc('admin_audit_logs/admin_log1').get());
+  await assertFails(dbMgr.doc('admin_audit_logs/admin_log1').get());
+  await assertSucceeds(dbAdmin.doc('admin_audit_logs/admin_log1').get());
 });

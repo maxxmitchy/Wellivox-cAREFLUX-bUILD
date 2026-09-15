@@ -23,23 +23,34 @@ service cloud.firestore {
       ).data;
     }
 
+    function isApprovedStaff() {
+      return userExists() &&
+        (!('isApproved' in getProfile()) || getProfile().isApproved == true) &&
+        (!('isSuspended' in getProfile()) || getProfile().isSuspended == false);
+    }
+
     function getBranchId() {
-      return userExists() ? getProfile().branchId : null;
+      return (isApprovedStaff() && ('branchId' in getProfile()) && getProfile().branchId != null && getProfile().branchId != "") ? getProfile().branchId : null;
     }
 
     function isAdmin() {
       return isAuth() &&
         (
-          request.auth.token.email == 'maduemeziachinedu6@gmail.com' ||
+          (
+            'email' in request.auth.token &&
+            request.auth.token.email == 'maduemeziachinedu6@gmail.com'
+          ) ||
           (
             userExists() &&
+            ('isSystemAdmin' in getProfile()) &&
             getProfile().isSystemAdmin == true
           )
         );
     }
 
     function isManager() {
-      return userExists() &&
+      return isApprovedStaff() &&
+        ('role' in getProfile()) &&
         getProfile().role == 'Branch Manager';
     }
 
@@ -61,8 +72,11 @@ service cloud.firestore {
       return targetBranchId != null &&
         targetBranchId != "" &&
         (
-          (userExists() && getBranchId() == targetBranchId) ||
-          exists(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(targetBranchId)) ||
+          (getBranchId() == targetBranchId) ||
+          (
+            exists(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(targetBranchId)) &&
+            get(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(targetBranchId)).data.isApproved == true
+          ) ||
           isBranchManager(targetBranchId) ||
           isBranchCreator(targetBranchId)
         );
@@ -89,6 +103,11 @@ service cloud.firestore {
           request.resource.data.uid == uid &&
           // Cannot self-grant system admin
           (!('isSystemAdmin' in request.resource.data) || request.resource.data.isSystemAdmin == false) &&
+          // Cannot self-grant approval unless creator of branch
+          (
+            (!('isApproved' in request.resource.data) || request.resource.data.isApproved == false) ||
+            (request.resource.data.branchId != null && isBranchCreator(request.resource.data.branchId))
+          ) &&
           // Role assignment validation
           (
             request.resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician'] ||
@@ -159,8 +178,10 @@ service cloud.firestore {
                 request.resource.data.branchId == resource.data.branchId ||
                 request.resource.data.branchId == "" ||
                 request.resource.data.branchId == null ||
-                resource.data.branchId == null ||
-                resource.data.branchId == "" ||
+                (
+                  (resource.data.branchId == null || resource.data.branchId == "") &&
+                  request.resource.data.isApproved == false
+                ) ||
                 isBranchCreator(request.resource.data.branchId) ||
                 isBranchManager(request.resource.data.branchId)
               )
@@ -203,6 +224,10 @@ service cloud.firestore {
             request.auth.uid == uid &&
             request.resource.data.branchId == branchId &&
             exists(/databases/$(database)/documents/branches/$(branchId)) &&
+            (
+              (!('isApproved' in request.resource.data) || request.resource.data.isApproved == false) ||
+              isBranchCreator(branchId)
+            ) &&
             (
               request.resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier'] ||
               (request.resource.data.role == 'Branch Manager' && isBranchCreator(branchId))
