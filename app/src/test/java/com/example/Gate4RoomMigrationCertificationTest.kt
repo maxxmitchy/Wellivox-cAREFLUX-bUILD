@@ -1701,4 +1701,198 @@ class Gate4RoomMigrationCertificationTest {
         db50.close()
         helper50.close()
     }
+
+    @Test
+    fun test09_HistoricalMigrationGraph_CertifyDiscontinuousLegacyGapsFailClosed_14to17_18to22_23to24() {
+        val allMigrations = arrayOf(
+            PharmacyDatabase.MIGRATION_11_12, PharmacyDatabase.MIGRATION_12_13, PharmacyDatabase.MIGRATION_13_14,
+            PharmacyDatabase.MIGRATION_17_18, PharmacyDatabase.MIGRATION_22_23, PharmacyDatabase.MIGRATION_24_25,
+            PharmacyDatabase.MIGRATION_25_26, PharmacyDatabase.MIGRATION_26_27, PharmacyDatabase.MIGRATION_27_28,
+            PharmacyDatabase.MIGRATION_28_29, PharmacyDatabase.MIGRATION_29_30, PharmacyDatabase.MIGRATION_30_31,
+            PharmacyDatabase.MIGRATION_31_32, PharmacyDatabase.MIGRATION_32_33, PharmacyDatabase.MIGRATION_33_34,
+            PharmacyDatabase.MIGRATION_34_35, PharmacyDatabase.MIGRATION_35_36, PharmacyDatabase.MIGRATION_36_37,
+            PharmacyDatabase.MIGRATION_37_38, PharmacyDatabase.MIGRATION_38_39, PharmacyDatabase.MIGRATION_39_40,
+            PharmacyDatabase.MIGRATION_40_41, PharmacyDatabase.MIGRATION_41_42, PharmacyDatabase.MIGRATION_42_43,
+            PharmacyDatabase.MIGRATION_43_44, PharmacyDatabase.MIGRATION_44_45, PharmacyDatabase.MIGRATION_45_46,
+            PharmacyDatabase.MIGRATION_46_47, PharmacyDatabase.MIGRATION_47_48, PharmacyDatabase.MIGRATION_48_49,
+            PharmacyDatabase.MIGRATION_49_50
+        )
+
+        // 1. Synthetic Version 14 database: gap 14->17 / 14->50
+        val dbName14 = "test_gap_14_to_17.db"
+        context.deleteDatabase(dbName14)
+        val helper14 = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName14)
+                .callback(object : SupportSQLiteOpenHelper.Callback(14) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE `legacy_v14_data` (`id` INTEGER PRIMARY KEY, `info` TEXT)")
+                        db.execSQL("INSERT INTO `legacy_v14_data` VALUES (1, 'V14_PERSISTENT_PAYLOAD')")
+                    }
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+                }).build()
+        )
+        val db14 = helper14.writableDatabase
+        db14.close()
+        helper14.close()
+
+        val roomDb14 = Room.databaseBuilder(context, PharmacyDatabase::class.java, dbName14)
+            .addMigrations(*allMigrations)
+            .build()
+
+        var caught14 = false
+        try {
+            roomDb14.openHelper.writableDatabase
+        } catch (e: Exception) {
+            var cause: Throwable? = e
+            while (cause != null) {
+                if (cause is IllegalStateException && cause.message?.contains("A migration from 14 to 50 was required but not found") == true) {
+                    caught14 = true
+                    break
+                }
+                cause = cause.cause
+            }
+        } finally {
+            roomDb14.close()
+        }
+        assertTrue("Attempting to migrate unsupported version 14 must fail closed without wiping", caught14)
+
+        // Verify v14 payload is not destroyed
+        val inspectHelper14 = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName14)
+                .callback(object : SupportSQLiteOpenHelper.Callback(14) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {}
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+                }).build()
+        )
+        val inspectDb14 = inspectHelper14.readableDatabase
+        val cursor14 = inspectDb14.query("SELECT info FROM legacy_v14_data WHERE id = 1")
+        assertTrue("Legacy v14 table must remain untouched", cursor14.moveToFirst())
+        assertEquals("V14_PERSISTENT_PAYLOAD", cursor14.getString(0))
+        cursor14.close()
+        inspectDb14.close()
+        inspectHelper14.close()
+
+        // 2. Synthetic Version 18 database: gap 18->22 / 18->50
+        val dbName18 = "test_gap_18_to_22.db"
+        context.deleteDatabase(dbName18)
+        val helper18 = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName18)
+                .callback(object : SupportSQLiteOpenHelper.Callback(18) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE `legacy_v18_data` (`id` INTEGER PRIMARY KEY, `info` TEXT)")
+                        db.execSQL("INSERT INTO `legacy_v18_data` VALUES (1, 'V18_PERSISTENT_PAYLOAD')")
+                    }
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+                }).build()
+        )
+        val db18 = helper18.writableDatabase
+        db18.close()
+        helper18.close()
+
+        val roomDb18 = Room.databaseBuilder(context, PharmacyDatabase::class.java, dbName18)
+            .addMigrations(*allMigrations)
+            .build()
+
+        var caught18 = false
+        try {
+            roomDb18.openHelper.writableDatabase
+        } catch (e: Exception) {
+            var cause: Throwable? = e
+            while (cause != null) {
+                if (cause is IllegalStateException && cause.message?.contains("A migration from 18 to 50 was required but not found") == true) {
+                    caught18 = true
+                    break
+                }
+                cause = cause.cause
+            }
+        } finally {
+            roomDb18.close()
+        }
+        assertTrue("Attempting to migrate unsupported version 18 must fail closed without wiping", caught18)
+
+        // Verify v18 payload is not destroyed
+        val inspectHelper18 = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName18)
+                .callback(object : SupportSQLiteOpenHelper.Callback(18) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {}
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+                }).build()
+        )
+        val inspectDb18 = inspectHelper18.readableDatabase
+        val cursor18 = inspectDb18.query("SELECT info FROM legacy_v18_data WHERE id = 1")
+        assertTrue("Legacy v18 table must remain untouched", cursor18.moveToFirst())
+        assertEquals("V18_PERSISTENT_PAYLOAD", cursor18.getString(0))
+        cursor18.close()
+        inspectDb18.close()
+        inspectHelper18.close()
+
+        // 3. Synthetic Version 23 database: gap 23->24 / 23->50
+        val dbName23 = "test_gap_23_to_24.db"
+        context.deleteDatabase(dbName23)
+        val helper23 = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName23)
+                .callback(object : SupportSQLiteOpenHelper.Callback(23) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE `legacy_v23_data` (`id` INTEGER PRIMARY KEY, `info` TEXT)")
+                        db.execSQL("INSERT INTO `legacy_v23_data` VALUES (1, 'V23_PERSISTENT_PAYLOAD')")
+                    }
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+                }).build()
+        )
+        val db23 = helper23.writableDatabase
+        db23.close()
+        helper23.close()
+
+        val roomDb23 = Room.databaseBuilder(context, PharmacyDatabase::class.java, dbName23)
+            .addMigrations(*allMigrations)
+            .build()
+
+        var caught23 = false
+        try {
+            roomDb23.openHelper.writableDatabase
+        } catch (e: Exception) {
+            var cause: Throwable? = e
+            while (cause != null) {
+                if (cause is IllegalStateException && cause.message?.contains("A migration from 23 to 50 was required but not found") == true) {
+                    caught23 = true
+                    break
+                }
+                cause = cause.cause
+            }
+        } finally {
+            roomDb23.close()
+        }
+        assertTrue("Attempting to migrate unsupported version 23 must fail closed without wiping", caught23)
+
+        // Verify v23 payload is not destroyed
+        val inspectHelper23 = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName23)
+                .callback(object : SupportSQLiteOpenHelper.Callback(23) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {}
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+                }).build()
+        )
+        val inspectDb23 = inspectHelper23.readableDatabase
+        val cursor23 = inspectDb23.query("SELECT info FROM legacy_v23_data WHERE id = 1")
+        assertTrue("Legacy v23 table must remain untouched", cursor23.moveToFirst())
+        assertEquals("V23_PERSISTENT_PAYLOAD", cursor23.getString(0))
+        cursor23.close()
+        inspectDb23.close()
+        inspectHelper23.close()
+
+        // 4. Verify contiguous migration path existence from Version 24 to 50
+        val contiguousMigrations = (24 until 50).map { fromVer ->
+            val toVer = fromVer + 1
+            val found = allMigrations.any { it.startVersion == fromVer && it.endVersion == toVer }
+            assertTrue("Contiguous migration $fromVer -> $toVer must exist in production migration graph", found)
+            fromVer to toVer
+        }
+        assertEquals("Exactly 26 contiguous migrations must span from Version 24 to Version 50", 26, contiguousMigrations.size)
+    }
 }
