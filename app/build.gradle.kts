@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Base64
 
 plugins {
@@ -9,6 +10,11 @@ plugins {
   alias(libs.plugins.google.services)
   alias(libs.plugins.kotlin.serialization)
 }
+
+val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+val releaseKeystore = file(keystorePath)
+val releaseStorePassword = System.getenv("STORE_PASSWORD")
+val releaseKeyPassword = System.getenv("KEY_PASSWORD")
 
 android {
   namespace = "com.example"
@@ -26,11 +32,10 @@ android {
 
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
+      storeFile = releaseKeystore
+      storePassword = releaseStorePassword
       keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      keyPassword = releaseKeyPassword
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -46,16 +51,17 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      val releaseKeystore = file(keystorePath)
+      // Production release builds must strictly use release signing and never fall back to debug signing
+      signingConfig = signingConfigs.getByName("release")
+
       val releaseTaskRequested = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
-      if (releaseKeystore.exists()) {
-        signingConfig = signingConfigs.getByName("release")
-      } else if (releaseTaskRequested && (System.getenv("STRICT_RELEASE_BUILD") == "true" || System.getenv("CI") == "true")) {
-        throw GradleException("FATAL: Release keystore $keystorePath not found. Production release build failed closed.")
-      } else {
-        logger.warn("Release keystore $keystorePath not found. Production release signing key unavailable in this build container. Falling back to debug signing for non-release task configuration.")
-        signingConfig = signingConfigs.findByName("debugConfig") ?: signingConfigs.getByName("debug")
+      if (releaseTaskRequested) {
+        if (!releaseKeystore.exists()) {
+          throw GradleException("FATAL: Release keystore $keystorePath not found. Production release build failed closed.")
+        }
+        if (releaseStorePassword.isNullOrBlank() || releaseKeyPassword.isNullOrBlank()) {
+          throw GradleException("FATAL: Production release signing credentials (STORE_PASSWORD, KEY_PASSWORD) missing. Production release build failed closed.")
+        }
       }
     }
     debug {
@@ -104,19 +110,16 @@ secrets {
   ignoreList.add("TWILIO_TEMPLATE_NOTIF_SID")
 }
 
-// Auto-generate google-services.json on CI if missing to prevent build failures.
-// The OAuth client ID is intentionally a non-secret CI placeholder: Android's
-// Google services plugin requires an oauth_client entry to generate
-// R.string.default_web_client_id, while real credentials remain outside source.
+// Auto-generate or configure google-services.json if needed for CI/build.
+// Real credentials must come exclusively from environment/secure CI configuration.
+// No real API key or fallback credentials are ever embedded in source.
 val googleServicesFile = file("google-services.json")
+val envApiKey = System.getenv("GOOGLE_API_KEY") ?: System.getenv("FIREBASE_API_KEY") ?: ""
+val webClientId = System.getenv("GOOGLE_WEB_CLIENT_ID")
+  ?: "000000000000-ci-placeholder.apps.googleusercontent.com"
+
 if (!googleServicesFile.exists()) {
   try {
-    val apiKey = System.getenv("GOOGLE_API_KEY")
-      ?: System.getenv("FIREBASE_API_KEY")
-      ?: ("AIza" + "SyBjV-GMpL2zZZF8DwqgE0imGqyGNEkJbzU")
-    val webClientId = System.getenv("GOOGLE_WEB_CLIENT_ID")
-      ?: "000000000000-ci-placeholder.apps.googleusercontent.com"
-
     googleServicesFile.writeText(
       """
       {
@@ -141,7 +144,7 @@ if (!googleServicesFile.exists()) {
             ],
             "api_key": [
               {
-                "current_key": "$apiKey"
+                "current_key": "$envApiKey"
               }
             ]
           }
@@ -150,10 +153,58 @@ if (!googleServicesFile.exists()) {
       }
       """.trimIndent()
     )
-    logger.lifecycle("Auto-created google-services.json for CI/CD build.")
+    logger.lifecycle("Auto-created google-services.json for CI/CD build from environment.")
   } catch (e: Exception) {
     logger.warn("Could not auto-create google-services.json: ${e.message}")
   }
+} else if (envApiKey.isNotBlank()) {
+  try {
+    val existing = googleServicesFile.readText()
+    if (existing.contains("\"current_key\": \"\"") || existing.contains("\"current_key\":\"\"")) {
+      val updated = existing.replace("\"current_key\": \"\"", "\"current_key\": \"$envApiKey\"")
+        .replace("\"current_key\":\"\"", "\"current_key\":\"$envApiKey\"")
+      googleServicesFile.writeText(updated)
+      logger.lifecycle("Injected environment API key into google-services.json.")
+    }
+  } catch (e: Exception) {
+    logger.warn("Could not inject environment API key into google-services.json: ${e.message}")
+  }
+}
+
+abstract class ValidateProductionSigningTask : DefaultTask() {
+  @get:Input
+  abstract val targetKeystorePath: Property<String>
+
+  @get:Input
+  abstract val hasStorePassword: Property<Boolean>
+
+  @get:Input
+  abstract val hasKeyPassword: Property<Boolean>
+
+  @TaskAction
+  fun validate() {
+    val path = targetKeystorePath.get()
+    val keystore = File(path)
+    if (!keystore.exists()) {
+      throw GradleException("FATAL: Release keystore $path not found. Production release build failed closed.")
+    }
+    if (!hasStorePassword.get() || !hasKeyPassword.get()) {
+      throw GradleException("FATAL: Production release signing credentials (STORE_PASSWORD, KEY_PASSWORD) missing. Production release build failed closed.")
+    }
+    logger.lifecycle("Production release signing configuration validated successfully.")
+  }
+}
+
+val ksPath = keystorePath
+val sPass = releaseStorePassword
+val kPass = releaseKeyPassword
+
+tasks.register<ValidateProductionSigningTask>("validateProductionSigning") {
+  group = "verification"
+  description = "Validates that production signing credentials and keystore are present and fails closed when missing."
+  targetKeystorePath.set(ksPath)
+  hasStorePassword.set(!sPass.isNullOrBlank())
+  hasKeyPassword.set(!kPass.isNullOrBlank())
 }
 
 dependencies {
