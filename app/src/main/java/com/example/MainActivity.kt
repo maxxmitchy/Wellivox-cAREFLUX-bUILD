@@ -282,7 +282,6 @@ class MainActivity : ComponentActivity() {
                                     onSignOut = {
                                         isSetupFlowActive = false
                                         viewModel.handleUserLoggedOut()
-                                        viewModel.clearAllData()
                                         authRepository.signOut()
                                         currentUser = null
                                     },
@@ -299,7 +298,6 @@ class MainActivity : ComponentActivity() {
                                     onSignOut = {
                                         isSetupFlowActive = false
                                         viewModel.handleUserLoggedOut()
-                                        viewModel.clearAllData()
                                         authRepository.signOut()
                                         currentUser = null
                                     },

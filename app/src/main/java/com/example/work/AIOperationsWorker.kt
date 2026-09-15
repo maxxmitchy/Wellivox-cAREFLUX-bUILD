@@ -29,7 +29,11 @@ class AIOperationsWorker(
         // Session Guard: Do not execute operational notifications without an active authenticated session and branch context
         val authUser = com.example.data.auth.AuthRepository().getCurrentUser()
         val branchId = prefs.getString("cached_branch_id", null)
+        val cachedUid = prefs.getString("cached_uid", null)
         if (authUser == null || branchId.isNullOrBlank()) {
+            return Result.success()
+        }
+        if (!cachedUid.isNullOrBlank() && cachedUid != authUser.uid) {
             return Result.success()
         }
 

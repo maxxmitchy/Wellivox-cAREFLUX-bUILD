@@ -732,11 +732,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             activeSyncBranchId = null
 
             prefs.edit()
+                .remove("cached_uid")
                 .remove("cached_branch_id")
                 .remove("cached_branch_name")
                 .remove("cached_role")
                 .remove("cached_name")
                 .remove("cached_phone")
+                .remove("cached_pharmacist_name")
+                .remove("cached_user_name")
                 .apply()
 
             logAuditTrail("USER_LOGOUT", "User session cleared from memory and persistent storage")
@@ -921,6 +924,29 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         deviceRepository.retrieveInitialToken(viewModelScope)
 
         val cachedBId = prefs.getString("cached_branch_id", null)
+        val cachedUid = prefs.getString("cached_uid", null)?.takeIf { it.isNotBlank() }
+        val authUser = authRepository.getCurrentUser()
+        val authUid = authUser?.uid?.takeIf { it.isNotBlank() }
+
+        // Fail-closed UID consistency check across restarts:
+        if (authUid != null && cachedUid != null && authUid != cachedUid) {
+            android.util.Log.w(
+                "PharmacyViewModel",
+                "UID mismatch on startup: authUid '$authUid' differs from cachedUid '$cachedUid'. Invalidating stale cached session."
+            )
+            fallbackToUnconfiguredBranch("Session UID mismatch on startup")
+            prefs.edit()
+                .remove("cached_uid")
+                .remove("cached_branch_id")
+                .remove("cached_branch_name")
+                .remove("cached_role")
+                .remove("cached_name")
+                .remove("cached_phone")
+                .remove("cached_pharmacist_name")
+                .remove("cached_user_name")
+                .apply()
+        }
+
         val startupUid = getCurrentUserUid()
         if (!cachedBId.isNullOrEmpty() && startupUid.isNotBlank()) {
             viewModelScope.launch {
@@ -4738,7 +4764,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
 
             val syncRequest = androidx.work.OneTimeWorkRequestBuilder<com.example.work.CloudSyncWorker>().build()
-            androidx.work.WorkManager.getInstance(getApplication()).enqueue(syncRequest)
+            androidx.work.WorkManager.getInstance(getApplication()).enqueueUniqueWork(
+                "cloud_sync_immediate",
+                androidx.work.ExistingWorkPolicy.KEEP,
+                syncRequest
+            )
         } catch (e: Exception) {
             e.printStackTrace()
             _syncState.value = SyncState.Error(e.localizedMessage ?: "Sync Error")
@@ -7838,6 +7868,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         _isProfileLoading.value = false
 
                         prefs.edit()
+                            .putString("cached_uid", user.uid)
                             .putString("cached_branch_id", finalBranchId)
                             .putString("cached_branch_name", finalBranchName)
                             .putString("cached_role", effectiveRole)

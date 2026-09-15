@@ -445,9 +445,11 @@ class DeviceRepositoryTest {
     }
 }
 
-class FakeDeviceRemoteDataSource : RemoteDataSource {
+open class FakeDeviceRemoteDataSource : RemoteDataSource {
     var shouldFail = false
     val registeredDevices = mutableMapOf<String, DeviceRecord>()
+    val userRoles = mutableMapOf<String, String>()
+    val userBranches = mutableMapOf<String, String>()
 
     data class DeviceRecord(
         val deviceId: String,
@@ -460,8 +462,8 @@ class FakeDeviceRemoteDataSource : RemoteDataSource {
 
     override fun getCurrentUserUid(): String? = null
     override fun getCurrentUserEmail(): String? = null
-    override suspend fun getPharmacistBranchId(uid: String): String? = null
-    override suspend fun getPharmacistRole(uid: String): String? = "Pharmacist"
+    override suspend fun getPharmacistBranchId(uid: String): String? = userBranches[uid]
+    override suspend fun getPharmacistRole(uid: String): String? = userRoles[uid] ?: "Pharmacist"
 
     override fun observePharmacist(uid: String): Flow<Map<String, Any>?> = emptyFlow()
     override fun observeBranchSettings(branchId: String): Flow<Map<String, Any>?> = emptyFlow()

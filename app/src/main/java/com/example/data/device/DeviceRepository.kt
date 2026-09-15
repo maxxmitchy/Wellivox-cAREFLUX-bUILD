@@ -95,6 +95,8 @@ class DeviceRepository(
         activeBranchId: String?
     ): Boolean {
         if (authenticatedUid.isNullOrBlank() || activeBranchId.isNullOrBlank()) return false
+        val cachedUid = getCachedUid()
+        if (!cachedUid.isNullOrBlank() && cachedUid != authenticatedUid) return false
         if (!authorizedBranchIds.contains(activeBranchId)) return false
         val ownerBranch = getDeviceBranchId()
         if (!ownerBranch.isNullOrBlank() && ownerBranch != activeBranchId) return false
@@ -108,6 +110,10 @@ class DeviceRepository(
     ): Result<Unit> {
         if (authenticatedUid.isNullOrBlank()) {
             return Result.failure(SecurityException("Session invalid: unauthenticated user."))
+        }
+        val cachedUid = getCachedUid()
+        if (!cachedUid.isNullOrBlank() && cachedUid != authenticatedUid) {
+            return Result.failure(SecurityException("Session invalid: cached identity '$cachedUid' does not match authenticated user '$authenticatedUid'."))
         }
         if (activeBranchId.isNullOrBlank()) {
             return Result.failure(SecurityException("Session invalid: missing active branch."))

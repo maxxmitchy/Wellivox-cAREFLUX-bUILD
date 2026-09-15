@@ -58,6 +58,31 @@ class CloudSyncWorker(
                 }
             }
 
+            val userRole = if (currentUserUid != null) {
+                repository.getPharmacistRole(currentUserUid)
+                    ?: try {
+                        applicationContext.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+                            .getString("cached_role", null)?.takeIf { it.isNotBlank() }
+                    } catch (e: Exception) {
+                        null
+                    }
+            } else null
+
+            val isSystemAdmin = userRole != null && (
+                userRole.equals("Admin", ignoreCase = true) ||
+                userRole.equals("SuperAdmin", ignoreCase = true) ||
+                userRole.equals("SystemAdmin", ignoreCase = true) ||
+                userRole.equals("System Administrator", ignoreCase = true)
+            )
+
+            val devicePrefs = try {
+                applicationContext.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
+            } catch (e: Exception) {
+                null
+            }
+            val isPinned = devicePrefs?.getBoolean("device_owner_branch_pinned", false) ?: false
+            val pinnedBranch = devicePrefs?.getString("device_owner_branch_id", null)?.takeIf { it.isNotBlank() }
+
             // ==========================================
             // 0. Drain Durable Outbox
             // ==========================================
@@ -87,19 +112,6 @@ class CloudSyncWorker(
                         // Skip without altering status until user authenticates
                         continue
                     }
-                    val userRole = repository.getPharmacistRole(currentUserUid)
-                        ?: try {
-                            applicationContext.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
-                                .getString("cached_role", null)?.takeIf { it.isNotBlank() }
-                        } catch (e: Exception) {
-                            null
-                        }
-                    val isSystemAdmin = userRole != null && (
-                        userRole.equals("Admin", ignoreCase = true) ||
-                        userRole.equals("SuperAdmin", ignoreCase = true) ||
-                        userRole.equals("SystemAdmin", ignoreCase = true) ||
-                        userRole.equals("System Administrator", ignoreCase = true)
-                    )
                     if (!isSystemAdmin) {
                         if (branchId.isNullOrBlank()) {
                             android.util.Log.w(
@@ -130,13 +142,6 @@ class CloudSyncWorker(
                     }
 
                     // Terminal pin enforcement: if physical terminal is pinned, reject cross-branch outbox operations
-                    val devicePrefs = try {
-                        applicationContext.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
-                    } catch (e: Exception) {
-                        null
-                    }
-                    val isPinned = devicePrefs?.getBoolean("device_owner_branch_pinned", false) ?: false
-                    val pinnedBranch = devicePrefs?.getString("device_owner_branch_id", null)?.takeIf { it.isNotBlank() }
                     if (isPinned && !pinnedBranch.isNullOrBlank() && pinnedBranch != record.branchId && !isSystemAdmin) {
                         android.util.Log.w(
                             "CloudSyncWorker",
@@ -415,8 +420,19 @@ class CloudSyncWorker(
                 e.printStackTrace()
             }
             
-            // If branchId is resolved, execute bi-directional synchronization
-            if (!branchId.isNullOrBlank()) {
+            val isUserAuthorized = if (currentUserUid.isNullOrBlank() || branchId.isNullOrBlank()) {
+                false
+            } else {
+                isSystemAdmin || try {
+                    repository.isUserAuthorizedForBranch(currentUserUid, branchId)
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            val isTerminalBranchValid = !isPinned || pinnedBranch.isNullOrBlank() || pinnedBranch == branchId || isSystemAdmin
+
+            // If branchId is resolved and user is authenticated & authorized, execute bi-directional synchronization
+            if (!branchId.isNullOrBlank() && currentUserUid != null && isUserAuthorized && isTerminalBranchValid) {
                 
                 // ==========================================
                 // 1. Bi-directional Customer Sync

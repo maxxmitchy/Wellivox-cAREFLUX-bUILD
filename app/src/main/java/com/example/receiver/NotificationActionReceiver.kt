@@ -39,11 +39,14 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
         val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
 
-        // Session & Branch verification
+        // Session & Branch verification: must be authenticated and authorized
         val authUser = com.example.data.auth.AuthRepository().getCurrentUser()
         val cachedUid = prefs.getString("cached_uid", null)
         val branchId = prefs.getString("cached_branch_id", null)
-        if ((authUser == null && cachedUid.isNullOrBlank()) || branchId.isNullOrBlank()) {
+        if (authUser == null || branchId.isNullOrBlank()) {
+            return
+        }
+        if (!cachedUid.isNullOrBlank() && cachedUid != authUser.uid) {
             return
         }
 
