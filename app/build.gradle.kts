@@ -1,6 +1,7 @@
 import java.io.File
 import java.util.Base64
 import java.util.Properties
+import com.google.android.libraries.mapsplatform.secrets_gradle_plugin.loadPropertiesFile
 
 plugins {
   alias(libs.plugins.android.application)
@@ -107,18 +108,15 @@ fun resolveSecret(key: String): String? {
   (project.findProperty(key) as? String)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("YOUR_") }?.let { return it }
   System.getenv(key)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("YOUR_") }?.let { return it }
   System.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("YOUR_") }?.let { return it }
-  val envFiles = listOf(rootProject.file(".env"), project.file(".env"))
-  for (envFile in envFiles) {
-    if (envFile.exists() && envFile.isFile) {
-      val props = Properties()
-      try {
-        envFile.bufferedReader(Charsets.UTF_8).use { reader ->
-          props.load(reader)
-        }
-        props.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("YOUR_") }?.let { return it }
-      } catch (e: Exception) {
-        logger.warn("Could not read ${envFile.name}: ${e.message}")
-      }
+  val targetProjects = listOf(rootProject, project)
+  for (targetProject in targetProjects) {
+    try {
+      val envProps = targetProject.loadPropertiesFile(secrets.propertiesFileName)
+      envProps.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("YOUR_") }?.let { return it }
+    } catch (_: java.io.FileNotFoundException) {
+      // Local .env file is optional in source control
+    } catch (e: Exception) {
+      logger.warn("Could not read secrets from ${targetProject.name}/${secrets.propertiesFileName}: ${e.message}")
     }
   }
   return null
@@ -185,8 +183,13 @@ if (envApiKey != null) {
     template.replace(Regex("\\\"current_key\\\"\\s*:\\s*\\\"[^\\\"]*\\\""), "\"current_key\": \"$envApiKey\"")
   )
   logger.lifecycle("Configured debug google-services.json from build-time Firebase configuration.")
-} else if (!googleServicesFile.exists()) {
-  firebaseConfigFailure("google-services.json is absent and GOOGLE_API_KEY/FIREBASE_API_KEY was not supplied")
+} else {
+  if (debugGoogleServicesFile.exists()) {
+    debugGoogleServicesFile.delete()
+  }
+  if (!googleServicesFile.exists()) {
+    firebaseConfigFailure("google-services.json is absent and GOOGLE_API_KEY/FIREBASE_API_KEY was not supplied")
+  }
 }
 
 val effectiveGoogleServicesFile = if (debugGoogleServicesFile.exists()) debugGoogleServicesFile else googleServicesFile
