@@ -1,5 +1,6 @@
 import java.io.File
 import java.util.Base64
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -102,10 +103,37 @@ secrets {
 // Firebase client configuration is supplied at build time only.
 // Never commit a real Firebase API key and never silently generate an unusable
 // google-services.json. Missing or invalid Firebase configuration must fail closed.
+fun resolveSecret(key: String): String? {
+  (project.findProperty(key) as? String)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("YOUR_") }?.let { return it }
+  System.getenv(key)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("YOUR_") }?.let { return it }
+  System.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("YOUR_") }?.let { return it }
+  val envFiles = listOf(rootProject.file(".env"), project.file(".env"))
+  for (envFile in envFiles) {
+    if (envFile.exists() && envFile.isFile) {
+      val props = Properties()
+      try {
+        envFile.bufferedReader(Charsets.UTF_8).use { reader ->
+          props.load(reader)
+        }
+        props.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("YOUR_") }?.let { return it }
+      } catch (e: Exception) {
+        logger.warn("Could not read ${envFile.name}: ${e.message}")
+      }
+    }
+  }
+  return null
+}
+
 val googleServicesFile = file("google-services.json")
-val envApiKey = System.getenv("GOOGLE_API_KEY")?.trim()?.takeIf { it.isNotEmpty() }
+val debugGoogleServicesDir = file("src/debug")
+val debugGoogleServicesFile = file("src/debug/google-services.json")
+
+val envApiKey = resolveSecret("GOOGLE_API_KEY")
+  ?: resolveSecret("FIREBASE_API_KEY")
+  ?: System.getenv("GOOGLE_API_KEY")?.trim()?.takeIf { it.isNotEmpty() }
   ?: System.getenv("FIREBASE_API_KEY")?.trim()?.takeIf { it.isNotEmpty() }
-val webClientId = System.getenv("GOOGLE_WEB_CLIENT_ID")?.trim()?.takeIf { it.isNotEmpty() }
+val webClientId = resolveSecret("GOOGLE_WEB_CLIENT_ID")
+  ?: System.getenv("GOOGLE_WEB_CLIENT_ID")?.trim()?.takeIf { it.isNotEmpty() }
   ?: "000000000000-ci-placeholder.apps.googleusercontent.com"
 
 fun firebaseConfigFailure(message: String): Nothing =
@@ -124,12 +152,16 @@ fun validateGoogleServicesFile(file: File) {
     firebaseConfigFailure("Android package does not match CAREflux applicationId")
   }
   val keyMatch = Regex("\\\"current_key\\\"\\s*:\\s*\\\"([^\\\"]*)\\\"").find(json)
-  if (keyMatch?.groupValues?.getOrNull(1).isNullOrBlank()) firebaseConfigFailure("api_key.current_key is missing or empty")
+  if (keyMatch?.groupValues?.getOrNull(1).isNullOrBlank()) {
+    firebaseConfigFailure("api_key.current_key is missing or empty; GOOGLE_API_KEY/FIREBASE_API_KEY was not supplied via .env, project properties, or environment")
+  }
 }
 
-if (!googleServicesFile.exists()) {
-  if (envApiKey == null) firebaseConfigFailure("google-services.json is absent and GOOGLE_API_KEY/FIREBASE_API_KEY was not supplied")
-  googleServicesFile.writeText(
+if (envApiKey != null) {
+  debugGoogleServicesDir.mkdirs()
+  val template = if (googleServicesFile.exists()) {
+    googleServicesFile.readText()
+  } else {
     """
     {
       "project_info": {
@@ -148,16 +180,17 @@ if (!googleServicesFile.exists()) {
       "configuration_version": "1"
     }
     """.trimIndent()
-  )
-  logger.lifecycle("Created google-services.json from build-time Firebase configuration.")
-} else if (envApiKey != null) {
-  val existing = googleServicesFile.readText()
-  val hasEmptyKey = Regex("\\\"current_key\\\"\\s*:\\s*\\\"\\s*\\\"").containsMatchIn(existing)
-  if (hasEmptyKey) {
-    googleServicesFile.writeText(existing.replace(Regex("(\\\"current_key\\\"\\s*:\\s*)\\\"[^\\\"]*\\\""), "\\$1\\\"$envApiKey\\\""))
   }
+  debugGoogleServicesFile.writeText(
+    template.replace(Regex("\\\"current_key\\\"\\s*:\\s*\\\"[^\\\"]*\\\""), "\"current_key\": \"$envApiKey\"")
+  )
+  logger.lifecycle("Configured debug google-services.json from build-time Firebase configuration.")
+} else if (!googleServicesFile.exists()) {
+  firebaseConfigFailure("google-services.json is absent and GOOGLE_API_KEY/FIREBASE_API_KEY was not supplied")
 }
-validateGoogleServicesFile(googleServicesFile)
+
+val effectiveGoogleServicesFile = if (debugGoogleServicesFile.exists()) debugGoogleServicesFile else googleServicesFile
+validateGoogleServicesFile(effectiveGoogleServicesFile)
 
 abstract class ValidateProductionSigningTask : DefaultTask() {
   @get:Input abstract val targetKeystorePath: Property<String>
