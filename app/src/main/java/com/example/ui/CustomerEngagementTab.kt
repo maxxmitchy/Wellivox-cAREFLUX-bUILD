@@ -713,11 +713,18 @@ fun CustomerEngagementTab(
                         ) {
                             listOf("SMS", "WhatsApp").forEach { channel ->
                                 val isSelected = selectedChannel == channel
+                                val isChannelSupported = channel == "SMS" // In existing CAREflux model, only SMS has explicit customer consent mechanism
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isSelected) TealPrimary.copy(alpha = 0.12f) else SlateBackgroundLight)
+                                        .background(
+                                            when {
+                                                isSelected -> TealPrimary.copy(alpha = 0.12f)
+                                                !isChannelSupported -> SlateBackgroundLight.copy(alpha = 0.5f)
+                                                else -> SlateBackgroundLight
+                                            }
+                                        )
                                         .border(
                                             width = 1.dp,
                                             color = if (isSelected) TealPrimary else SlateBorderLight,
@@ -735,7 +742,7 @@ fun CustomerEngagementTab(
                                             modifier = Modifier.size(12.dp)
                                         )
                                         Text(
-                                            text = channel,
+                                            text = if (isChannelSupported) channel else "$channel (Unavailable)",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = if (isSelected) TealPrimary else SlateTextMedium
@@ -1758,6 +1765,10 @@ fun generatePharmacyOpportunities(
  * Production Stage for Review helper function.
  * Converts affected customers into governed CommunicationDraftItem instances with DRAFT status,
  * strictly tagged with active branchId, user identity, and the user-selected communication channel.
+ *
+ * CRITICAL ENFORCEMENT: Enforces customer channel consent before generating a draft.
+ * Unauthorized customer/channel combinations are filtered out and will NOT produce CommunicationDraftItem records.
+ * Unknown or unsupported communication channels produce 0 drafts.
  */
 fun stageOpportunityForReview(
     opportunity: PharmacyOpportunity,
@@ -1771,8 +1782,11 @@ fun stageOpportunityForReview(
         return emptyList()
     }
 
-    val targetsToStage = opportunity.affectedCustomers.filter {
-        selectedCustomerIds[it.id] ?: true
+    val targetsToStage = opportunity.affectedCustomers.filter { customer ->
+        // Only stage customers explicitly selected (or if map contains id mapped to true)
+        val isUserSelected = selectedCustomerIds[customer.id] == true
+        val isChannelAuthorized = verifyChannelConsent(customer, selectedChannel)
+        isUserSelected && isChannelAuthorized
     }
 
     return targetsToStage.map { customer ->
@@ -1800,11 +1814,20 @@ fun stageOpportunityForReview(
 
 /**
  * Verifies whether a customer has valid consent for the given communication channel.
+ *
+ * Semantics in CAREflux:
+ * - "SMS": Authorized if customer.consentSmsRefills is true.
+ * - "WhatsApp": In the existing CAREflux architecture, WhatsApp has no separate database consent column
+ *   and generic fields like `consentPrescriptionTracking` or generic `consentChannel` string values
+ *   (e.g. "Care Plan Sign-up" or "Verbal Consent") do not establish truthful WhatsApp authorization.
+ *   Fails closed (returns false) to prevent unauthorized automated WhatsApp transmission until explicit
+ *   WhatsApp consent authorization is established in the model.
+ * - Unknown or unsupported channels: Returns false (fail closed).
  */
 fun verifyChannelConsent(customer: Customer, channel: String): Boolean {
     return when (channel) {
         "SMS" -> customer.consentSmsRefills
-        "WhatsApp" -> customer.consentPrescriptionTracking || customer.consentChannel.isNotBlank()
+        "WhatsApp" -> false // Fails closed: no explicit WhatsApp consent mechanism exists in current Customer model
         else -> false
     }
 }

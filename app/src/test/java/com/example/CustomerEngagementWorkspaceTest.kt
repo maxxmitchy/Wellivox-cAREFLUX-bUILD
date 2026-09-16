@@ -418,19 +418,19 @@ class CustomerEngagementWorkspaceTest {
     }
 
     @Test
-    fun testStageOpportunityForReviewExercisesProductionPath() {
-        val patient1 = Customer(
+    fun testStageOpportunityForReviewEnforcesSmsConsentTestAandB() {
+        val patientConsented = Customer(
             id = 202,
             name = "Emeka Okafor",
             phoneNumber = "+2348099887766",
             consentSmsRefills = true,
             branchId = branchA
         )
-        val patient2 = Customer(
+        val patientUnconsented = Customer(
             id = 203,
             name = "Ngozi Eze",
             phoneNumber = "+2348099887755",
-            consentSmsRefills = true,
+            consentSmsRefills = false,
             branchId = branchA
         )
 
@@ -454,37 +454,182 @@ class CustomerEngagementWorkspaceTest {
             clinicalOrOperationalImpact = "Continuous therapy",
             affectedWho = "2 patients",
             affectedItem = item,
-            affectedCustomers = listOf(patient1, patient2),
+            affectedCustomers = listOf(patientConsented, patientUnconsented),
             timingLabel = "Due today",
             recommendedAction = "Review and stage advisory",
             defaultTemplate = "Hello [Name], your refill for Metformin is ready.",
-            recommendedChannel = "WhatsApp",
+            recommendedChannel = "SMS",
             estimatedValue = 6000.0,
             estimatedValueLabel = "Estimated opportunity value",
             priorityScore = 95,
             requiresCommunication = true
         )
 
-        // Stage via production helper function with patient1 selected, patient2 unselected
-        val stagedDrafts = stageOpportunityForReview(
+        // TEST A — SMS authorized: patientConsented selected
+        val stagedAuthorized = stageOpportunityForReview(
             opportunity = opp,
-            selectedCustomerIds = mapOf(patient1.id to true, patient2.id to false),
+            selectedCustomerIds = mapOf(patientConsented.id to true),
+            selectedChannel = "SMS",
+            templateText = opp.defaultTemplate,
+            branchId = branchA,
+            originatingUserUid = pharmacistUid
+        )
+        assertEquals("TEST A: Authorized SMS customer must produce exactly 1 draft", 1, stagedAuthorized.size)
+        val draft = stagedAuthorized.first()
+        assertEquals(CommunicationStatus.DRAFT, draft.status)
+        assertEquals("SMS", draft.channel)
+        assertEquals(branchA, draft.branchId)
+        assertEquals(pharmacistUid, draft.originatingUserUid)
+        assertEquals(patientConsented.id, draft.customerId)
+        assertEquals("Emeka Okafor", draft.customerName)
+        assertEquals("Hello Emeka Okafor, your refill for Metformin is ready.", draft.messageContent)
+
+        // TEST B — SMS unauthorized: patientUnconsented selected
+        val stagedUnauthorized = stageOpportunityForReview(
+            opportunity = opp,
+            selectedCustomerIds = mapOf(patientUnconsented.id to true),
+            selectedChannel = "SMS",
+            templateText = opp.defaultTemplate,
+            branchId = branchA,
+            originatingUserUid = pharmacistUid
+        )
+        assertEquals("TEST B: Unauthorized SMS customer must produce zero drafts", 0, stagedUnauthorized.size)
+    }
+
+    @Test
+    fun testWhatsAppAndUnknownChannelConsentFailsClosedTestsDandEandF() {
+        val customerWithCareConsent = Customer(
+            id = 204,
+            name = "Kolawole Adeleke",
+            phoneNumber = "+2348033221100",
+            consentSmsRefills = false,
+            consentPrescriptionTracking = true,
+            consentChannel = "Care Plan Sign-up",
+            branchId = branchA
+        )
+
+        val item = InventoryItem(
+            id = 86,
+            name = "Amlodipine 5mg",
+            dosage = "5mg",
+            stockQuantity = 40,
+            minRequiredStock = 10,
+            category = "Hypertension",
+            price = 2500.0,
+            branchId = branchA
+        )
+
+        val opp = PharmacyOpportunity(
+            id = "refill_86_1",
+            title = "Refill Due: Amlodipine 5mg",
+            category = OpportunityCategory.PATIENT,
+            type = OpportunityType.REFILL_DUE,
+            triggerReason = "Refill schedule due",
+            clinicalOrOperationalImpact = "Continuous therapy",
+            affectedWho = "1 patient",
+            affectedItem = item,
+            affectedCustomers = listOf(customerWithCareConsent),
+            timingLabel = "Due today",
+            recommendedAction = "Review and stage advisory",
+            defaultTemplate = "Hello [Name], your refill for Amlodipine is ready.",
+            recommendedChannel = "WhatsApp",
+            estimatedValue = 2500.0,
+            estimatedValueLabel = "Estimated opportunity value",
+            priorityScore = 90,
+            requiresCommunication = true
+        )
+
+        // TEST D & E: WhatsApp not explicitly authorized & generic consentChannel does not authorize WhatsApp
+        assertFalse("verifyChannelConsent must return false for WhatsApp when explicit WhatsApp consent does not exist",
+            verifyChannelConsent(customerWithCareConsent, "WhatsApp"))
+
+        val stagedWhatsApp = stageOpportunityForReview(
+            opportunity = opp,
+            selectedCustomerIds = mapOf(customerWithCareConsent.id to true),
             selectedChannel = "WhatsApp",
             templateText = opp.defaultTemplate,
             branchId = branchA,
             originatingUserUid = pharmacistUid
         )
+        assertEquals("TEST D & E: Staging WhatsApp without explicit authorization must produce zero drafts", 0, stagedWhatsApp.size)
 
-        assertEquals("Only selected patient must be staged", 1, stagedDrafts.size)
+        // TEST F — Unknown / unsupported channel
+        assertFalse("verifyChannelConsent must return false for unknown channel",
+            verifyChannelConsent(customerWithCareConsent, "Telegram"))
+
+        val stagedTelegram = stageOpportunityForReview(
+            opportunity = opp,
+            selectedCustomerIds = mapOf(customerWithCareConsent.id to true),
+            selectedChannel = "Telegram",
+            templateText = opp.defaultTemplate,
+            branchId = branchA,
+            originatingUserUid = pharmacistUid
+        )
+        assertEquals("TEST F: Unsupported channel 'Telegram' must produce zero drafts", 0, stagedTelegram.size)
+    }
+
+    @Test
+    fun testAuthorizedStagingMetadataPreservationTestG() {
+        val patient = Customer(
+            id = 205,
+            name = "Chinedu Okafor",
+            phoneNumber = "+2348012345678",
+            consentSmsRefills = true,
+            branchId = branchA
+        )
+
+        val item = InventoryItem(
+            id = 87,
+            name = "Lisinopril 10mg",
+            dosage = "10mg",
+            stockQuantity = 50,
+            minRequiredStock = 10,
+            category = "Hypertension",
+            price = 4000.0,
+            branchId = branchA
+        )
+
+        val opp = PharmacyOpportunity(
+            id = "refill_87_1",
+            title = "Refill Due: Lisinopril 10mg",
+            category = OpportunityCategory.PATIENT,
+            type = OpportunityType.REFILL_DUE,
+            triggerReason = "Refill schedule due",
+            clinicalOrOperationalImpact = "Continuous therapy",
+            affectedWho = "1 patient",
+            affectedItem = item,
+            affectedCustomers = listOf(patient),
+            timingLabel = "Due today",
+            recommendedAction = "Review and stage advisory",
+            defaultTemplate = "Hello [Name], your Lisinopril refill is due.",
+            recommendedChannel = "SMS",
+            estimatedValue = 4000.0,
+            estimatedValueLabel = "Estimated opportunity value",
+            priorityScore = 95,
+            requiresCommunication = true
+        )
+
+        val stagedDrafts = stageOpportunityForReview(
+            opportunity = opp,
+            selectedCustomerIds = mapOf(patient.id to true),
+            selectedChannel = "SMS",
+            templateText = opp.defaultTemplate,
+            branchId = branchA,
+            originatingUserUid = pharmacistUid
+        )
+
+        assertEquals(1, stagedDrafts.size)
         val draft = stagedDrafts.first()
 
+        // TEST G — Authorized staging metadata assertions
         assertEquals(CommunicationStatus.DRAFT, draft.status)
-        assertEquals("WhatsApp", draft.channel)
+        assertEquals("SMS", draft.channel)
         assertEquals(branchA, draft.branchId)
         assertEquals(pharmacistUid, draft.originatingUserUid)
-        assertEquals(patient1.id, draft.customerId)
-        assertEquals("Emeka Okafor", draft.customerName)
-        assertEquals("Hello Emeka Okafor, your refill for Metformin is ready.", draft.messageContent)
+        assertEquals(patient.id, draft.customerId)
+        assertEquals(opp.type.name, draft.messageType)
+        assertEquals("Chinedu Okafor", draft.customerName)
+        assertEquals("+2348012345678", draft.phoneNumber)
         assertTrue(draft.clientTransactionId.startsWith("TX_"))
         assertTrue(draft.globalId.startsWith("MSG_"))
 
@@ -578,7 +723,7 @@ class CustomerEngagementWorkspaceTest {
             consentChannel = ""
         )
 
-        val customerWithWhatsAppCare = Customer(
+        val customerWithCarePlanConsent = Customer(
             id = 302,
             name = "Kolawole Adeleke",
             phoneNumber = "+2348033221100",
@@ -589,11 +734,11 @@ class CustomerEngagementWorkspaceTest {
 
         // Verifying SMS consent via helper
         assertTrue("Customer 301 must have SMS consent", verifyChannelConsent(customerWithSmsOnly, "SMS"))
-        assertFalse("Customer 302 must NOT have SMS consent", verifyChannelConsent(customerWithWhatsAppCare, "SMS"))
+        assertFalse("Customer 302 must NOT have SMS consent", verifyChannelConsent(customerWithCarePlanConsent, "SMS"))
 
-        // Verifying WhatsApp / Care channel consent via helper
+        // Verifying WhatsApp consent fails closed for both since no explicit WhatsApp consent mechanism exists
         assertFalse("Customer 301 must NOT have WhatsApp consent", verifyChannelConsent(customerWithSmsOnly, "WhatsApp"))
-        assertTrue("Customer 302 must have care plan consent for WhatsApp", verifyChannelConsent(customerWithWhatsAppCare, "WhatsApp"))
+        assertFalse("Generic care plan consent string must NOT authorize WhatsApp", verifyChannelConsent(customerWithCarePlanConsent, "WhatsApp"))
     }
 
     @Test
