@@ -124,11 +124,12 @@ service cloud.firestore {
               isBranchCreator(request.resource.data.branchId)
             )
           ) &&
-          // Target branch must exist if specified
+          // Target branch must exist if specified, including a branch created in this batch
           (
             request.resource.data.branchId == null ||
             request.resource.data.branchId == "" ||
-            exists(/databases/$(database)/documents/branches/$(request.resource.data.branchId))
+            exists(/databases/$(database)/documents/branches/$(request.resource.data.branchId)) ||
+            existsAfter(/databases/$(database)/documents/branches/$(request.resource.data.branchId))
           )
         )
       );
@@ -231,7 +232,10 @@ service cloud.firestore {
           (
             request.auth.uid == uid &&
             request.resource.data.branchId == branchId &&
-            exists(/databases/$(database)/documents/branches/$(branchId)) &&
+            (
+              exists(/databases/$(database)/documents/branches/$(branchId)) ||
+              existsAfter(/databases/$(database)/documents/branches/$(branchId))
+            ) &&
             (
               (!('isApproved' in request.resource.data) || request.resource.data.isApproved == false) ||
               isBranchCreator(branchId)
