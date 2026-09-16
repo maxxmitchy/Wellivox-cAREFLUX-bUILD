@@ -809,18 +809,16 @@ fun CustomerEngagementTab(
                                         val isSelected = includedCustomerIds[customer.id] ?: true
 
                                         // Explicit channel-specific consent verification
-                                        val hasChannelConsent = when (selectedChannel) {
-                                            "SMS" -> customer.consentSmsRefills
-                                            "WhatsApp" -> customer.consentPrescriptionTracking || customer.consentChannel.isNotBlank()
-                                            else -> false
-                                        }
+                                        val hasChannelConsent = verifyChannelConsent(customer, selectedChannel)
 
-                                        // Real contact recency check (last 7 days)
-                                        val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(customer.phoneNumber)
-                                        val recentLog = smsLogs
-                                            .filter { it.recipientPhone == cleanPhone }
-                                            .maxByOrNull { it.timestamp }
-                                        val isRecentlyContacted = recentLog != null && (timeNow - recentLog.timestamp) < sevenDaysMs
+                                        // Real channel-specific contact recency check (last 7 days)
+                                        val isRecentlyContacted = isRecentlyContactedOnChannel(
+                                            customerPhoneNumber = customer.phoneNumber,
+                                            channel = selectedChannel,
+                                            logs = smsLogs,
+                                            currentTimeMs = timeNow,
+                                            recencyWindowMs = sevenDaysMs
+                                        )
 
                                         Row(
                                             modifier = Modifier
@@ -925,36 +923,20 @@ fun CustomerEngagementTab(
                                     return@Button
                                 }
 
-                                val targetsToStage = opp.affectedCustomers.filter {
-                                    includedCustomerIds[it.id] ?: true
-                                }
+                                val stagedDrafts = stageOpportunityForReview(
+                                    opportunity = opp,
+                                    selectedCustomerIds = includedCustomerIds,
+                                    selectedChannel = selectedChannel,
+                                    templateText = templateText,
+                                    branchId = branchId,
+                                    originatingUserUid = userUid
+                                )
 
-                                var stagedCount = 0
-                                targetsToStage.forEach { customer ->
-                                    val customized = templateText.replace("[Name]", customer.name)
-                                    val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(customer.phoneNumber)
-                                    val txId = "TX_${UUID.randomUUID().toString().take(12)}"
-                                    val globalId = "MSG_${UUID.randomUUID().toString().take(12)}"
-
-                                    val draft = CommunicationDraftItem(
-                                        id = "DRAFT_OPP_${UUID.randomUUID().toString().take(10)}",
-                                        globalId = globalId,
-                                        clientTransactionId = txId,
-                                        branchId = branchId,
-                                        originatingUserUid = userUid,
-                                        customerId = customer.id,
-                                        customerName = customer.name,
-                                        phoneNumber = cleanPhone,
-                                        messageContent = customized,
-                                        channel = selectedChannel, // DYNAMIC! Respects user selection!
-                                        messageType = opp.type.name,
-                                        status = CommunicationStatus.DRAFT // GOVERNED! Enters as DRAFT
-                                    )
+                                stagedDrafts.forEach { draft ->
                                     viewModel.saveCommunicationDraft(draft)
-                                    stagedCount++
                                 }
 
-                                lastStagedCount = stagedCount
+                                lastStagedCount = stagedDrafts.size
                                 lastStagedTitle = opp.title
                                 selectedOpportunity = null
                                 showStagingSuccessDialog = true
@@ -1444,19 +1426,19 @@ fun generatePharmacyOpportunities(
     dueByMedKey.forEach { (_, medsGroup) ->
         val repMed = medsGroup.first()
 
-        // Branch-safe matching: require exact branch alignment if item exists
+        // Branch-safe matching: require strict branch alignment if item exists
         val matchedItem = inventoryById[repMed.inventoryItemId]
             ?: inventory.find {
                 it.name.trim().equals(repMed.medicationName.trim(), ignoreCase = true) &&
-                (repMed.branchId.isBlank() || it.branchId.isBlank() || it.branchId == repMed.branchId)
+                repMed.branchId.isNotBlank() && it.branchId.isNotBlank() && it.branchId == repMed.branchId
             }
 
         // Truthful constraint: Only generate opportunity if real matched inventory item exists in the pharmacy catalog
-        if (matchedItem != null) {
+        if (matchedItem != null && matchedItem.branchId.isNotBlank() && repMed.branchId.isNotBlank() && matchedItem.branchId == repMed.branchId) {
             val patientIds = medsGroup.map { it.customerId }.distinct()
             val targetedPatients = customers.filter { patient ->
                 patientIds.contains(patient.id) &&
-                (matchedItem.branchId.isBlank() || patient.branchId.isBlank() || patient.branchId == matchedItem.branchId)
+                patient.branchId.isNotBlank() && matchedItem.branchId.isNotBlank() && patient.branchId == matchedItem.branchId
             }
 
             if (targetedPatients.isNotEmpty()) {
@@ -1502,41 +1484,36 @@ fun generatePharmacyOpportunities(
     }
 
     // -------------------------------------------------------------
-    // PATIENT OPPORTUNITIES: Medication Restocked for Waiting Patients
+    // PATIENT OPPORTUNITIES: Medication RestOCKED for Waiting Patients
     // Strictly truthful: require actual replenishment evidence (receivedAt > 0 or dateReceived within 30 days)
+    // Generic item.lastUpdated is NOT proof of replenishment and must not be used as fallback.
     // -------------------------------------------------------------
     val thirtyDaysAgoMs = currentTimeMs - (30L * oneDayMs)
     val restockedItems = inventory.filter { item ->
         val hasStock = !item.isLowStock && item.stockQuantity > item.minRequiredStock && item.stockQuantity > 0
         if (!hasStock) return@filter false
 
-        // Check if active batches reflect recent receipt (or item's recent update if batches not tracked)
-        val batchRecentReceipt = activeBatches.any { b ->
+        // Check if active batches reflect authoritative recent receipt
+        activeBatches.any { b ->
             b.inventoryItemId == item.id && (
                 (b.receivedAt in (thirtyDaysAgoMs + 1)..currentTimeMs) ||
                 (b.dateReceived in (thirtyDaysAgoMs + 1)..currentTimeMs)
             )
         }
-
-        val itemRecentReceipt = activeBatches.none { it.inventoryItemId == item.id } &&
-            item.lastUpdated in (thirtyDaysAgoMs + 1)..currentTimeMs &&
-            item.stockQuantity > 0
-
-        batchRecentReceipt || itemRecentReceipt
     }
 
     restockedItems.forEach { item ->
         val waitingPatientIds = customerMeds
             .filter { med ->
                 (med.inventoryItemId == item.id || med.medicationName.trim().equals(item.name.trim(), ignoreCase = true)) &&
-                (item.branchId.isBlank() || med.branchId.isBlank() || med.branchId == item.branchId)
+                item.branchId.isNotBlank() && med.branchId.isNotBlank() && med.branchId == item.branchId
             }
             .map { it.customerId }
             .distinct()
 
         val targets = customers.filter { cust ->
             waitingPatientIds.contains(cust.id) &&
-            (item.branchId.isBlank() || cust.branchId.isBlank() || cust.branchId == item.branchId)
+            item.branchId.isNotBlank() && cust.branchId.isNotBlank() && cust.branchId == item.branchId
         }
 
         if (targets.isNotEmpty()) {
@@ -1583,9 +1560,10 @@ fun generatePharmacyOpportunities(
                 val batchNumbers = batchGroup.map { it.batchNumber.ifBlank { "N/A" } }.distinct().joinToString(", ")
 
                 val relevantPatients = customers.filter { cust ->
-                    (item.branchId.isBlank() || cust.branchId.isBlank() || cust.branchId == item.branchId) &&
+                    item.branchId.isNotBlank() && cust.branchId.isNotBlank() && cust.branchId == item.branchId &&
                     customerMeds.any { med ->
                         med.customerId == cust.id &&
+                        med.branchId.isNotBlank() && med.branchId == item.branchId &&
                         (med.inventoryItemId == item.id || med.medicationName.trim().equals(item.name.trim(), ignoreCase = true))
                     }
                 }
@@ -1625,9 +1603,10 @@ fun generatePharmacyOpportunities(
         nearExpiryItems.forEach { item ->
             val daysRemaining = ((item.expiryDate - currentTimeMs) / oneDayMs).coerceAtLeast(1)
             val relevantPatients = customers.filter { cust ->
-                (item.branchId.isBlank() || cust.branchId.isBlank() || cust.branchId == item.branchId) &&
+                item.branchId.isNotBlank() && cust.branchId.isNotBlank() && cust.branchId == item.branchId &&
                 customerMeds.any { med ->
                     med.customerId == cust.id &&
+                    med.branchId.isNotBlank() && med.branchId == item.branchId &&
                     (med.inventoryItemId == item.id || med.medicationName.trim().equals(item.name.trim(), ignoreCase = true))
                 }
             }
@@ -1669,9 +1648,10 @@ fun generatePharmacyOpportunities(
     }
     stockoutRiskItems.forEach { item ->
         val activePatients = customers.filter { cust ->
-            (item.branchId.isBlank() || cust.branchId.isBlank() || cust.branchId == item.branchId) &&
+            item.branchId.isNotBlank() && cust.branchId.isNotBlank() && cust.branchId == item.branchId &&
             customerMeds.any { med ->
                 med.customerId == cust.id &&
+                med.branchId.isNotBlank() && med.branchId == item.branchId &&
                 (med.inventoryItemId == item.id || med.medicationName.trim().equals(item.name.trim(), ignoreCase = true))
             }
         }
@@ -1773,4 +1753,77 @@ fun generatePharmacyOpportunities(
     // Truthful empty state: return sorted by priorityScore
     return list.sortedByDescending { it.priorityScore }
 }
+
+/**
+ * Production Stage for Review helper function.
+ * Converts affected customers into governed CommunicationDraftItem instances with DRAFT status,
+ * strictly tagged with active branchId, user identity, and the user-selected communication channel.
+ */
+fun stageOpportunityForReview(
+    opportunity: PharmacyOpportunity,
+    selectedCustomerIds: Map<Int, Boolean>,
+    selectedChannel: String,
+    templateText: String,
+    branchId: String,
+    originatingUserUid: String
+): List<CommunicationDraftItem> {
+    if (branchId.isBlank() || originatingUserUid.isBlank()) {
+        return emptyList()
+    }
+
+    val targetsToStage = opportunity.affectedCustomers.filter {
+        selectedCustomerIds[it.id] ?: true
+    }
+
+    return targetsToStage.map { customer ->
+        val customized = templateText.replace("[Name]", customer.name)
+        val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(customer.phoneNumber)
+        val txId = "TX_${UUID.randomUUID().toString().take(12)}"
+        val globalId = "MSG_${UUID.randomUUID().toString().take(12)}"
+
+        CommunicationDraftItem(
+            id = "DRAFT_OPP_${UUID.randomUUID().toString().take(10)}",
+            globalId = globalId,
+            clientTransactionId = txId,
+            branchId = branchId,
+            originatingUserUid = originatingUserUid,
+            customerId = customer.id,
+            customerName = customer.name,
+            phoneNumber = cleanPhone,
+            messageContent = customized,
+            channel = selectedChannel, // Dynamic! Respects user selection!
+            messageType = opportunity.type.name,
+            status = CommunicationStatus.DRAFT // Governed! Enters as DRAFT
+        )
+    }
+}
+
+/**
+ * Verifies whether a customer has valid consent for the given communication channel.
+ */
+fun verifyChannelConsent(customer: Customer, channel: String): Boolean {
+    return when (channel) {
+        "SMS" -> customer.consentSmsRefills
+        "WhatsApp" -> customer.consentPrescriptionTracking || customer.consentChannel.isNotBlank()
+        else -> false
+    }
+}
+
+/**
+ * Evaluates whether a customer was recently contacted via the specific communication channel within the given cutoff period.
+ */
+fun isRecentlyContactedOnChannel(
+    customerPhoneNumber: String,
+    channel: String,
+    logs: List<OutboundSmsLog>,
+    currentTimeMs: Long = System.currentTimeMillis(),
+    recencyWindowMs: Long = 7L * 24 * 60 * 60 * 1000L
+): Boolean {
+    val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(customerPhoneNumber)
+    val recentLog = logs
+        .filter { it.recipientPhone == cleanPhone && it.channel.equals(channel, ignoreCase = true) }
+        .maxByOrNull { it.timestamp }
+    return recentLog != null && (currentTimeMs - recentLog.timestamp) < recencyWindowMs
+}
+
 
