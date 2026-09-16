@@ -19,17 +19,14 @@ val releaseKeyPassword = System.getenv("KEY_PASSWORD")
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
-
   defaultConfig {
     applicationId = "com.aistudio.pharmacytracker.kbnywx"
     minSdk = 24
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
-
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
-
   signingConfigs {
     create("release") {
       storeFile = releaseKeystore
@@ -44,16 +41,13 @@ android {
       keyPassword = "android"
     }
   }
-
   buildTypes {
     release {
       isCrunchPngs = false
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Production release builds must strictly use release signing and never fall back to debug signing
       signingConfig = signingConfigs.getByName("release")
-
       val releaseTaskRequested = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
       if (releaseTaskRequested) {
         if (!releaseKeystore.exists()) {
@@ -86,15 +80,10 @@ android {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
   }
-  buildFeatures {
-    compose = true
-    buildConfig = true
-  }
+  buildFeatures { compose = true; buildConfig = true }
   testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
@@ -110,87 +99,75 @@ secrets {
   ignoreList.add("TWILIO_TEMPLATE_NOTIF_SID")
 }
 
-// Auto-generate or configure google-services.json if needed for CI/build.
-// Real credentials must come exclusively from environment/secure CI configuration.
-// No real API key or fallback credentials are ever embedded in source.
+// Firebase client configuration is supplied at build time only.
+// Never commit a real Firebase API key and never silently generate an unusable
+// google-services.json. Missing or invalid Firebase configuration must fail closed.
 val googleServicesFile = file("google-services.json")
-val envApiKey = System.getenv("GOOGLE_API_KEY") ?: System.getenv("FIREBASE_API_KEY") ?: ""
-val webClientId = System.getenv("GOOGLE_WEB_CLIENT_ID")
+val envApiKey = System.getenv("GOOGLE_API_KEY")?.trim()?.takeIf { it.isNotEmpty() }
+  ?: System.getenv("FIREBASE_API_KEY")?.trim()?.takeIf { it.isNotEmpty() }
+val webClientId = System.getenv("GOOGLE_WEB_CLIENT_ID")?.trim()?.takeIf { it.isNotEmpty() }
   ?: "000000000000-ci-placeholder.apps.googleusercontent.com"
 
-if (!googleServicesFile.exists()) {
-  try {
-    googleServicesFile.writeText(
-      """
-      {
-        "project_info": {
-          "project_number": "214615316254",
-          "project_id": "gen-lang-client-0437874007",
-          "storage_bucket": "gen-lang-client-0437874007.firebasestorage.app"
-        },
-        "client": [
-          {
-            "client_info": {
-              "mobilesdk_app_id": "1:214615316254:android:629c3a20ba99e292a19b0f",
-              "android_client_info": {
-                "package_name": "com.aistudio.pharmacytracker.kbnywx"
-              }
-            },
-            "oauth_client": [
-              {
-                "client_id": "$webClientId",
-                "client_type": 3
-              }
-            ],
-            "api_key": [
-              {
-                "current_key": "$envApiKey"
-              }
-            ]
-          }
-        ],
-        "configuration_version": "1"
-      }
-      """.trimIndent()
-    )
-    logger.lifecycle("Auto-created google-services.json for CI/CD build from environment.")
-  } catch (e: Exception) {
-    logger.warn("Could not auto-create google-services.json: ${e.message}")
+fun firebaseConfigFailure(message: String): Nothing =
+  throw GradleException("FATAL: Firebase configuration invalid: $message")
+
+fun validateGoogleServicesFile(file: File) {
+  if (!file.exists() || !file.isFile) firebaseConfigFailure("app/google-services.json is missing")
+  val json = file.readText()
+  if (!json.contains("\"project_id\": \"gen-lang-client-0437874007\"") && !json.contains("\"project_id\":\"gen-lang-client-0437874007\"")) {
+    firebaseConfigFailure("unexpected Firebase project_id")
   }
-} else if (envApiKey.isNotBlank()) {
-  try {
-    val existing = googleServicesFile.readText()
-    if (existing.contains("\"current_key\": \"\"") || existing.contains("\"current_key\":\"\"")) {
-      val updated = existing.replace("\"current_key\": \"\"", "\"current_key\": \"$envApiKey\"")
-        .replace("\"current_key\":\"\"", "\"current_key\":\"$envApiKey\"")
-      googleServicesFile.writeText(updated)
-      logger.lifecycle("Injected environment API key into google-services.json.")
-    }
-  } catch (e: Exception) {
-    logger.warn("Could not inject environment API key into google-services.json: ${e.message}")
+  if (!json.contains("\"mobilesdk_app_id\": \"1:214615316254:android:629c3a20ba99e292a19b0f\"") && !json.contains("\"mobilesdk_app_id\":\"1:214615316254:android:629c3a20ba99e292a19b0f\"")) {
+    firebaseConfigFailure("expected Android Firebase app is missing")
   }
+  if (!json.contains("\"package_name\": \"com.aistudio.pharmacytracker.kbnywx\"") && !json.contains("\"package_name\":\"com.aistudio.pharmacytracker.kbnywx\"")) {
+    firebaseConfigFailure("Android package does not match CAREflux applicationId")
+  }
+  val keyMatch = Regex("\\\"current_key\\\"\\s*:\\s*\\\"([^\\\"]*)\\\"").find(json)
+  if (keyMatch?.groupValues?.getOrNull(1).isNullOrBlank()) firebaseConfigFailure("api_key.current_key is missing or empty")
 }
 
+if (!googleServicesFile.exists()) {
+  if (envApiKey == null) firebaseConfigFailure("google-services.json is absent and GOOGLE_API_KEY/FIREBASE_API_KEY was not supplied")
+  googleServicesFile.writeText(
+    """
+    {
+      "project_info": {
+        "project_number": "214615316254",
+        "project_id": "gen-lang-client-0437874007",
+        "storage_bucket": "gen-lang-client-0437874007.firebasestorage.app"
+      },
+      "client": [{
+        "client_info": {
+          "mobilesdk_app_id": "1:214615316254:android:629c3a20ba99e292a19b0f",
+          "android_client_info": { "package_name": "com.aistudio.pharmacytracker.kbnywx" }
+        },
+        "oauth_client": [{ "client_id": "$webClientId", "client_type": 3 }],
+        "api_key": [{ "current_key": "$envApiKey" }]
+      }],
+      "configuration_version": "1"
+    }
+    """.trimIndent()
+  )
+  logger.lifecycle("Created google-services.json from build-time Firebase configuration.")
+} else if (envApiKey != null) {
+  val existing = googleServicesFile.readText()
+  val hasEmptyKey = Regex("\\\"current_key\\\"\\s*:\\s*\\\"\\s*\\\"").containsMatchIn(existing)
+  if (hasEmptyKey) {
+    googleServicesFile.writeText(existing.replace(Regex("(\\\"current_key\\\"\\s*:\\s*)\\\"[^\\\"]*\\\""), "\\$1\\\"$envApiKey\\\""))
+  }
+}
+validateGoogleServicesFile(googleServicesFile)
+
 abstract class ValidateProductionSigningTask : DefaultTask() {
-  @get:Input
-  abstract val targetKeystorePath: Property<String>
-
-  @get:Input
-  abstract val hasStorePassword: Property<Boolean>
-
-  @get:Input
-  abstract val hasKeyPassword: Property<Boolean>
-
-  @TaskAction
-  fun validate() {
+  @get:Input abstract val targetKeystorePath: Property<String>
+  @get:Input abstract val hasStorePassword: Property<Boolean>
+  @get:Input abstract val hasKeyPassword: Property<Boolean>
+  @TaskAction fun validate() {
     val path = targetKeystorePath.get()
     val keystore = File(path)
-    if (!keystore.exists()) {
-      throw GradleException("FATAL: Release keystore $path not found. Production release build failed closed.")
-    }
-    if (!hasStorePassword.get() || !hasKeyPassword.get()) {
-      throw GradleException("FATAL: Production release signing credentials (STORE_PASSWORD, KEY_PASSWORD) missing. Production release build failed closed.")
-    }
+    if (!keystore.exists()) throw GradleException("FATAL: Release keystore $path not found. Production release build failed closed.")
+    if (!hasStorePassword.get() || !hasKeyPassword.get()) throw GradleException("FATAL: Production release signing credentials (STORE_PASSWORD, KEY_PASSWORD) missing. Production release build failed closed.")
     logger.lifecycle("Production release signing configuration validated successfully.")
   }
 }
@@ -198,7 +175,6 @@ abstract class ValidateProductionSigningTask : DefaultTask() {
 val ksPath = keystorePath
 val sPass = releaseStorePassword
 val kPass = releaseKeyPassword
-
 tasks.register<ValidateProductionSigningTask>("validateProductionSigning") {
   group = "verification"
   description = "Validates that production signing credentials and keystore are present and fails closed when missing."
