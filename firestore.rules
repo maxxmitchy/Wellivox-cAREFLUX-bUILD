@@ -57,8 +57,16 @@ service cloud.firestore {
     function isBranchCreator(targetBranchId) {
       return targetBranchId != null &&
         targetBranchId != "" &&
-        exists(/databases/$(database)/documents/branches/$(targetBranchId)) &&
-        get(/databases/$(database)/documents/branches/$(targetBranchId)).data.createdBy == request.auth.uid;
+        (
+          (
+            exists(/databases/$(database)/documents/branches/$(targetBranchId)) &&
+            get(/databases/$(database)/documents/branches/$(targetBranchId)).data.createdBy == request.auth.uid
+          ) ||
+          (
+            existsAfter(/databases/$(database)/documents/branches/$(targetBranchId)) &&
+            getAfter(/databases/$(database)/documents/branches/$(targetBranchId)).data.createdBy == request.auth.uid
+          )
+        );
     }
 
     function isBranchManager(targetBranchId) {
@@ -529,7 +537,7 @@ service cloud.firestore {
       allow read: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
       allow create: if isAuth() && (isAdmin() || (getBranchId() != null && request.resource.data.branchId == getBranchId()));
       allow update: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId() && request.resource.data.branchId == resource.data.branchId));
-      allow delete: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
+      allow delete: if isAuth() && (getBranchId() != null && resource.data.branchId == getBranchId());
     }
 
     match /branch_operation_tasks/{docId} {
@@ -543,12 +551,12 @@ service cloud.firestore {
       allow read: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
       allow create: if isAuth() && (isAdmin() || (getBranchId() != null && request.resource.data.branchId == getBranchId()));
       allow update: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId() && request.resource.data.branchId == resource.data.branchId));
-      allow delete: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
+      allow delete: if isAuth() && (getBranchId() != null && resource.data.branchId == getBranchId());
     }
 
     match /branch_outbound_logs/{docId} {
       allow read: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
-      allow create: if isAuth() && (isAdmin() || (getBranchId() != null && request.resource.data.branchId == getBranchId()));
+      allow create: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
       allow update: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId() && request.resource.data.branchId == resource.data.branchId));
       allow delete: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
     }
