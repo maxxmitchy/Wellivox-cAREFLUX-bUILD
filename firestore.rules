@@ -57,8 +57,16 @@ service cloud.firestore {
     function isBranchCreator(targetBranchId) {
       return targetBranchId != null &&
         targetBranchId != "" &&
-        exists(/databases/$(database)/documents/branches/$(targetBranchId)) &&
-        get(/databases/$(database)/documents/branches/$(targetBranchId)).data.createdBy == request.auth.uid;
+        (
+          (
+            exists(/databases/$(database)/documents/branches/$(targetBranchId)) &&
+            get(/databases/$(database)/documents/branches/$(targetBranchId)).data.createdBy == request.auth.uid
+          ) ||
+          (
+            existsAfter(/databases/$(database)/documents/branches/$(targetBranchId)) &&
+            getAfter(/databases/$(database)/documents/branches/$(targetBranchId)).data.createdBy == request.auth.uid
+          )
+        );
     }
 
     function isBranchManager(targetBranchId) {
