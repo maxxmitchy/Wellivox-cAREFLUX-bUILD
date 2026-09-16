@@ -5,12 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.*
 import com.example.data.communication.CommunicationDraftItem
 import com.example.data.communication.CommunicationStatus
-import com.example.ui.OpportunityCategory
-import com.example.ui.OpportunityType
-import com.example.ui.PharmacyOpportunity
-import com.example.ui.PharmacyViewModel
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import com.example.ui.*
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -25,32 +20,29 @@ class CustomerEngagementWorkspaceTest {
 
     private lateinit var viewModel: PharmacyViewModel
     private val branchA = "BRANCH_LAGOS_01"
+    private val branchB = "BRANCH_ABUJA_02"
     private val pharmacistUid = "USR_PHARMACIST_01"
 
     @Before
     fun setUp() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         viewModel = PharmacyViewModel(app)
-        viewModel.setActiveBranchId(branchA)
-        viewModel.setCurrentUserUid(pharmacistUid)
+        viewModel.setActiveBranchIdForTesting(branchA)
+        viewModel.setCurrentUserUidForTesting(pharmacistUid)
     }
 
     @Test
     fun testEmptyDataGeneratesHonestZeroOpportunities() {
-        // Given empty database (no inventory, customers, or customer medications)
-        val emptyInventory = emptyList<InventoryItem>()
-        val emptyCustomers = emptyList<Customer>()
-        val emptyMeds = emptyList<CustomerMedication>()
+        // Given empty database (no inventory, batches, customers, or customer medications)
+        val opportunities = generatePharmacyOpportunities(
+            inventory = emptyList(),
+            batches = emptyList(),
+            customers = emptyList(),
+            customerMeds = emptyList()
+        )
 
         // No opportunities must be injected or mocked
-        val list = mutableListOf<PharmacyOpportunity>()
-        val timeNow = System.currentTimeMillis()
-        val oneDayMs = 24L * 60 * 60 * 1000L
-        val sevenDaysMs = 7L * oneDayMs
-
-        val dueMedications = emptyMeds.filter { it.nextRefillDate in 1L..(timeNow + sevenDaysMs) }
-        assertTrue("No refill due meds should be found", dueMedications.isEmpty())
-        assertTrue("Opportunity list must remain completely empty with no fallback mock records", list.isEmpty())
+        assertTrue("Opportunity list must remain completely empty with no fallback mock records", opportunities.isEmpty())
     }
 
     @Test
@@ -85,44 +77,254 @@ class CustomerEngagementWorkspaceTest {
             branchId = branchA
         )
 
-        val customerMeds = listOf(med)
-        val customers = listOf(duePatient)
-        val inventory = listOf(item)
-
-        // Opportunity derivation
-        val dueMedications = customerMeds.filter { it.nextRefillDate in 1L..(timeNow + (7L * 24 * 60 * 60 * 1000L)) }
-        assertEquals(1, dueMedications.size)
-
-        val repMed = dueMedications.first()
-        val matchedItem = inventory.find { it.id == repMed.inventoryItemId }!!
-        val targetedPatients = customers.filter { it.id == repMed.customerId }
-        assertEquals(1, targetedPatients.size)
-
-        val opportunity = PharmacyOpportunity(
-            id = "refill_${repMed.medicationName}_${repMed.id}",
-            title = "Refill Due: ${repMed.medicationName}",
-            category = OpportunityCategory.PATIENT,
-            type = OpportunityType.REFILL_DUE,
-            triggerReason = "Refill schedule indicates 1 patient(s) due or overdue for medication continuation.",
-            clinicalOrOperationalImpact = "Continuous pharmacotherapy prevents lapse in chronic illness control.",
-            affectedWho = "1 patient(s) taking ${repMed.medicationName}",
-            affectedItem = matchedItem,
-            affectedCustomers = targetedPatients,
-            timingLabel = "Due in 2d",
-            recommendedAction = "Review prescription adherence and stage refill advisory for pharmacist approval.",
-            defaultTemplate = "Hello [Name], this is Careflux Pharmacy regarding your medication ${matchedItem.name}.",
-            recommendedChannel = "SMS",
-            estimatedValue = 3500.0,
-            estimatedValueLabel = "Estimated opportunity value",
-            priorityScore = 96,
-            requiresCommunication = true
+        // Opportunity derivation via real production engine
+        val opportunities = generatePharmacyOpportunities(
+            inventory = listOf(item),
+            batches = emptyList(),
+            customers = listOf(duePatient),
+            customerMeds = listOf(med),
+            currentTimeMs = timeNow
         )
+
+        val refillOpps = opportunities.filter { it.type == OpportunityType.REFILL_DUE }
+        assertEquals(1, refillOpps.size)
+        val opportunity = refillOpps.first()
 
         assertEquals(OpportunityCategory.PATIENT, opportunity.category)
         assertEquals(OpportunityType.REFILL_DUE, opportunity.type)
         assertEquals(3500.0, opportunity.estimatedValue!!, 0.01)
         assertEquals("Estimated opportunity value", opportunity.estimatedValueLabel)
         assertTrue(opportunity.requiresCommunication)
+        assertEquals(1, opportunity.affectedCustomers.size)
+        assertEquals("Amina Bello", opportunity.affectedCustomers.first().name)
+    }
+
+    @Test
+    fun testTrueBatchLevelNearExpiryDetection() {
+        val timeNow = System.currentTimeMillis()
+        val oneDayMs = 24L * 60 * 60 * 1000L
+
+        val item = InventoryItem(
+            id = 10,
+            name = "Metformin 500mg",
+            dosage = "500mg",
+            stockQuantity = 100,
+            minRequiredStock = 20,
+            category = "Diabetes",
+            price = 2000.0,
+            branchId = branchA
+        )
+
+        // Batch 1: Expiring in 20 days (30 units)
+        val nearExpiryBatch = InventoryBatch(
+            id = 101,
+            inventoryItemId = 10,
+            batchNumber = "BN-2026-X1",
+            stockQuantity = 30,
+            expiryDate = timeNow + (20L * oneDayMs),
+            status = BatchStatus.ACTIVE
+        )
+
+        // Batch 2: Expiring in 300 days (70 units) - safe
+        val safeBatch = InventoryBatch(
+            id = 102,
+            inventoryItemId = 10,
+            batchNumber = "BN-2027-Y2",
+            stockQuantity = 70,
+            expiryDate = timeNow + (300L * oneDayMs),
+            status = BatchStatus.ACTIVE
+        )
+
+        val opportunities = generatePharmacyOpportunities(
+            inventory = listOf(item),
+            batches = listOf(nearExpiryBatch, safeBatch),
+            customers = emptyList(),
+            customerMeds = emptyList(),
+            currentTimeMs = timeNow
+        )
+
+        val expiryOpp = opportunities.find { it.type == OpportunityType.NEAR_EXPIRY }
+        assertNotNull("Near expiry opportunity must be detected based on batch data", expiryOpp)
+        assertEquals(OpportunityCategory.INVENTORY, expiryOpp!!.category)
+        // Value at risk should be based on expiring batch units (30 units * 2000.0 = 60,000.0)
+        assertEquals(60000.0, expiryOpp.estimatedValue!!, 0.01)
+        assertTrue(expiryOpp.triggerReason.contains("30 units"))
+        assertTrue(expiryOpp.triggerReason.contains("BN-2026-X1"))
+    }
+
+    @Test
+    fun testStockoutRiskIncludesZeroStockQuantity() {
+        val timeNow = System.currentTimeMillis()
+        val itemOutOfStock = InventoryItem(
+            id = 50,
+            name = "Insulin Glargine",
+            dosage = "100IU/ml",
+            stockQuantity = 0,
+            minRequiredStock = 10,
+            category = "Diabetes",
+            price = 12000.0,
+            branchId = branchA
+        )
+
+        val activePatient = Customer(
+            id = 105,
+            name = "Chidi Obi",
+            phoneNumber = "+2348022334455",
+            consentSmsRefills = true,
+            branchId = branchA
+        )
+
+        val med = CustomerMedication(
+            id = 20,
+            customerId = 105,
+            inventoryItemId = 50,
+            medicationName = "Insulin Glargine",
+            customDosage = "100IU/ml",
+            cost = 12000.0,
+            cycleDays = 30,
+            nextRefillDate = timeNow + (5L * 24 * 60 * 60 * 1000L),
+            branchId = branchA
+        )
+
+        val opportunities = generatePharmacyOpportunities(
+            inventory = listOf(itemOutOfStock),
+            batches = emptyList(),
+            customers = listOf(activePatient),
+            customerMeds = listOf(med),
+            currentTimeMs = timeNow
+        )
+
+        val stockoutOpp = opportunities.find { it.type == OpportunityType.STOCKOUT_RISK }
+        assertNotNull("Zero stock items must trigger STOCKOUT_RISK opportunity", stockoutOpp)
+        assertEquals("Stockout (0 units)", stockoutOpp!!.timingLabel)
+        assertTrue(stockoutOpp.triggerReason.contains("Zero balance"))
+        assertEquals(1, stockoutOpp.affectedCustomers.size)
+        assertTrue(stockoutOpp.requiresCommunication)
+    }
+
+    @Test
+    fun testRestockDetectionRequiresActualRecentReplenishment() {
+        val timeNow = System.currentTimeMillis()
+        val oneDayMs = 24L * 60 * 60 * 1000L
+
+        val customer = Customer(
+            id = 106,
+            name = "Zainab Ahmed",
+            phoneNumber = "+2348077665544",
+            consentSmsRefills = true,
+            branchId = branchA
+        )
+
+        val med = CustomerMedication(
+            id = 21,
+            customerId = 106,
+            inventoryItemId = 60,
+            medicationName = "Artemether/Lumefantrine",
+            customDosage = "20/120mg",
+            cost = 2500.0,
+            cycleDays = 30,
+            nextRefillDate = timeNow - (5L * oneDayMs),
+            branchId = branchA
+        )
+
+        // Case A: High stock but updated 100 days ago (no recent replenishment event)
+        val oldStockItem = InventoryItem(
+            id = 60,
+            name = "Artemether/Lumefantrine",
+            dosage = "20/120mg",
+            stockQuantity = 50,
+            minRequiredStock = 10,
+            category = "Antimalarial",
+            price = 2500.0,
+            lastUpdated = timeNow - (100L * oneDayMs),
+            branchId = branchA
+        )
+
+        val oppsWithoutRecentRestock = generatePharmacyOpportunities(
+            inventory = listOf(oldStockItem),
+            batches = emptyList(),
+            customers = listOf(customer),
+            customerMeds = listOf(med),
+            currentTimeMs = timeNow
+        )
+
+        val restockOppOld = oppsWithoutRecentRestock.find { it.type == OpportunityType.MEDICATION_RESTOCKED }
+        assertNull("High stock without recent receipt must NOT generate restock opportunity", restockOppOld)
+
+        // Case B: Stock with recent batch receipt (2 days ago)
+        val recentBatch = InventoryBatch(
+            id = 103,
+            inventoryItemId = 60,
+            batchNumber = "BN-RESTOCK-01",
+            stockQuantity = 50,
+            expiryDate = timeNow + (200L * oneDayMs),
+            dateReceived = timeNow - (2L * oneDayMs),
+            status = BatchStatus.ACTIVE,
+            branchId = branchA
+        )
+
+        val oppsWithRecentRestock = generatePharmacyOpportunities(
+            inventory = listOf(oldStockItem),
+            batches = listOf(recentBatch),
+            customers = listOf(customer),
+            customerMeds = listOf(med),
+            currentTimeMs = timeNow
+        )
+
+        val restockOppRecent = oppsWithRecentRestock.find { it.type == OpportunityType.MEDICATION_RESTOCKED }
+        assertNotNull("Actual recent replenishment must generate restock opportunity", restockOppRecent)
+        assertEquals(1, restockOppRecent!!.affectedCustomers.size)
+    }
+
+    @Test
+    fun testBranchSafetyPreventsCrossBranchOpportunityLeaks() {
+        val timeNow = System.currentTimeMillis()
+
+        // Inventory belongs to Branch A
+        val itemBranchA = InventoryItem(
+            id = 70,
+            name = "Losartan 50mg",
+            dosage = "50mg",
+            stockQuantity = 0,
+            minRequiredStock = 10,
+            category = "Cardiovascular",
+            price = 4000.0,
+            branchId = branchA
+        )
+
+        // Patient belongs to Branch B
+        val customerBranchB = Customer(
+            id = 107,
+            name = "Ibrahim Musa",
+            phoneNumber = "+2348088990011",
+            branchId = branchB
+        )
+
+        val medBranchB = CustomerMedication(
+            id = 22,
+            customerId = 107,
+            inventoryItemId = 70,
+            medicationName = "Losartan 50mg",
+            customDosage = "50mg",
+            cost = 4000.0,
+            cycleDays = 30,
+            nextRefillDate = timeNow + (2L * 24 * 60 * 60 * 1000L),
+            branchId = branchB
+        )
+
+        val opportunities = generatePharmacyOpportunities(
+            inventory = listOf(itemBranchA),
+            batches = emptyList(),
+            customers = listOf(customerBranchB),
+            customerMeds = listOf(medBranchB),
+            currentTimeMs = timeNow
+        )
+
+        // Branch B customer must NOT be linked to Branch A opportunity
+        val opp = opportunities.find { it.affectedItem.id == 70 }
+        if (opp != null) {
+            assertTrue("Cross-branch patient must not be included in affected customers", opp.affectedCustomers.isEmpty())
+        }
     }
 
     @Test
@@ -181,30 +383,19 @@ class CustomerEngagementWorkspaceTest {
         val excessUnits = overstockItem.stockQuantity - overstockItem.minRequiredStock
         val excessValue = excessUnits * overstockItem.price
 
-        val opportunity = PharmacyOpportunity(
-            id = "overstock_${overstockItem.id}",
-            title = "Overstock Surplus: ${overstockItem.name}",
-            category = OpportunityCategory.INVENTORY,
-            type = OpportunityType.OVERSTOCK_SURPLUS,
-            triggerReason = "Holding ${overstockItem.stockQuantity} units (${excessUnits} units above reorder threshold).",
-            clinicalOrOperationalImpact = "Excess holding ties up operational working capital.",
-            affectedWho = "Pharmacy operational capital",
-            affectedItem = overstockItem,
-            affectedCustomers = emptyList(),
-            timingLabel = "Surplus: ${overstockItem.stockQuantity} units",
-            recommendedAction = "Review reorder minimums or adjust dispensing prioritization for chronic care.",
-            defaultTemplate = "",
-            recommendedChannel = "SMS",
-            estimatedValue = excessValue,
-            estimatedValueLabel = "Estimated surplus capital",
-            priorityScore = 45,
-            requiresCommunication = false // Inventory action, not communication campaign!
+        val opportunities = generatePharmacyOpportunities(
+            inventory = listOf(overstockItem),
+            batches = emptyList(),
+            customers = emptyList(),
+            customerMeds = emptyList()
         )
 
-        assertEquals(OpportunityCategory.INVENTORY, opportunity.category)
+        val opportunity = opportunities.find { it.type == OpportunityType.OVERSTOCK_SURPLUS }
+        assertNotNull("Overstock opportunity should be generated", opportunity)
+        assertEquals(OpportunityCategory.INVENTORY, opportunity!!.category)
         assertFalse("Inventory overstock surplus must not require customer communication by default", opportunity.requiresCommunication)
         assertTrue(opportunity.affectedCustomers.isEmpty())
-        assertEquals(90000.0, opportunity.estimatedValue!!, 0.01)
+        assertEquals(excessValue, opportunity.estimatedValue!!, 0.01)
         assertEquals("Estimated surplus capital", opportunity.estimatedValueLabel)
     }
 
@@ -237,3 +428,4 @@ class CustomerEngagementWorkspaceTest {
         assertTrue("Customer 302 must have care plan consent for WhatsApp", customerWithWhatsAppCare.consentPrescriptionTracking)
     }
 }
+

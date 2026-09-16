@@ -93,6 +93,7 @@ fun CustomerEngagementTab(
 
     // Collect authoritative state from ViewModel
     val inventory by viewModel.inventoryItems.collectAsStateWithLifecycle()
+    val batches by viewModel.inventoryBatches.collectAsStateWithLifecycle()
     val customers by viewModel.customers.collectAsStateWithLifecycle()
     val customerMeds by viewModel.customerMedications.collectAsStateWithLifecycle()
     val smsLogs by viewModel.smsLogs.collectAsStateWithLifecycle()
@@ -112,260 +113,15 @@ fun CustomerEngagementTab(
     val formatPrice: (Double) -> String = { "₦%,.2f".format(it) }
 
     // --- REAL-DATA OPPORTUNITY LOGIC ENGINE ---
-    // Purely derived from real inventory, customer records, and customer medication profiles.
+    // Purely derived from real inventory, batches, customer records, and customer medication profiles.
     // Absolutely NO mock records or fabricated conversions.
-    val opportunities = remember(inventory, customers, customerMeds) {
-        val list = mutableListOf<PharmacyOpportunity>()
-        val timeNow = System.currentTimeMillis()
-        val oneDayMs = 24L * 60 * 60 * 1000L
-        val sevenDaysMs = 7L * oneDayMs
-        val ninetyDaysMs = 90L * oneDayMs
-
-        // -------------------------------------------------------------
-        // PATIENT OPPORTUNITIES: Refill Due & Overdue Refills
-        // -------------------------------------------------------------
-        val dueMedications = customerMeds.filter { med ->
-            med.nextRefillDate in 1L..(timeNow + sevenDaysMs)
-        }
-
-        // Group by medication name or inventory item
-        val dueByMedName = dueMedications.groupBy { it.medicationName.trim().lowercase(Locale.ROOT) }
-        dueByMedName.forEach { (normName, medsGroup) ->
-            val repMed = medsGroup.first()
-            val matchedItem = inventory.find {
-                it.id == repMed.inventoryItemId || it.name.trim().equals(normName, ignoreCase = true)
-            } ?: InventoryItem(
-                name = repMed.medicationName,
-                dosage = repMed.customDosage,
-                stockQuantity = 0,
-                minRequiredStock = 5,
-                category = "Prescription Refill",
-                price = repMed.cost
-            )
-
-            val patientIds = medsGroup.map { it.customerId }.distinct()
-            val targetedPatients = customers.filter { patientIds.contains(it.id) }
-
-            if (targetedPatients.isNotEmpty()) {
-                val isOverdue = medsGroup.any { it.nextRefillDate < timeNow }
-                val earliestDate = medsGroup.minOf { it.nextRefillDate }
-                val timing = if (earliestDate < timeNow) {
-                    val daysOver = ((timeNow - earliestDate) / oneDayMs).coerceAtLeast(1)
-                    "Overdue by ${daysOver}d"
-                } else {
-                    val daysDue = ((earliestDate - timeNow) / oneDayMs).coerceAtLeast(0)
-                    if (daysDue == 0L) "Due today" else "Due in ${daysDue}d"
-                }
-
-                val type = if (isOverdue) OpportunityType.OVERDUE_REFILL else OpportunityType.REFILL_DUE
-                val title = if (isOverdue) "Overdue Refill: ${repMed.medicationName}" else "Refill Due: ${repMed.medicationName}"
-                val estRevenue = targetedPatients.sumOf { p ->
-                    medsGroup.find { it.customerId == p.id }?.cost ?: matchedItem.price
-                }
-
-                list.add(
-                    PharmacyOpportunity(
-                        id = "refill_${normName}_${repMed.id}",
-                        title = title,
-                        category = OpportunityCategory.PATIENT,
-                        type = type,
-                        triggerReason = "Refill schedule indicates ${targetedPatients.size} patient(s) due or overdue for medication continuation.",
-                        clinicalOrOperationalImpact = "Continuous pharmacotherapy prevents lapse in chronic illness control and reduces complication risks.",
-                        affectedWho = "${targetedPatients.size} patient(s) taking ${repMed.medicationName}",
-                        affectedItem = matchedItem,
-                        affectedCustomers = targetedPatients,
-                        timingLabel = timing,
-                        recommendedAction = "Review prescription adherence and stage refill advisory for pharmacist approval.",
-                        defaultTemplate = "Hello [Name], this is Careflux Pharmacy regarding your medication ${matchedItem.name} (${matchedItem.dosage}). Please contact us or visit to review your refill schedule.",
-                        recommendedChannel = "SMS",
-                        estimatedValue = if (estRevenue > 0.0) estRevenue else null,
-                        estimatedValueLabel = "Estimated opportunity value",
-                        priorityScore = 95 + (if (isOverdue) 10 else 0) + targetedPatients.size,
-                        requiresCommunication = true
-                    )
-                )
-            }
-        }
-
-        // -------------------------------------------------------------
-        // PATIENT OPPORTUNITIES: Medication Restocked for Waiting Patients
-        // -------------------------------------------------------------
-        val restockedItems = inventory.filter {
-            !it.isLowStock && it.stockQuantity > (it.minRequiredStock + 5) && it.totalSoldQuantity > 0
-        }
-        restockedItems.forEach { item ->
-            val waitingPatients = customerMeds
-                .filter { it.inventoryItemId == item.id || it.medicationName.contains(item.name, ignoreCase = true) }
-                .map { it.customerId }
-                .distinct()
-
-            val targets = customers.filter { waitingPatients.contains(it.id) }
-            if (targets.isNotEmpty()) {
-                list.add(
-                    PharmacyOpportunity(
-                        id = "restock_${item.id}",
-                        title = "Restock Availability: ${item.name}",
-                        category = OpportunityCategory.PATIENT,
-                        type = OpportunityType.MEDICATION_RESTOCKED,
-                        triggerReason = "${item.name} stock has been replenished (${item.stockQuantity} units available).",
-                        clinicalOrOperationalImpact = "Patients awaiting supply can now resume or refill their prescribed treatments.",
-                        affectedWho = "${targets.size} registered patient(s) prescribed this medication",
-                        affectedItem = item,
-                        affectedCustomers = targets,
-                        timingLabel = "In Stock (${item.stockQuantity} units)",
-                        recommendedAction = "Stage restock notification for pharmacist review to prompt timely collection.",
-                        defaultTemplate = "Hello [Name], your prescribed medication ${item.name} (${item.dosage}) is back in stock at Careflux Pharmacy. Contact us to reserve your pickup.",
-                        recommendedChannel = "SMS",
-                        estimatedValue = if (item.price > 0.0) targets.size * item.price else null,
-                        estimatedValueLabel = "Estimated opportunity value",
-                        priorityScore = 85 + targets.size,
-                        requiresCommunication = true
-                    )
-                )
-            }
-        }
-
-        // -------------------------------------------------------------
-        // INVENTORY OPPORTUNITIES: Near-Expiry Risk
-        // -------------------------------------------------------------
-        val nearExpiryItems = inventory.filter {
-            it.expiryDate in 1L..(timeNow + ninetyDaysMs) && it.stockQuantity > 0
-        }
-        nearExpiryItems.forEach { item ->
-            val daysRemaining = ((item.expiryDate - timeNow) / oneDayMs).coerceAtLeast(1)
-            // Identify if any registered patients take this or medications in this therapeutic category
-            val relevantPatients = customers.filter { cust ->
-                customerMeds.any { med ->
-                    med.customerId == cust.id &&
-                    (med.inventoryItemId == item.id || med.medicationName.contains(item.name, ignoreCase = true))
-                }
-            }
-
-            val valueAtRisk = item.stockQuantity * item.price
-            list.add(
-                PharmacyOpportunity(
-                    id = "expiry_${item.id}",
-                    title = "Near Expiry: ${item.name} ${item.dosage}",
-                    category = OpportunityCategory.INVENTORY,
-                    type = OpportunityType.NEAR_EXPIRY,
-                    triggerReason = "${item.stockQuantity} units approaching expiration in $daysRemaining days (Batch: ${item.batchNumber.ifBlank { "N/A" }}).",
-                    clinicalOrOperationalImpact = "Unused stock risks expiration, resulting in clinical write-off and financial loss.",
-                    affectedWho = "Pharmacy inventory (${item.stockQuantity} units) and ${relevantPatients.size} patient(s) in profile",
-                    affectedItem = item,
-                    affectedCustomers = relevantPatients,
-                    timingLabel = "Expires in ${daysRemaining}d",
-                    recommendedAction = if (relevantPatients.isNotEmpty()) {
-                        "Stage adherence advisory to active patients or prioritize FEFO dispensing at the counter."
-                    } else {
-                        "Enforce FEFO dispensing at POS or arrange supplier return/credit where eligible."
-                    },
-                    defaultTemplate = "Hello [Name], care check-in from Careflux Pharmacy regarding your maintenance ${item.name} (${item.dosage}). Please consult our pharmacist regarding your current therapy schedule.",
-                    recommendedChannel = "SMS",
-                    estimatedValue = if (valueAtRisk > 0.0) valueAtRisk else null,
-                    estimatedValueLabel = "Estimated stock value at risk",
-                    priorityScore = (90 - daysRemaining.toInt()).coerceAtLeast(30),
-                    requiresCommunication = relevantPatients.isNotEmpty()
-                )
-            )
-        }
-
-        // -------------------------------------------------------------
-        // INVENTORY OPPORTUNITIES: Stockout Continuity Risk (Low Stock)
-        // -------------------------------------------------------------
-        val lowStockItems = inventory.filter { it.isLowStock && it.stockQuantity in 1..it.minRequiredStock }
-        lowStockItems.forEach { item ->
-            val activePatients = customers.filter { cust ->
-                customerMeds.any { it.customerId == cust.id && (it.inventoryItemId == item.id || it.medicationName.contains(item.name, ignoreCase = true)) }
-            }
-
-            list.add(
-                PharmacyOpportunity(
-                    id = "lowstock_${item.id}",
-                    title = "Stockout Risk: ${item.name}",
-                    category = OpportunityCategory.INVENTORY,
-                    type = OpportunityType.STOCKOUT_RISK,
-                    triggerReason = "Critically low balance: ${item.stockQuantity} units left (reorder minimum: ${item.minRequiredStock}).",
-                    clinicalOrOperationalImpact = "Imminent stockout will prevent fulfilling prescriptions for active patients.",
-                    affectedWho = "${activePatients.size} patient(s) on active regimen and pharmacy reserve",
-                    affectedItem = item,
-                    affectedCustomers = activePatients,
-                    timingLabel = "Critical: ${item.stockQuantity} units",
-                    recommendedAction = "Place reorder with distributor and notify affected patients for timely reserve.",
-                    defaultTemplate = "Hello [Name], your maintenance medication ${item.name} currently has limited stock at Careflux Pharmacy. Contact us if you need your refill reserved.",
-                    recommendedChannel = "SMS",
-                    estimatedValue = if (activePatients.isNotEmpty() && item.price > 0.0) activePatients.size * item.price else null,
-                    estimatedValueLabel = "Estimated opportunity value",
-                    priorityScore = 92,
-                    requiresCommunication = activePatients.isNotEmpty()
-                )
-            )
-        }
-
-        // -------------------------------------------------------------
-        // INVENTORY OPPORTUNITIES: Overstock Working Capital Surplus
-        // -------------------------------------------------------------
-        val overstockItems = inventory.filter {
-            it.stockQuantity > (it.minRequiredStock * 3) && it.stockQuantity > 30 && it.minRequiredStock > 0
-        }
-        overstockItems.take(5).forEach { item ->
-            val excessUnits = item.stockQuantity - item.minRequiredStock
-            val excessValue = excessUnits * item.price
-            list.add(
-                PharmacyOpportunity(
-                    id = "overstock_${item.id}",
-                    title = "Overstock Surplus: ${item.name}",
-                    category = OpportunityCategory.INVENTORY,
-                    type = OpportunityType.OVERSTOCK_SURPLUS,
-                    triggerReason = "Holding ${item.stockQuantity} units (${excessUnits} units above reorder threshold).",
-                    clinicalOrOperationalImpact = "Excess holding ties up operational working capital and elevates shelf-life exposure.",
-                    affectedWho = "Pharmacy operational capital",
-                    affectedItem = item,
-                    affectedCustomers = emptyList(),
-                    timingLabel = "Surplus: ${item.stockQuantity} units",
-                    recommendedAction = "Review reorder minimums or adjust dispensing prioritization for chronic care.",
-                    defaultTemplate = "",
-                    recommendedChannel = "SMS",
-                    estimatedValue = if (excessValue > 0.0) excessValue else null,
-                    estimatedValueLabel = "Estimated surplus capital",
-                    priorityScore = 45,
-                    requiresCommunication = false
-                )
-            )
-        }
-
-        // -------------------------------------------------------------
-        // INVENTORY OPPORTUNITIES: Dormant / Slow-Moving Inventory
-        // -------------------------------------------------------------
-        val dormantItems = inventory.filter {
-            it.totalSoldQuantity == 0 && it.stockQuantity > 15 && it.lastSoldDate == 0L
-        }
-        dormantItems.take(5).forEach { item ->
-            val tiedCapital = item.stockQuantity * item.price
-            list.add(
-                PharmacyOpportunity(
-                    id = "dormant_${item.id}",
-                    title = "Dormant Inventory: ${item.name}",
-                    category = OpportunityCategory.INVENTORY,
-                    type = OpportunityType.SLOW_MOVING,
-                    triggerReason = "Zero dispensations recorded with ${item.stockQuantity} units sitting in stock.",
-                    clinicalOrOperationalImpact = "Stagnant inventory risks expiration without benefiting patient community.",
-                    affectedWho = "Pharmacy stock movement",
-                    affectedItem = item,
-                    affectedCustomers = emptyList(),
-                    timingLabel = "0 dispensations",
-                    recommendedAction = "Review formulary suitability or consult prescribing clinicians regarding availability.",
-                    defaultTemplate = "",
-                    recommendedChannel = "SMS",
-                    estimatedValue = if (tiedCapital > 0.0) tiedCapital else null,
-                    estimatedValueLabel = "Estimated capital tied up",
-                    priorityScore = 40,
-                    requiresCommunication = false
-                )
-            )
-        }
-
-        // Note: Honest empty state! If database has no qualifying signals, do NOT inject mock objects.
-        list.sortedByDescending { it.priorityScore }
+    val opportunities = remember(inventory, batches, customers, customerMeds) {
+        generatePharmacyOpportunities(
+            inventory = inventory,
+            batches = batches,
+            customers = customers,
+            customerMeds = customerMeds
+        )
     }
 
     // Filter by category and search query
@@ -1652,3 +1408,369 @@ fun SmsLogListItem(log: OutboundSmsLog) {
         }
     }
 }
+
+/**
+ * Pure, deterministic domain function for generating pharmacy engagement opportunities.
+ * Strictly branch-safe and backed by real database models (no synthetic fallbacks or mock data).
+ */
+fun generatePharmacyOpportunities(
+    inventory: List<InventoryItem>,
+    batches: List<InventoryBatch> = emptyList(),
+    customers: List<Customer>,
+    customerMeds: List<CustomerMedication>,
+    currentTimeMs: Long = System.currentTimeMillis()
+): List<PharmacyOpportunity> {
+    val list = mutableListOf<PharmacyOpportunity>()
+    val oneDayMs = 24L * 60 * 60 * 1000L
+    val sevenDaysMs = 7L * oneDayMs
+    val ninetyDaysMs = 90L * oneDayMs
+
+    // Index inventory by ID for branch-safe lookup
+    val inventoryById = inventory.associateBy { it.id }
+    val activeBatches = batches.filter { it.status == BatchStatus.ACTIVE && it.stockQuantity > 0 }
+
+    // -------------------------------------------------------------
+    // PATIENT OPPORTUNITIES: Refill Due & Overdue Refills
+    // -------------------------------------------------------------
+    val dueMedications = customerMeds.filter { med ->
+        med.nextRefillDate in 1L..(currentTimeMs + sevenDaysMs)
+    }
+
+    // Group by inventoryItemId if available, or normalized medication name
+    val dueByMedKey = dueMedications.groupBy { med ->
+        if (med.inventoryItemId > 0) "item_${med.inventoryItemId}" else "name_${med.medicationName.trim().lowercase(Locale.ROOT)}"
+    }
+
+    dueByMedKey.forEach { (_, medsGroup) ->
+        val repMed = medsGroup.first()
+
+        // Branch-safe matching: require exact branch alignment if item exists
+        val matchedItem = inventoryById[repMed.inventoryItemId]
+            ?: inventory.find {
+                it.name.trim().equals(repMed.medicationName.trim(), ignoreCase = true) &&
+                (repMed.branchId.isBlank() || it.branchId.isBlank() || it.branchId == repMed.branchId)
+            }
+
+        // Truthful constraint: Only generate opportunity if real matched inventory item exists in the pharmacy catalog
+        if (matchedItem != null) {
+            val patientIds = medsGroup.map { it.customerId }.distinct()
+            val targetedPatients = customers.filter { patient ->
+                patientIds.contains(patient.id) &&
+                (matchedItem.branchId.isBlank() || patient.branchId.isBlank() || patient.branchId == matchedItem.branchId)
+            }
+
+            if (targetedPatients.isNotEmpty()) {
+                val isOverdue = medsGroup.any { it.nextRefillDate < currentTimeMs }
+                val earliestDate = medsGroup.minOf { it.nextRefillDate }
+                val timing = if (earliestDate < currentTimeMs) {
+                    val daysOver = ((currentTimeMs - earliestDate) / oneDayMs).coerceAtLeast(1)
+                    "Overdue by ${daysOver}d"
+                } else {
+                    val daysDue = ((earliestDate - currentTimeMs) / oneDayMs).coerceAtLeast(0)
+                    if (daysDue == 0L) "Due today" else "Due in ${daysDue}d"
+                }
+
+                val type = if (isOverdue) OpportunityType.OVERDUE_REFILL else OpportunityType.REFILL_DUE
+                val title = if (isOverdue) "Overdue Refill: ${matchedItem.name}" else "Refill Due: ${matchedItem.name}"
+                val estRevenue = targetedPatients.sumOf { p ->
+                    medsGroup.find { it.customerId == p.id }?.cost?.takeIf { it > 0.0 } ?: matchedItem.price
+                }
+
+                list.add(
+                    PharmacyOpportunity(
+                        id = "refill_${matchedItem.id}_${repMed.id}",
+                        title = title,
+                        category = OpportunityCategory.PATIENT,
+                        type = type,
+                        triggerReason = "Refill schedule indicates ${targetedPatients.size} patient(s) due or overdue for medication continuation.",
+                        clinicalOrOperationalImpact = "Continuous pharmacotherapy prevents lapse in chronic illness control and reduces complication risks.",
+                        affectedWho = "${targetedPatients.size} patient(s) taking ${matchedItem.name}",
+                        affectedItem = matchedItem,
+                        affectedCustomers = targetedPatients,
+                        timingLabel = timing,
+                        recommendedAction = "Review prescription adherence and stage refill advisory for pharmacist approval.",
+                        defaultTemplate = "Hello [Name], this is Careflux Pharmacy regarding your medication ${matchedItem.name} (${matchedItem.dosage}). Please contact us or visit to review your refill schedule.",
+                        recommendedChannel = "SMS",
+                        estimatedValue = if (estRevenue > 0.0) estRevenue else null,
+                        estimatedValueLabel = "Estimated opportunity value",
+                        priorityScore = 95 + (if (isOverdue) 10 else 0) + targetedPatients.size,
+                        requiresCommunication = true
+                    )
+                )
+            }
+        }
+    }
+
+    // -------------------------------------------------------------
+    // PATIENT OPPORTUNITIES: Medication Restocked for Waiting Patients
+    // Strictly truthful: require actual replenishment evidence (receivedAt > 0 or dateReceived within 30 days)
+    // -------------------------------------------------------------
+    val thirtyDaysAgoMs = currentTimeMs - (30L * oneDayMs)
+    val restockedItems = inventory.filter { item ->
+        val hasStock = !item.isLowStock && item.stockQuantity > item.minRequiredStock && item.stockQuantity > 0
+        if (!hasStock) return@filter false
+
+        // Check if active batches reflect recent receipt (or item's recent update if batches not tracked)
+        val batchRecentReceipt = activeBatches.any { b ->
+            b.inventoryItemId == item.id && (
+                (b.receivedAt in (thirtyDaysAgoMs + 1)..currentTimeMs) ||
+                (b.dateReceived in (thirtyDaysAgoMs + 1)..currentTimeMs)
+            )
+        }
+
+        val itemRecentReceipt = activeBatches.none { it.inventoryItemId == item.id } &&
+            item.lastUpdated in (thirtyDaysAgoMs + 1)..currentTimeMs &&
+            item.stockQuantity > 0
+
+        batchRecentReceipt || itemRecentReceipt
+    }
+
+    restockedItems.forEach { item ->
+        val waitingPatientIds = customerMeds
+            .filter { med ->
+                (med.inventoryItemId == item.id || med.medicationName.trim().equals(item.name.trim(), ignoreCase = true)) &&
+                (item.branchId.isBlank() || med.branchId.isBlank() || med.branchId == item.branchId)
+            }
+            .map { it.customerId }
+            .distinct()
+
+        val targets = customers.filter { cust ->
+            waitingPatientIds.contains(cust.id) &&
+            (item.branchId.isBlank() || cust.branchId.isBlank() || cust.branchId == item.branchId)
+        }
+
+        if (targets.isNotEmpty()) {
+            list.add(
+                PharmacyOpportunity(
+                    id = "restock_${item.id}",
+                    title = "Restock Availability: ${item.name}",
+                    category = OpportunityCategory.PATIENT,
+                    type = OpportunityType.MEDICATION_RESTOCKED,
+                    triggerReason = "${item.name} stock has been replenished (${item.stockQuantity} units available).",
+                    clinicalOrOperationalImpact = "Patients awaiting supply can now resume or refill their prescribed treatments.",
+                    affectedWho = "${targets.size} registered patient(s) prescribed this medication",
+                    affectedItem = item,
+                    affectedCustomers = targets,
+                    timingLabel = "In Stock (${item.stockQuantity} units)",
+                    recommendedAction = "Stage restock notification for pharmacist review to prompt timely collection.",
+                    defaultTemplate = "Hello [Name], your prescribed medication ${item.name} (${item.dosage}) is back in stock at Careflux Pharmacy. Contact us to reserve your pickup.",
+                    recommendedChannel = "SMS",
+                    estimatedValue = if (item.price > 0.0) targets.size * item.price else null,
+                    estimatedValueLabel = "Estimated opportunity value",
+                    priorityScore = 85 + targets.size,
+                    requiresCommunication = true
+                )
+            )
+        }
+    }
+
+    // -------------------------------------------------------------
+    // INVENTORY OPPORTUNITIES: Near-Expiry Risk
+    // Batch-level precision when InventoryBatch records exist; fallback to item expiryDate
+    // -------------------------------------------------------------
+    if (activeBatches.isNotEmpty()) {
+        val nearExpiryBatches = activeBatches.filter { batch ->
+            batch.expiryDate in 1L..(currentTimeMs + ninetyDaysMs) && batch.stockQuantity > 0
+        }
+
+        // Group by inventoryItemId
+        nearExpiryBatches.groupBy { it.inventoryItemId }.forEach { (itemId, batchGroup) ->
+            val item = inventoryById[itemId]
+            if (item != null) {
+                val totalExpiringUnits = batchGroup.sumOf { it.stockQuantity }
+                val earliestExpiry = batchGroup.minOf { it.expiryDate }
+                val daysRemaining = ((earliestExpiry - currentTimeMs) / oneDayMs).coerceAtLeast(1)
+                val batchNumbers = batchGroup.map { it.batchNumber.ifBlank { "N/A" } }.distinct().joinToString(", ")
+
+                val relevantPatients = customers.filter { cust ->
+                    (item.branchId.isBlank() || cust.branchId.isBlank() || cust.branchId == item.branchId) &&
+                    customerMeds.any { med ->
+                        med.customerId == cust.id &&
+                        (med.inventoryItemId == item.id || med.medicationName.trim().equals(item.name.trim(), ignoreCase = true))
+                    }
+                }
+
+                val valueAtRisk = totalExpiringUnits * item.price
+                list.add(
+                    PharmacyOpportunity(
+                        id = "expiry_${item.id}",
+                        title = "Near Expiry: ${item.name} ${item.dosage}",
+                        category = OpportunityCategory.INVENTORY,
+                        type = OpportunityType.NEAR_EXPIRY,
+                        triggerReason = "$totalExpiringUnits units across batch(es) [$batchNumbers] approaching expiration in $daysRemaining days.",
+                        clinicalOrOperationalImpact = "Unused stock risks expiration, resulting in clinical write-off and financial loss.",
+                        affectedWho = "Pharmacy inventory ($totalExpiringUnits units) and ${relevantPatients.size} patient(s) in profile",
+                        affectedItem = item,
+                        affectedCustomers = relevantPatients,
+                        timingLabel = "Expires in ${daysRemaining}d",
+                        recommendedAction = if (relevantPatients.isNotEmpty()) {
+                            "Stage adherence advisory to active patients or prioritize FEFO dispensing at the counter."
+                        } else {
+                            "Enforce FEFO dispensing at POS or arrange supplier return/credit where eligible."
+                        },
+                        defaultTemplate = "Hello [Name], care check-in from Careflux Pharmacy regarding your maintenance ${item.name} (${item.dosage}). Please consult our pharmacist regarding your current therapy schedule.",
+                        recommendedChannel = "SMS",
+                        estimatedValue = if (valueAtRisk > 0.0) valueAtRisk else null,
+                        estimatedValueLabel = "Estimated stock value at risk",
+                        priorityScore = (90 - daysRemaining.toInt()).coerceAtLeast(30),
+                        requiresCommunication = relevantPatients.isNotEmpty()
+                    )
+                )
+            }
+        }
+    } else {
+        val nearExpiryItems = inventory.filter {
+            it.expiryDate in 1L..(currentTimeMs + ninetyDaysMs) && it.stockQuantity > 0
+        }
+        nearExpiryItems.forEach { item ->
+            val daysRemaining = ((item.expiryDate - currentTimeMs) / oneDayMs).coerceAtLeast(1)
+            val relevantPatients = customers.filter { cust ->
+                (item.branchId.isBlank() || cust.branchId.isBlank() || cust.branchId == item.branchId) &&
+                customerMeds.any { med ->
+                    med.customerId == cust.id &&
+                    (med.inventoryItemId == item.id || med.medicationName.trim().equals(item.name.trim(), ignoreCase = true))
+                }
+            }
+
+            val valueAtRisk = item.stockQuantity * item.price
+            list.add(
+                PharmacyOpportunity(
+                    id = "expiry_${item.id}",
+                    title = "Near Expiry: ${item.name} ${item.dosage}",
+                    category = OpportunityCategory.INVENTORY,
+                    type = OpportunityType.NEAR_EXPIRY,
+                    triggerReason = "${item.stockQuantity} units approaching expiration in $daysRemaining days (Batch: ${item.batchNumber.ifBlank { "N/A" }}).",
+                    clinicalOrOperationalImpact = "Unused stock risks expiration, resulting in clinical write-off and financial loss.",
+                    affectedWho = "Pharmacy inventory (${item.stockQuantity} units) and ${relevantPatients.size} patient(s) in profile",
+                    affectedItem = item,
+                    affectedCustomers = relevantPatients,
+                    timingLabel = "Expires in ${daysRemaining}d",
+                    recommendedAction = if (relevantPatients.isNotEmpty()) {
+                        "Stage adherence advisory to active patients or prioritize FEFO dispensing at the counter."
+                    } else {
+                        "Enforce FEFO dispensing at POS or arrange supplier return/credit where eligible."
+                    },
+                    defaultTemplate = "Hello [Name], care check-in from Careflux Pharmacy regarding your maintenance ${item.name} (${item.dosage}). Please consult our pharmacist regarding your current therapy schedule.",
+                    recommendedChannel = "SMS",
+                    estimatedValue = if (valueAtRisk > 0.0) valueAtRisk else null,
+                    estimatedValueLabel = "Estimated stock value at risk",
+                    priorityScore = (90 - daysRemaining.toInt()).coerceAtLeast(30),
+                    requiresCommunication = relevantPatients.isNotEmpty()
+                )
+            )
+        }
+    }
+
+    // -------------------------------------------------------------
+    // INVENTORY OPPORTUNITIES: Stockout Continuity Risk (Low Stock & Zero Stock)
+    // -------------------------------------------------------------
+    val stockoutRiskItems = inventory.filter { item ->
+        (item.isLowStock || item.stockQuantity <= item.minRequiredStock) && item.stockQuantity >= 0 && item.minRequiredStock > 0
+    }
+    stockoutRiskItems.forEach { item ->
+        val activePatients = customers.filter { cust ->
+            (item.branchId.isBlank() || cust.branchId.isBlank() || cust.branchId == item.branchId) &&
+            customerMeds.any { med ->
+                med.customerId == cust.id &&
+                (med.inventoryItemId == item.id || med.medicationName.trim().equals(item.name.trim(), ignoreCase = true))
+            }
+        }
+
+        val triggerText = if (item.stockQuantity == 0) {
+            "Zero balance: 0 units in stock (reorder minimum: ${item.minRequiredStock}). Stockout in effect."
+        } else {
+            "Critically low balance: ${item.stockQuantity} units left (reorder minimum: ${item.minRequiredStock})."
+        }
+
+        val timing = if (item.stockQuantity == 0) "Stockout (0 units)" else "Critical: ${item.stockQuantity} units"
+
+        list.add(
+            PharmacyOpportunity(
+                id = "lowstock_${item.id}",
+                title = "Stockout Risk: ${item.name}",
+                category = OpportunityCategory.INVENTORY,
+                type = OpportunityType.STOCKOUT_RISK,
+                triggerReason = triggerText,
+                clinicalOrOperationalImpact = "Imminent or active stockout prevents fulfilling prescriptions for active patients.",
+                affectedWho = "${activePatients.size} patient(s) on active regimen and pharmacy reserve",
+                affectedItem = item,
+                affectedCustomers = activePatients,
+                timingLabel = timing,
+                recommendedAction = "Place reorder with distributor and notify affected patients for timely reserve.",
+                defaultTemplate = "Hello [Name], your maintenance medication ${item.name} currently has limited stock at Careflux Pharmacy. Contact us if you need your refill reserved.",
+                recommendedChannel = "SMS",
+                estimatedValue = if (activePatients.isNotEmpty() && item.price > 0.0) activePatients.size * item.price else null,
+                estimatedValueLabel = "Estimated opportunity value",
+                priorityScore = if (item.stockQuantity == 0) 96 else 92,
+                requiresCommunication = activePatients.isNotEmpty()
+            )
+        )
+    }
+
+    // -------------------------------------------------------------
+    // INVENTORY OPPORTUNITIES: Overstock Working Capital Surplus
+    // -------------------------------------------------------------
+    val overstockItems = inventory.filter {
+        it.stockQuantity > (it.minRequiredStock * 3) && it.stockQuantity > 30 && it.minRequiredStock > 0
+    }
+    overstockItems.take(5).forEach { item ->
+        val excessUnits = item.stockQuantity - item.minRequiredStock
+        val excessValue = excessUnits * item.price
+        list.add(
+            PharmacyOpportunity(
+                id = "overstock_${item.id}",
+                title = "Overstock Surplus: ${item.name}",
+                category = OpportunityCategory.INVENTORY,
+                type = OpportunityType.OVERSTOCK_SURPLUS,
+                triggerReason = "Holding ${item.stockQuantity} units (${excessUnits} units above reorder threshold).",
+                clinicalOrOperationalImpact = "Excess holding ties up operational working capital and elevates shelf-life exposure.",
+                affectedWho = "Pharmacy operational capital",
+                affectedItem = item,
+                affectedCustomers = emptyList(),
+                timingLabel = "Surplus: ${item.stockQuantity} units",
+                recommendedAction = "Review reorder minimums or adjust dispensing prioritization for chronic care.",
+                defaultTemplate = "",
+                recommendedChannel = "SMS",
+                estimatedValue = if (excessValue > 0.0) excessValue else null,
+                estimatedValueLabel = "Estimated surplus capital",
+                priorityScore = 45,
+                requiresCommunication = false
+            )
+        )
+    }
+
+    // -------------------------------------------------------------
+    // INVENTORY OPPORTUNITIES: Dormant / Slow-Moving Inventory
+    // -------------------------------------------------------------
+    val dormantItems = inventory.filter {
+        it.totalSoldQuantity == 0 && it.stockQuantity > 15 && it.lastSoldDate == 0L
+    }
+    dormantItems.take(5).forEach { item ->
+        val tiedCapital = item.stockQuantity * item.price
+        list.add(
+            PharmacyOpportunity(
+                id = "dormant_${item.id}",
+                title = "Dormant Inventory: ${item.name}",
+                category = OpportunityCategory.INVENTORY,
+                type = OpportunityType.SLOW_MOVING,
+                triggerReason = "Zero dispensations recorded with ${item.stockQuantity} units sitting in stock.",
+                clinicalOrOperationalImpact = "Stagnant inventory risks expiration without benefiting patient community.",
+                affectedWho = "Pharmacy stock movement",
+                affectedItem = item,
+                affectedCustomers = emptyList(),
+                timingLabel = "0 dispensations",
+                recommendedAction = "Review formulary suitability or consult prescribing clinicians regarding availability.",
+                defaultTemplate = "",
+                recommendedChannel = "SMS",
+                estimatedValue = if (tiedCapital > 0.0) tiedCapital else null,
+                estimatedValueLabel = "Estimated capital tied up",
+                priorityScore = 40,
+                requiresCommunication = false
+            )
+        )
+    }
+
+    // Truthful empty state: return sorted by priorityScore
+    return list.sortedByDescending { it.priorityScore }
+}
+
