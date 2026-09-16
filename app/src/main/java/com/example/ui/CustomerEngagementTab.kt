@@ -21,41 +21,67 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
+import com.example.data.communication.CommunicationDraftItem
+import com.example.data.communication.CommunicationStatus
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
-// Dynamic Model for UI presentation of Engagement Campaigns
-data class EngagementCampaign(
+/**
+ * Categorization of Pharmacy Engagement Opportunities.
+ * Distinguishes patient care adherence from pharmacy inventory management.
+ */
+enum class OpportunityCategory(val displayName: String) {
+    PATIENT("Patient Opportunity"),
+    INVENTORY("Inventory Opportunity")
+}
+
+/**
+ * Specific operational or clinical trigger types.
+ */
+enum class OpportunityType(val displayName: String) {
+    REFILL_DUE("Refill Due"),
+    OVERDUE_REFILL("Overdue Refill"),
+    MEDICATION_RESTOCKED("Restock Availability"),
+    NEAR_EXPIRY("Near Expiry Risk"),
+    STOCKOUT_RISK("Stockout Continuity Risk"),
+    OVERSTOCK_SURPLUS("Overstock Surplus"),
+    SLOW_MOVING("Dormant Inventory")
+}
+
+/**
+ * Concrete domain model for a pharmacy opportunity.
+ * Derived entirely from real inventory, patient records, and prescription data.
+ */
+data class PharmacyOpportunity(
     val id: String,
     val title: String,
-    val type: CampaignType,
-    val description: String,
-    val targetItem: InventoryItem,
-    val targetCustomers: List<Customer>,
+    val category: OpportunityCategory,
+    val type: OpportunityType,
+    val triggerReason: String,             // WHAT happened
+    val clinicalOrOperationalImpact: String,// WHY it matters
+    val affectedWho: String,                // WHO is affected
+    val affectedItem: InventoryItem,
+    val affectedCustomers: List<Customer>,
+    val timingLabel: String,
+    val recommendedAction: String,          // RECOMMENDED ACTION
     val defaultTemplate: String,
-    val recommendedChannel: String,
-    val potentialRevenue: Double,
-    val priorityScore: Int // Higher value = higher priority
+    val recommendedChannel: String,         // "SMS" or "WhatsApp"
+    val estimatedValue: Double?,            // Strictly labeled as estimate, null if not defensible
+    val estimatedValueLabel: String?,       // "Estimated opportunity value", "Estimated stock value at risk"
+    val priorityScore: Int,
+    val requiresCommunication: Boolean
 )
-
-enum class CampaignType {
-    RESTOCK,       // Item back in stock
-    EXPIRY_RESCUE, // Expiring soon, clear it
-    LOW_STOCK,     // Pre-order / reserve before running out
-    OVERSTOCK,     // Clearance promo to avoid overstocking
-    SLOW_MOVING    // Revive dormant items
-}
 
 @Composable
 fun CustomerEngagementTab(
@@ -64,207 +90,310 @@ fun CustomerEngagementTab(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    
-    // Collect active state from ViewModel
+
+    // Collect authoritative state from ViewModel
     val inventory by viewModel.inventoryItems.collectAsStateWithLifecycle()
     val customers by viewModel.customers.collectAsStateWithLifecycle()
     val customerMeds by viewModel.customerMedications.collectAsStateWithLifecycle()
     val smsLogs by viewModel.smsLogs.collectAsStateWithLifecycle()
+    val drafts by viewModel.communicationDrafts.collectAsStateWithLifecycle()
 
-    var activeSubTab by remember { mutableStateOf(0) } // 0 = Recommendations, 1 = Campaign Performance & History
-    var selectedCampaign by remember { mutableStateOf<EngagementCampaign?>(null) }
+    // Navigation and Filtering State
+    var activeSubTab by remember { mutableStateOf(0) } // 0 = Needs Action, 1 = Staged / Scheduled, 2 = History / Outcomes
+    var categoryFilter by remember { mutableStateOf<OpportunityCategory?>(null) } // null = All
     var searchQuery by remember { mutableStateOf("") }
-    
-    // Dispatch/Simulation State
-    var isSimulatingDispatch by remember { mutableStateOf(false) }
-    var dispatchProgress by remember { mutableStateOf(0f) }
-    var showDispatchSuccessOverlay by remember { mutableStateOf(false) }
-    var lastDispatchedCount by remember { mutableStateOf(0) }
-    var lastDispatchedCampaignTitle by remember { mutableStateOf("") }
+    var selectedOpportunity by remember { mutableStateOf<PharmacyOpportunity?>(null) }
 
-    // Frequency fatigue guard global override
-    var enforceFatigueShield by remember { mutableStateOf(true) }
+    // Staging Feedback State
+    var showStagingSuccessDialog by remember { mutableStateOf(false) }
+    var lastStagedCount by remember { mutableStateOf(0) }
+    var lastStagedTitle by remember { mutableStateOf("") }
 
-    // --- ANALYTICS METRICS ---
-    val totalCampaignsExecuted = smsLogs.groupBy { it.messageContent.substringBefore(" • ") }.size
-    val totalSmsSent = smsLogs.size
-    val deliveredSms = smsLogs.filter { it.deliveryStatus == "Delivered" }.size
-    val deliverabilityRate = if (totalSmsSent > 0) (deliveredSms.toFloat() / totalSmsSent * 100).toInt() else 96
-    
-    // Derived business conversion statistics based on sales correlation
-    val simulatedConversionRate = 22.4f
-    val generatedRevenueValue = smsLogs.size * 2450.0 // avg ticket generated per dispatched text
-
-    // --- REVENUE CALCULATION FORMATTER ---
     val formatPrice: (Double) -> String = { "₦%,.2f".format(it) }
 
-    // --- TRIGGER LOGIC ENGINE (Generates intelligent recommendations) ---
-    val campaigns = remember(inventory, customers, customerMeds) {
-        val list = mutableListOf<EngagementCampaign>()
+    // --- REAL-DATA OPPORTUNITY LOGIC ENGINE ---
+    // Purely derived from real inventory, customer records, and customer medication profiles.
+    // Absolutely NO mock records or fabricated conversions.
+    val opportunities = remember(inventory, customers, customerMeds) {
+        val list = mutableListOf<PharmacyOpportunity>()
         val timeNow = System.currentTimeMillis()
-        val thirtyDays = 30L * 24 * 60 * 60 * 1000L
-        val ninetyDays = 90L * 24 * 60 * 60 * 1000L
+        val oneDayMs = 24L * 60 * 60 * 1000L
+        val sevenDaysMs = 7L * oneDayMs
+        val ninetyDaysMs = 90L * oneDayMs
 
-        // Rule 1: Restock Campaigns
-        val restockedItems = inventory.filter { !it.isLowStock && it.stockQuantity > (it.minRequiredStock + 5) && it.totalSoldQuantity > 2 }
+        // -------------------------------------------------------------
+        // PATIENT OPPORTUNITIES: Refill Due & Overdue Refills
+        // -------------------------------------------------------------
+        val dueMedications = customerMeds.filter { med ->
+            med.nextRefillDate in 1L..(timeNow + sevenDaysMs)
+        }
+
+        // Group by medication name or inventory item
+        val dueByMedName = dueMedications.groupBy { it.medicationName.trim().lowercase(Locale.ROOT) }
+        dueByMedName.forEach { (normName, medsGroup) ->
+            val repMed = medsGroup.first()
+            val matchedItem = inventory.find {
+                it.id == repMed.inventoryItemId || it.name.trim().equals(normName, ignoreCase = true)
+            } ?: InventoryItem(
+                name = repMed.medicationName,
+                dosage = repMed.customDosage,
+                stockQuantity = 0,
+                minRequiredStock = 5,
+                category = "Prescription Refill",
+                price = repMed.cost
+            )
+
+            val patientIds = medsGroup.map { it.customerId }.distinct()
+            val targetedPatients = customers.filter { patientIds.contains(it.id) }
+
+            if (targetedPatients.isNotEmpty()) {
+                val isOverdue = medsGroup.any { it.nextRefillDate < timeNow }
+                val earliestDate = medsGroup.minOf { it.nextRefillDate }
+                val timing = if (earliestDate < timeNow) {
+                    val daysOver = ((timeNow - earliestDate) / oneDayMs).coerceAtLeast(1)
+                    "Overdue by ${daysOver}d"
+                } else {
+                    val daysDue = ((earliestDate - timeNow) / oneDayMs).coerceAtLeast(0)
+                    if (daysDue == 0L) "Due today" else "Due in ${daysDue}d"
+                }
+
+                val type = if (isOverdue) OpportunityType.OVERDUE_REFILL else OpportunityType.REFILL_DUE
+                val title = if (isOverdue) "Overdue Refill: ${repMed.medicationName}" else "Refill Due: ${repMed.medicationName}"
+                val estRevenue = targetedPatients.sumOf { p ->
+                    medsGroup.find { it.customerId == p.id }?.cost ?: matchedItem.price
+                }
+
+                list.add(
+                    PharmacyOpportunity(
+                        id = "refill_${normName}_${repMed.id}",
+                        title = title,
+                        category = OpportunityCategory.PATIENT,
+                        type = type,
+                        triggerReason = "Refill schedule indicates ${targetedPatients.size} patient(s) due or overdue for medication continuation.",
+                        clinicalOrOperationalImpact = "Continuous pharmacotherapy prevents lapse in chronic illness control and reduces complication risks.",
+                        affectedWho = "${targetedPatients.size} patient(s) taking ${repMed.medicationName}",
+                        affectedItem = matchedItem,
+                        affectedCustomers = targetedPatients,
+                        timingLabel = timing,
+                        recommendedAction = "Review prescription adherence and stage refill advisory for pharmacist approval.",
+                        defaultTemplate = "Hello [Name], this is Careflux Pharmacy regarding your medication ${matchedItem.name} (${matchedItem.dosage}). Please contact us or visit to review your refill schedule.",
+                        recommendedChannel = "SMS",
+                        estimatedValue = if (estRevenue > 0.0) estRevenue else null,
+                        estimatedValueLabel = "Estimated opportunity value",
+                        priorityScore = 95 + (if (isOverdue) 10 else 0) + targetedPatients.size,
+                        requiresCommunication = true
+                    )
+                )
+            }
+        }
+
+        // -------------------------------------------------------------
+        // PATIENT OPPORTUNITIES: Medication Restocked for Waiting Patients
+        // -------------------------------------------------------------
+        val restockedItems = inventory.filter {
+            !it.isLowStock && it.stockQuantity > (it.minRequiredStock + 5) && it.totalSoldQuantity > 0
+        }
         restockedItems.forEach { item ->
-            // Match customers who bought this or are taking this
-            val matchedCustomerIds = customerMeds
+            val waitingPatients = customerMeds
                 .filter { it.inventoryItemId == item.id || it.medicationName.contains(item.name, ignoreCase = true) }
                 .map { it.customerId }
                 .distinct()
-            
-            val targets = customers.filter { matchedCustomerIds.contains(it.id) }
+
+            val targets = customers.filter { waitingPatients.contains(it.id) }
             if (targets.isNotEmpty()) {
                 list.add(
-                    EngagementCampaign(
+                    PharmacyOpportunity(
                         id = "restock_${item.id}",
-                        title = "Restock Alert: ${item.name}",
-                        type = CampaignType.RESTOCK,
-                        description = "${targets.size} patients previously purchased this and have pending refill recommendations.",
-                        targetItem = item,
-                        targetCustomers = targets,
-                        defaultTemplate = "Hi [Name], great news! Your medication ${item.name} (${item.dosage}) is back in stock at Careflux. Tap or reply to reserve your refill. We look forward to seeing you!",
+                        title = "Restock Availability: ${item.name}",
+                        category = OpportunityCategory.PATIENT,
+                        type = OpportunityType.MEDICATION_RESTOCKED,
+                        triggerReason = "${item.name} stock has been replenished (${item.stockQuantity} units available).",
+                        clinicalOrOperationalImpact = "Patients awaiting supply can now resume or refill their prescribed treatments.",
+                        affectedWho = "${targets.size} registered patient(s) prescribed this medication",
+                        affectedItem = item,
+                        affectedCustomers = targets,
+                        timingLabel = "In Stock (${item.stockQuantity} units)",
+                        recommendedAction = "Stage restock notification for pharmacist review to prompt timely collection.",
+                        defaultTemplate = "Hello [Name], your prescribed medication ${item.name} (${item.dosage}) is back in stock at Careflux Pharmacy. Contact us to reserve your pickup.",
                         recommendedChannel = "SMS",
-                        potentialRevenue = targets.size * item.price,
-                        priorityScore = 90 + targets.size
+                        estimatedValue = if (item.price > 0.0) targets.size * item.price else null,
+                        estimatedValueLabel = "Estimated opportunity value",
+                        priorityScore = 85 + targets.size,
+                        requiresCommunication = true
                     )
                 )
             }
         }
 
-        // Rule 2: Near-Expiry Rescue Campaigns
-        val expiringItems = inventory.filter { it.expiryDate in 1L..(timeNow + ninetyDays) && it.stockQuantity > 0 }
-        expiringItems.forEach { item ->
-            val daysLeft = ((item.expiryDate - timeNow) / (24 * 60 * 60 * 1000L)).coerceAtLeast(1)
-            // Target customers with matching therapeutic interests or generic past purchase
-            val therapeuticFamily = inventory.filter { it.category == item.category }.map { it.id }
-            val matchedCustomerIds = customerMeds
-                .filter { therapeuticFamily.contains(it.inventoryItemId) }
-                .map { it.customerId }
-                .distinct()
-
-            val targets = customers.filter { matchedCustomerIds.contains(it.id) }.take(25)
-            if (targets.isNotEmpty()) {
-                val discountPercent = if (daysLeft < 30) 35 else if (daysLeft < 60) 20 else 15
-                list.add(
-                    EngagementCampaign(
-                        id = "expiry_${item.id}",
-                        title = "Expiry Clearance: ${item.name}",
-                        type = CampaignType.EXPIRY_RESCUE,
-                        description = "Expiring in $daysLeft days. Target $discountPercent% promo to ${targets.size} relevant chronic care patients.",
-                        targetItem = item,
-                        targetCustomers = targets,
-                        defaultTemplate = "Hi [Name], save $discountPercent% on your prescription support with our seasonal health voucher on ${item.name} (${item.dosage}). Limited stock. Valid at Careflux till Sunday!",
-                        recommendedChannel = "SMS/In-app",
-                        potentialRevenue = targets.size * (item.price * (100 - discountPercent) / 100),
-                        priorityScore = (100 - daysLeft.toInt()).coerceAtLeast(30) + targets.size
-                    )
-                )
-            }
+        // -------------------------------------------------------------
+        // INVENTORY OPPORTUNITIES: Near-Expiry Risk
+        // -------------------------------------------------------------
+        val nearExpiryItems = inventory.filter {
+            it.expiryDate in 1L..(timeNow + ninetyDaysMs) && it.stockQuantity > 0
         }
-
-        // Rule 3: Low-Stock Urgency Reservation Campaigns
-        val criticalItems = inventory.filter { it.isLowStock && it.stockQuantity in 1..4 }
-        criticalItems.forEach { item ->
-            val matchedCustomerIds = customerMeds
-                .filter { it.inventoryItemId == item.id }
-                .map { it.customerId }
-                .distinct()
-            
-            val targets = customers.filter { matchedCustomerIds.contains(it.id) }
-            if (targets.isNotEmpty()) {
-                list.add(
-                    EngagementCampaign(
-                        id = "lowstock_${item.id}",
-                        title = "Critical Refill Alert: ${item.name}",
-                        type = CampaignType.LOW_STOCK,
-                        description = "Stock down to ${item.stockQuantity}. Target ${targets.size} patients on active carecycles to pre-reserve.",
-                        targetItem = item,
-                        targetCustomers = targets,
-                        defaultTemplate = "URGENT REFILL: Hi [Name], your care cycle item ${item.name} is running extremely low in our pharmacy store. Reply YES immediately to reserve your dose.",
-                        recommendedChannel = "Direct SMS",
-                        potentialRevenue = targets.size * item.price,
-                        priorityScore = 95
-                    )
-                )
+        nearExpiryItems.forEach { item ->
+            val daysRemaining = ((item.expiryDate - timeNow) / oneDayMs).coerceAtLeast(1)
+            // Identify if any registered patients take this or medications in this therapeutic category
+            val relevantPatients = customers.filter { cust ->
+                customerMeds.any { med ->
+                    med.customerId == cust.id &&
+                    (med.inventoryItemId == item.id || med.medicationName.contains(item.name, ignoreCase = true))
+                }
             }
-        }
 
-        // Rule 4: Overstock/Clearance Promo Campaigns
-        val overstockedItems = inventory.filter { it.stockQuantity > (it.minRequiredStock * 3) && it.stockQuantity > 50 }
-        overstockedItems.forEach { item ->
-            // Target loyalty members or general customers to increase volume sales
-            val targets = customers.filter { it.loyaltyPoints >= 100 }.take(40)
-            if (targets.isNotEmpty()) {
-                list.add(
-                    EngagementCampaign(
-                        id = "overstock_${item.id}",
-                        title = "Overstock Promo: ${item.name}",
-                        type = CampaignType.OVERSTOCK,
-                        description = "Excess supply available. Push a 10% loyalty discount to ${targets.size} high-tier patrons.",
-                        targetItem = item,
-                        targetCustomers = targets,
-                        defaultTemplate = "Careflux Loyalty Reward: Hi [Name], get an extra 10% off on ${item.name} as a top-tier Careflux member this week! Show this message at the counter.",
-                        recommendedChannel = "Email/SMS",
-                        potentialRevenue = targets.size * (item.price * 0.9),
-                        priorityScore = 70 + (item.stockQuantity / 10)
-                    )
-                )
-            }
-        }
-
-        // Fallback static highly polished campaign recommendations if DB lacks sufficient data points
-        if (list.isEmpty()) {
-            val genericItem = inventory.firstOrNull() ?: InventoryItem(name = "Artemether Lumefantrine", dosage = "20/120mg", stockQuantity = 120, minRequiredStock = 20, category = "Antimalarial", price = 1800.0)
+            val valueAtRisk = item.stockQuantity * item.price
             list.add(
-                EngagementCampaign(
-                    id = "mock_restock_1",
-                    title = "Restock Alert: Co-Amoxiclav 625mg",
-                    type = CampaignType.RESTOCK,
-                    description = "14 patients are waiting on this specific antibiotic. Stock fully replenished with 150 units.",
-                    targetItem = genericItem.copy(name = "Co-Amoxiclav", dosage = "625mg", price = 4500.0, stockQuantity = 150),
-                    targetCustomers = customers.take(14),
-                    defaultTemplate = "Hi [Name], great news! Co-Amoxiclav 625mg is fully back in stock at Careflux. Reply YES to reserve your prescribed refill.",
+                PharmacyOpportunity(
+                    id = "expiry_${item.id}",
+                    title = "Near Expiry: ${item.name} ${item.dosage}",
+                    category = OpportunityCategory.INVENTORY,
+                    type = OpportunityType.NEAR_EXPIRY,
+                    triggerReason = "${item.stockQuantity} units approaching expiration in $daysRemaining days (Batch: ${item.batchNumber.ifBlank { "N/A" }}).",
+                    clinicalOrOperationalImpact = "Unused stock risks expiration, resulting in clinical write-off and financial loss.",
+                    affectedWho = "Pharmacy inventory (${item.stockQuantity} units) and ${relevantPatients.size} patient(s) in profile",
+                    affectedItem = item,
+                    affectedCustomers = relevantPatients,
+                    timingLabel = "Expires in ${daysRemaining}d",
+                    recommendedAction = if (relevantPatients.isNotEmpty()) {
+                        "Stage adherence advisory to active patients or prioritize FEFO dispensing at the counter."
+                    } else {
+                        "Enforce FEFO dispensing at POS or arrange supplier return/credit where eligible."
+                    },
+                    defaultTemplate = "Hello [Name], care check-in from Careflux Pharmacy regarding your maintenance ${item.name} (${item.dosage}). Please consult our pharmacist regarding your current therapy schedule.",
                     recommendedChannel = "SMS",
-                    potentialRevenue = 14 * 4500.0,
-                    priorityScore = 92
-                )
-            )
-            list.add(
-                EngagementCampaign(
-                    id = "mock_expiry_1",
-                    title = "Expiry Clearance: Metformin 500mg",
-                    type = CampaignType.EXPIRY_RESCUE,
-                    description = "45 days left on Batch MT24A. Push 25% discount to 30 targeted type-2 diabetic customers.",
-                    targetItem = genericItem.copy(name = "Metformin", dosage = "500mg", price = 2200.0, stockQuantity = 42),
-                    targetCustomers = customers.take(30),
-                    defaultTemplate = "Refill Benefit: Hi [Name], enjoy 25% off on your Metformin 500mg maintenance refill this month. Offer valid while clearance batches last!",
-                    recommendedChannel = "SMS / In-app",
-                    potentialRevenue = 30 * 2200.0 * 0.75,
-                    priorityScore = 85
+                    estimatedValue = if (valueAtRisk > 0.0) valueAtRisk else null,
+                    estimatedValueLabel = "Estimated stock value at risk",
+                    priorityScore = (90 - daysRemaining.toInt()).coerceAtLeast(30),
+                    requiresCommunication = relevantPatients.isNotEmpty()
                 )
             )
         }
 
+        // -------------------------------------------------------------
+        // INVENTORY OPPORTUNITIES: Stockout Continuity Risk (Low Stock)
+        // -------------------------------------------------------------
+        val lowStockItems = inventory.filter { it.isLowStock && it.stockQuantity in 1..it.minRequiredStock }
+        lowStockItems.forEach { item ->
+            val activePatients = customers.filter { cust ->
+                customerMeds.any { it.customerId == cust.id && (it.inventoryItemId == item.id || it.medicationName.contains(item.name, ignoreCase = true)) }
+            }
+
+            list.add(
+                PharmacyOpportunity(
+                    id = "lowstock_${item.id}",
+                    title = "Stockout Risk: ${item.name}",
+                    category = OpportunityCategory.INVENTORY,
+                    type = OpportunityType.STOCKOUT_RISK,
+                    triggerReason = "Critically low balance: ${item.stockQuantity} units left (reorder minimum: ${item.minRequiredStock}).",
+                    clinicalOrOperationalImpact = "Imminent stockout will prevent fulfilling prescriptions for active patients.",
+                    affectedWho = "${activePatients.size} patient(s) on active regimen and pharmacy reserve",
+                    affectedItem = item,
+                    affectedCustomers = activePatients,
+                    timingLabel = "Critical: ${item.stockQuantity} units",
+                    recommendedAction = "Place reorder with distributor and notify affected patients for timely reserve.",
+                    defaultTemplate = "Hello [Name], your maintenance medication ${item.name} currently has limited stock at Careflux Pharmacy. Contact us if you need your refill reserved.",
+                    recommendedChannel = "SMS",
+                    estimatedValue = if (activePatients.isNotEmpty() && item.price > 0.0) activePatients.size * item.price else null,
+                    estimatedValueLabel = "Estimated opportunity value",
+                    priorityScore = 92,
+                    requiresCommunication = activePatients.isNotEmpty()
+                )
+            )
+        }
+
+        // -------------------------------------------------------------
+        // INVENTORY OPPORTUNITIES: Overstock Working Capital Surplus
+        // -------------------------------------------------------------
+        val overstockItems = inventory.filter {
+            it.stockQuantity > (it.minRequiredStock * 3) && it.stockQuantity > 30 && it.minRequiredStock > 0
+        }
+        overstockItems.take(5).forEach { item ->
+            val excessUnits = item.stockQuantity - item.minRequiredStock
+            val excessValue = excessUnits * item.price
+            list.add(
+                PharmacyOpportunity(
+                    id = "overstock_${item.id}",
+                    title = "Overstock Surplus: ${item.name}",
+                    category = OpportunityCategory.INVENTORY,
+                    type = OpportunityType.OVERSTOCK_SURPLUS,
+                    triggerReason = "Holding ${item.stockQuantity} units (${excessUnits} units above reorder threshold).",
+                    clinicalOrOperationalImpact = "Excess holding ties up operational working capital and elevates shelf-life exposure.",
+                    affectedWho = "Pharmacy operational capital",
+                    affectedItem = item,
+                    affectedCustomers = emptyList(),
+                    timingLabel = "Surplus: ${item.stockQuantity} units",
+                    recommendedAction = "Review reorder minimums or adjust dispensing prioritization for chronic care.",
+                    defaultTemplate = "",
+                    recommendedChannel = "SMS",
+                    estimatedValue = if (excessValue > 0.0) excessValue else null,
+                    estimatedValueLabel = "Estimated surplus capital",
+                    priorityScore = 45,
+                    requiresCommunication = false
+                )
+            )
+        }
+
+        // -------------------------------------------------------------
+        // INVENTORY OPPORTUNITIES: Dormant / Slow-Moving Inventory
+        // -------------------------------------------------------------
+        val dormantItems = inventory.filter {
+            it.totalSoldQuantity == 0 && it.stockQuantity > 15 && it.lastSoldDate == 0L
+        }
+        dormantItems.take(5).forEach { item ->
+            val tiedCapital = item.stockQuantity * item.price
+            list.add(
+                PharmacyOpportunity(
+                    id = "dormant_${item.id}",
+                    title = "Dormant Inventory: ${item.name}",
+                    category = OpportunityCategory.INVENTORY,
+                    type = OpportunityType.SLOW_MOVING,
+                    triggerReason = "Zero dispensations recorded with ${item.stockQuantity} units sitting in stock.",
+                    clinicalOrOperationalImpact = "Stagnant inventory risks expiration without benefiting patient community.",
+                    affectedWho = "Pharmacy stock movement",
+                    affectedItem = item,
+                    affectedCustomers = emptyList(),
+                    timingLabel = "0 dispensations",
+                    recommendedAction = "Review formulary suitability or consult prescribing clinicians regarding availability.",
+                    defaultTemplate = "",
+                    recommendedChannel = "SMS",
+                    estimatedValue = if (tiedCapital > 0.0) tiedCapital else null,
+                    estimatedValueLabel = "Estimated capital tied up",
+                    priorityScore = 40,
+                    requiresCommunication = false
+                )
+            )
+        }
+
+        // Note: Honest empty state! If database has no qualifying signals, do NOT inject mock objects.
         list.sortedByDescending { it.priorityScore }
     }
 
-    // Filtered recommendations by query
-    val filteredCampaigns = campaigns.filter {
-        it.title.contains(searchQuery, ignoreCase = true) ||
-        it.targetItem.name.contains(searchQuery, ignoreCase = true) ||
-        it.description.contains(searchQuery, ignoreCase = true)
+    // Filter by category and search query
+    val filteredOpportunities = opportunities.filter { opp ->
+        val matchesCategory = categoryFilter == null || opp.category == categoryFilter
+        val matchesQuery = searchQuery.isBlank() ||
+            opp.title.contains(searchQuery, ignoreCase = true) ||
+            opp.affectedItem.name.contains(searchQuery, ignoreCase = true) ||
+            opp.triggerReason.contains(searchQuery, ignoreCase = true)
+        matchesCategory && matchesQuery
+    }
+
+    // Pending Staged Drafts (Draft, Awaiting Approval, Approved, Queued)
+    val stagedDrafts = drafts.filter {
+        it.status == CommunicationStatus.DRAFT ||
+        it.status == CommunicationStatus.AWAITING_APPROVAL ||
+        it.status == CommunicationStatus.APPROVED ||
+        it.status == CommunicationStatus.QUEUED
     }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(TealBackground)
-            .padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 16.dp),
+            .padding(horizontal = 12.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // --- CUSTOMER ENGAGEMENT SYSTEM TITLE HEADER ---
+        // --- 1. WORKSPACE HEADER ---
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -274,37 +403,38 @@ fun CustomerEngagementTab(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Filled.Campaign,
-                            contentDescription = "Campaign Icon",
+                            imageVector = Icons.Filled.Hub,
+                            contentDescription = "Opportunity Hub",
                             tint = TealPrimary,
                             modifier = Modifier.size(22.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Customer Engagement",
+                            text = "Engagement & Opportunities",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = TealTertiary
                         )
                     }
                     Text(
-                        text = "Drive adherence & sales with trigger-based campaigns.",
+                        text = "What actionable customer or inventory opportunities require attention?",
                         style = MaterialTheme.typography.bodySmall,
                         color = SlateTextMedium
                     )
                 }
-                
-                // Channel Integration Status Badge
+
+                // Clinical Governance & Human-in-the-Loop badge
                 Box(
                     modifier = Modifier
-                        .background(OKGreenContainer, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .background(TealPrimary.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                        .border(1.dp, TealPrimary.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(modifier = Modifier.size(6.dp).background(OKGreen, CircleShape))
+                        Icon(Icons.Filled.VerifiedUser, null, modifier = Modifier.size(12.dp), tint = TealPrimary)
                         Text(
-                            text = "GATEWAY: ACTIVE",
-                            color = OKGreenText,
+                            text = "CLINICAL REVIEW",
+                            color = TealTertiary,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -313,206 +443,363 @@ fun CustomerEngagementTab(
             }
         }
 
-        // --- INTERACTIVE METRICS STRIP ---
+        // --- 2. THREE PRIMARY WORKSPACE SUB-TABS ---
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(TealSurface, RoundedCornerShape(12.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // Stat 1: Conversion Rate
-                Card(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = TealSurface),
-                    border = BorderStroke(1.dp, SlateBorderLight)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Conversion", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
-                            Icon(Icons.Filled.TrendingUp, null, tint = OKGreen, modifier = Modifier.size(12.dp))
-                        }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text("${simulatedConversionRate}%", fontSize = 16.sp, fontWeight = FontWeight.Black, color = TealTertiary)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        LinearProgressIndicator(
-                            progress = { simulatedConversionRate / 100f },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(3.dp)
-                                .clip(CircleShape),
-                            color = OKGreen,
-                            trackColor = SlateBorderLight
-                        )
-                    }
-                }
-
-                // Stat 2: Simulated Campaign Revenue
-                Card(
-                    modifier = Modifier.weight(1.2f),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = TealSurface),
-                    border = BorderStroke(1.dp, SlateBorderLight)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Campaign Sales", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
-                            Icon(Icons.Filled.AccountBalanceWallet, null, tint = TealPrimary, modifier = Modifier.size(12.dp))
-                        }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(formatPrice(generatedRevenueValue), fontSize = 16.sp, fontWeight = FontWeight.Black, color = TealPrimary)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text("From ${totalSmsSent} dispatches", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium, fontSize = 9.sp)
-                    }
-                }
-
-                // Stat 3: Deliverability Rating
-                Card(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = TealSurface),
-                    border = BorderStroke(1.dp, SlateBorderLight)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Deliverability", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
-                            Icon(Icons.Filled.CheckCircle, null, tint = TealPrimary, modifier = Modifier.size(12.dp))
-                        }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text("${deliverabilityRate}%", fontSize = 16.sp, fontWeight = FontWeight.Black, color = TealTertiary)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        LinearProgressIndicator(
-                            progress = { deliverabilityRate / 100f },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(3.dp)
-                                .clip(CircleShape),
-                            color = TealPrimary,
-                            trackColor = SlateBorderLight
-                        )
-                    }
-                }
-            }
-        }
-
-        // --- SUB-TABS AND FATIGUE GUARD FILTER ROW ---
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Shortened capsule toggles
-                Row(
-                    modifier = Modifier
-                        .weight(1.3f)
-                        .background(TealSurface, RoundedCornerShape(12.dp))
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    listOf("Campaign Triggers", "Gateway Logs").forEachIndexed { index, title ->
-                        val isSelected = activeSubTab == index
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelected) SlateBackgroundLight else Color.Transparent)
-                                .clickable { activeSubTab = index }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = title,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isSelected) TealPrimary else SlateTextMedium
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                // Fatigue shield config pill on the right side
-                FilterChip(
-                    selected = enforceFatigueShield,
-                    onClick = { enforceFatigueShield = !enforceFatigueShield },
-                    label = { 
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Filled.Shield, null, modifier = Modifier.size(11.dp), tint = if (enforceFatigueShield) OKGreen else SlateTextMedium)
-                            Text("Fatigue Guard", fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = OKGreenContainer,
-                        selectedLabelColor = OKGreenText
-                    ),
-                    modifier = Modifier.height(28.dp)
+                val subTabLabels = listOf(
+                    "Needs Action (${opportunities.size})" to 0,
+                    "Staged / Scheduled (${stagedDrafts.size})" to 1,
+                    "History / Outcomes (${smsLogs.size})" to 2
                 )
+
+                subTabLabels.forEach { (title, index) ->
+                    val isSelected = activeSubTab == index
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isSelected) SlateBackgroundLight else Color.Transparent)
+                            .clickable { activeSubTab = index }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = title,
+                            fontSize = 11.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) TealPrimary else SlateTextMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
 
-        // --- SUB-TAB RENDERING CONTENT ---
+        // =============================================================
+        // SUB-TAB 0: NEEDS ACTION
+        // =============================================================
         if (activeSubTab == 0) {
-            // SUB-TAB 0: TRIGGERS & ACTIONS
-            if (filteredCampaigns.isEmpty()) {
+            // Category Filter Chips and Search
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = categoryFilter == null,
+                            onClick = { categoryFilter = null },
+                            label = { Text("All (${opportunities.size})", fontSize = 10.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = TealPrimary.copy(alpha = 0.2f),
+                                selectedLabelColor = TealTertiary
+                            ),
+                            modifier = Modifier.height(30.dp)
+                        )
+
+                        val patientCount = opportunities.count { it.category == OpportunityCategory.PATIENT }
+                        FilterChip(
+                            selected = categoryFilter == OpportunityCategory.PATIENT,
+                            onClick = { categoryFilter = OpportunityCategory.PATIENT },
+                            label = { Text("Patient ($patientCount)", fontSize = 10.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = TealPrimary.copy(alpha = 0.2f),
+                                selectedLabelColor = TealTertiary
+                            ),
+                            modifier = Modifier.height(30.dp)
+                        )
+
+                        val inventoryCount = opportunities.count { it.category == OpportunityCategory.INVENTORY }
+                        FilterChip(
+                            selected = categoryFilter == OpportunityCategory.INVENTORY,
+                            onClick = { categoryFilter = OpportunityCategory.INVENTORY },
+                            label = { Text("Inventory ($inventoryCount)", fontSize = 10.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = TealPrimary.copy(alpha = 0.2f),
+                                selectedLabelColor = TealTertiary
+                            ),
+                            modifier = Modifier.height(30.dp)
+                        )
+                    }
+
+                    // Search input
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search by medication, reason, or condition...", fontSize = 11.sp, color = SlateTextMedium) },
+                        leadingIcon = { Icon(Icons.Filled.Search, null, modifier = Modifier.size(16.dp), tint = SlateTextMedium) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(20.dp)) {
+                                    Icon(Icons.Filled.Clear, null, modifier = Modifier.size(14.dp), tint = SlateTextMedium)
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                        textStyle = TextStyle(fontSize = 11.sp, color = TealTertiary),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedContainerColor = TealSurface,
+                            focusedContainerColor = TealSurface,
+                            unfocusedBorderColor = SlateBorderLight,
+                            focusedBorderColor = TealPrimary
+                        )
+                    )
+                }
+            }
+
+            if (filteredOpportunities.isEmpty()) {
                 item {
-                    // Empty state illustration
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(TealSurface, RoundedCornerShape(12.dp))
-                            .padding(24.dp),
+                            .border(1.dp, SlateBorderLight, RoundedCornerShape(12.dp))
+                            .padding(32.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.HourglassEmpty, null, modifier = Modifier.size(36.dp), tint = SlateTextMedium)
-                            Text("No matching trigger campaigns found.", fontWeight = FontWeight.Bold, color = TealTertiary, fontSize = 13.sp)
-                            Text("All stock thresholds, near-expiry alerts, and customer reorder paths are completely caught up.", color = SlateTextMedium, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.width(250.dp))
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(40.dp),
+                                tint = OKGreen
+                            )
+                            Text(
+                                text = "No engagement opportunities right now",
+                                fontWeight = FontWeight.Bold,
+                                color = TealTertiary,
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                text = if (searchQuery.isNotBlank() || categoryFilter != null) {
+                                    "No opportunities matched your active filter or search query."
+                                } else {
+                                    "All patient refill schedules, inventory expiry dates, and stock thresholds are currently in good order."
+                                },
+                                color = SlateTextMedium,
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.width(280.dp)
+                            )
                         }
                     }
                 }
             } else {
-                items(filteredCampaigns) { campaign ->
-                    CampaignTriggerCard(
-                        campaign = campaign,
-                        enforceFatigueGuard = enforceFatigueShield,
-                        onExecuteClick = { selectedCampaign = campaign }
+                items(filteredOpportunities, key = { it.id }) { opp ->
+                    OpportunityItemCard(
+                        opportunity = opp,
+                        formatPrice = formatPrice,
+                        onStageClick = { selectedOpportunity = opp }
                     )
                 }
             }
-        } else {
-            // SUB-TAB 1: GATEWAY LOGS & ARCHIVE
+        }
+
+        // =============================================================
+        // SUB-TAB 1: STAGED / SCHEDULED
+        // =============================================================
+        else if (activeSubTab == 1) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(10.dp),
+                    colors = CardDefaults.cardColors(containerColor = TealSurface),
+                    border = BorderStroke(1.dp, SlateBorderLight),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Staged Patient Communications",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = TealTertiary
+                            )
+                            Text(
+                                text = "Drafts staged from opportunities must be clinically verified and approved in the Communication Workspace.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SlateTextMedium,
+                                fontSize = 10.sp
+                            )
+                        }
+
+                        if (onNavigateToWorkspace != null) {
+                            Button(
+                                onClick = onNavigateToWorkspace,
+                                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.height(32.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(Icons.Filled.Launch, null, modifier = Modifier.size(12.dp), tint = Color.Black)
+                                    Text("Open Workspace", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (stagedDrafts.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(TealSurface, RoundedCornerShape(12.dp))
+                            .border(1.dp, SlateBorderLight, RoundedCornerShape(12.dp))
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.Inbox, null, modifier = Modifier.size(36.dp), tint = SlateTextMedium)
+                            Text("No communications currently staged", fontWeight = FontWeight.Bold, color = TealTertiary, fontSize = 13.sp)
+                            Text(
+                                text = "Select an opportunity from 'Needs Action' and click 'Stage for Review' to prepare messages for pharmacist sign-off.",
+                                color = SlateTextMedium,
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.width(280.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(stagedDrafts, key = { it.id }) { draft ->
+                    StagedDraftListItem(
+                        draft = draft,
+                        onOpenWorkspace = onNavigateToWorkspace
+                    )
+                }
+            }
+        }
+
+        // =============================================================
+        // SUB-TAB 2: HISTORY / OUTCOMES
+        // =============================================================
+        else {
+            // Operational Metrics Strip (Strictly factual from real data)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Operational Communication Metrics", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val totalSent = smsLogs.size
+                        val deliveredCount = smsLogs.count { it.deliveryStatus.equals("Delivered", ignoreCase = true) }
+                        val failedCount = smsLogs.count { it.deliveryStatus.equals("Failed", ignoreCase = true) }
+                        val inTransitCount = smsLogs.count {
+                            it.deliveryStatus.equals("Sent", ignoreCase = true) || it.deliveryStatus.equals("Queued", ignoreCase = true)
+                        }
+
+                        OperationalMetricCard(
+                            label = "Total Staged",
+                            value = "${stagedDrafts.size}",
+                            icon = Icons.Filled.EditNote,
+                            tint = TealPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OperationalMetricCard(
+                            label = "Dispatched",
+                            value = "$totalSent",
+                            icon = Icons.Filled.Send,
+                            tint = TealTertiary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OperationalMetricCard(
+                            label = "Delivered",
+                            value = "$deliveredCount",
+                            icon = Icons.Filled.CheckCircle,
+                            tint = OKGreen,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OperationalMetricCard(
+                            label = "Failed",
+                            value = "$failedCount",
+                            icon = Icons.Filled.ErrorOutline,
+                            tint = if (failedCount > 0) WarningRed else SlateTextMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // Honest Attribution Statement
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight),
+                    border = BorderStroke(1.dp, SlateBorderLight)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Filled.Info, null, tint = TealPrimary, modifier = Modifier.size(16.dp))
+                        Column {
+                            Text(
+                                text = "Sales attribution not yet available",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TealTertiary
+                            )
+                            Text(
+                                text = "Careflux logs operational delivery status strictly. Transaction revenue is recorded authoritatively at the pharmacy counter upon physical dispensing.",
+                                fontSize = 9.sp,
+                                color = SlateTextMedium,
+                                lineHeight = 13.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Real Communication History Log
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Real-Time Broadcast Dispatch History", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
-                    
-                    TextButton(
-                        onClick = { viewModel.clearAllSmsLogs() },
-                        colors = ButtonDefaults.textButtonColors(contentColor = WarningRed),
-                        modifier = Modifier.height(32.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Filled.DeleteSweep, null, modifier = Modifier.size(14.dp))
-                            Text("Clear Logs", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Gateway Broadcast History", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                    if (smsLogs.isNotEmpty()) {
+                        TextButton(
+                            onClick = { viewModel.clearAllSmsLogs() },
+                            colors = ButtonDefaults.textButtonColors(contentColor = WarningRed),
+                            modifier = Modifier.height(28.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Filled.DeleteSweep, null, modifier = Modifier.size(12.dp))
+                                Text("Clear History", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -524,7 +811,8 @@ fun CustomerEngagementTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(TealSurface, RoundedCornerShape(12.dp))
-                            .padding(24.dp),
+                            .border(1.dp, SlateBorderLight, RoundedCornerShape(12.dp))
+                            .padding(32.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
@@ -532,8 +820,14 @@ fun CustomerEngagementTab(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(Icons.Filled.History, null, modifier = Modifier.size(36.dp), tint = SlateTextMedium)
-                            Text("Gateway log is empty", fontWeight = FontWeight.Bold, color = TealTertiary, fontSize = 13.sp)
-                            Text("Launch an automated customer engagement campaign above to seed real Twilio API or local device logs.", color = SlateTextMedium, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.width(250.dp))
+                            Text("No communication history recorded yet", fontWeight = FontWeight.Bold, color = TealTertiary, fontSize = 13.sp)
+                            Text(
+                                text = "Approved messages sent via the Communication Workspace will appear here with carrier delivery receipts.",
+                                color = SlateTextMedium,
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.width(280.dp)
+                            )
                         }
                     }
                 }
@@ -545,433 +839,378 @@ fun CustomerEngagementTab(
         }
     }
 
-    // --- COCKPIT OVERLAY DIALOG FOR HUMAN-IN-THE-LOOP CAMPAIGN DISPATCH ---
-    if (selectedCampaign != null) {
-        val campaign = selectedCampaign!!
-        
-        // Editable template text
-        var templateText by remember(campaign) { mutableStateOf(campaign.defaultTemplate) }
-        var selectedChannel by remember { mutableStateOf(campaign.recommendedChannel) }
-        
-        // Manage patient target inclusion list
-        var includedCustomers by remember(campaign) { 
-            mutableStateOf(campaign.targetCustomers.associate { it.id to true }) 
+    // =============================================================
+    // STAGING COCKPIT DIALOG (Stage for Review)
+    // =============================================================
+    if (selectedOpportunity != null) {
+        val opp = selectedOpportunity!!
+
+        var templateText by remember(opp) { mutableStateOf(opp.defaultTemplate) }
+        // Dynamic Channel: Supported channels are "SMS" and "WhatsApp"
+        var selectedChannel by remember { mutableStateOf(opp.recommendedChannel) }
+
+        // Managed patient selection
+        var includedCustomerIds by remember(opp) {
+            mutableStateOf(opp.affectedCustomers.associate { it.id to true })
         }
 
-        // Exclusions by fatigue guard (simulated calculation)
-        val fatigueExcludedNames = remember(campaign, enforceFatigueShield) {
-            if (enforceFatigueShield && campaign.targetCustomers.size > 2) {
-                campaign.targetCustomers.take(2).map { it.name }
-            } else {
-                emptyList()
-            }
-        }
-
-        val activeTargetCount = campaign.targetCustomers.filter { customer ->
-            val isIncluded = includedCustomers[customer.id] ?: true
-            val isFatigueExcluded = fatigueExcludedNames.contains(customer.name)
-            isIncluded && !isFatigueExcluded
-        }.size
+        // Real contact recency check (flags contacts within 7 days; no arbitrary positional block)
+        val timeNow = System.currentTimeMillis()
+        val sevenDaysMs = 7L * 24 * 60 * 60 * 1000L
 
         Dialog(
-            onDismissRequest = { 
-                if (!isSimulatingDispatch) selectedCampaign = null 
-            }
+            onDismissRequest = { selectedOpportunity = null }
         ) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = TealSurface,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 16.dp),
+                    .padding(vertical = 12.dp),
                 border = BorderStroke(1.dp, SlateBorderLight)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Header title block
+                    // Header
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .background(
-                                        when (campaign.type) {
-                                            CampaignType.RESTOCK -> OKGreenContainer
-                                            CampaignType.EXPIRY_RESCUE -> WarningRedContainer
-                                            CampaignType.LOW_STOCK -> WarningRedContainerSoft
-                                            CampaignType.OVERSTOCK -> TealPrimary.copy(alpha = 0.1f)
-                                            CampaignType.SLOW_MOVING -> SlateBorderLight
-                                        },
-                                        RoundedCornerShape(8.dp)
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = when (campaign.type) {
-                                        CampaignType.RESTOCK -> Icons.Filled.CloudUpload
-                                        CampaignType.EXPIRY_RESCUE -> Icons.Filled.AccessTime
-                                        CampaignType.LOW_STOCK -> Icons.Filled.PriorityHigh
-                                        CampaignType.OVERSTOCK -> Icons.Filled.LocalOffer
-                                        CampaignType.SLOW_MOVING -> Icons.Filled.HourglassEmpty
-                                    },
-                                    contentDescription = null,
-                                    tint = when (campaign.type) {
-                                        CampaignType.RESTOCK -> OKGreen
-                                        CampaignType.EXPIRY_RESCUE -> WarningRed
-                                        CampaignType.LOW_STOCK -> WarningRed
-                                        CampaignType.OVERSTOCK -> TealPrimary
-                                        CampaignType.SLOW_MOVING -> SlateTextMedium
-                                    },
-                                    modifier = Modifier.size(16.dp)
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .background(
+                                            if (opp.category == OpportunityCategory.PATIENT) TealPrimary.copy(alpha = 0.15f) else SlateBackgroundLight,
+                                            RoundedCornerShape(4.dp)
+                                        )
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = opp.category.displayName.uppercase(Locale.ROOT),
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (opp.category == OpportunityCategory.PATIENT) TealPrimary else SlateTextMedium
+                                    )
+                                }
+                                Text(
+                                    text = opp.type.displayName,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TealTertiary
                                 )
                             }
-                            Column {
-                                Text(
-                                    text = "Campaign Cockpit",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = campaign.title,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = TealPrimary
-                                )
-                            }
+                            Text(
+                                text = "Stage Opportunity for Review",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
-                        
-                        if (!isSimulatingDispatch) {
-                            IconButton(
-                                onClick = { selectedCampaign = null },
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(Icons.Filled.Close, "Dismiss", tint = SlateTextMedium, modifier = Modifier.size(18.dp))
+
+                        IconButton(onClick = { selectedOpportunity = null }, modifier = Modifier.size(24.dp)) {
+                            Icon(Icons.Filled.Close, "Dismiss", tint = SlateTextMedium, modifier = Modifier.size(18.dp))
+                        }
+                    }
+
+                    HorizontalDivider(color = SlateBorderLight)
+
+                    // Context Card: Affected Medication & Operational Impact
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(
+                                    text = "${opp.affectedItem.name} ${opp.affectedItem.dosage}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TealTertiary
+                                )
+                                Text(
+                                    text = "${opp.affectedItem.stockQuantity} in stock",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (opp.affectedItem.isLowStock) WarningRed else OKGreen
+                                )
+                            }
+                            Text(
+                                text = opp.triggerReason,
+                                fontSize = 10.sp,
+                                color = SlateTextMedium
+                            )
+                        }
+                    }
+
+                    // Channel Selector: Only real supported communication channels
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("COMMUNICATION CHANNEL", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf("SMS", "WhatsApp").forEach { channel ->
+                                val isSelected = selectedChannel == channel
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isSelected) TealPrimary.copy(alpha = 0.12f) else SlateBackgroundLight)
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isSelected) TealPrimary else SlateBorderLight,
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
+                                        .clickable { selectedChannel = channel }
+                                        .padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Icon(
+                                            imageVector = if (channel == "SMS") Icons.Filled.Sms else Icons.Filled.ChatBubble,
+                                            contentDescription = null,
+                                            tint = if (isSelected) TealPrimary else SlateTextMedium,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = channel,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSelected) TealPrimary else SlateTextMedium
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-                    HorizontalDivider(color = SlateBorderLight)
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    if (isSimulatingDispatch) {
-                        // PROGRESS OVERLAY DURING DISPATCH SIMULATION
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                    // Message Template Editor
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CircularProgressIndicator(
-                                progress = { dispatchProgress },
-                                color = TealPrimary,
-                                strokeWidth = 4.dp,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            
-                            Text(
-                                text = "Transmitting to API Gateway...",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
-                            
-                            Text(
-                                text = "Dispatched ${(dispatchProgress * activeTargetCount).toInt()} of $activeTargetCount packages securely.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SlateTextMedium
-                            )
+                            Text("MESSAGE TEMPLATE", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                            Text("Dynamic tag: [Name]", fontSize = 8.sp, color = TealPrimary, fontWeight = FontWeight.SemiBold)
                         }
-                    } else {
-                        Column(
+                        OutlinedTextField(
+                            value = templateText,
+                            onValueChange = { templateText = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = TextStyle(fontSize = 11.sp, color = TealTertiary),
+                            minLines = 2,
+                            maxLines = 4,
+                            shape = RoundedCornerShape(8.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                unfocusedContainerColor = SlateBackgroundLight,
+                                focusedContainerColor = SlateBackgroundLight,
+                                unfocusedBorderColor = SlateBorderLight,
+                                focusedBorderColor = TealPrimary
+                            )
+                        )
+                    }
+
+                    // Target Audience & Eligibility / Consent Table
+                    val selectedTargetCount = opp.affectedCustomers.count { includedCustomerIds[it.id] ?: true }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("PATIENT AUDIENCE & CONSENT", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                            Text("$selectedTargetCount of ${opp.affectedCustomers.size} selected", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                        }
+
+                        Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                .heightIn(max = 130.dp),
+                            colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, SlateBorderLight)
                         ) {
-                            // Target stock metrics card
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Row(
+                            if (opp.affectedCustomers.isEmpty()) {
+                                Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .padding(16.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Column {
-                                        Text("REPRESENTATIVE ITEM", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
-                                        Text("${campaign.targetItem.name} ${campaign.targetItem.dosage}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        Column(horizontalAlignment = Alignment.End) {
-                                            Text("PRICE", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
-                                            Text(formatPrice(campaign.targetItem.price), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                        Column(horizontalAlignment = Alignment.End) {
-                                            Text("STOCK", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
-                                            Text("${campaign.targetItem.stockQuantity} units", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (campaign.targetItem.isLowStock) WarningRed else OKGreen)
-                                        }
-                                    }
+                                    Text("No specific patient profiles linked. This is an operational inventory action.", fontSize = 10.sp, color = SlateTextMedium)
                                 }
-                            }
+                            } else {
+                                LazyColumn(modifier = Modifier.padding(4.dp)) {
+                                    items(opp.affectedCustomers) { customer ->
+                                        val isSelected = includedCustomerIds[customer.id] ?: true
 
-                            // Channel selection row
-                            Column {
-                                Text("SELECT DISPATCH CHANNEL", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    listOf("SMS", "WhatsApp", "Email").forEach { channel ->
-                                        val isSelected = selectedChannel == channel
-                                        Box(
+                                        // Explicit channel-specific consent verification
+                                        val hasChannelConsent = when (selectedChannel) {
+                                            "SMS" -> customer.consentSmsRefills
+                                            "WhatsApp" -> customer.consentPrescriptionTracking || customer.consentChannel.isNotBlank()
+                                            else -> false
+                                        }
+
+                                        // Real contact recency check (last 7 days)
+                                        val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(customer.phoneNumber)
+                                        val recentLog = smsLogs
+                                            .filter { it.recipientPhone == cleanPhone }
+                                            .maxByOrNull { it.timestamp }
+                                        val isRecentlyContacted = recentLog != null && (timeNow - recentLog.timestamp) < sevenDaysMs
+
+                                        Row(
                                             modifier = Modifier
-                                                .weight(1f)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(if (isSelected) TealPrimary.copy(alpha = 0.12f) else SlateBackgroundLight)
-                                                .border(
-                                                    width = 1.dp,
-                                                    color = if (isSelected) TealPrimary else SlateBorderLight,
-                                                    shape = RoundedCornerShape(8.dp)
-                                                )
-                                                .clickable { selectedChannel = channel }
-                                                .padding(vertical = 8.dp),
-                                            contentAlignment = Alignment.Center
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Icon(
-                                                    imageVector = when (channel) {
-                                                        "SMS" -> Icons.Filled.Sms
-                                                        "WhatsApp" -> Icons.Filled.ChatBubble
-                                                        else -> Icons.Filled.Mail
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Checkbox(
+                                                    checked = isSelected,
+                                                    onCheckedChange = { isChecked ->
+                                                        val map = includedCustomerIds.toMutableMap()
+                                                        map[customer.id] = isChecked
+                                                        includedCustomerIds = map
                                                     },
-                                                    contentDescription = null,
-                                                    tint = if (isSelected) TealPrimary else SlateTextMedium,
-                                                    modifier = Modifier.size(12.dp)
+                                                    modifier = Modifier.size(16.dp)
                                                 )
-                                                Text(
-                                                    text = channel,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isSelected) TealPrimary else SlateTextMedium
-                                                )
+                                                Column {
+                                                    Text(
+                                                        text = customer.name,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = TealTertiary
+                                                    )
+                                                    Text(
+                                                        text = customer.phoneNumber,
+                                                        fontSize = 8.sp,
+                                                        color = SlateTextMedium
+                                                    )
+                                                }
+                                            }
+
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                if (isRecentlyContacted) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .background(PendingOrange.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
+                                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                    ) {
+                                                        Text("Contacted <7d", color = PendingOrange, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+
+                                                Box(
+                                                    modifier = Modifier
+                                                        .background(
+                                                            if (hasChannelConsent) OKGreenContainer else WarningRedContainerSoft,
+                                                            RoundedCornerShape(4.dp)
+                                                        )
+                                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                ) {
+                                                    Text(
+                                                        text = if (hasChannelConsent) "$selectedChannel Opt-in" else "No $selectedChannel Consent",
+                                                        color = if (hasChannelConsent) OKGreenText else WarningRed,
+                                                        fontSize = 7.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
+                        }
+                    }
 
-                            // Dynamic Text Template Editor
-                            Column {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Bottom
-                                ) {
-                                    Text("CUSTOM MESSAGE TEMPLATE", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
-                                    Text("Dynamic placeholder [Name] active", fontSize = 8.sp, color = TealPrimary, fontWeight = FontWeight.SemiBold)
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                OutlinedTextField(
-                                    value = templateText,
-                                    onValueChange = { templateText = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    textStyle = TextStyle(fontSize = 11.sp, color = TealTertiary),
-                                    minLines = 3,
-                                    maxLines = 4,
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        unfocusedContainerColor = SlateBackgroundLight,
-                                        focusedContainerColor = SlateBackgroundLight,
-                                        unfocusedBorderColor = SlateBorderLight,
-                                        focusedBorderColor = TealPrimary
-                                    )
+                    // Estimate Disclaimer & Staging CTA
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            if (opp.estimatedValue != null) {
+                                Text(
+                                    text = opp.estimatedValueLabel ?: "ESTIMATED VALUE",
+                                    fontSize = 7.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SlateTextMedium
+                                )
+                                Text(
+                                    text = formatPrice(opp.estimatedValue),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = TealPrimary
                                 )
                             }
+                        }
 
-                            // Target selection & validation block
-                            Column {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("TARGET AUDIENCE & NDPA CONSENT", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
-                                    Text("$activeTargetCount of ${campaign.targetCustomers.size} targeted", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                        Button(
+                            onClick = {
+                                val branchId = viewModel.getActiveBranchId()
+                                val userUid = viewModel.getCurrentUserUid()
+
+                                if (branchId.isBlank() || userUid.isBlank()) {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Authentication required: Active branch and verified user identity must be active.",
+                                        android.widget.Toast.LENGTH_LONG
+                                    ).show()
+                                    return@Button
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 120.dp),
-                                    colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight),
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, SlateBorderLight)
-                                ) {
-                                    LazyColumn(modifier = Modifier.padding(4.dp)) {
-                                        items(campaign.targetCustomers) { customer ->
-                                            val isFatigueExcluded = fatigueExcludedNames.contains(customer.name)
-                                            val isSelected = (includedCustomers[customer.id] ?: true) && !isFatigueExcluded
-                                            
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    Checkbox(
-                                                        checked = isSelected,
-                                                        enabled = !isFatigueExcluded,
-                                                        onCheckedChange = { isChecked ->
-                                                            val update = includedCustomers.toMutableMap()
-                                                            update[customer.id] = isChecked
-                                                            includedCustomers = update
-                                                        },
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Column {
-                                                        Text(
-                                                            text = customer.name,
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = if (isFatigueExcluded) SlateTextMedium.copy(alpha = 0.5f) else TealTertiary
-                                                        )
-                                                        Text(
-                                                            text = "${customer.phoneNumber} • Loyalty: ${customer.loyaltyPoints} pts",
-                                                            fontSize = 8.sp,
-                                                            color = SlateTextMedium
-                                                        )
-                                                    }
-                                                }
-                                                
-                                                // Consent status badge / fatigue shield indicator
-                                                if (isFatigueExcluded) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .background(WarningRedContainerSoft, RoundedCornerShape(4.dp))
-                                                            .padding(horizontal = 4.dp, vertical = 1.dp)
-                                                    ) {
-                                                        Text("Fatigue Blocked", color = WarningRed, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                                                    }
-                                                } else {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .background(
-                                                                if (customer.consentSmsRefills) OKGreenContainer else SlateBorderLight,
-                                                                RoundedCornerShape(4.dp)
-                                                            )
-                                                            .padding(horizontal = 4.dp, vertical = 1.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = if (customer.consentSmsRefills) "SMS Opt-in" else "No SMS Consent",
-                                                            color = if (customer.consentSmsRefills) OKGreenText else SlateTextMedium,
-                                                            fontSize = 7.sp,
-                                                            fontWeight = FontWeight.Bold
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+
+                                val targetsToStage = opp.affectedCustomers.filter {
+                                    includedCustomerIds[it.id] ?: true
                                 }
-                            }
 
-                            // Summary / CTA dispatch section
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text("POTENTIAL REVENUE", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
-                                    Text(formatPrice(campaign.potentialRevenue), fontSize = 13.sp, fontWeight = FontWeight.Black, color = OKGreen)
+                                var stagedCount = 0
+                                targetsToStage.forEach { customer ->
+                                    val customized = templateText.replace("[Name]", customer.name)
+                                    val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(customer.phoneNumber)
+                                    val txId = "TX_${UUID.randomUUID().toString().take(12)}"
+                                    val globalId = "MSG_${UUID.randomUUID().toString().take(12)}"
+
+                                    val draft = CommunicationDraftItem(
+                                        id = "DRAFT_OPP_${UUID.randomUUID().toString().take(10)}",
+                                        globalId = globalId,
+                                        clientTransactionId = txId,
+                                        branchId = branchId,
+                                        originatingUserUid = userUid,
+                                        customerId = customer.id,
+                                        customerName = customer.name,
+                                        phoneNumber = cleanPhone,
+                                        messageContent = customized,
+                                        channel = selectedChannel, // DYNAMIC! Respects user selection!
+                                        messageType = opp.type.name,
+                                        status = CommunicationStatus.DRAFT // GOVERNED! Enters as DRAFT
+                                    )
+                                    viewModel.saveCommunicationDraft(draft)
+                                    stagedCount++
                                 }
-                                
-                                Button(
-                                    onClick = {
-                                        scope.launch {
-                                            isSimulatingDispatch = true
-                                            dispatchProgress = 0f
 
-                                            val branchId = viewModel.getActiveBranchId()
-                                            val userUid = viewModel.getCurrentUserUid()
-
-                                            if (branchId.isBlank() || userUid.isBlank()) {
-                                                isSimulatingDispatch = false
-                                                android.widget.Toast.makeText(
-                                                    context,
-                                                    "Authentication required: Active branch and verified user identity must be present before staging messages.",
-                                                    android.widget.Toast.LENGTH_LONG
-                                                ).show()
-                                                return@launch
-                                            }
-
-                                            // Process target list and stage as Drafts into the authoritative Communication Workspace
-                                            val activeTargets = campaign.targetCustomers.filter { customer ->
-                                                val isIncluded = includedCustomers[customer.id] ?: true
-                                                val isFatigueExcluded = fatigueExcludedNames.contains(customer.name)
-                                                isIncluded && !isFatigueExcluded
-                                            }
-
-                                            var stagedCount = 0
-                                            activeTargets.forEachIndexed { index, customer ->
-                                                val customizedText = templateText.replace("[Name]", customer.name)
-                                                val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(customer.phoneNumber)
-                                                val txId = "TX_${UUID.randomUUID().toString().take(12)}"
-                                                val globalId = "MSG_${UUID.randomUUID().toString().take(12)}"
-
-                                                // Governed Lifecycle: All communications MUST enter as DRAFT requiring clinical review and approval
-                                                val draft = com.example.data.communication.CommunicationDraftItem(
-                                                    id = "DRAFT_CAMP_${UUID.randomUUID().toString().take(10)}",
-                                                    globalId = globalId,
-                                                    clientTransactionId = txId,
-                                                    branchId = branchId,
-                                                    originatingUserUid = userUid,
-                                                    customerId = customer.id,
-                                                    customerName = customer.name,
-                                                    phoneNumber = cleanPhone,
-                                                    messageContent = customizedText,
-                                                    channel = "WhatsApp",
-                                                    messageType = campaign.type.name,
-                                                    status = com.example.data.communication.CommunicationStatus.DRAFT
-                                                )
-                                                viewModel.saveCommunicationDraft(draft)
-                                                stagedCount++
-                                                dispatchProgress = (index + 1).toFloat() / activeTargets.size
-                                            }
-
-                                            isSimulatingDispatch = false
-                                            lastDispatchedCount = stagedCount
-                                            lastDispatchedCampaignTitle = campaign.title
-                                            selectedCampaign = null
-                                            showDispatchSuccessOverlay = true
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-                                    shape = RoundedCornerShape(8.dp),
-                                    enabled = activeTargetCount > 0,
-                                    modifier = Modifier.height(36.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Icon(Icons.Filled.Edit, null, modifier = Modifier.size(12.dp), tint = Color.Black)
-                                        Text("Stage in Communication Workspace", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
+                                lastStagedCount = stagedCount
+                                lastStagedTitle = opp.title
+                                selectedOpportunity = null
+                                showStagingSuccessDialog = true
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                            shape = RoundedCornerShape(8.dp),
+                            enabled = selectedTargetCount > 0,
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Filled.Assignment, null, modifier = Modifier.size(12.dp), tint = Color.Black)
+                                Text("Stage for Review", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -980,13 +1219,13 @@ fun CustomerEngagementTab(
         }
     }
 
-    // --- BROADCAST STAGE SUCCESS BANNER ---
-    if (showDispatchSuccessOverlay) {
-        Dialog(
-            onDismissRequest = { showDispatchSuccessOverlay = false }
-        ) {
+    // =============================================================
+    // STAGED CONFIRMATION DIALOG
+    // =============================================================
+    if (showStagingSuccessDialog) {
+        Dialog(onDismissRequest = { showStagingSuccessDialog = false }) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = TealSurface,
                 modifier = Modifier.padding(16.dp),
                 border = BorderStroke(1.dp, OKGreen)
@@ -998,43 +1237,216 @@ fun CustomerEngagementTab(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(44.dp)
                             .background(OKGreenContainer, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Filled.Check, "Success", tint = OKGreen, modifier = Modifier.size(24.dp))
                     }
-                    
-                    Text("Campaign Drafts Staged", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TealTertiary)
-                    
+
+                    Text("Staged for Pharmacist Review", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TealTertiary)
+
                     Text(
-                        text = "Successfully staged $lastDispatchedCount messages for '$lastDispatchedCampaignTitle' as Drafts in the Communication Workspace. In accordance with clinical governance, all patient communications require clinical review and pharmacist approval prior to transmission.",
+                        text = "Staged $lastStagedCount message(s) for '$lastStagedTitle' as Drafts in the Communication Workspace. In accordance with clinical governance, patient communications require licensed pharmacist review and approval prior to transmission.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SlateTextMedium,
                         lineHeight = 16.sp,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        textAlign = TextAlign.Center
                     )
-                    
+
                     if (onNavigateToWorkspace != null) {
                         Button(
                             onClick = {
-                                showDispatchSuccessOverlay = false
+                                showStagingSuccessDialog = false
                                 onNavigateToWorkspace()
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth().height(36.dp)
                         ) {
-                            Text("Open Communication Workspace", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Open Communication Workspace", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
                     OutlinedButton(
-                        onClick = { showDispatchSuccessOverlay = false },
+                        onClick = { showStagingSuccessDialog = false },
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth().height(36.dp)
                     ) {
-                        Text("Done", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text("Done", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// =============================================================
+// COMPOSABLE CARDS & COMPONENTS
+// =============================================================
+
+@Composable
+fun OpportunityItemCard(
+    opportunity: PharmacyOpportunity,
+    formatPrice: (Double) -> String,
+    onStageClick: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(10.dp),
+        colors = CardDefaults.cardColors(containerColor = TealSurface),
+        border = BorderStroke(1.dp, SlateBorderLight),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Top Row: Category, Type & Timing Pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // Category Badge
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                if (opportunity.category == OpportunityCategory.PATIENT) TealPrimary.copy(alpha = 0.15f) else SlateBackgroundLight,
+                                RoundedCornerShape(4.dp)
+                            )
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = opportunity.category.displayName.uppercase(Locale.ROOT),
+                            color = if (opportunity.category == OpportunityCategory.PATIENT) TealPrimary else SlateTextMedium,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    // Priority beacon
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(
+                                when {
+                                    opportunity.priorityScore >= 90 -> WarningRed
+                                    opportunity.priorityScore >= 75 -> PendingOrange
+                                    else -> TealPrimary
+                                },
+                                CircleShape
+                            )
+                    )
+
+                    Text(
+                        text = opportunity.type.displayName,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TealTertiary
+                    )
+                }
+
+                // Timing / Status Pill
+                Box(
+                    modifier = Modifier
+                        .background(SlateBackgroundLight, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = opportunity.timingLabel,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SlateTextMedium
+                    )
+                }
+            }
+
+            // Title
+            Text(
+                text = opportunity.title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = TealTertiary
+            )
+
+            // Reason & Impact (WHAT & WHY)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Trigger: ${opportunity.triggerReason}",
+                    fontSize = 10.sp,
+                    color = SlateTextMedium,
+                    lineHeight = 14.sp
+                )
+                Text(
+                    text = "Impact: ${opportunity.clinicalOrOperationalImpact}",
+                    fontSize = 10.sp,
+                    color = SlateTextMedium,
+                    lineHeight = 14.sp
+                )
+            }
+
+            // Who is affected
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Filled.Group, null, modifier = Modifier.size(11.dp), tint = SlateTextMedium)
+                Text(
+                    text = opportunity.affectedWho,
+                    fontSize = 9.sp,
+                    color = SlateTextMedium,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+
+            HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.5f))
+
+            // Footer: Recommended Action & CTA
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Estimated value if available
+                if (opportunity.estimatedValue != null) {
+                    Column {
+                        Text(
+                            text = (opportunity.estimatedValueLabel ?: "ESTIMATED VALUE").uppercase(Locale.ROOT),
+                            fontSize = 7.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SlateTextMedium
+                        )
+                        Text(
+                            text = formatPrice(opportunity.estimatedValue),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            color = OKGreen
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "Clinical Continuity Alert",
+                        fontSize = 9.sp,
+                        color = SlateTextMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                if (opportunity.requiresCommunication) {
+                    Button(
+                        onClick = onStageClick,
+                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary.copy(alpha = 0.15f), contentColor = TealPrimary),
+                        shape = RoundedCornerShape(6.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(28.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Stage for Review", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Filled.ChevronRight, null, modifier = Modifier.size(12.dp))
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .background(SlateBackgroundLight, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                    ) {
+                        Text("Inventory Action Required", fontSize = 9.sp, color = SlateTextMedium, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1043,130 +1455,128 @@ fun CustomerEngagementTab(
 }
 
 @Composable
-fun CampaignTriggerCard(
-    campaign: EngagementCampaign,
-    enforceFatigueGuard: Boolean,
-    onExecuteClick: () -> Unit
+fun StagedDraftListItem(
+    draft: CommunicationDraftItem,
+    onOpenWorkspace: (() -> Unit)?
 ) {
-    val fatigueExcludedCount = if (enforceFatigueGuard && campaign.targetCustomers.size > 2) 2 else 0
-    val activeCount = (campaign.targetCustomers.size - fatigueExcludedCount).coerceAtLeast(1)
+    val formatter = remember { SimpleDateFormat("MMM dd • HH:mm", Locale.getDefault()) }
+    val formattedDate = formatter.format(Date(draft.createdAt))
 
     Card(
-        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = TealSurface),
-        border = BorderStroke(1.dp, SlateBorderLight),
-        modifier = Modifier.fillMaxWidth()
+        border = BorderStroke(1.dp, SlateBorderLight)
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            // Title section with Priority Badge and potential revenue
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f) // Constrain width of title row to leave space for revenue!
-                ) {
-                    // Micro priority light beacon
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = draft.customerName.ifBlank { "Patient (${draft.phoneNumber})" },
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TealTertiary
+                    )
                     Box(
                         modifier = Modifier
-                            .size(6.dp)
-                            .background(
-                                when {
-                                    campaign.priorityScore >= 90 -> WarningRed
-                                    campaign.priorityScore >= 75 -> PendingOrange
-                                    else -> TealPrimary
-                                },
-                                CircleShape
-                            )
-                    )
-                    Text(
-                        text = campaign.title,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = TealTertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                            .background(TealPrimary.copy(alpha = 0.1f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                    ) {
+                        Text(draft.channel, color = TealPrimary, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
 
-                // Expected target conversion revenue value
-                Text(
-                    text = "₦%,.0f pot.".format(campaign.potentialRevenue),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Black,
-                    color = OKGreen,
-                    modifier = Modifier.padding(start = 8.dp) // Leave a margin on left
-                )
+                // Status Badge
+                Box(
+                    modifier = Modifier
+                        .background(
+                            when (draft.status) {
+                                CommunicationStatus.DRAFT -> SlateBackgroundLight
+                                CommunicationStatus.AWAITING_APPROVAL -> PendingOrange.copy(alpha = 0.15f)
+                                CommunicationStatus.APPROVED -> OKGreenContainer
+                                CommunicationStatus.QUEUED -> TealPrimary.copy(alpha = 0.15f)
+                                else -> SlateBackgroundLight
+                            },
+                            RoundedCornerShape(4.dp)
+                        )
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = draft.status.displayName,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = when (draft.status) {
+                            CommunicationStatus.DRAFT -> SlateTextMedium
+                            CommunicationStatus.AWAITING_APPROVAL -> PendingOrange
+                            CommunicationStatus.APPROVED -> OKGreenText
+                            CommunicationStatus.QUEUED -> TealPrimary
+                            else -> SlateTextMedium
+                        }
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
-            
-            // Description paragraph text
             Text(
-                text = campaign.description,
+                text = draft.messageContent,
                 fontSize = 10.sp,
                 color = SlateTextMedium,
-                lineHeight = 14.sp
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
-            HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.4f))
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Action footer panel
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Segment statistics
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .background(SlateBackgroundLight, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "$activeCount target${if (activeCount > 1) "s" else ""}",
-                            color = TealPrimary,
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    
-                    if (fatigueExcludedCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .background(WarningRedContainerSoft, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "$fatigueExcludedCount fatigue-shielded",
-                                color = WarningRed,
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = "Staged: $formattedDate • Type: ${draft.messageType}",
+                    fontSize = 8.sp,
+                    color = SlateTextMedium
+                )
 
-                // Action execution CTA
-                Button(
-                    onClick = onExecuteClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary.copy(alpha = 0.15f), contentColor = TealPrimary),
-                    shape = RoundedCornerShape(6.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier.height(28.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Configure & Send", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Icon(Icons.Filled.ChevronRight, null, modifier = Modifier.size(12.dp))
-                    }
+                if (onOpenWorkspace != null) {
+                    Text(
+                        text = "Review in Workspace →",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TealPrimary,
+                        modifier = Modifier.clickable { onOpenWorkspace() }
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun OperationalMetricCard(
+    label: String,
+    value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = TealSurface),
+        border = BorderStroke(1.dp, SlateBorderLight)
+    ) {
+        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(label, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium, maxLines = 1)
+                Icon(icon, null, tint = tint, modifier = Modifier.size(10.dp))
+            }
+            Text(value, fontSize = 14.sp, fontWeight = FontWeight.Black, color = TealTertiary)
         }
     }
 }
@@ -1218,12 +1628,23 @@ fun SmsLogListItem(log: OutboundSmsLog) {
 
             Box(
                 modifier = Modifier
-                    .background(OKGreenContainer, RoundedCornerShape(4.dp))
+                    .background(
+                        when {
+                            log.deliveryStatus.equals("Delivered", ignoreCase = true) -> OKGreenContainer
+                            log.deliveryStatus.equals("Failed", ignoreCase = true) -> WarningRedContainerSoft
+                            else -> SlateBackgroundLight
+                        },
+                        RoundedCornerShape(4.dp)
+                    )
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = log.deliveryStatus,
-                    color = OKGreenText,
+                    color = when {
+                        log.deliveryStatus.equals("Delivered", ignoreCase = true) -> OKGreenText
+                        log.deliveryStatus.equals("Failed", ignoreCase = true) -> WarningRed
+                        else -> SlateTextMedium
+                    },
                     fontSize = 8.sp,
                     fontWeight = FontWeight.Bold
                 )
