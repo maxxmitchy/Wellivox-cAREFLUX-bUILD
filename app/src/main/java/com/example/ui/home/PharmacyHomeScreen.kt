@@ -120,17 +120,10 @@ fun PharmacyHomeScreen(
     // The application shell owns the authoritative connectivity contract.
     // Keep the legacy fallback only for standalone callers/tests.
     val connectivityState = connectivityStateOverride ?: remember(isOnline, syncState, lastSyncedTime) {
-        val mode = when {
-            !isOnline -> ConnectivityMode.OFFLINE
-            syncState is PharmacyViewModel.SyncState.Error -> ConnectivityMode.SYNC_ERROR
-            syncState is PharmacyViewModel.SyncState.Syncing -> ConnectivityMode.SYNCING
-            else -> ConnectivityMode.SYNCED
-        }
-        ConnectivityState(
-            mode = mode,
-            pendingCount = 0,
-            lastSyncedTime = lastSyncedTime,
-            errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null
+        deriveFallbackConnectivityState(
+            isOnline = isOnline,
+            syncState = syncState,
+            lastSyncedTime = lastSyncedTime
         )
     }
 
@@ -235,134 +228,39 @@ fun PharmacyHomeContent(
     }
 
     // 1. Needs Attention Candidate Derivation
-    data class PrioritizedException(
-        val rank: Int,
-        val exceptionData: OperationalExceptionData,
-        val onAction: () -> Unit
-    )
-
     val qualifyingExceptions = remember(syncState, operationTasks, inventoryItems) {
-        val list = mutableListOf<PrioritizedException>()
-
-        // Priority 1: Cloud Sync Failure
-        if (syncState is PharmacyViewModel.SyncState.Error) {
-            val errorMsg = (syncState as PharmacyViewModel.SyncState.Error).message
-            list.add(
-                PrioritizedException(
-                    rank = 1,
-                    exceptionData = OperationalExceptionData(
-                        type = OperationalExceptionType.SYNC_FAILURE,
-                        whatHappened = "Cloud sync paused: ${errorMsg.ifBlank { "Network connection failed" }}",
-                        whatShouldIDo = "Tap to retry cloud synchronization.",
-                        primaryActionLabel = "Retry Sync"
-                    ),
-                    onAction = onSyncRetryClick
-                )
-            )
-        }
-
-        // Priority 2: Tasks requiring Manager Approval
-        val approvalTask = operationTasks.firstOrNull {
-            !it.isApproved && !it.verifiedBy.isNullOrBlank()
-        }
-        if (approvalTask != null) {
-            list.add(
-                PrioritizedException(
-                    rank = 2,
-                    exceptionData = OperationalExceptionData(
-                        type = OperationalExceptionType.APPROVAL_REQUIRED,
-                        whatHappened = approvalTask.title,
-                        whatShouldIDo = "Verification completed. Awaiting supervisor approval.",
-                        primaryActionLabel = "Review Task"
-                    ),
-                    onAction = { onNavigateToTab("operations", "task_queue") }
-                )
-            )
-        }
-
-        // Priority 3: Critical Urgency tasks
-        val criticalTask = operationTasks.firstOrNull {
-            !it.isCompleted && it.urgency.equals("CRITICAL", ignoreCase = true) && it.id != approvalTask?.id
-        }
-        if (criticalTask != null) {
-            list.add(
-                PrioritizedException(
-                    rank = 3,
-                    exceptionData = OperationalExceptionData(
-                        type = OperationalExceptionType.UNASSIGNED_TASK,
-                        whatHappened = criticalTask.title,
-                        whatShouldIDo = criticalTask.description.ifBlank { "Immediate staff resolution required." },
-                        primaryActionLabel = "Act on Task"
-                    ),
-                    onAction = { onTaskActionClick(criticalTask) }
-                )
-            )
-        }
-
-        // Priority 4: Overdue Tasks
-        val overdueTask = operationTasks.firstOrNull {
-            !it.isCompleted && (it.dueTimestamp ?: 0L) > 0L && (it.dueTimestamp ?: 0L) < System.currentTimeMillis() &&
-            it.id != approvalTask?.id && it.id != criticalTask?.id
-        }
-        if (overdueTask != null) {
-            list.add(
-                PrioritizedException(
-                    rank = 4,
-                    exceptionData = OperationalExceptionData(
-                        type = OperationalExceptionType.OVERDUE_TASK,
-                        whatHappened = "Overdue: ${overdueTask.title}",
-                        whatShouldIDo = "Task has passed its target operational deadline.",
-                        primaryActionLabel = "Resolve Now"
-                    ),
-                    onAction = { onTaskActionClick(overdueTask) }
-                )
-            )
-        }
-
-        // Priority 5: Stockout (Stock Quantity strictly zero)
-        val stockoutItem = inventoryItems.firstOrNull { it.stockQuantity <= 0 }
-        if (stockoutItem != null) {
-            list.add(
-                PrioritizedException(
-                    rank = 5,
-                    exceptionData = OperationalExceptionData(
-                        type = OperationalExceptionType.STOCKOUT,
-                        whatHappened = "${stockoutItem.name} is out of stock (0 units).",
-                        whatShouldIDo = "Review replenishment status in inventory.",
-                        affectedItem = stockoutItem.name,
-                        primaryActionLabel = "Review Stock"
-                    ),
-                    onAction = { onNavigateToTab("inventory", null) }
-                )
-            )
-        }
-
-        list.sortBy { it.rank }
-        list
+        deriveQualifyingExceptions(
+            syncState = syncState,
+            operationTasks = operationTasks,
+            inventoryItems = inventoryItems,
+            onSyncRetryClick = onSyncRetryClick,
+            onNavigateToTab = onNavigateToTab,
+            onTaskActionClick = onTaskActionClick
+        )
     }
 
     // 2. My Work Queue Derivation (Max 3)
     val myWorkTasks = remember(operationTasks, currentUserId) {
-        val incomplete = operationTasks.filter { !it.isCompleted }
-        val assignedToMe = incomplete.filter { !it.assignedToUid.isNullOrEmpty() && it.assignedToUid == currentUserId }
-        val claimableUrgent = incomplete.filter {
-            it.assignedToUid.isNullOrEmpty() && (
-                it.urgency.equals("CRITICAL", ignoreCase = true) ||
-                it.urgency.equals("HIGH", ignoreCase = true)
-            )
-        }
-        (assignedToMe + claimableUrgent).distinctBy { it.id }.take(3)
+        deriveMyWorkTasks(
+            operationTasks = operationTasks,
+            currentUserId = currentUserId
+        )
     }
 
     // 3. Operational Pulse Calculations
     val todaySalesCount = remember(saleTransactions, startOfDay) {
-        saleTransactions.count { it.createdAt >= startOfDay }
+        calculateTodaySalesCount(
+            saleTransactions = saleTransactions,
+            startOfDay = startOfDay
+        )
     }
 
     val refillsDueTodayCount = remember(customerMeds, startOfDay, endOfDay) {
-        customerMeds.count {
-            it.nextRefillDate in startOfDay..endOfDay
-        }
+        calculateRefillsDueTodayCount(
+            customerMeds = customerMeds,
+            startOfDay = startOfDay,
+            endOfDay = endOfDay
+        )
     }
 
     LazyColumn(
@@ -700,7 +598,7 @@ fun PharmacyHomeContent(
                         modifier = Modifier.weight(1f),
                         testTag = "pulse_refills"
                     )
-                    val compliancePct = (reconciled14DaysRatio * 100).toInt().coerceIn(0, 100)
+                    val compliancePct = calculateCycleCountCompliancePct(reconciled14DaysRatio)
                     OperationalPulseCard(
                         title = "Cycle Count",
                         value = "$compliancePct%",
@@ -839,3 +737,179 @@ private fun OperationalPulseCard(
         }
     }
 }
+
+// =========================================================================
+// Pure Deterministic Home & Cockpit Decision Logic
+// =========================================================================
+
+data class PrioritizedHomeException(
+    val rank: Int,
+    val exceptionData: OperationalExceptionData,
+    val onAction: () -> Unit = {}
+)
+
+fun deriveQualifyingExceptions(
+    syncState: PharmacyViewModel.SyncState,
+    operationTasks: List<OperationTask>,
+    inventoryItems: List<com.example.data.InventoryItem>,
+    nowMs: Long = System.currentTimeMillis(),
+    onSyncRetryClick: () -> Unit = {},
+    onNavigateToTab: (tab: String, subTab: String?) -> Unit = { _, _ -> },
+    onTaskActionClick: (OperationTask) -> Unit = {}
+): List<PrioritizedHomeException> {
+    val list = mutableListOf<PrioritizedHomeException>()
+
+    // Priority 1: Cloud Sync Failure
+    if (syncState is PharmacyViewModel.SyncState.Error) {
+        val errorMsg = syncState.message
+        list.add(
+            PrioritizedHomeException(
+                rank = 1,
+                exceptionData = OperationalExceptionData(
+                    type = OperationalExceptionType.SYNC_FAILURE,
+                    whatHappened = "Cloud sync paused: ${errorMsg.ifBlank { "Network connection failed" }}",
+                    whatShouldIDo = "Tap to retry cloud synchronization.",
+                    primaryActionLabel = "Retry Sync"
+                ),
+                onAction = onSyncRetryClick
+            )
+        )
+    }
+
+    // Priority 2: Tasks requiring Manager Approval
+    val approvalTask = operationTasks.firstOrNull {
+        !it.isApproved && !it.verifiedBy.isNullOrBlank()
+    }
+    if (approvalTask != null) {
+        list.add(
+            PrioritizedHomeException(
+                rank = 2,
+                exceptionData = OperationalExceptionData(
+                    type = OperationalExceptionType.APPROVAL_REQUIRED,
+                    whatHappened = approvalTask.title,
+                    whatShouldIDo = "Verification completed. Awaiting supervisor approval.",
+                    primaryActionLabel = "Review Task"
+                ),
+                onAction = { onNavigateToTab("operations", "task_queue") }
+            )
+        )
+    }
+
+    // Priority 3: Critical Urgency tasks
+    val criticalTask = operationTasks.firstOrNull {
+        !it.isCompleted && it.urgency.equals("CRITICAL", ignoreCase = true) && it.id != approvalTask?.id
+    }
+    if (criticalTask != null) {
+        list.add(
+            PrioritizedHomeException(
+                rank = 3,
+                exceptionData = OperationalExceptionData(
+                    type = OperationalExceptionType.UNASSIGNED_TASK,
+                    whatHappened = criticalTask.title,
+                    whatShouldIDo = criticalTask.description.ifBlank { "Immediate staff resolution required." },
+                    primaryActionLabel = "Act on Task"
+                ),
+                onAction = { onTaskActionClick(criticalTask) }
+            )
+        )
+    }
+
+    // Priority 4: Overdue Tasks
+    val overdueTask = operationTasks.firstOrNull {
+        !it.isCompleted && (it.dueTimestamp ?: 0L) > 0L && (it.dueTimestamp ?: 0L) < nowMs &&
+        it.id != approvalTask?.id && it.id != criticalTask?.id
+    }
+    if (overdueTask != null) {
+        list.add(
+            PrioritizedHomeException(
+                rank = 4,
+                exceptionData = OperationalExceptionData(
+                    type = OperationalExceptionType.OVERDUE_TASK,
+                    whatHappened = "Overdue: ${overdueTask.title}",
+                    whatShouldIDo = "Task has passed its target operational deadline.",
+                    primaryActionLabel = "Resolve Now"
+                ),
+                onAction = { onTaskActionClick(overdueTask) }
+            )
+        )
+    }
+
+    // Priority 5: Stockout (Stock Quantity strictly zero or less)
+    val stockoutItem = inventoryItems.firstOrNull { it.stockQuantity <= 0 }
+    if (stockoutItem != null) {
+        list.add(
+            PrioritizedHomeException(
+                rank = 5,
+                exceptionData = OperationalExceptionData(
+                    type = OperationalExceptionType.STOCKOUT,
+                    whatHappened = "${stockoutItem.name} is out of stock (0 units).",
+                    whatShouldIDo = "Review replenishment status in inventory.",
+                    affectedItem = stockoutItem.name,
+                    primaryActionLabel = "Review Stock"
+                ),
+                onAction = { onNavigateToTab("inventory", null) }
+            )
+        )
+    }
+
+    list.sortBy { it.rank }
+    return list
+}
+
+fun deriveMyWorkTasks(
+    operationTasks: List<OperationTask>,
+    currentUserId: String?
+): List<OperationTask> {
+    val incomplete = operationTasks.filter { !it.isCompleted }
+    val assignedToMe = incomplete.filter { !it.assignedToUid.isNullOrEmpty() && it.assignedToUid == currentUserId }
+    val claimableUrgent = incomplete.filter {
+        it.assignedToUid.isNullOrEmpty() && (
+            it.urgency.equals("CRITICAL", ignoreCase = true) ||
+            it.urgency.equals("HIGH", ignoreCase = true)
+        )
+    }
+    return (assignedToMe + claimableUrgent).distinctBy { it.id }.take(3)
+}
+
+fun calculateTodaySalesCount(
+    saleTransactions: List<com.example.data.SaleTransaction>,
+    startOfDay: Long
+): Int {
+    return saleTransactions.count { it.createdAt >= startOfDay }
+}
+
+fun calculateRefillsDueTodayCount(
+    customerMeds: List<com.example.data.CustomerMedication>,
+    startOfDay: Long,
+    endOfDay: Long
+): Int {
+    return customerMeds.count {
+        it.nextRefillDate in startOfDay..endOfDay
+    }
+}
+
+fun calculateCycleCountCompliancePct(
+    reconciled14DaysRatio: Float
+): Int {
+    return (reconciled14DaysRatio * 100).toInt().coerceIn(0, 100)
+}
+
+fun deriveFallbackConnectivityState(
+    isOnline: Boolean,
+    syncState: PharmacyViewModel.SyncState,
+    lastSyncedTime: Long
+): ConnectivityState {
+    val mode = when {
+        !isOnline -> ConnectivityMode.OFFLINE
+        syncState is PharmacyViewModel.SyncState.Error -> ConnectivityMode.SYNC_ERROR
+        syncState is PharmacyViewModel.SyncState.Syncing -> ConnectivityMode.SYNCING
+        else -> ConnectivityMode.SYNCED
+    }
+    return ConnectivityState(
+        mode = mode,
+        pendingCount = 0,
+        lastSyncedTime = lastSyncedTime,
+        errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) syncState.message else null
+    )
+}
+
