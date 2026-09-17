@@ -402,15 +402,31 @@ fun PharmacyRootScreen(
         )
     }
 
+    val currentRole by viewModel.currentPharmacistRole.collectAsStateWithLifecycle()
+
+    val isSystemAdmin = remember(currentUser, currentRole) {
+        viewModel.isCurrentUserSystemAdmin()
+    }
+
+    val isUserAdmin = remember(currentUser, currentRole) {
+        viewModel.isCurrentUserAdmin()
+    }
+
     val mappedInitialTab = when {
-        initialTab == "operations" -> "operations"
-        initialTab == "ai_tasks" -> "operations"
+        initialTab == "operations" || initialTab == "ai_tasks" -> "operations"
         initialTab == "branch_team" && (initialSubTab == "1" || initialSubTab == "ops_task_board" || (initialTaskId != null && initialTaskId > 0L)) -> "operations"
         initialTab == "branch_team" -> "branch_team"
         initialTab == "inventory" -> "inventory"
         initialTab == "cart" -> "cart"
         initialTab == "customers" -> "customers"
-        initialTab in listOf("volumes", "analytics", "procurement", "receipts", "triage", "engagement", "content_engine", "admin_dashboard", "rescue_marketplace", "operations") -> initialTab!!
+        initialTab == "triage" || initialTab == "pharmacy_triage" -> "pharmacy_triage"
+        initialTab == "engagement" || initialTab == "customer_engagement" -> "customer_engagement"
+        initialTab == "content_engine" || initialTab == "ai_content_engine" -> "ai_content_engine"
+        initialTab == "communication_workspace" -> "communication_workspace"
+        initialTab == "procurement" -> "procurement"
+        initialTab == "rescue_marketplace" -> "rescue_marketplace"
+        initialTab in listOf("volumes", "analytics", "receipts") -> "analytics"
+        initialTab == "admin_dashboard" -> if (viewModel.isCurrentUserSystemAdmin()) "admin_dashboard" else "home"
         else -> "home"
     }
     var activeTab by remember { mutableStateOf(mappedInitialTab) } // home, inventory, cart, customers, operations, branch_team, etc.
@@ -427,7 +443,14 @@ fun PharmacyRootScreen(
                 initialTab == "inventory" -> "inventory"
                 initialTab == "cart" -> "cart"
                 initialTab == "customers" -> "customers"
-                initialTab in listOf("volumes", "analytics", "procurement", "receipts", "triage", "engagement", "content_engine", "admin_dashboard", "rescue_marketplace", "operations") -> initialTab
+                initialTab == "triage" || initialTab == "pharmacy_triage" -> "pharmacy_triage"
+                initialTab == "engagement" || initialTab == "customer_engagement" -> "customer_engagement"
+                initialTab == "content_engine" || initialTab == "ai_content_engine" -> "ai_content_engine"
+                initialTab == "communication_workspace" -> "communication_workspace"
+                initialTab == "procurement" -> "procurement"
+                initialTab == "rescue_marketplace" -> "rescue_marketplace"
+                initialTab in listOf("volumes", "analytics", "receipts") -> "analytics"
+                initialTab == "admin_dashboard" -> if (viewModel.isCurrentUserSystemAdmin()) "admin_dashboard" else "home"
                 else -> "home"
             }
         }
@@ -478,36 +501,34 @@ fun PharmacyRootScreen(
     val postDispatchConfirmAlert by viewModel.activePostDispatchConfirmAlert.collectAsStateWithLifecycle()
     val postDispatchConfirmMedData by viewModel.activePostDispatchConfirm.collectAsStateWithLifecycle()
 
-    val currentRole by viewModel.currentPharmacistRole.collectAsStateWithLifecycle()
-
-    val isUserAdmin = remember(currentUser, currentRole) {
-        val email = currentUser?.email?.lowercase() ?: ""
-        email == "maduemeziachinedu6@gmail.com" || currentRole == "Admin" || currentRole == "Branch Manager"
-    }
-
     LaunchedEffect(currentUser) {
         if (currentUser != null) {
             viewModel.handleUserAuthenticated(currentUser)
         }
     }
 
+    LaunchedEffect(isSystemAdmin, activeTab) {
+        if (!isSystemAdmin && activeTab == "admin_dashboard") {
+            activeTab = "home"
+        }
+    }
     LaunchedEffect(isCarefluxAiEnabled) {
         if (!isCarefluxAiEnabled && activeTab == "ai_tasks") {
             activeTab = "inventory"
         }
     }
     LaunchedEffect(isAiContentEnabled) {
-        if (!isAiContentEnabled && activeTab == "ai_content_engine") {
+        if (!isAiContentEnabled && (activeTab == "ai_content_engine" || activeTab == "content_engine")) {
             activeTab = "inventory"
         }
     }
     LaunchedEffect(isMessagingEnabled) {
-        if (!isMessagingEnabled && activeTab == "customer_engagement") {
+        if (!isMessagingEnabled && (activeTab == "customer_engagement" || activeTab == "engagement" || activeTab == "communication_workspace")) {
             activeTab = "inventory"
         }
     }
     LaunchedEffect(isTriageEnabled) {
-        if (!isTriageEnabled && activeTab == "pharmacy_triage") {
+        if (!isTriageEnabled && (activeTab == "pharmacy_triage" || activeTab == "triage")) {
             activeTab = "inventory"
         }
     }
@@ -707,7 +728,7 @@ fun PharmacyRootScreen(
 
 
 
-                if (isUserAdmin) {
+                if (isSystemAdmin) {
                     androidx.compose.material3.NavigationDrawerItem(
                         label = { Text("Control Room (Admin)", color = TealPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp) },
                         selected = activeTab == "admin_dashboard",
@@ -720,7 +741,7 @@ fun PharmacyRootScreen(
                     )
                 }
 
-                if (!isUserAdmin) {
+                if (!isSystemAdmin) {
                     androidx.compose.material3.NavigationDrawerItem(
                         label = { Text("Personal Gemini Key", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
                         selected = false,
@@ -1694,18 +1715,58 @@ fun PharmacyRootScreen(
                         viewModel = viewModel,
                         onNavigateBack = { activeTab = "home" }
                     )
-                    "customer_engagement" -> com.example.ui.CustomerEngagementTab(
+                    "customer_engagement", "engagement" -> com.example.ui.CustomerEngagementTab(
                         viewModel = viewModel,
                         onNavigateToWorkspace = { activeTab = "communication_workspace" }
                     )
-                    "ai_content_engine" -> {
+                    "ai_content_engine", "content_engine" -> {
                         val aiViewModel: com.example.ui.AIContentEngineViewModel = androidx.lifecycle.viewmodel.compose.viewModel {
                             com.example.ui.AIContentEngineViewModel(viewModel.repository)
                         }
                         com.example.ui.AIContentEngineTab(viewModel = aiViewModel)
                     }
-                    "pharmacy_triage" -> com.example.ui.PharmacyTriageTabContent(viewModel = viewModel)
-                    "admin_dashboard" -> com.example.ui.AdminDashboardScreen(viewModel = viewModel)
+                    "pharmacy_triage", "triage" -> com.example.ui.PharmacyTriageTabContent(viewModel = viewModel)
+                    "admin_dashboard" -> {
+                        if (isSystemAdmin) {
+                            com.example.ui.AdminDashboardScreen(viewModel = viewModel)
+                        } else {
+                            PharmacyHomeScreen(
+                                viewModel = viewModel,
+                                connectivityStateOverride = connectivityState,
+                                onNavigateToTab = { tab, subTab ->
+                                    activeTab = tab
+                                    if (!subTab.isNullOrBlank()) {
+                                        activeSubTab = subTab
+                                    }
+                                },
+                                onNewSaleClick = { activeTab = "cart" },
+                                onSearchCatalogClick = { activeTab = "inventory" },
+                                onLogTempClick = {
+                                    activeTab = "operations"
+                                    activeSubTab = "audits"
+                                },
+                                onAddPatientClick = {
+                                    showAddCustomerDialog = true
+                                },
+                                onViewAllOperationsClick = {
+                                    activeTab = "operations"
+                                    activeSubTab = "task_queue"
+                                },
+                                onSyncRetryClick = {
+                                    viewModel.triggerImmediateSync()
+                                },
+                                onTaskClaimClick = { task ->
+                                    val staffName = viewModel.currentPharmacistName.value ?: "Staff Pharmacist"
+                                    viewModel.claimOperationTask(task, staffName)
+                                },
+                                onTaskActionClick = { task ->
+                                    activeTab = "operations"
+                                    activeSubTab = "task_queue"
+                                    highlightTaskId = task.id.toLong()
+                                }
+                            )
+                        }
+                    }
                     "rescue_marketplace" -> com.example.ui.RescueMarketplaceScreen(viewModel = viewModel)
                 }
             }

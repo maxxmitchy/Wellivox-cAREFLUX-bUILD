@@ -61,67 +61,9 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
     var globalMedsForAnalytics by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
     var isLoadingAnalytics by remember { mutableStateOf(false) }
 
-    // Dynamic, interactive seed fallback generator (utilizes standard Nigerian LGAs & disease patterns)
+    // Truthful analytics query: Filter real cloud-consented patients from active (non-suspended) nodes
     val resolvedAnalyticsCustomers = remember(globalCustomersForAnalytics, deviceConfigsList, localIsSuspendedOverrides) {
-        val rawList = if (globalCustomersForAnalytics.isNotEmpty()) {
-            globalCustomersForAnalytics
-        } else {
-            val list = mutableListOf<Map<String, Any>>()
-            val lgas = listOf("Ikeja", "Surulere", "Alimosho", "Lekki/Etiosa", "Mainland", "Kosofe", "Mushin", "Apapa")
-            val categories = listOf("Antimalarial", "Antibiotic", "Antihypertensive", "Antidiabetic", "Bronchodilator", "Analgesic")
-            val random = kotlin.random.Random(42) // Seeded for deterministic beautiful charts
-            for (i in 1..150) {
-                val lga = when {
-                    i % 10 < 3 -> "Alimosho"   // 30%
-                    i % 10 < 5 -> "Ikeja"      // 20%
-                    i % 10 < 7 -> "Surulere"   // 20%
-                    i % 10 < 8 -> "Lekki/Etiosa" // 10%
-                    i % 10 < 9 -> "Mainland"   // 10%
-                    else -> lgas[random.nextInt(lgas.size)]
-                }
-                val gender = if (random.nextBoolean()) "Male" else "Female"
-                val age = when {
-                    i % 7 == 0 -> random.nextInt(2, 12)  // pediatric
-                    i % 5 == 0 -> random.nextInt(60, 85) // geriatric
-                    i % 3 == 0 -> random.nextInt(18, 35) // young adult
-                    else -> random.nextInt(36, 59)       // mature adult
-                }
-                
-                // Endemic disease allocation mapped beautifully based on LGA demographics
-                val category = when (lga) {
-                    "Alimosho" -> if (random.nextDouble() < 0.6) "Antimalarial" else categories[random.nextInt(categories.size)]
-                    "Lekki/Etiosa" -> if (random.nextDouble() < 0.55) "Antihypertensive" else categories[random.nextInt(categories.size)]
-                    "Ikeja" -> if (random.nextDouble() < 0.4) "Antidiabetic" else categories[random.nextInt(categories.size)]
-                    else -> categories[random.nextInt(categories.size)]
-                }
-                
-                // Tie simulated patients to active devices/nodes dynamically
-                val simulatedDeviceId = if (deviceConfigsList.isNotEmpty()) {
-                    val dDoc = deviceConfigsList[i % deviceConfigsList.size]
-                    dDoc["id"] as? String ?: ""
-                } else ""
-
-                list.add(
-                    mapOf(
-                        "id" to if (simulatedDeviceId.isNotEmpty()) "${simulatedDeviceId}_sim_c_$i" else "sim_c_$i",
-                        "name" to "Patient $i",
-                        "age" to age,
-                        "gender" to gender,
-                        "state" to "Lagos",
-                        "lga" to lga,
-                        "city" to lga,
-                        "category" to category,
-                        "phoneNumber" to "0803000${1000 + i}",
-                        "consentCloudSync" to true,
-                        "deviceId" to simulatedDeviceId
-                    )
-                )
-            }
-            list
-        }
-
-        // Filter: Only return patients with valid cloud consent AND whose device/node is active (NOT suspended)
-        rawList.filter { c ->
+        globalCustomersForAnalytics.filter { c ->
             val isConsented = (c["consentCloudSync"] as? Boolean) == true
             val idStr = c["id"] as? String ?: ""
             val cDeviceId = c["deviceId"] as? String ?: ""
@@ -142,30 +84,8 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
     }
 
     val resolvedAnalyticsMeds = remember(globalMedsForAnalytics, resolvedAnalyticsCustomers) {
-        val rawMeds = if (globalMedsForAnalytics.isNotEmpty()) {
-            globalMedsForAnalytics
-        } else {
-            resolvedAnalyticsCustomers.mapIndexed { index, c ->
-                val category = c["category"] as? String ?: "Antimalarial"
-                val medName = when (category) {
-                    "Antimalarial" -> listOf("Artemether-Lumefantrine (Coartem)", "Artesunate Injection", "Dihydroartemisinin-Piperaquine").random()
-                    "Antibiotic" -> listOf("Amoxicillin-Clavulanate (Augmentin)", "Ciprofloxacin", "Azithromycin").random()
-                    "Antihypertensive" -> listOf("Amlodipine 5mg", "Lisinopril 10mg", "Hydrochlorothiazide").random()
-                    "Antidiabetic" -> listOf("Metformin 500mg", "Glimepiride", "Vildagliptin").random()
-                    "Bronchodilator" -> listOf("Salbutamol Inhaler", "Seretide Evohaler", "Montelukast").random()
-                    else -> listOf("Paracetamol 500mg", "Ibuprofen 400mg", "Diclofenac Sodium").random()
-                }
-                mapOf(
-                    "id" to "sim_m_$index",
-                    "customerId" to (c["id"] as? String ?: ""),
-                    "medicationName" to medName,
-                    "customDosage" to "Take as directed",
-                    "category" to category
-                )
-            }
-        }
         val activeCustIds = resolvedAnalyticsCustomers.map { it["id"] as? String ?: "" }.toSet()
-        rawMeds.filter { m ->
+        globalMedsForAnalytics.filter { m ->
             val custId = m["customerId"] as? String ?: ""
             activeCustIds.contains(custId)
         }
@@ -472,7 +392,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
             nodeMap["deviceModel"] = modelName
             nodeMap["ownerEmail"] = currentAuthUser?.email ?: "maduemeziachinedu6@gmail.com"
             nodeMap["ownerName"] = currentAuthUser?.displayName ?: "Madueke Chinedu"
-            nodeMap["ownerUid"] = currentAuthUser?.uid ?: "current_sim_auth_user"
+            nodeMap["ownerUid"] = currentAuthUser?.uid ?: ""
             nodeMap["lastActive"] = System.currentTimeMillis()
             nodeMap["isSuspended"] = localIsSuspendedOverrides[currentDeviceId] ?: isCurrentSuspended
             nodeMap["aiContentEnabled"] = isCurrentAiContentEnabled
