@@ -41,7 +41,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PurchaseOrder::class,
         PurchaseOrderLine::class,
         PurchaseReceiptRecord::class,
-        AppNotification::class
+        AppNotification::class,
+        com.example.data.triage.TriageEncounter::class
     ],
     version = 50,
     exportSchema = false
@@ -676,6 +677,33 @@ abstract class PharmacyDatabase : RoomDatabase() {
             db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_inventory_ledger_entries_referenceId_nonblank` ON `inventory_ledger_entries` (`referenceId`) WHERE `referenceId` IS NOT NULL AND TRIM(`referenceId`) != ''")
             db.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
             db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_sync_outbox_clientTransactionId_nonblank` ON `sync_outbox` (`clientTransactionId`, `entityType`) WHERE `clientTransactionId` IS NOT NULL AND TRIM(`clientTransactionId`) != ''")
+            try {
+                db.execSQL("ALTER TABLE `triage_conditions` ADD COLUMN `version` INTEGER NOT NULL DEFAULT 1")
+            } catch (ignored: Exception) {}
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS `triage_encounters` (
+                    `encounterId` TEXT NOT NULL,
+                    `patientId` INTEGER,
+                    `branchId` TEXT NOT NULL,
+                    `pharmacistUid` TEXT NOT NULL,
+                    `protocolId` INTEGER NOT NULL,
+                    `protocolVersion` INTEGER NOT NULL,
+                    `protocolLastModifiedTimestamp` INTEGER NOT NULL,
+                    `startedAt` INTEGER NOT NULL,
+                    `completedAt` INTEGER,
+                    `disposition` TEXT,
+                    `redFlagTriggered` INTEGER NOT NULL,
+                    `findingsJson` TEXT NOT NULL,
+                    `pharmacistNotes` TEXT NOT NULL,
+                    `clientTransactionId` TEXT NOT NULL,
+                    `dateAdded` INTEGER NOT NULL,
+                    `syncStatus` TEXT NOT NULL,
+                    PRIMARY KEY(`encounterId`)
+                )
+            """.trimIndent())
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_triage_encounters_patientId` ON `triage_encounters` (`patientId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_triage_encounters_branchId` ON `triage_encounters` (`branchId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_triage_encounters_clientTransactionId` ON `triage_encounters` (`clientTransactionId`)")
         }
 
         val DB_CALLBACK = object : RoomDatabase.Callback() {

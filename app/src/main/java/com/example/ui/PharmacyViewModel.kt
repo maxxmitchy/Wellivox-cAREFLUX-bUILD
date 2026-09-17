@@ -11,6 +11,7 @@ import android.net.Uri
 import android.widget.Toast
 import com.example.BuildConfig
 import com.example.data.*
+import com.example.data.triage.*
 import com.example.ui.components.operations.isInventoryWorkflowTask
 import com.example.ui.components.operations.requiresVerification
 import com.example.ui.components.operations.OperationTaskState
@@ -5712,6 +5713,262 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             } catch (e: Exception) {
                 e.printStackTrace()
                 onFinished(false, "Failed to save dossier: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    suspend fun getOrCreateCustomerForTriage(
+        customerName: String,
+        customerPhone: String,
+        conditionName: String
+    ): Customer {
+        val activeBranch = getActiveBranchId()
+        val userUid = getCurrentUserUid()
+        val finalPhone = customerPhone.trim()
+        val normalizedNew = finalPhone.replace(Regex("[^+\\d]"), "")
+
+        val existingCust = customers.value.find {
+            it.phoneNumber.replace(Regex("[^+\\d]"), "").equals(normalizedNew, ignoreCase = true)
+        }
+        if (existingCust != null && existingCust.id > 0) {
+            val existingBranch = repository.getCustomerBranchDirect(existingCust.id, activeBranch)
+            if (existingBranch == null) {
+                val customerBranch = CustomerBranch(
+                    customerId = existingCust.id,
+                    branchId = activeBranch,
+                    originatingUserUid = getCurrentUserUid()
+                )
+                repository.insertCustomerBranch(customerBranch)
+            }
+            return existingCust
+        }
+
+        val newCust = Customer(
+            name = customerName.trim(),
+            phoneNumber = finalPhone,
+            email = "",
+            notes = "Triage Patient: $conditionName",
+            age = 30,
+            gender = "Male",
+            state = getPharmacyState().ifBlank { "Lagos" },
+            lga = getPharmacyLga().ifBlank { "Ikeja" },
+            city = "Ikeja",
+            consentPrescriptionTracking = true,
+            consentSmsRefills = true,
+            consentCloudSync = true,
+            consentChannel = "Verbal Consent",
+            consentLastUpdated = System.currentTimeMillis(),
+            branchId = activeBranch,
+            originatingUserUid = userUid
+        )
+        val custMap = mapOf(
+            "name" to newCust.name,
+            "phoneNumber" to newCust.phoneNumber,
+            "email" to newCust.email,
+            "notes" to newCust.notes,
+            "age" to newCust.age,
+            "gender" to newCust.gender,
+            "state" to newCust.state,
+            "lga" to newCust.lga,
+            "city" to newCust.city,
+            "consentPrescriptionTracking" to newCust.consentPrescriptionTracking,
+            "consentSmsRefills" to newCust.consentSmsRefills,
+            "consentCloudSync" to newCust.consentCloudSync,
+            "consentChannel" to newCust.consentChannel,
+            "consentLastUpdated" to newCust.consentLastUpdated,
+            "branchId" to activeBranch,
+            "originatingUserUid" to userUid
+        )
+        val custOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = activeBranch,
+            entityType = "CUSTOMER",
+            entityId = "0",
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(custMap).toString(),
+            originatingUserUid = userUid
+        )
+        val insertedId = repository.insertCustomerAndOutbox(newCust, custOutbox).toInt()
+        val persistedCust = newCust.copy(id = insertedId)
+
+        val existingBranch = repository.getCustomerBranchDirect(insertedId, activeBranch)
+        if (existingBranch == null) {
+            val customerBranch = CustomerBranch(
+                customerId = insertedId,
+                branchId = activeBranch,
+                originatingUserUid = getCurrentUserUid()
+            )
+            repository.insertCustomerBranch(customerBranch)
+        }
+
+        syncCustomerToBranch(persistedCust)
+        return persistedCust
+    }
+
+    fun persistTriageEncounter(
+        encounter: TriageEncounter,
+        customerName: String,
+        conditionName: String,
+        checkedSymptoms: String,
+        recommendedMed: String,
+        followUpDays: Int,
+        onFinished: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val activeBranch = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+
+                val patientId = encounter.patientId ?: throw IllegalArgumentException("Valid patient ID is required")
+                if (patientId <= 0) throw IllegalArgumentException("Valid patient ID is required")
+
+                // 1. Verify and ensure Customer exists and CustomerBranch exists for branch isolation
+                val customer = repository.getCustomerById(patientId)
+                    ?: throw IllegalStateException("Patient ID $patientId does not exist in local database")
+                val existingBranch = repository.getCustomerBranchDirect(patientId, activeBranch)
+                if (existingBranch == null) {
+                    val customerBranch = CustomerBranch(
+                        customerId = patientId,
+                        branchId = activeBranch,
+                        originatingUserUid = userUid
+                    )
+                    repository.insertCustomerBranch(customerBranch)
+                }
+
+                // 2. Validate encounter contract
+                if (!encounter.isValid()) {
+                    val errors = encounter.validationErrors().joinToString(", ")
+                    onFinished(false, "Encounter validation failed: $errors")
+                    return@launch
+                }
+
+                // 3. Persist canonical TriageEncounter record via transaction + outbox
+                val clientTxId = if (encounter.clientTransactionId.isNotBlank()) {
+                    encounter.clientTransactionId
+                } else {
+                    "triage_tx_${encounter.encounterId}_${System.currentTimeMillis()}"
+                }
+                val encounterPayloadMap = mapOf(
+                    "encounterId" to encounter.encounterId,
+                    "patientId" to encounter.patientId,
+                    "branchId" to activeBranch,
+                    "pharmacistUid" to userUid,
+                    "protocolId" to encounter.protocolId,
+                    "protocolVersion" to encounter.protocolVersion,
+                    "protocolLastModifiedTimestamp" to encounter.protocolLastModifiedTimestamp,
+                    "startedAt" to encounter.startedAt,
+                    "completedAt" to (encounter.completedAt ?: System.currentTimeMillis()),
+                    "disposition" to encounter.disposition?.name,
+                    "redFlagTriggered" to encounter.redFlagTriggered,
+                    "findingsJson" to encounter.findingsJson,
+                    "pharmacistNotes" to encounter.pharmacistNotes,
+                    "clientTransactionId" to clientTxId,
+                    "dateAdded" to (if (encounter.dateAdded > 0) encounter.dateAdded else System.currentTimeMillis()),
+                    "syncStatus" to "LOCAL_QUEUED"
+                )
+                val encounterOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = activeBranch,
+                    entityType = "TRIAGE_ENCOUNTER",
+                    entityId = encounter.encounterId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(encounterPayloadMap).toString(),
+                    originatingUserUid = userUid,
+                    clientTransactionId = clientTxId
+                )
+                repository.executeTriageEncounterTransaction(
+                    encounter = encounter.copy(
+                        branchId = activeBranch,
+                        pharmacistUid = userUid,
+                        clientTransactionId = clientTxId,
+                        syncStatus = "LOCAL_QUEUED"
+                    ),
+                    branchId = activeBranch,
+                    userUid = userUid,
+                    clientTransactionId = clientTxId,
+                    outboxRecord = encounterOutbox
+                )
+
+                // 4. Dossier persistence (ClinicalIntervention, CustomerMedication, CustomerAlert)
+                val inter = ClinicalIntervention(
+                    customerId = patientId,
+                    presentation = "Triage: $conditionName",
+                    testResults = checkedSymptoms,
+                    recommendation = "Disposition: ${encounter.disposition?.label ?: "Clinical Review"}. Recommended Care: ${recommendedMed.ifBlank { "Standard care plan" }}. Follow-up in $followUpDays days.",
+                    branchId = activeBranch,
+                    originatingUserUid = userUid
+                )
+                val interMap = mapOf(
+                    "customerId" to inter.customerId,
+                    "presentation" to inter.presentation,
+                    "testResults" to inter.testResults,
+                    "recommendation" to inter.recommendation,
+                    "currentStatus" to inter.currentStatus,
+                    "branchId" to activeBranch,
+                    "originatingUserUid" to userUid
+                )
+                val interOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = activeBranch,
+                    entityType = "INTERVENTION",
+                    entityId = "0",
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(interMap).toString(),
+                    originatingUserUid = userUid
+                )
+                val insertedInterId = repository.insertClinicalInterventionAndOutbox(inter, interOutbox).toInt()
+                syncClinicalInterventionToBranch(inter.copy(id = insertedInterId))
+
+                if (recommendedMed.isNotBlank()) {
+                    val nextRefill = System.currentTimeMillis() + (followUpDays * 24L * 60 * 60 * 1000)
+                    val med = CustomerMedication(
+                        customerId = patientId,
+                        inventoryItemId = 0,
+                        medicationName = recommendedMed,
+                        customDosage = "As directed by pharmacist",
+                        cost = 0.0,
+                        cycleDays = followUpDays,
+                        nextRefillDate = nextRefill,
+                        branchId = activeBranch,
+                        originatingUserUid = userUid
+                    )
+                    val medMap = mapOf(
+                        "customerId" to med.customerId,
+                        "inventoryItemId" to med.inventoryItemId,
+                        "medicationName" to med.medicationName,
+                        "customDosage" to med.customDosage,
+                        "cost" to med.cost,
+                        "cycleDays" to med.cycleDays,
+                        "nextRefillDate" to med.nextRefillDate,
+                        "branchId" to activeBranch,
+                        "originatingUserUid" to userUid
+                    )
+                    val medOutbox = com.example.data.sync.SyncOutboxRecord(
+                        branchId = activeBranch,
+                        entityType = "CUSTOMER_MEDICATION",
+                        entityId = "0",
+                        operationType = "UPSERT",
+                        payloadJson = org.json.JSONObject(medMap).toString(),
+                        originatingUserUid = userUid
+                    )
+                    val insertedMedId = repository.insertCustomerMedicationAndOutbox(med, medOutbox).toInt()
+                    syncCustomerMedicationToBranch(med.copy(id = insertedMedId))
+                }
+
+                val sdf = java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault())
+                val followUpTime = System.currentTimeMillis() + (followUpDays * 24L * 60 * 60 * 1000)
+                val alert = CustomerAlert(
+                    customerName = customer.name,
+                    phoneNumber = customer.phoneNumber,
+                    medicationName = "Clinical Triage Follow-up ($conditionName)",
+                    alertType = "Check-in",
+                    status = "Pending",
+                    scheduledTime = sdf.format(java.util.Date(followUpTime))
+                )
+                repository.insertCustomerAlert(alert)
+
+                triggerImmediateSync()
+                onFinished(true, "Triage encounter and clinical assessment saved locally and queued for branch synchronization.")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onFinished(false, "Failed to persist encounter: ${e.localizedMessage}")
             }
         }
     }

@@ -1,5 +1,8 @@
 package com.example.data.triage
 
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
 import com.example.data.TriageQuestion
 
 enum class TriageDisposition(val label: String, val description: String) {
@@ -24,17 +27,31 @@ data class StructuredFinding(
     val detail: String = question
 )
 
+@Entity(
+    tableName = "triage_encounters",
+    indices = [
+        Index(value = ["patientId"]),
+        Index(value = ["branchId"]),
+        Index(value = ["clientTransactionId"])
+    ]
+)
 data class TriageEncounter(
-    val encounterId: String,
+    @PrimaryKey val encounterId: String,
     val patientId: Int?,
     val branchId: String,
     val pharmacistUid: String,
     val protocolId: Int,
     val protocolVersion: Long = 1L,
+    val protocolLastModifiedTimestamp: Long = 0L,
     val startedAt: Long,
     val completedAt: Long? = null,
     val disposition: TriageDisposition? = null,
-    val redFlagTriggered: Boolean = false
+    val redFlagTriggered: Boolean = false,
+    val findingsJson: String = "",
+    val pharmacistNotes: String = "",
+    val clientTransactionId: String = "",
+    val dateAdded: Long = System.currentTimeMillis(),
+    val syncStatus: String = "LOCAL_QUEUED"
 )
 
 fun TriageEncounter.validationErrors(): List<String> {
@@ -53,6 +70,9 @@ fun TriageEncounter.validationErrors(): List<String> {
     }
     if (protocolId <= 0) {
         errors.add("Protocol ID is required")
+    }
+    if (protocolVersion <= 0L) {
+        errors.add("Protocol version must be greater than 0")
     }
     if (startedAt <= 0L) {
         errors.add("Valid start timestamp is required")

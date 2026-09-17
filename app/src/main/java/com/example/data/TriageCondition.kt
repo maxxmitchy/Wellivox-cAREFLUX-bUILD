@@ -24,6 +24,7 @@ data class TriageCondition(
     val isFavorite: Boolean = false,
     val usageCount: Int = 0,
     val lastEditedBy: String = "System",
+    val version: Long = 1L,
     val lastUpdated: Long = System.currentTimeMillis()
 )
 

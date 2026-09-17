@@ -45,6 +45,7 @@ import com.example.ui.theme.*
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -79,6 +80,7 @@ fun GuidedPatientAssessmentFlow(
     onProtocolAssigned: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     var currentStep by remember { mutableStateOf(AssessmentStep.PATIENT_AND_PROTOCOL) }
 
@@ -228,65 +230,101 @@ fun GuidedPatientAssessmentFlow(
                         currentStep = AssessmentStep.STRUCTURED_QUESTIONS
                     },
                     onCompleteEncounter = {
-                        val completionTime = System.currentTimeMillis()
-                        val encounter = TriageEncounter(
-                            encounterId = encounterId,
-                            patientId = selectedCustomer?.id ?: 0,
-                            branchId = activeBranchId,
-                            pharmacistUid = pharmacistUid,
-                            protocolId = selectedProtocol?.id ?: 0,
-                            protocolVersion = selectedProtocol?.lastUpdated ?: 1L,
-                            startedAt = encounterStartedAt,
-                            completedAt = completionTime,
-                            disposition = selectedDisposition,
-                            redFlagTriggered = evalResult.redFlagTriggered
-                        )
-
-                        if (!encounter.isValid()) {
-                            val errors = encounter.validationErrors().joinToString(", ")
-                            Toast.makeText(context, "Encounter validation failed: $errors", Toast.LENGTH_LONG).show()
-                            return@PharmacistReviewStep
-                        }
-
                         isSaving = true
+                        coroutineScope.launch {
+                            try {
+                                val customer = if (selectedCustomer != null && (selectedCustomer?.id ?: 0) > 0) {
+                                    selectedCustomer!!
+                                } else {
+                                    viewModel.getOrCreateCustomerForTriage(
+                                        customerName = patientDisplayName.ifBlank { "Walk-in Patient" },
+                                        customerPhone = patientDisplayPhone,
+                                        conditionName = selectedProtocol?.conditionName ?: "General Triage"
+                                    )
+                                }
+                                selectedCustomer = customer
 
-                        // Build comprehensive structured clinical finding text for the downstream dossier/intervention
-                        val findingsSummary = buildString {
-                            appendLine("TRIAGE ASSESSMENT FINDINGS:")
-                            evalResult.findings.forEach { f ->
-                                val flagTag = if (f.isRedFlag) " [RED FLAG]" else ""
-                                val uncertTag = if (f.isUncertain) " [UNCERTAIN]" else ""
-                                appendLine("• ${f.question}: ${f.answer}$flagTag$uncertTag")
-                            }
-                            appendLine("Red Flag Triggered: ${evalResult.redFlagTriggered}")
-                            if (evalResult.triggeredRedFlags.isNotEmpty()) {
-                                appendLine("Triggered Red Flags: ${evalResult.triggeredRedFlags.joinToString { it.question }}")
-                            }
-                            if (evalResult.uncertainQuestions.isNotEmpty()) {
-                                appendLine("Uncertain Criteria: ${evalResult.uncertainQuestions.joinToString { it.question }}")
-                            }
-                        }
+                                val completionTime = System.currentTimeMillis()
+                                val clientTx = "triage_tx_${encounterId}_$completionTime"
 
-                        val recommendationSummary = "Disposition: ${selectedDisposition?.label ?: "None"}. " +
-                                "Plan: $carePlanText. Pharmacist Notes: $pharmacistNotes"
+                                // Build comprehensive structured clinical finding text for the downstream dossier/intervention
+                                val findingsSummary = buildString {
+                                    appendLine("TRIAGE ASSESSMENT FINDINGS:")
+                                    evalResult.findings.forEach { f ->
+                                        val flagTag = if (f.isRedFlag) " [RED FLAG]" else ""
+                                        val uncertTag = if (f.isUncertain) " [UNCERTAIN]" else ""
+                                        appendLine("• ${f.question}: ${f.answer}$flagTag$uncertTag")
+                                    }
+                                    appendLine("Red Flag Triggered: ${evalResult.redFlagTriggered}")
+                                    if (evalResult.triggeredRedFlags.isNotEmpty()) {
+                                        appendLine("Triggered Red Flags: ${evalResult.triggeredRedFlags.joinToString { it.question }}")
+                                    }
+                                    if (evalResult.uncertainQuestions.isNotEmpty()) {
+                                        appendLine("Uncertain Criteria: ${evalResult.uncertainQuestions.joinToString { it.question }}")
+                                    }
+                                }
 
-                        viewModel.saveTriageToDossier(
-                            customerName = patientDisplayName,
-                            customerPhone = patientDisplayPhone,
-                            customerId = selectedCustomer?.id ?: 0,
-                            conditionName = selectedProtocol?.conditionName ?: "General Triage",
-                            checkedSymptoms = findingsSummary,
-                            recommendedMed = recommendationSummary,
-                            followUpDays = followUpDays
-                        ) { success, msg ->
-                            isSaving = false
-                            if (success) {
-                                selectedProtocol?.let { viewModel.incrementTriageUsage(it) }
-                                completedEncounter = encounter
-                                currentStep = AssessmentStep.COMPLETE
-                                Toast.makeText(context, "Triage Encounter Recorded Successfully", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, "Failed to record encounter: $msg", Toast.LENGTH_LONG).show()
+                                val findingsJsonArray = org.json.JSONArray().apply {
+                                    evalResult.findings.forEach { f ->
+                                        put(org.json.JSONObject().apply {
+                                            put("question", f.question)
+                                            put("answer", f.answer.name)
+                                            put("isRedFlag", f.isRedFlag)
+                                            put("isUncertain", f.isUncertain)
+                                        })
+                                    }
+                                }
+
+                                val encounter = TriageEncounter(
+                                    encounterId = encounterId,
+                                    patientId = customer.id,
+                                    branchId = activeBranchId,
+                                    pharmacistUid = pharmacistUid,
+                                    protocolId = selectedProtocol?.id ?: 0,
+                                    protocolVersion = selectedProtocol?.version ?: 1L,
+                                    protocolLastModifiedTimestamp = selectedProtocol?.lastUpdated ?: 0L,
+                                    startedAt = encounterStartedAt,
+                                    completedAt = completionTime,
+                                    disposition = selectedDisposition,
+                                    redFlagTriggered = evalResult.redFlagTriggered,
+                                    findingsJson = findingsJsonArray.toString(),
+                                    pharmacistNotes = pharmacistNotes.trim(),
+                                    clientTransactionId = clientTx,
+                                    dateAdded = completionTime,
+                                    syncStatus = "LOCAL_QUEUED"
+                                )
+
+                                if (!encounter.isValid()) {
+                                    isSaving = false
+                                    val errors = encounter.validationErrors().joinToString(", ")
+                                    Toast.makeText(context, "Encounter validation failed: $errors", Toast.LENGTH_LONG).show()
+                                    return@launch
+                                }
+
+                                val recommendationSummary = "Disposition: ${selectedDisposition?.label ?: "None"}. " +
+                                        "Plan: $carePlanText. Pharmacist Notes: $pharmacistNotes"
+
+                                viewModel.persistTriageEncounter(
+                                    encounter = encounter,
+                                    customerName = customer.name,
+                                    conditionName = selectedProtocol?.conditionName ?: "General Triage",
+                                    checkedSymptoms = findingsSummary,
+                                    recommendedMed = recommendationSummary,
+                                    followUpDays = followUpDays
+                                ) { success, msg ->
+                                    isSaving = false
+                                    if (success) {
+                                        selectedProtocol?.let { viewModel.incrementTriageUsage(it) }
+                                        completedEncounter = encounter
+                                        currentStep = AssessmentStep.COMPLETE
+                                        Toast.makeText(context, "Triage Encounter Recorded Successfully", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(context, "Failed to record encounter: $msg", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                isSaving = false
+                                Toast.makeText(context, "Failed to resolve patient or encounter: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
                             }
                         }
                     },
@@ -1885,7 +1923,7 @@ private fun EncounterCompleteStep(
         )
 
         Text(
-            text = "Clinical assessment successfully saved to patient dossier and synced to branch outbox.",
+            text = "Clinical assessment and triage encounter saved locally and queued for branch synchronization.",
             style = MaterialTheme.typography.bodyMedium,
             color = SlateTextMedium,
             textAlign = TextAlign.Center
@@ -1918,7 +1956,7 @@ private fun EncounterCompleteStep(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Protocol:", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
-                    Text(protocol.conditionName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                    Text("${protocol.conditionName} (v${encounter?.protocolVersion ?: protocol.version})", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1950,6 +1988,13 @@ private fun EncounterCompleteStep(
                 ) {
                     Text("Follow-Up Scheduled:", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
                     Text("$followUpDays Days", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Sync Status:", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
+                    Text("Saved Locally / Outbox Queued", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = TealPrimary)
                 }
             }
         }

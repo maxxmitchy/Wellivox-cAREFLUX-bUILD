@@ -204,4 +204,64 @@ class TriageEncounterContractTest {
         val inProgressEncounter = validEncounter().copy(redFlagTriggered = evalResult.redFlagTriggered)
         org.junit.Assert.assertNull(inProgressEncounter.disposition)
     }
+
+    @Test
+    fun `walk-in patient flow requires positive patient ID and fails if zero or null`() {
+        // Walk-in with 0 is invalid
+        val zeroPatient = validEncounter().copy(patientId = 0)
+        assertFalse(zeroPatient.isValid())
+        assertTrue(zeroPatient.validationErrors().contains("Valid patient ID is required"))
+
+        // Walk-in with null is invalid
+        val nullPatient = validEncounter().copy(patientId = null)
+        assertFalse(nullPatient.isValid())
+        assertTrue(nullPatient.validationErrors().contains("Valid patient ID is required"))
+
+        // Persisted patient with generated ID > 0 is valid
+        val validPatient = validEncounter().copy(patientId = 105)
+        assertTrue(validPatient.isValid())
+    }
+
+    @Test
+    fun `protocol version provenance distinguishes formal version from modification timestamp`() {
+        val condition = com.example.data.TriageCondition(
+            id = 5,
+            conditionName = "Malaria Triage",
+            category = "Infectious",
+            briefDescription = "Protocol for acute malaria screening",
+            version = 2L,
+            lastUpdated = 1718000000000L
+        )
+        assertEquals(2L, condition.version)
+        assertEquals(1718000000000L, condition.lastUpdated)
+
+        val encounter = validEncounter(completedAt = 2000L, disposition = TriageDisposition.PHARMACIST_INTERVENTION).copy(
+            protocolId = condition.id,
+            protocolVersion = condition.version,
+            protocolLastModifiedTimestamp = condition.lastUpdated
+        )
+
+        assertTrue(encounter.isValid())
+        assertEquals(2L, encounter.protocolVersion)
+        assertEquals(1718000000000L, encounter.protocolLastModifiedTimestamp)
+    }
+
+    @Test
+    fun `triage encounter entity requires non-blank branch and clientTransactionId for outbox isolation`() {
+        val encounter = validEncounter().copy(
+            branchId = "branch-lagos-01",
+            clientTransactionId = "tx-unique-999"
+        )
+        assertTrue(encounter.isValid())
+        assertEquals("branch-lagos-01", encounter.branchId)
+        assertEquals("tx-unique-999", encounter.clientTransactionId)
+
+        val blankBranch = encounter.copy(branchId = "   ")
+        assertFalse(blankBranch.isValid())
+        assertTrue(blankBranch.validationErrors().contains("Branch ID is required"))
+
+        val zeroProtocol = encounter.copy(protocolId = 0)
+        assertFalse(zeroProtocol.isValid())
+        assertTrue(zeroProtocol.validationErrors().contains("Protocol ID is required"))
+    }
 }

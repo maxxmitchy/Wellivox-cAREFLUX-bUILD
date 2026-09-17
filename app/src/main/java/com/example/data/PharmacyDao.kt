@@ -223,6 +223,34 @@ interface PharmacyDao {
     @Delete
     suspend fun deleteClinicalIntervention(intervention: ClinicalIntervention)
 
+    // --- Triage Encounters ---
+    @Query("SELECT * FROM triage_encounters ORDER BY startedAt DESC")
+    fun getAllTriageEncounters(): Flow<List<com.example.data.triage.TriageEncounter>>
+
+    @Query("SELECT * FROM triage_encounters WHERE encounterId = :encounterId LIMIT 1")
+    suspend fun getTriageEncounterById(encounterId: String): com.example.data.triage.TriageEncounter?
+
+    @Query("SELECT * FROM triage_encounters WHERE clientTransactionId = :clientTxId LIMIT 1")
+    suspend fun getTriageEncounterByClientTxId(clientTxId: String): com.example.data.triage.TriageEncounter?
+
+    @Query("SELECT * FROM triage_encounters WHERE branchId = :branchId ORDER BY startedAt DESC")
+    fun getTriageEncountersByBranch(branchId: String): Flow<List<com.example.data.triage.TriageEncounter>>
+
+    @Query("SELECT * FROM triage_encounters WHERE branchId = :branchId ORDER BY startedAt DESC")
+    suspend fun getTriageEncountersByBranchDirect(branchId: String): List<com.example.data.triage.TriageEncounter>
+
+    @Query("SELECT * FROM triage_encounters WHERE patientId = :patientId AND branchId = :branchId ORDER BY startedAt DESC")
+    fun getTriageEncountersForPatientAndBranch(patientId: Int, branchId: String): Flow<List<com.example.data.triage.TriageEncounter>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTriageEncounter(encounter: com.example.data.triage.TriageEncounter)
+
+    @Update
+    suspend fun updateTriageEncounter(encounter: com.example.data.triage.TriageEncounter)
+
+    @Delete
+    suspend fun deleteTriageEncounter(encounter: com.example.data.triage.TriageEncounter)
+
     // --- AI Carousels Opers ---
     @Query("SELECT * FROM ai_carousels ORDER BY createdAt DESC")
     fun getAllAICarousels(): Flow<List<AICarousel>>
@@ -1476,6 +1504,19 @@ interface PharmacyDao {
         if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson)
         deleteClinicalIntervention(intervention)
         insertOutboxRecord(outbox)
+    }
+
+    @Transaction
+    suspend fun insertTriageEncounterAndOutbox(encounter: com.example.data.triage.TriageEncounter, outbox: com.example.data.sync.SyncOutboxRecord) {
+        if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
+        val jsonObj = if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson) else org.json.JSONObject()
+        insertTriageEncounter(encounter)
+        jsonObj.put("encounterId", encounter.encounterId)
+        val updatedOutbox = outbox.copy(
+            entityId = encounter.encounterId,
+            payloadJson = jsonObj.toString()
+        )
+        insertOutboxRecord(updatedOutbox)
     }
 
     @Transaction
@@ -3749,6 +3790,106 @@ interface PharmacyDao {
         insertOutboxRecord(finalOutbox)
 
         return interventionIdToReturn
+    }
+
+    @Transaction
+    suspend fun executeTriageEncounterTransaction(
+        encounter: com.example.data.triage.TriageEncounter,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): String {
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+        if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
+        if (encounter.encounterId.isBlank()) throw IllegalArgumentException("encounterId cannot be blank")
+        val patientId = encounter.patientId ?: throw IllegalArgumentException("encounter must reference a valid patientId")
+        if (patientId <= 0) throw IllegalArgumentException("patientId must be greater than 0: $patientId")
+        if (encounter.protocolId <= 0) throw IllegalArgumentException("protocolId must be greater than 0: ${encounter.protocolId}")
+        if (encounter.startedAt <= 0L) throw IllegalArgumentException("startedAt must be greater than 0")
+
+        val parentCustomer = getCustomerById(patientId)
+            ?: throw IllegalArgumentException("Customer $patientId does not exist in local database")
+        getCustomerBranchDirect(patientId, branchId)
+            ?: throw IllegalArgumentException("Customer $patientId has no active care relationship with branch $branchId")
+
+        if (outboxRecord.branchId.isBlank() || outboxRecord.branchId != branchId) {
+            throw IllegalArgumentException("Outbox branchId (${outboxRecord.branchId}) does not match branchId ($branchId)")
+        }
+        if (outboxRecord.originatingUserUid.isBlank() || outboxRecord.originatingUserUid != userUid) {
+            throw IllegalArgumentException("Outbox originatingUserUid (${outboxRecord.originatingUserUid}) does not match userUid ($userUid)")
+        }
+        if (outboxRecord.clientTransactionId.isNotBlank() && outboxRecord.clientTransactionId != clientTransactionId) {
+            throw IllegalArgumentException("Outbox clientTransactionId (${outboxRecord.clientTransactionId}) does not match clientTransactionId ($clientTransactionId)")
+        }
+        if (outboxRecord.payloadJson.isBlank()) {
+            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+        }
+        org.json.JSONObject(outboxRecord.payloadJson)
+
+        val now = System.currentTimeMillis()
+
+        // 1. Idempotency Check by clientTransactionId
+        val existingByTx = getTriageEncounterByClientTxId(clientTransactionId)
+        if (existingByTx != null) {
+            val isIdentical = existingByTx.patientId == encounter.patientId &&
+                    existingByTx.protocolId == encounter.protocolId &&
+                    existingByTx.branchId == branchId
+            if (isIdentical) {
+                return existingByTx.encounterId
+            } else {
+                throw IllegalStateException("Conflicting triage encounter replay for clientTransactionId: $clientTransactionId")
+            }
+        }
+
+        // 2. Check by encounterId
+        val existingById = getTriageEncounterById(encounter.encounterId)
+        val encounterIdToReturn: String
+        if (existingById != null) {
+            if (existingById.patientId != encounter.patientId) {
+                throw IllegalStateException("Cannot change patientId for existing encounter ${encounter.encounterId}")
+            }
+            val updated = encounter.copy(
+                encounterId = existingById.encounterId,
+                clientTransactionId = clientTransactionId,
+                branchId = branchId,
+                pharmacistUid = userUid
+            )
+            updateTriageEncounter(updated)
+            encounterIdToReturn = existingById.encounterId
+        } else {
+            val toInsert = encounter.copy(
+                clientTransactionId = clientTransactionId,
+                branchId = branchId,
+                pharmacistUid = userUid,
+                dateAdded = if (encounter.dateAdded > 0) encounter.dateAdded else now,
+                syncStatus = "LOCAL_QUEUED"
+            )
+            insertTriageEncounter(toInsert)
+            encounterIdToReturn = toInsert.encounterId
+        }
+
+        // 3. Update customer last interaction
+        val updatedCustomer = parentCustomer.copy(
+            lastInteractionAt = now,
+            version = parentCustomer.version + 1L
+        )
+        updateCustomer(updatedCustomer)
+
+        // 4. Validate and write Outbox record
+        val outboxJson = org.json.JSONObject(outboxRecord.payloadJson)
+        outboxJson.put("encounterId", encounterIdToReturn)
+        val finalOutbox = outboxRecord.copy(
+            entityId = encounterIdToReturn,
+            clientTransactionId = clientTransactionId,
+            branchId = branchId,
+            originatingUserUid = userUid,
+            payloadJson = outboxJson.toString()
+        )
+        insertOutboxRecord(finalOutbox)
+
+        return encounterIdToReturn
     }
 
     @Transaction

@@ -175,6 +175,21 @@ class PharmacyRepository(
     suspend fun deleteClinicalInterventionAndOutbox(intervention: ClinicalIntervention, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.deleteClinicalInterventionAndOutbox(intervention, outbox)
 
+    suspend fun insertTriageEncounter(encounter: com.example.data.triage.TriageEncounter) =
+        pharmacyDao.insertTriageEncounter(encounter)
+
+    suspend fun insertTriageEncounterAndOutbox(encounter: com.example.data.triage.TriageEncounter, outbox: com.example.data.sync.SyncOutboxRecord) =
+        pharmacyDao.insertTriageEncounterAndOutbox(encounter, outbox)
+
+    suspend fun getTriageEncounterById(encounterId: String): com.example.data.triage.TriageEncounter? =
+        pharmacyDao.getTriageEncounterById(encounterId)
+
+    fun getTriageEncountersByBranch(branchId: String): kotlinx.coroutines.flow.Flow<List<com.example.data.triage.TriageEncounter>> =
+        pharmacyDao.getTriageEncountersByBranch(branchId)
+
+    fun getTriageEncountersForPatientAndBranch(patientId: Int, branchId: String): kotlinx.coroutines.flow.Flow<List<com.example.data.triage.TriageEncounter>> =
+        pharmacyDao.getTriageEncountersForPatientAndBranch(patientId, branchId)
+
     suspend fun insertInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord): Long =
         pharmacyDao.insertInventoryItemAndOutbox(item, outbox)
 
@@ -1038,6 +1053,9 @@ class PharmacyRepository(
     // --- Customer Branch ---
     fun getCustomerBranches(customerId: Int): Flow<List<CustomerBranch>> = pharmacyDao.getCustomerBranches(customerId)
 
+    suspend fun getCustomerBranchDirect(customerId: Int, branchId: String): CustomerBranch? =
+        pharmacyDao.getCustomerBranchDirect(customerId, branchId)
+
     suspend fun insertCustomerBranch(cb: CustomerBranch): Long = pharmacyDao.insertCustomerBranch(cb)
 
     // --- Double-Entry Inventory Ledger ---
@@ -1409,6 +1427,14 @@ class PharmacyRepository(
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long = pharmacyDao.executeClinicalInterventionTransaction(intervention, branchId, userUid, clientTransactionId, outboxRecord)
+
+    suspend fun executeTriageEncounterTransaction(
+        encounter: com.example.data.triage.TriageEncounter,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): String = pharmacyDao.executeTriageEncounterTransaction(encounter, branchId, userUid, clientTransactionId, outboxRecord)
 
     suspend fun executeCustomerAlertTransaction(
         alert: CustomerAlert,
