@@ -119,6 +119,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
     var syncedMeds by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
     var syncedInterventions by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
     var isLoadingNodeDetail by remember { mutableStateOf(false) }
+    var nodeDetailError by remember { mutableStateOf<String?>(null) }
     var selectedDetailTab by remember { mutableStateOf(0) } // 0 = Customers & Database, 1 = Demographics
 
     // Compliance / suspend dialog state
@@ -242,6 +243,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                 syncedCustomers = emptyList()
                 syncedMeds = emptyList()
                 syncedInterventions = emptyList()
+                nodeDetailError = null
                 isLoadingNodeDetail = true
                 try {
                     val remote = FirestoreRemoteDataSourceImpl()
@@ -252,6 +254,8 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             map["id"] = map["id"]?.toString() ?: ""
                             map
                         }
+                    } else {
+                        nodeDetailError = custRes.exceptionOrNull()?.localizedMessage ?: "Failed to retrieve node customer records"
                     }
                     val medRes = remote.getDocumentsWhereEquals("customer_medications", "syncedFromDevice", nodeId)
                     if (medRes.isSuccess) {
@@ -274,6 +278,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     isLoadingNodeDetail = false
                 } catch (e: Exception) {
                     isLoadingNodeDetail = false
+                    nodeDetailError = e.localizedMessage ?: "Failed to connect to node data service"
                     e.printStackTrace()
                 }
             }
@@ -704,7 +709,23 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 }
                             }
 
-                            if (syncedCustomers.isEmpty()) {
+                            if (nodeDetailError != null) {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.15f)),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.2f))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(Icons.Filled.Warning, contentDescription = null, tint = com.example.ui.theme.WarningRed, modifier = Modifier.size(32.dp))
+                                        Text("Node Data Unavailable", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                        Text(nodeDetailError ?: "Unable to fetch remote records", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                                    }
+                                }
+                            } else if (syncedCustomers.isEmpty()) {
                                 // Custom Design Empty State
                                 Card(
                                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -737,13 +758,13 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(
-                                                text = "Offline-First Safe Node",
+                                                text = "No Synced Records",
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = "This healthcare station is actively operating under local-first protocol. Once synchronization cascades occur, demographic ledgers and patient records will populate here in real-time.",
+                                                text = "No patient profiles or prescription ledgers have been uploaded from this node yet.",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 textAlign = TextAlign.Center,
@@ -1432,8 +1453,12 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                         }
                                                         val dateString = sdf.format(java.util.Date(currentTime))
                                                         android.widget.Toast.makeText(context, "Node sync forced: $dateString", android.widget.Toast.LENGTH_SHORT).show()
+                                                        val adminActor = currentAuthUser?.displayName?.takeIf { it.isNotBlank() }
+                                                            ?: currentAuthUser?.email?.takeIf { it.isNotBlank() }
+                                                            ?: currentAuthUser?.uid?.takeIf { it.isNotBlank() }
+                                                            ?: "Admin"
                                                         viewModel.logAdminAction(
-                                                            admin = "Chinedu (Admin)",
+                                                            admin = adminActor,
                                                             action = "FORCE_SYNC_NODE",
                                                             nodeId = nodeId,
                                                             nodeModel = modelName,
@@ -1473,8 +1498,12 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                         }
                                                     }
  
+                                                    val adminActor = currentAuthUser?.displayName?.takeIf { it.isNotBlank() }
+                                                        ?: currentAuthUser?.email?.takeIf { it.isNotBlank() }
+                                                        ?: currentAuthUser?.uid?.takeIf { it.isNotBlank() }
+                                                        ?: "Admin"
                                                     viewModel.logAdminAction(
-                                                        admin = "Chinedu (Admin)",
+                                                        admin = adminActor,
                                                         action = if (newAiVal) "ENABLE_AI_SUPPORT" else "DISABLE_AI_SUPPORT",
                                                         nodeId = nodeId,
                                                         nodeModel = modelName,
@@ -2810,15 +2839,16 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Vulnerability Bracket", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             val ages = filteredAnalyticsCustomers.mapNotNull { it["age"] as? Int }
-                            val meanAge = if (ages.isNotEmpty()) ages.average().toInt() else 30
+                            val meanAge = if (ages.isNotEmpty()) ages.average().toInt() else null
                             val groupLabel = when {
+                                meanAge == null -> "No Age Data"
                                 meanAge < 12 -> "Pediatric"
                                 meanAge < 30 -> "Young Adult"
                                 meanAge < 60 -> "Mature Adult"
                                 else -> "Geriatric"
                             }
                             Text(
-                                text = "$groupLabel ($meanAge y/o)",
+                                text = if (meanAge != null) "$groupLabel ($meanAge y/o)" else "No age data",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = TealTertiary,
@@ -2876,7 +2906,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         val categoryTallies = remember(filteredAnalyticsCustomers, resolvedAnalyticsMeds) {
                             val map = mutableMapOf<String, Int>()
                             filteredAnalyticsCustomers.forEach { c ->
-                                val cat = c["category"] as? String ?: "Analgesic"
+                                val cat = c["category"] as? String ?: "Uncategorized"
                                 map[cat] = (map[cat] ?: 0) + 1
                             }
                             map.toList().sortedByDescending { it.second }
@@ -3022,11 +3052,11 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         
                         val (females, males) = remember(filteredAnalyticsCustomers) {
                             val f = filteredAnalyticsCustomers.count { (it["gender"] as? String)?.equals("Female", ignoreCase = true) == true }
-                            val m = filteredAnalyticsCustomers.size - f
+                            val m = filteredAnalyticsCustomers.count { (it["gender"] as? String)?.equals("Male", ignoreCase = true) == true }
                             f to m
                         }
                         val totalG = (females + males).coerceAtLeast(1)
-                        val femaleRatio = females.toFloat() / totalG.toFloat()
+                        val femaleRatio = if (females + males > 0) females.toFloat() / totalG.toFloat() else 0.5f
                         
                         Row(
                             modifier = Modifier.fillMaxWidth(),
