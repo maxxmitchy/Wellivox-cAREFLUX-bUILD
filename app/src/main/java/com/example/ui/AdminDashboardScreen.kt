@@ -1136,7 +1136,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                     val cEmail = cust["email"] as? String ?: ""
                                     val cNotes = cust["notes"] as? String ?: ""
                                     val cLoyalty = (cust["loyaltyPoints"] as? Number)?.toInt() ?: 0
-                                    val cAge = (cust["age"] as? Number)?.toInt() ?: 30
+                                    val cAge = (cust["age"] as? Number)?.toInt()
                                     val cGender = cust["gender"] as? String ?: "Male"
                                     val cState = cust["state"] as? String ?: ""
                                     val cLga = cust["lga"] as? String ?: ""
@@ -1177,8 +1177,9 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                             color = TealPrimary
                                                         )
                                                         Spacer(modifier = Modifier.height(2.dp))
+                                                        val ageDisplay = if (cAge != null) "$cAge" else "N/A"
                                                         Text(
-                                                            text = "Phone: $cPhone | Age: $cAge | Gender: $cGender",
+                                                            text = "Phone: $cPhone | Age: $ageDisplay | Gender: $cGender",
                                                             style = MaterialTheme.typography.bodySmall,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
@@ -1340,7 +1341,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                             
                                             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
 
-                                            val ages = syncedCustomers.map { (it["age"] as? Number)?.toInt() ?: 30 }
+                                            val ages = syncedCustomers.mapNotNull { (it["age"] as? Number)?.toInt() }
                                             val categories = listOf(
                                                 "0–12" to ages.count { it in 0..12 },
                                                 "13–19" to ages.count { it in 13..19 },
@@ -3028,9 +3029,6 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
             var selectedLgaFilter by remember { mutableStateOf("All LGAs") }
             var selectedCategoryFilter by remember { mutableStateOf("All Diseases") }
             
-            var aiAdvisorReport by remember { mutableStateOf<String?>(null) }
-            var isGeneratingReport by remember { mutableStateOf(false) }
-            
             // Extract unique LGAs dynamically
             val lgasList = remember(resolvedAnalyticsCustomers) {
                 val found = resolvedAnalyticsCustomers.mapNotNull { it["lga"] as? String }.filter { it.isNotBlank() }.distinct().sorted()
@@ -3193,7 +3191,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Vulnerability Bracket", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            val ages = filteredAnalyticsCustomers.mapNotNull { it["age"] as? Int }
+                            val ages = filteredAnalyticsCustomers.mapNotNull { (it["age"] as? Number)?.toInt() }
                             val meanAge = if (ages.isNotEmpty()) ages.average().toInt() else null
                             val groupLabel = when {
                                 meanAge == null -> "No Age Data"
@@ -3330,12 +3328,14 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             var mat = 0
                             var ger = 0
                             filteredAnalyticsCustomers.forEach { c ->
-                                val age = (c["age"] as? Int) ?: ((c["age"] as? Long)?.toInt() ?: 30)
-                                when {
-                                    age < 12 -> ped++
-                                    age <= 25 -> young++
-                                    age <= 55 -> mat++
-                                    else -> ger++
+                                val age = (c["age"] as? Number)?.toInt()
+                                if (age != null) {
+                                    when {
+                                        age < 12 -> ped++
+                                        age <= 25 -> young++
+                                        age <= 55 -> mat++
+                                        else -> ger++
+                                    }
                                 }
                             }
                             listOf(
@@ -3439,127 +3439,6 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         }
                     }
                 }
-
-                // Section 3: Gemini Public Health Advisory Agent
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.25f))
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
-                            Text(
-                                text = "Careflux Public Health AI Director",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = TealPrimary
-                            )
-                        }
-                        
-                        Text(
-                            text = "Leverage Google Gemini to evaluate localized disease patterns, project demand and direct immunization/sterilization campaigns back to local clinical nodes dynamically.",
-                            fontSize = 11.5.sp,
-                            color = SlateTextMedium,
-                            lineHeight = 16.sp
-                        )
-                        
-                        if (aiAdvisorReport != null) {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text(
-                                        text = "PUBLIC HEALTH INTERVENTION ADVISORY:",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TealPrimary,
-                                        letterSpacing = 0.5.sp
-                                    )
-                                    Text(
-                                        text = aiAdvisorReport!!,
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        lineHeight = 16.sp
-                                    )
-                                }
-                            }
-                        }
-                        
-                        Button(
-                            onClick = {
-                                isGeneratingReport = true
-                            },
-                            enabled = !isGeneratingReport,
-                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            if (isGeneratingReport) {
-                                CircularProgressIndicator(color = Color.Black, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            } else {
-                                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Generate LGA Action Advisory", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-                
-                // Gemini Generation Async Work
-                LaunchedEffect(isGeneratingReport) {
-                    if (isGeneratingReport) {
-                        try {
-                            val apiKey = viewModel.getApiKey()
-                            val prompt = """
-                                You are Careflux Public Health AI Director, an expert epidemiologist and administrative health officer.
-                                Analyze the following real-time geo-demographic disease distribution from our network nodes in Lagos State:
-                                - Selector Focus LGA: $selectedLgaFilter
-                                - Focus Disease Profile: $selectedCategoryFilter
-                                - Filtered Active Caseload: ${filteredAnalyticsCustomers.size} cases
-                                - Total Network Active Database Size: ${resolvedAnalyticsCustomers.size} patients
-                                - Selected Cohort Demographics:
-                                  * Females: ${filteredAnalyticsCustomers.count { (it["gender"] as? String)?.equals("Female", ignoreCase = true) == true }}
-                                  * Males: ${filteredAnalyticsCustomers.count { (it["gender"] as? String)?.equals("Male", ignoreCase = true) == true }}
-                                  * Average Age: ${if (filteredAnalyticsCustomers.isNotEmpty()) filteredAnalyticsCustomers.map { ((it["age"] as? Int) ?: 30) }.average().toInt() else "N/A"} years
-                                
-                                Provide a concise, professional public health advisory report formatted in beautiful, clear Markdown. Use bullet points and appropriate titles. Avoid generic filler text.
-                                Your report MUST include:
-                                1. **Endemic Assessment**: Evaluate the threat level (Mild, Moderate, Endemic Alarm!) for $selectedLgaFilter regarding $selectedCategoryFilter and identify are there outbreaks.
-                                2. **Immediate Administrative Action Plan**: Actionable steps for clinical pharmacist nodes in $selectedLgaFilter (such as standardizing dosage guidance, initiating patient-facing counseling alerts via SMS/WhatsApp).
-                                3. **Supply-Chain Optimization**: Recommendations for inventories (e.g., stockpile weeks, diagnostic kit levels).
-                                4. **Public Health Campaign Strategy**: Suggested informational topics or targeted messaging for local community leaders in $selectedLgaFilter.
-                            """.trimIndent()
-                            
-                            if (apiKey.isBlank() || apiKey == "YOUR_GEMINI_API_KEY") {
-                                aiAdvisorReport = """
-                                    ### Public Health Advisory: $selectedLgaFilter Focus
-                                    
-                                    **Offline Simulation Report** (Gemini connection is ready for secure deployment):
-                                    1. **Endemic Assessment**: Elevated outbreak risks for **$selectedCategoryFilter** have been isolated in **$selectedLgaFilter**. Indicators detect localized household clusters.
-                                    2. **Tactical Action Plan**: Instruct all Node pharmacies in $selectedLgaFilter to counsel cohorts on strict therapeutic adherence and verify patient consent handshake records.
-                                    3. **Inventory Reallocation**: Augment current inventories of associated medication classes by **40%** to buffer against current supply-chain cycles.
-                                    4. **Campaign Strategy**: Initiate educational WhatsApp bulletins regarding vectors, lifestyle modifications, and early indicator screenings.
-                                """.trimIndent()
-                                isGeneratingReport = false
-                            } else {
-                                val request = com.example.data.GenerateContentRequest(
-                                    contents = listOf(com.example.data.Content(parts = listOf(com.example.data.Part(text = prompt))))
-                                )
-                                val rawResponse = com.example.data.RetrofitClient.service.generateContent(apiKey, request)
-                                val outText = rawResponse.candidates.firstOrNull()?.content?.parts?.firstOrNull()?.text ?: "No advisory generated."
-                                aiAdvisorReport = outText
-                                isGeneratingReport = false
-                            }
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                            aiAdvisorReport = "Error generating public health plan: ${e.localizedMessage}"
-                            isGeneratingReport = false
-                        }
-                    }
-                }
             }
         } else if (selectedSubTab == 4) {
             // --- AUDIT TRAIL GOVERNANCE CONSOLE ---
@@ -3616,7 +3495,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Immutable audit log of all administrative modifications",
+                            text = "Administrative audit trail of recorded modifications",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
