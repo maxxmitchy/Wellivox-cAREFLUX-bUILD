@@ -37,6 +37,11 @@ import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.ui.theme.*
+import com.example.data.analytics.AnalyticsCustomer
+import com.example.data.analytics.AnalyticsInventorySnapshot
+import com.example.data.analytics.AnalyticsSale
+import com.example.data.analytics.adjacentRollingPeriods
+import com.example.data.analytics.buildAnalyticsDashboardMetrics
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -53,26 +58,70 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
     val claimingAlertItemIds by viewModel.claimingAlertItemIds.collectAsStateWithLifecycle()
     val activeStaffName = currentPharmacistName?.ifBlank { "Staff Pharmacist" } ?: "Staff Pharmacist"
 
-    val timeNow = System.currentTimeMillis()
+    val asOf = remember { System.currentTimeMillis() }
+    val timeNow = asOf
     val dayMs = 24L * 60 * 60 * 1000L
-    val thirtyDaysAgo = timeNow - 30 * dayMs
+    val thirtyDaysMs = 30L * dayMs
     val ninetyDaysAgo = timeNow - 90 * dayMs
 
+    val (currentPeriod, previousPeriod) = remember(asOf) {
+        adjacentRollingPeriods(asOf = asOf, durationMillis = thirtyDaysMs)
+    }
+
+    val dashboardMetrics = remember(receipts, customers, customerMeds, inventory, interventions, asOf) {
+        buildAnalyticsDashboardMetrics(
+            sales = receipts.map { AnalyticsSale(timestamp = it.timestamp, amount = it.totalAmount) },
+            customers = customers.map { AnalyticsCustomer(addedAt = it.dateAdded) },
+            refillDates = customerMeds.map { it.nextRefillDate },
+            inventory = inventory.map {
+                AnalyticsInventorySnapshot(
+                    stockQuantity = it.stockQuantity,
+                    minimumRequiredStock = it.minRequiredStock
+                )
+            },
+            interventionDates = interventions.map { it.dateAdded },
+            currentPeriod = currentPeriod,
+            previousPeriod = previousPeriod,
+            asOf = asOf
+        )
+    }
+
     // --- Financial Overview ---
-    val recentReceipts = receipts.filter { it.timestamp >= thirtyDaysAgo }
-    val monthlyRevenue = recentReceipts.sumOf { it.totalAmount }
-    val avgOrderValue = if (recentReceipts.isNotEmpty()) monthlyRevenue / recentReceipts.size else 0.0
+    val monthlyRevenue = dashboardMetrics.currentRevenue
+    val avgOrderValue = if (dashboardMetrics.currentTransactions > 0) {
+        dashboardMetrics.currentRevenue / dashboardMetrics.currentTransactions
+    } else 0.0
+
+    val revenueTrendLabel = when {
+        dashboardMetrics.previousRevenue == 0.0 -> "No prior-period comparison"
+        dashboardMetrics.revenueChangePercent != null -> {
+            val pct = dashboardMetrics.revenueChangePercent
+            "${if (pct >= 0) "+" else ""}${"%.1f".format(pct)}% vs prior 30 days"
+        }
+        else -> "No prior-period comparison"
+    }
+    val revenueTrendColor = if ((dashboardMetrics.revenueChangePercent ?: 0.0) >= 0.0) OKGreenText else WarningRed
 
     // --- Customer Acquisition ---
-    val newCustomers = customers.filter { it.dateAdded >= thirtyDaysAgo }.size
-    val activePrescriptions = customerMeds.filter { it.nextRefillDate >= timeNow - 30 * dayMs }.size
+    val newCustomers = dashboardMetrics.newCustomers
+    val previousPeriodCustomers = remember(customers, previousPeriod) {
+        customers.count { previousPeriod.contains(it.dateAdded) }
+    }
+    val customerDiff = newCustomers - previousPeriodCustomers
+    val customerTrendLabel = if (previousPeriodCustomers == 0 && newCustomers == 0) {
+        "No prior-period comparison"
+    } else if (previousPeriodCustomers == 0) {
+        "+$newCustomers vs prior 30 days"
+    } else {
+        "${if (customerDiff >= 0) "+" else ""}$customerDiff vs prior 30 days"
+    }
+    val customerTrendColor = if (customerDiff >= 0) OKGreenText else WarningRed
 
     // --- Inventory & Product Insights ---
     val topSellers = inventory.filter { it.totalSoldQuantity > 0 }.sortedByDescending { it.totalSoldQuantity }.take(5)
-    val criticalStock = inventory.filter { it.stockQuantity <= it.minRequiredStock && it.stockQuantity > 0 }.size
     
     // --- Operational & Clinical Impact ---
-    val recentInterventions = interventions.filter { it.dateAdded >= thirtyDaysAgo }.size
+    val recentInterventions = dashboardMetrics.recentInterventions
 
     // --- 5-Tier Daily Expiry Alerts ---
     val expiryAlertClaims by viewModel.expiryAlertClaims.collectAsStateWithLifecycle()
@@ -84,7 +133,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
 
     // --- Dead Stock & Missed Revenue ---
     val deadStock = inventory.filter { it.lastSoldDate < ninetyDaysAgo }
-    val potentialLostSales = inventory.filter { it.stockQuantity == 0 }.sumOf { it.price * it.minRequiredStock }
+    val potentialLostSales = inventory.filter { it.stockQuantity <= 0 }.sumOf { it.price * it.minRequiredStock }
 
     var deadStockLimit by remember { mutableStateOf(5) }
     var nearExpiryFilterTab by remember { mutableStateOf(0) } // 0 = Tier 1 (<30d), 1 = Tier 2 (31-60d), 2 = Tier 3 (61-90d), 3 = Tier 4 (91-180d), 4 = Tier 5 (>180d)
@@ -604,13 +653,13 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
             // High Density KPI Grid
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 CompactMetricCard(
-                    title = "Monthly Revenue",
+                    title = "Last 30 Days Revenue",
                     value = formatPrice(monthlyRevenue),
                     icon = Icons.Filled.Payments,
                     iconColor = OKGreenText,
                     modifier = Modifier.weight(1f),
-                    trendLabel = "+₦${"%,.0f".format(monthlyRevenue * 0.08)} vs last month",
-                    trendColor = OKGreenText
+                    trendLabel = revenueTrendLabel,
+                    trendColor = revenueTrendColor
                 )
                 CompactMetricCard(
                     title = "Average Order",
@@ -618,7 +667,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                     icon = Icons.Filled.Receipt,
                     iconColor = TealPrimary,
                     modifier = Modifier.weight(1f),
-                    trendLabel = "Steady transaction volume",
+                    trendLabel = "${dashboardMetrics.currentTransactions} transactions (30d)",
                     trendColor = SlateTextMedium
                 )
             }
@@ -630,17 +679,17 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                     icon = Icons.Filled.PersonAdd,
                     iconColor = TealPrimary,
                     modifier = Modifier.weight(1f),
-                    trendLabel = "+${(newCustomers * 0.15).toInt()} growth trend",
-                    trendColor = OKGreenText
+                    trendLabel = customerTrendLabel,
+                    trendColor = customerTrendColor
                 )
                 CompactMetricCard(
-                    title = "Active Refills",
-                    value = "$activePrescriptions",
+                    title = "Refills Due",
+                    value = "${dashboardMetrics.refillsDue}",
                     icon = Icons.Filled.Autorenew,
-                    iconColor = OKGreenText,
+                    iconColor = if (dashboardMetrics.refillsDue > 0) PendingOrange else OKGreenText,
                     modifier = Modifier.weight(1f),
-                    trendLabel = "Clinical adherence high",
-                    trendColor = OKGreenText
+                    trendLabel = if (dashboardMetrics.refillsDue > 0) "Scheduled refills due" else "No pending refills",
+                    trendColor = if (dashboardMetrics.refillsDue > 0) PendingOrange else OKGreenText
                 )
             }
 
@@ -655,18 +704,18 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                     trendColor = SlateTextMedium
                 )
                 CompactMetricCard(
-                    title = "Critical Stockouts",
-                    value = "$criticalStock Items",
+                    title = "Stockouts",
+                    value = "${dashboardMetrics.stockoutCount} Items",
                     icon = Icons.Filled.Inventory2,
-                    iconColor = WarningRed,
+                    iconColor = if (dashboardMetrics.stockoutCount > 0) WarningRed else OKGreenText,
                     modifier = Modifier.weight(1f),
-                    trendLabel = if (criticalStock > 0) "Immediate restock req." else "Zero inventory flags",
-                    trendColor = if (criticalStock > 0) WarningRed else OKGreenText
+                    trendLabel = "${dashboardMetrics.lowStockCount} low stock items",
+                    trendColor = if (dashboardMetrics.lowStockCount > 0) PendingOrange else OKGreenText
                 )
             }
 
-            // Interactive Revenue Comparison Chart (Monthly MRR vs 15-Day Daily Trend)
-            MonthlyMRRComparisonChart(
+            // Interactive Revenue Comparison Chart (Monthly Sales Revenue vs 15-Day Daily Trend)
+            MonthlyRevenueComparisonChart(
                 receipts = receipts,
                 formatPrice = formatPrice,
                 modifier = Modifier.fillMaxWidth()
@@ -696,7 +745,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                         }
                         Column(modifier = Modifier.weight(1.5f)) {
                             Text(
-                                "Potential Lost Revenue (Stockouts)",
+                                "Estimated Stockout Exposure",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = WarningRedTitle
@@ -710,7 +759,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                         }
                         Column(modifier = Modifier.weight(2f)) {
                             Text(
-                                "Calculated from zero-stock items × reorder limits. Replenishing products is vital to capturing offline demand.",
+                                "Estimate based on zero-stock items and configured minimum stock levels. Replenishing products is vital to capturing offline demand.",
                                 fontSize = 8.5.sp,
                                 lineHeight = 11.sp,
                                 color = WarningRedTitle.copy(alpha = 0.8f)
@@ -1618,7 +1667,7 @@ fun CompactMetricCard(
 }
 
 @Composable
-fun MonthlyMRRComparisonChart(
+fun MonthlyRevenueComparisonChart(
     receipts: List<Receipt>,
     formatPrice: (Double) -> String,
     modifier: Modifier = Modifier
@@ -1667,9 +1716,9 @@ fun MonthlyMRRComparisonChart(
     }
 
     val activeData = if (isMonthlyView) monthlyData else dailyData
-    val currentMRR = monthlyData.lastOrNull()?.second ?: 0.0
-    val previousMRR = if (monthlyData.size >= 2) monthlyData[monthlyData.size - 2].second else 0.0
-    val mrrGrowth = if (previousMRR > 0) ((currentMRR - previousMRR) / previousMRR) * 100.0 else 0.0
+    val currentMonthRevenue = monthlyData.lastOrNull()?.second ?: 0.0
+    val previousMonthRevenue = if (monthlyData.size >= 2) monthlyData[monthlyData.size - 2].second else 0.0
+    val monthGrowth = if (previousMonthRevenue > 0) ((currentMonthRevenue - previousMonthRevenue) / previousMonthRevenue) * 100.0 else 0.0
 
     val maxAmount = remember(activeData) {
         activeData.maxOfOrNull { it.second } ?: 0.0
@@ -1701,19 +1750,19 @@ fun MonthlyMRRComparisonChart(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = if (isMonthlyView) "Monthly MRR Comparison" else "15-Day Daily Revenue",
+                            text = if (isMonthlyView) "Monthly Sales Revenue" else "15-Day Daily Revenue",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        if (isMonthlyView && mrrGrowth != 0.0) {
-                            val isPos = mrrGrowth >= 0
+                        if (isMonthlyView && monthGrowth != 0.0) {
+                            val isPos = monthGrowth >= 0
                             Surface(
                                 color = if (isPos) OKGreenContainer.copy(alpha = 0.3f) else WarningRedContainerSoft,
                                 shape = RoundedCornerShape(4.dp)
                             ) {
                                 Text(
-                                    text = "${if (isPos) "+" else ""}${"%.1f".format(mrrGrowth)}% MoM",
+                                    text = "${if (isPos) "+" else ""}${"%.1f".format(monthGrowth)}% MoM",
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isPos) OKGreenText else WarningRed,
@@ -1723,7 +1772,7 @@ fun MonthlyMRRComparisonChart(
                         }
                     }
                     Text(
-                        text = if (isMonthlyView) "Compare monthly recurring revenue across last 6 months" else "Tap or drag along chart to inspect daily totals",
+                        text = if (isMonthlyView) "Compare monthly sales revenue across last 6 months" else "Tap or drag along chart to inspect daily totals",
                         style = MaterialTheme.typography.labelSmall,
                         color = SlateTextMedium,
                         maxLines = 1,
@@ -1748,7 +1797,7 @@ fun MonthlyMRRComparisonChart(
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            "MRR",
+                            "Monthly",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (isMonthlyView) Color.White else SlateTextMedium
@@ -1824,7 +1873,7 @@ fun MonthlyMRRComparisonChart(
                 }
             }
 
-            // Canvas drawing with gestures (Bar chart for MRR, Line area chart for Daily)
+            // Canvas drawing with gestures (Bar chart for Monthly, Line area chart for Daily)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2088,7 +2137,7 @@ fun CompactRevenueTrendChart(
     formatPrice: (Double) -> String,
     modifier: Modifier = Modifier
 ) {
-    MonthlyMRRComparisonChart(receipts = receipts, formatPrice = formatPrice, modifier = modifier)
+    MonthlyRevenueComparisonChart(receipts = receipts, formatPrice = formatPrice, modifier = modifier)
 }
 
 @Composable
