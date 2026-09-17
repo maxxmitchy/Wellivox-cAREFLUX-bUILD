@@ -7555,15 +7555,40 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun updateNodeStatus(nodeId: String, action: String, reason: String) {
-        viewModelScope.launch {
-            if (nodeId.isEmpty()) return@launch
-            val resolvedVal = when (action) {
-                "SUSPEND" -> true
-                "REACTIVATE" -> false
-                else -> false
-            }
+    fun updateNodeStatus(
+        nodeId: String,
+        action: String,
+        reason: String,
+        onFinished: ((Boolean, String) -> Unit)? = null
+    ) {
+        val cleanNodeId = nodeId.trim()
+        if (cleanNodeId.isEmpty()) {
+            onFinished?.invoke(false, "Node ID cannot be empty.")
+            return
+        }
 
+        val authUser = authRepository.getCurrentUser()
+        val isSystemAdmin = isCurrentUserSystemAdmin()
+
+        if (!isSystemAdmin || authUser == null) {
+            val errorMsg = "Unauthorized: Only System Administrators can modify node status."
+            onFinished?.invoke(false, errorMsg)
+            return
+        }
+
+        val resolvedVal = when (action) {
+            "SUSPEND" -> true
+            "REACTIVATE" -> false
+            else -> false
+        }
+
+        val adminActor = authUser.displayName?.takeIf { it.isNotBlank() }
+            ?: authUser.email?.takeIf { it.isNotBlank() }
+            ?: authUser.uid.takeIf { it.isNotBlank() }
+            ?: _currentPharmacistName.value?.takeIf { it.isNotBlank() }
+            ?: authUser.uid
+
+        viewModelScope.launch {
             try {
                 val updateData = mapOf(
                     "isSuspended" to resolvedVal,
@@ -7571,18 +7596,27 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "statusLastUpdated" to System.currentTimeMillis()
                 )
                 
-                repository.upsertRemoteDocument("device_configs", nodeId, updateData)
-                repository.upsertRemoteDocument("registered_pharmacists", nodeId, mapOf("isSuspended" to resolvedVal))
+                val deviceResult = repository.upsertRemoteDocument("device_configs", cleanNodeId, updateData)
+                val pharmacistResult = repository.upsertRemoteDocument("registered_pharmacists", cleanNodeId, mapOf("isSuspended" to resolvedVal))
 
-                logAdminAction(
-                    admin = "Chinedu (Admin)",
-                    action = if (resolvedVal) "SUSPEND_NODE" else "REACTIVATE_NODE",
-                    nodeId = nodeId,
-                    nodeModel = "Device $nodeId",
-                    reason = reason
-                )
+                if (deviceResult.isSuccess && pharmacistResult.isSuccess) {
+                    logAdminAction(
+                        admin = adminActor,
+                        action = if (resolvedVal) "SUSPEND_NODE" else "REACTIVATE_NODE",
+                        nodeId = cleanNodeId,
+                        nodeModel = "Device $cleanNodeId",
+                        reason = reason
+                    )
+                    onFinished?.invoke(true, "Node status updated successfully.")
+                } else {
+                    val errorMsg = deviceResult.exceptionOrNull()?.localizedMessage
+                        ?: pharmacistResult.exceptionOrNull()?.localizedMessage
+                        ?: "Failed to update node status."
+                    onFinished?.invoke(false, errorMsg)
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
+                onFinished?.invoke(false, e.localizedMessage ?: "Failed to update node status.")
             }
         }
     }
