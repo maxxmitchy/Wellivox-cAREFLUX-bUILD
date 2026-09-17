@@ -388,11 +388,37 @@ object AIDeterministicValidator {
         if (rawResponse.slides.isEmpty()) {
             return ValidationResult.Invalid("CAROUSEL_VALIDATION_ERROR: Slides list is empty.")
         }
+        if (rawResponse.slides.size !in 5..6) {
+            return ValidationResult.Invalid("CAROUSEL_EDUCATION_RATIO_VIOLATION: Carousel must contain exactly 5 or 6 slides (found ${rawResponse.slides.size}).")
+        }
 
         // Branch context check
         val branchIsolation = validateBranchIsolation(branchId, availableInventory, emptyList())
         if (branchIsolation is ValidationResult.Invalid) {
             return ValidationResult.Invalid("BRANCH_ISOLATION_FAILURE: ${branchIsolation.reason}")
+        }
+
+        // 80/20 Educational-first structural validation
+        val totalSlides = rawResponse.slides.size
+        var promotionalSlideCount = 0
+
+        for ((index, slide) in rawResponse.slides.withIndex()) {
+            val nonBlankProducts = slide.recommendedProducts.orEmpty().filter { it.isNotBlank() }
+            val isPromotional = nonBlankProducts.isNotEmpty()
+
+            if (isPromotional) {
+                promotionalSlideCount++
+                if (index != totalSlides - 1) {
+                    return ValidationResult.Invalid("CAROUSEL_EDUCATION_RATIO_VIOLATION: Product recommendations are allowed only on the final slide (found on slide ${index + 1}).")
+                }
+                if (nonBlankProducts.size > 2) {
+                    return ValidationResult.Invalid("CAROUSEL_EDUCATION_RATIO_VIOLATION: Final promotional slide cannot contain more than 2 recommended products (found ${nonBlankProducts.size}).")
+                }
+            }
+        }
+
+        if (promotionalSlideCount > 1) {
+            return ValidationResult.Invalid("CAROUSEL_EDUCATION_RATIO_VIOLATION: At most one promotional slide is allowed (found $promotionalSlideCount).")
         }
 
         // PII Detection Regexes

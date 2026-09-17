@@ -195,13 +195,11 @@ class MockAIProvider(
             topicTitle = "Mock Health Education",
             caption = "#Careflux #HealthTips",
             slides = listOf(
-                CarouselSlide(
-                    slideNumber = 1,
-                    heading = "Stay Healthy",
-                    text = "Follow your medication schedule daily.",
-                    keyPoints = listOf("Drink water", "Take on time"),
-                    recommendedProducts = listOf("Vitamin C")
-                )
+                CarouselSlide(slideNumber = 1, heading = "Stay Healthy", text = "Follow health practices daily.", keyPoints = listOf("Drink water", "Get rest")),
+                CarouselSlide(slideNumber = 2, heading = "Balanced Diet", text = "Eat nutritious foods.", keyPoints = listOf("Fruits", "Vegetables")),
+                CarouselSlide(slideNumber = 3, heading = "Active Lifestyle", text = "Engage in daily exercise.", keyPoints = listOf("Walking", "Stretching")),
+                CarouselSlide(slideNumber = 4, heading = "Regular Checkups", text = "Consult healthcare professionals.", keyPoints = listOf("Annual review", "Screening")),
+                CarouselSlide(slideNumber = 5, heading = "Supportive Care", text = "Consider appropriate supplements if advised.", keyPoints = listOf("Follow advice"), recommendedProducts = listOf("Vitamin C"))
             )
         )
 
