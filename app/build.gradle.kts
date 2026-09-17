@@ -118,6 +118,16 @@ fun resolveSecret(key: String): String? {
     } catch (e: Exception) {
       logger.warn("Could not read secrets from ${targetProject.name}/${secrets.propertiesFileName}: ${e.message}")
     }
+    try {
+      val f = targetProject.file(secrets.propertiesFileName)
+      if (f.exists() && f.isFile) {
+        val p = Properties()
+        val stream: java.io.InputStream = f.inputStream()
+        p.load(stream)
+        stream.close()
+        p.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("YOUR_") }?.let { return it }
+      }
+    } catch (_: Exception) {}
   }
   return null
 }
