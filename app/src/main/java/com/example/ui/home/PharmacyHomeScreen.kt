@@ -70,6 +70,7 @@ import com.example.ui.components.operations.OperationalExceptionType
 import com.example.ui.components.status.ConnectivityBanner
 import com.example.ui.components.status.ConnectivityMode
 import com.example.ui.components.status.ConnectivityState
+import com.example.ui.components.status.resolveConnectivityMode
 import com.example.ui.theme.CarefluxTheme
 import java.util.Calendar
 
@@ -114,16 +115,32 @@ fun PharmacyHomeScreen(
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val lastSyncedTime by viewModel.lastSyncedTime.collectAsStateWithLifecycle()
+    val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
     val cartItems by viewModel.cart.collectAsStateWithLifecycle()
     val operationTasks by viewModel.operationTasks.collectAsStateWithLifecycle()
 
+    val pendingOutboxCount = remember(outboxRecords) {
+        outboxRecords.count { record ->
+            record.status == "PENDING" || record.status == "IN_PROGRESS"
+        }
+    }
+    val failedOutboxCount = remember(outboxRecords) {
+        outboxRecords.count { record -> record.status == "FAILED" || record.status == "BLOCKED" }
+    }
+    val authoritativeLastSynced = remember(outboxRecords, lastSyncedTime) {
+        outboxRecords.filter { it.status == "SYNCED" && it.lastAttemptAt > 0L }
+            .maxOfOrNull { it.lastAttemptAt } ?: lastSyncedTime
+    }
+
     // The application shell owns the authoritative connectivity contract.
-    // Keep the legacy fallback only for standalone callers/tests.
-    val connectivityState = connectivityStateOverride ?: remember(isOnline, syncState, lastSyncedTime) {
+    // Keep the fallback for standalone callers/tests.
+    val connectivityState = connectivityStateOverride ?: remember(isOnline, syncState, pendingOutboxCount, failedOutboxCount, authoritativeLastSynced) {
         deriveFallbackConnectivityState(
             isOnline = isOnline,
             syncState = syncState,
-            lastSyncedTime = lastSyncedTime
+            lastSyncedTime = authoritativeLastSynced,
+            pendingCount = pendingOutboxCount,
+            failedCount = failedOutboxCount
         )
     }
 
@@ -897,17 +914,21 @@ fun calculateCycleCountCompliancePct(
 fun deriveFallbackConnectivityState(
     isOnline: Boolean,
     syncState: PharmacyViewModel.SyncState,
-    lastSyncedTime: Long
+    lastSyncedTime: Long,
+    pendingCount: Int = 0,
+    failedCount: Int = 0
 ): ConnectivityState {
-    val mode = when {
-        !isOnline -> ConnectivityMode.OFFLINE
-        syncState is PharmacyViewModel.SyncState.Error -> ConnectivityMode.SYNC_ERROR
-        syncState is PharmacyViewModel.SyncState.Syncing -> ConnectivityMode.SYNCING
-        else -> ConnectivityMode.SYNCED
-    }
+    val mode = resolveConnectivityMode(
+        isOnline = isOnline,
+        isSyncing = syncState is PharmacyViewModel.SyncState.Syncing,
+        hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
+        pendingCount = pendingCount,
+        failedCount = failedCount
+    )
     return ConnectivityState(
         mode = mode,
-        pendingCount = 0,
+        pendingCount = pendingCount,
+        failedCount = failedCount,
         lastSyncedTime = lastSyncedTime,
         errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) syncState.message else null
     )

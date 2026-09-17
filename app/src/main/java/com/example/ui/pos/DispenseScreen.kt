@@ -1947,7 +1947,7 @@ private fun DispenseSuccessView(
                     } else {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                         Text(
-                            text = "Receipt generated and stock inventory committed.",
+                            text = "Receipt generated and inventory committed locally. Queued for synchronization.",
                             style = MaterialTheme.typography.labelSmall,
                             color = CarefluxTheme.colors.onSurfaceVariant
                         )

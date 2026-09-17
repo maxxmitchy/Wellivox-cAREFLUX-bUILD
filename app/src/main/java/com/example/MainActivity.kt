@@ -363,11 +363,44 @@ fun PharmacyRootScreen(
     val volumes by viewModel.prescriptionVolumes.collectAsStateWithLifecycle()
     val alerts by viewModel.customerAlerts.collectAsStateWithLifecycle()
 
+    val currentBranchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val lastSyncedTime by viewModel.lastSyncedTime.collectAsStateWithLifecycle()
     val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
     val csvImportSessionState by viewModel.csvImportSession.collectAsStateWithLifecycle()
+
+    val pendingOutboxCount = remember(outboxRecords) {
+        outboxRecords.count { record ->
+            record.status == "PENDING" || record.status == "IN_PROGRESS"
+        }
+    }
+    val inProgressOutboxCount = remember(outboxRecords) {
+        outboxRecords.count { record -> record.status == "IN_PROGRESS" }
+    }
+    val failedOutboxCount = remember(outboxRecords) {
+        outboxRecords.count { record -> record.status == "FAILED" || record.status == "BLOCKED" }
+    }
+    val authoritativeLastSynced = remember(outboxRecords, lastSyncedTime) {
+        outboxRecords.filter { it.status == "SYNCED" && it.lastAttemptAt > 0L }
+            .maxOfOrNull { it.lastAttemptAt } ?: lastSyncedTime
+    }
+    val isActivelySyncing = (syncState is PharmacyViewModel.SyncState.Syncing) || inProgressOutboxCount > 0
+    val connectivityState = remember(isOnline, syncState, isActivelySyncing, pendingOutboxCount, failedOutboxCount, authoritativeLastSynced) {
+        ConnectivityState(
+            mode = resolveConnectivityMode(
+                isOnline = isOnline,
+                isSyncing = isActivelySyncing,
+                hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
+                pendingCount = pendingOutboxCount,
+                failedCount = failedOutboxCount
+            ),
+            pendingCount = pendingOutboxCount,
+            failedCount = failedOutboxCount,
+            lastSyncedTime = authoritativeLastSynced,
+            errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null
+        )
+    }
 
     val mappedInitialTab = when {
         initialTab == "operations" -> "operations"
@@ -731,7 +764,11 @@ fun PharmacyRootScreen(
                     GlobalSyncStatusBanner(
                         isOnline = isOnline,
                         syncState = syncState,
-                        lastSyncedTime = lastSyncedTime,
+                        lastSyncedTime = authoritativeLastSynced,
+                        pendingCount = pendingOutboxCount,
+                        failedCount = failedOutboxCount,
+                        activeSyncingCount = inProgressOutboxCount,
+                        branchName = currentBranchName ?: "Current Branch",
                         onManualSyncClick = { viewModel.triggerImmediateSync() }
                     )
                 }
@@ -763,33 +800,8 @@ fun PharmacyRootScreen(
                 .fillMaxSize()
         ) {
             // --- Custom App Header ---
-            val currentBranchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
             val branchLocation = remember { viewModel.getPharmacyLga().ifBlank { "Location unavailable" } }
             val isDarkTheme = com.example.ui.theme.AppThemeManager.isDark
-
-            val pendingOutboxCount = remember(outboxRecords) {
-                outboxRecords.count { record ->
-                    record.status == "PENDING" || record.status == "IN_PROGRESS"
-                }
-            }
-            val failedOutboxCount = remember(outboxRecords) {
-                outboxRecords.count { record -> record.status == "FAILED" }
-            }
-            val connectivityState = remember(isOnline, syncState, pendingOutboxCount, failedOutboxCount, lastSyncedTime) {
-                ConnectivityState(
-                    mode = resolveConnectivityMode(
-                        isOnline = isOnline,
-                        isSyncing = syncState is PharmacyViewModel.SyncState.Syncing,
-                        hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
-                        pendingCount = pendingOutboxCount,
-                        failedCount = failedOutboxCount
-                    ),
-                    pendingCount = pendingOutboxCount,
-                    failedCount = failedOutboxCount,
-                    lastSyncedTime = lastSyncedTime,
-                    errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null
-                )
-            }
 
             CarefluxTopBar(
                 pharmacyName = currentBranchName ?: "Careflux Pharmacy",
@@ -1381,13 +1393,13 @@ fun PharmacyRootScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Filled.Sync,
-                            contentDescription = "Sync icon",
+                            contentDescription = "Sync status",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Federated Cloud Sync",
+                            text = "Synchronization Status",
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleLarge
                         )
@@ -1399,7 +1411,7 @@ fun PharmacyRootScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "This Careflux node uses local SQLite Room storage paired with an asynchronous background worker that automatically queues and streams transactions to the administrative Firestore cloud database, ensuring absolute offline capability during cellular network dropouts.",
+                            text = "CAREflux stores all operations locally on this device first. A background synchronization worker reconciles queued records with the central cloud database when connectivity is available.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = SlateTextMedium
                         )
@@ -1410,13 +1422,16 @@ fun PharmacyRootScreen(
                         GlobalSyncStatusBanner(
                             isOnline = isOnline,
                             syncState = syncState,
-                            lastSyncedTime = lastSyncedTime,
+                            lastSyncedTime = authoritativeLastSynced,
+                            pendingCount = pendingOutboxCount,
+                            failedCount = failedOutboxCount,
+                            activeSyncingCount = inProgressOutboxCount,
+                            branchName = currentBranchName ?: "Current Branch",
                             onManualSyncClick = { viewModel.triggerImmediateSync() }
                         )
 
                         Spacer(modifier = Modifier.height(4.dp))
 
-                        val currentSyncState = syncState
                         Column(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
@@ -1425,34 +1440,65 @@ fun PharmacyRootScreen(
                                 .padding(12.dp)
                         ) {
                             Text(
-                                text = "Technical Details:",
+                                text = "Authoritative Status Details:",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            val syncStatusText = if (!isOnline) {
-                                "Offline - Queued changes are stored safely in Room SQLite on-device."
-                            } else when (currentSyncState) {
-                                is com.example.ui.PharmacyViewModel.SyncState.Error -> "Connection blocked: ${currentSyncState.message}"
-                                com.example.ui.PharmacyViewModel.SyncState.Syncing -> "Active - Writing transaction batch directly to node database..."
-                                com.example.ui.PharmacyViewModel.SyncState.Synced -> "Synced - All local records are perfectly in sync with the administrative dashboard."
+                            val branchDisplay = currentBranchName ?: viewModel.currentPharmacistBranchId.value ?: "Branch unassigned"
+                            Text(
+                                text = "• Active Branch: $branchDisplay",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "• Network: ${if (isOnline) "Connected" else "Disconnected (Offline)"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            val outboxDetail = when {
+                                pendingOutboxCount == 0 && failedOutboxCount == 0 -> "0 queued (All changes synced)"
+                                else -> "$pendingOutboxCount waiting to sync, $inProgressOutboxCount in progress, $failedOutboxCount requiring attention"
                             }
                             Text(
-                                text = "• Status: $syncStatusText",
+                                text = "• Outbox Queue: $outboxDetail",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Text(
-                                text = "• Network State: ${if (isOnline) "Connected" else "Disconnected"}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (authoritativeLastSynced > 0L) {
+                                val lastSyncFormatted = SimpleDateFormat("dd MMM, HH:mm:ss", Locale.getDefault()).apply {
+                                    timeZone = TimeZone.getTimeZone("Africa/Lagos")
+                                }.format(Date(authoritativeLastSynced))
+                                Text(
+                                    text = "• Last Confirmed Sync: $lastSyncFormatted",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { showSyncStatusDialog = false }) {
-                        Text("Dismiss", fontWeight = FontWeight.Bold)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isOnline) {
+                            TextButton(
+                                onClick = { viewModel.triggerImmediateSync() },
+                                modifier = Modifier.testTag("sync_status_dialog_sync_now")
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Sync Now")
+                            }
+                        }
+                        TextButton(
+                            onClick = { showSyncStatusDialog = false },
+                            modifier = Modifier.testTag("sync_status_dialog_dismiss")
+                        ) {
+                            Text("Dismiss", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             )
@@ -7034,7 +7080,11 @@ fun GlobalSyncStatusBanner(
     syncState: com.example.ui.PharmacyViewModel.SyncState,
     lastSyncedTime: Long,
     onManualSyncClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pendingCount: Int = 0,
+    failedCount: Int = 0,
+    activeSyncingCount: Int = 0,
+    branchName: String? = null
 ) {
     val formatter = remember { 
         SimpleDateFormat("HH:mm:ss", Locale.getDefault()).apply {
@@ -7043,30 +7093,36 @@ fun GlobalSyncStatusBanner(
     }
     val formattedTime = remember(lastSyncedTime) { formatter.format(Date(lastSyncedTime)) }
 
+    val isActivelySyncing = isOnline && (syncState == com.example.ui.PharmacyViewModel.SyncState.Syncing || activeSyncingCount > 0)
+    val hasError = syncState is com.example.ui.PharmacyViewModel.SyncState.Error || failedCount > 0
+
     androidx.compose.material3.Card(
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (!isOnline) {
                 Color(0xFF2C241E) // Warm Amber-Dark
-            } else when (syncState) {
-                is com.example.ui.PharmacyViewModel.SyncState.Error -> Color(0xFF2E1C1D) // Soft Crimson-Dark
-                com.example.ui.PharmacyViewModel.SyncState.Syncing -> Color(0xFF1B2329) // Deep Teal-Grey
-                com.example.ui.PharmacyViewModel.SyncState.Synced -> Color(0xFF132219) // Forest-Dark
+            } else when {
+                hasError -> Color(0xFF2E1C1D) // Soft Crimson-Dark
+                isActivelySyncing -> Color(0xFF1B2329) // Deep Teal-Grey
+                pendingCount > 0 -> Color(0xFF1E2630) // Soft Slate-Blue
+                else -> Color(0xFF132219) // Forest-Dark
             }
         ),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
             if (!isOnline) {
                 Color(0xFF8B5E3C).copy(alpha = 0.5f)
-            } else when (syncState) {
-                is com.example.ui.PharmacyViewModel.SyncState.Error -> Color(0xFFB3261E).copy(alpha = 0.5f)
-                com.example.ui.PharmacyViewModel.SyncState.Syncing -> Color(0xFF2196F3).copy(alpha = 0.5f)
-                com.example.ui.PharmacyViewModel.SyncState.Synced -> Color(0xFF4CAF50).copy(alpha = 0.5f)
+            } else when {
+                hasError -> Color(0xFFB3261E).copy(alpha = 0.5f)
+                isActivelySyncing -> Color(0xFF2196F3).copy(alpha = 0.5f)
+                pendingCount > 0 -> Color(0xFF3B82F6).copy(alpha = 0.5f)
+                else -> Color(0xFF4CAF50).copy(alpha = 0.5f)
             }
         ),
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
+            .testTag("global_sync_status_banner")
     ) {
         Row(
             modifier = Modifier
@@ -7084,7 +7140,7 @@ fun GlobalSyncStatusBanner(
                     modifier = Modifier.size(12.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (isOnline && syncState == com.example.ui.PharmacyViewModel.SyncState.Syncing) {
+                    if (isActivelySyncing) {
                         androidx.compose.material3.CircularProgressIndicator(
                             color = Color(0xFF2196F3),
                             strokeWidth = 2.dp,
@@ -7093,8 +7149,9 @@ fun GlobalSyncStatusBanner(
                     } else {
                         val dotColor = if (!isOnline) {
                             Color(0xFFFF9800) // Amber
-                        } else when (syncState) {
-                            is com.example.ui.PharmacyViewModel.SyncState.Error -> Color(0xFFF44336) // Red
+                        } else when {
+                            hasError -> Color(0xFFF44336) // Red
+                            pendingCount > 0 -> Color(0xFF3B82F6) // Blue
                             else -> Color(0xFF4CAF50) // Green
                         }
                         Box(
@@ -7108,12 +7165,12 @@ fun GlobalSyncStatusBanner(
                 Spacer(modifier = Modifier.width(10.dp))
 
                 Column {
-                    val statusHeader = if (!isOnline) {
-                        "Cooperative Local Storage Mode (Offline)"
-                    } else when (syncState) {
-                        is com.example.ui.PharmacyViewModel.SyncState.Error -> "Database Write Blocked"
-                        com.example.ui.PharmacyViewModel.SyncState.Syncing -> "CloudSync Worker active..."
-                        com.example.ui.PharmacyViewModel.SyncState.Synced -> "Federated Cloud Database synced"
+                    val statusHeader = when {
+                        !isOnline -> "Offline — changes will sync when connection returns"
+                        hasError -> "Sync needs attention"
+                        isActivelySyncing -> "Syncing…"
+                        pendingCount > 0 -> if (pendingCount == 1) "1 change waiting to sync" else "$pendingCount changes waiting to sync"
+                        else -> "All changes synced"
                     }
                     Text(
                         text = statusHeader,
@@ -7122,12 +7179,20 @@ fun GlobalSyncStatusBanner(
                         color = Color.White
                     )
 
-                    val statusSub = if (!isOnline) {
-                        "Queueing mutations to SQLite Room. Auto-publishing when connection recovers."
-                    } else when (syncState) {
-                        is com.example.ui.PharmacyViewModel.SyncState.Error -> "Cloud rules/permissions denied: ${syncState.message}"
-                        com.example.ui.PharmacyViewModel.SyncState.Syncing -> "Streaming encrypted transactions to Firestore node..."
-                        com.example.ui.PharmacyViewModel.SyncState.Synced -> "Last synchronized securely at $formattedTime"
+                    val statusSub = when {
+                        !isOnline -> if (pendingCount > 0) {
+                            "$pendingCount local changes stored safely. Will sync automatically when connection returns."
+                        } else {
+                            "Changes made on this device are preserved locally in SQLite."
+                        }
+                        hasError -> {
+                            val err = (syncState as? com.example.ui.PharmacyViewModel.SyncState.Error)?.message
+                            if (failedCount > 0) "$failedCount changes failed to synchronize. Sync will retry automatically."
+                            else "Cloud synchronization encountered an error: ${err ?: "check connection"}."
+                        }
+                        isActivelySyncing -> "Reconciling local outbox with central database…"
+                        pendingCount > 0 -> "Saved on this device. Waiting for background worker."
+                        else -> if (lastSyncedTime > 0L) "Last synchronized securely at $formattedTime" else "All local records confirmed in sync"
                     }
                     Text(
                         text = statusSub,
@@ -7141,7 +7206,9 @@ fun GlobalSyncStatusBanner(
             if (isOnline) {
                 IconButton(
                     onClick = onManualSyncClick,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier
+                        .size(32.dp)
+                        .testTag("global_sync_banner_retry")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Refresh,

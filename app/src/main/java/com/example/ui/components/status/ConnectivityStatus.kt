@@ -134,8 +134,9 @@ fun ConnectivityBanner(
             ConnectivityMode.OFFLINE -> Quint(
                 CarefluxTheme.colors.warningContainer,
                 CarefluxTheme.colors.warningBorder,
-                "Working offline",
-                "Changes made on this device remain in local storage and the durable sync queue. They will be synchronized when connectivity returns.",
+                "Offline — changes will sync when connection returns",
+                if (state.pendingCount > 0) "${state.pendingCount} changes saved safely on this device. They will synchronize automatically when connection returns."
+                else "Changes made on this device remain in local storage and will synchronize when connectivity returns.",
                 Icons.Filled.CloudOff
             )
             ConnectivityMode.SYNC_DELAYED -> Quint(
@@ -150,28 +151,28 @@ fun ConnectivityBanner(
                 CarefluxTheme.colors.errorBorder,
                 "Sync needs attention",
                 state.errorMessage?.takeIf { it.isNotBlank() }
-                    ?: if (state.failedCount > 0) "${state.failedCount} changes could not be synchronized. Your local changes remain preserved. Retry when ready."
+                    ?: if (state.failedCount > 0) "${state.failedCount} changes could not be synchronized. Sync will retry automatically, or you can retry now."
                     else "Cloud synchronization failed. Your local changes remain preserved. Retry when ready.",
                 Icons.Filled.ErrorOutline
             )
             ConnectivityMode.PENDING_UPLOAD -> Quint(
                 CarefluxTheme.colors.infoContainer,
                 CarefluxTheme.colors.infoBorder,
-                "${state.pendingCount} changes queued",
-                "Local changes are waiting for network acknowledgment. No action is required unless you want to retry synchronization.",
+                if (state.pendingCount == 1) "1 change waiting to sync" else "${state.pendingCount} changes waiting to sync",
+                "Saved on this device. Changes will synchronize automatically in the background.",
                 Icons.Filled.CloudQueue
             )
             ConnectivityMode.SYNCING -> Quint(
                 CarefluxTheme.colors.infoContainer,
                 CarefluxTheme.colors.infoBorder,
-                "Synchronizing",
-                "Local changes are being reconciled with the central record. Keep working; the local copy remains available.",
+                "Syncing…",
+                "Local changes are synchronizing with the central record. Keep working; the local copy remains available.",
                 Icons.Filled.Sync
             )
             ConnectivityMode.SYNCED -> Quint(
                 CarefluxTheme.colors.successContainer,
                 CarefluxTheme.colors.successBorder,
-                "Synchronized",
+                "All changes synced",
                 "Local changes are confirmed synchronized.",
                 Icons.Filled.CheckCircle
             )
@@ -202,7 +203,7 @@ fun ConnectivityBanner(
                         Text(text = "Last confirmed sync: $lastSyncLabel", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                     }
                 }
-                if (state.mode == ConnectivityMode.SYNC_ERROR || state.mode == ConnectivityMode.OFFLINE) {
+                if (state.mode == ConnectivityMode.SYNC_ERROR || state.mode == ConnectivityMode.OFFLINE || state.mode == ConnectivityMode.PENDING_UPLOAD) {
                     Spacer(modifier = Modifier.width(8.dp))
                     TextButton(
                         onClick = onRetryClick,
@@ -212,7 +213,7 @@ fun ConnectivityBanner(
                     ) {
                         Icon(imageVector = Icons.Filled.Refresh, contentDescription = "Retry synchronization", modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = "Retry", fontWeight = FontWeight.Bold)
+                        Text(text = if (state.mode == ConnectivityMode.PENDING_UPLOAD) "Sync Now" else "Retry", fontWeight = FontWeight.Bold)
                     }
                 }
             }
