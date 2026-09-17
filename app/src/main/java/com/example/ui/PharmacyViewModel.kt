@@ -7584,8 +7584,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
         val adminActor = authUser.displayName?.takeIf { it.isNotBlank() }
             ?: authUser.email?.takeIf { it.isNotBlank() }
-            ?: authUser.uid.takeIf { it.isNotBlank() }
-            ?: _currentPharmacistName.value?.takeIf { it.isNotBlank() }
             ?: authUser.uid
 
         viewModelScope.launch {
@@ -7617,6 +7615,137 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             } catch (e: Exception) {
                 e.printStackTrace()
                 onFinished?.invoke(false, e.localizedMessage ?: "Failed to update node status.")
+            }
+        }
+    }
+
+    fun forceSyncNode(
+        nodeId: String,
+        modelName: String,
+        onFinished: (Boolean, String) -> Unit
+    ) {
+        val cleanNodeId = nodeId.trim()
+        if (cleanNodeId.isEmpty()) {
+            onFinished(false, "Node ID cannot be empty.")
+            return
+        }
+
+        val authUser = authRepository.getCurrentUser()
+        val isSystemAdmin = isCurrentUserSystemAdmin()
+
+        if (!isSystemAdmin || authUser == null) {
+            onFinished(false, "Unauthorized: Only System Administrators can force node sync.")
+            return
+        }
+
+        val adminActor = authUser.displayName?.takeIf { it.isNotBlank() }
+            ?: authUser.email?.takeIf { it.isNotBlank() }
+            ?: authUser.uid
+
+        val currentTime = System.currentTimeMillis()
+        viewModelScope.launch {
+            try {
+                val payload = mapOf(
+                    "deviceId" to cleanNodeId,
+                    "deviceModel" to modelName,
+                    "aiContentEnabled" to true,
+                    "carefluxAiEnabled" to true,
+                    "lastActive" to currentTime
+                )
+                val result = repository.upsertRemoteDocument("device_configs", cleanNodeId, payload)
+                result.fold(
+                    onSuccess = {
+                        logAdminAction(
+                            admin = adminActor,
+                            action = "FORCE_SYNC_NODE",
+                            nodeId = cleanNodeId,
+                            nodeModel = modelName,
+                            reason = "Manual Admin Force Sync"
+                        )
+                        val sdf = java.text.SimpleDateFormat("MMMM d, yyyy, h:mm:ss a", java.util.Locale.getDefault()).apply {
+                            timeZone = java.util.TimeZone.getTimeZone("Africa/Lagos")
+                        }
+                        val dateString = sdf.format(java.util.Date(currentTime))
+                        onFinished(true, "Node sync forced: $dateString")
+                    },
+                    onFailure = { e ->
+                        onFinished(false, "Failed to force sync node: ${e.localizedMessage}")
+                    }
+                )
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onFinished(false, e.localizedMessage ?: "Failed to force sync node.")
+            }
+        }
+    }
+
+    fun toggleCarefluxAi(
+        nodeId: String,
+        modelName: String,
+        newAiVal: Boolean,
+        onFinished: (Boolean, String) -> Unit
+    ) {
+        val cleanNodeId = nodeId.trim()
+        if (cleanNodeId.isEmpty()) {
+            onFinished(false, "Node ID cannot be empty.")
+            return
+        }
+
+        val authUser = authRepository.getCurrentUser()
+        val isSystemAdmin = isCurrentUserSystemAdmin()
+
+        if (!isSystemAdmin || authUser == null) {
+            onFinished(false, "Unauthorized: Only System Administrators can toggle AI support.")
+            return
+        }
+
+        val adminActor = authUser.displayName?.takeIf { it.isNotBlank() }
+            ?: authUser.email?.takeIf { it.isNotBlank() }
+            ?: authUser.uid
+
+        viewModelScope.launch {
+            try {
+                val devRes = repository.upsertRemoteDocument("device_configs", cleanNodeId, mapOf("carefluxAiEnabled" to newAiVal))
+                if (devRes.isFailure) {
+                    onFinished(false, devRes.exceptionOrNull()?.localizedMessage ?: "Failed to update device config.")
+                    return@launch
+                }
+
+                val pharmDocRes = repository.upsertRemoteDocument("registered_pharmacists", cleanNodeId, mapOf("carefluxAiEnabled" to newAiVal))
+                if (pharmDocRes.isFailure) {
+                    onFinished(false, pharmDocRes.exceptionOrNull()?.localizedMessage ?: "Failed to update registered pharmacist record.")
+                    return@launch
+                }
+
+                val pharmacistByDevice = repository.getRemoteDocumentsWhereEquals("registered_pharmacists", "deviceId", cleanNodeId)
+                if (pharmacistByDevice.isFailure) {
+                    onFinished(false, pharmacistByDevice.exceptionOrNull()?.localizedMessage ?: "Failed to query pharmacists for device.")
+                    return@launch
+                }
+
+                val docs = pharmacistByDevice.getOrNull().orEmpty()
+                for (pharmacistDoc in docs) {
+                    val pId = pharmacistDoc["id"] as? String
+                    if (!pId.isNullOrBlank()) {
+                        val pRes = repository.upsertRemoteDocument("registered_pharmacists", pId, mapOf("carefluxAiEnabled" to newAiVal))
+                        if (pRes.isFailure) {
+                            onFinished(false, pRes.exceptionOrNull()?.localizedMessage ?: "Failed to update pharmacist $pId.")
+                            return@launch
+                        }
+                    }
+                }
+
+                logAdminAction(
+                    admin = adminActor,
+                    action = if (newAiVal) "ENABLE_AI_SUPPORT" else "DISABLE_AI_SUPPORT",
+                    nodeId = cleanNodeId,
+                    nodeModel = modelName,
+                    reason = "Manual Admin Configuration override"
+                )
+                onFinished(true, if (newAiVal) "Careflux AI enabled for node." else "Careflux AI muted for node.")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onFinished(false, e.localizedMessage ?: "Failed to toggle Careflux AI.")
             }
         }
     }
@@ -7801,9 +7930,18 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun approveKeyRequest(targetDeviceId: String, gemini: String) {
+        val authUser = authRepository.getCurrentUser()
+        val isSystemAdmin = isCurrentUserSystemAdmin()
+        if (!isSystemAdmin || authUser == null) {
+            return
+        }
+        val adminActor = authUser.displayName?.takeIf { it.isNotBlank() }
+            ?: authUser.email?.takeIf { it.isNotBlank() }
+            ?: authUser.uid
+
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                repository.upsertRemoteDocument(
+                val res1 = repository.upsertRemoteDocument(
                     "key_creation_requests",
                     targetDeviceId,
                     mapOf(
@@ -7812,7 +7950,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     )
                 )
                 
-                repository.upsertRemoteDocument(
+                val res2 = repository.upsertRemoteDocument(
                     "device_configs",
                     targetDeviceId,
                     mapOf(
@@ -7820,20 +7958,32 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     )
                 )
                 
-                val logId = java.util.UUID.randomUUID().toString()
-                repository.upsertRemoteDocument(
-                    "admin_audit_logs",
-                    logId,
-                    mapOf(
-                        "id" to logId,
-                        "adminName" to "Administrator",
-                        "action" to "APPROVE_KEYS",
-                        "affectedNodeId" to targetDeviceId,
-                        "affectedNodeModel" to "Personal Keys Issued",
-                        "reason" to "Custom API Keys request approved and provisioned.",
-                        "timestamp" to System.currentTimeMillis()
+                if (res1.isSuccess && res2.isSuccess) {
+                    val logId = java.util.UUID.randomUUID().toString()
+                    repository.upsertRemoteDocument(
+                        "admin_audit_logs",
+                        logId,
+                        mapOf(
+                            "id" to logId,
+                            "adminName" to adminActor,
+                            "action" to "APPROVE_KEYS",
+                            "affectedNodeId" to targetDeviceId,
+                            "affectedNodeModel" to "Personal Keys Issued",
+                            "reason" to "Custom API Keys request approved and provisioned.",
+                            "timestamp" to System.currentTimeMillis()
+                        )
                     )
-                )
+                    repository.insertAdminAuditLog(
+                        AdminAuditLog(
+                            adminName = adminActor,
+                            actionPerformed = "APPROVE_KEYS",
+                            timestamp = System.currentTimeMillis(),
+                            affectedNodeId = targetDeviceId,
+                            affectedNodeModel = "Personal Keys Issued",
+                            reason = "Custom API Keys request approved and provisioned."
+                        )
+                    )
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -7841,28 +7991,48 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun rejectKeyRequest(targetDeviceId: String, rationale: String) {
+        val authUser = authRepository.getCurrentUser()
+        val isSystemAdmin = isCurrentUserSystemAdmin()
+        if (!isSystemAdmin || authUser == null) {
+            return
+        }
+        val adminActor = authUser.displayName?.takeIf { it.isNotBlank() }
+            ?: authUser.email?.takeIf { it.isNotBlank() }
+            ?: authUser.uid
+
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                repository.upsertRemoteDocument(
+                val res = repository.upsertRemoteDocument(
                     "key_creation_requests",
                     targetDeviceId,
                     mapOf("status" to "REJECTED")
                 )
-                
-                val logId = java.util.UUID.randomUUID().toString()
-                repository.upsertRemoteDocument(
-                    "admin_audit_logs",
-                    logId,
-                    mapOf(
-                        "id" to logId,
-                        "adminName" to "Administrator",
-                        "action" to "REJECT_KEYS",
-                        "affectedNodeId" to targetDeviceId,
-                        "affectedNodeModel" to "Personal Keys Denied",
-                        "reason" to "Keys request rejected: $rationale",
-                        "timestamp" to System.currentTimeMillis()
+                if (res.isSuccess) {
+                    val logId = java.util.UUID.randomUUID().toString()
+                    repository.upsertRemoteDocument(
+                        "admin_audit_logs",
+                        logId,
+                        mapOf(
+                            "id" to logId,
+                            "adminName" to adminActor,
+                            "action" to "REJECT_KEYS",
+                            "affectedNodeId" to targetDeviceId,
+                            "affectedNodeModel" to "Personal Keys Denied",
+                            "reason" to "Keys request rejected: $rationale",
+                            "timestamp" to System.currentTimeMillis()
+                        )
                     )
-                )
+                    repository.insertAdminAuditLog(
+                        AdminAuditLog(
+                            adminName = adminActor,
+                            actionPerformed = "REJECT_KEYS",
+                            timestamp = System.currentTimeMillis(),
+                            affectedNodeId = targetDeviceId,
+                            affectedNodeModel = "Personal Keys Denied",
+                            reason = "Keys request rejected: $rationale"
+                        )
+                    )
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -10191,6 +10361,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     onFinished(true, "Successfully appointed $pharmacistName as Manager of $branchName!")
                 },
                 onFailure = { e ->
+                    if (e is SecurityException || e is IllegalArgumentException) {
+                        onFinished(false, e.localizedMessage ?: "Unauthorized: Could not appoint manager.")
+                        return@fold
+                    }
                     try {
                         val payload = mapOf(
                             "pharmacistUid" to pharmacistUid,

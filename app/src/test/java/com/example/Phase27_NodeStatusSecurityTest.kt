@@ -181,4 +181,190 @@ class Phase27_NodeStatusSecurityTest {
         assertEquals("REACTIVATE_NODE", log.actionPerformed)
         assertEquals("node_test_3", log.affectedNodeId)
     }
+
+    @Test
+    fun testUnauthorizedUserCannotForceSyncNode() = runBlocking {
+        AuthRepository.setTestCurrentUser(
+            AuthUser(
+                uid = "staff_99",
+                email = "staff@careflux.internal",
+                displayName = "Regular Staff",
+                isEmailVerified = true
+            )
+        )
+
+        val viewModel = PharmacyViewModel(app)
+        viewModel.setCurrentPharmacistRole("Pharmacist")
+
+        var callbackSuccess: Boolean? = null
+        var callbackMessage: String? = null
+
+        viewModel.forceSyncNode("node_test_sync_1", "Pixel 7") { success, msg ->
+            callbackSuccess = success
+            callbackMessage = msg
+        }
+
+        for (i in 0 until 10) {
+            ShadowLooper.idleMainLooper()
+            delay(50)
+            if (callbackSuccess != null) break
+        }
+
+        assertEquals(false, callbackSuccess)
+        assertTrue(callbackMessage?.contains("Unauthorized", ignoreCase = true) == true)
+
+        val auditLogs = dao.getAllAdminAuditLogs().first()
+        assertTrue("No audit logs should be inserted for unauthorized force sync", auditLogs.isEmpty())
+    }
+
+    @Test
+    fun testAuthorizedAdminCanForceSyncNodeWithAuthoritativeIdentity() = runBlocking {
+        AuthRepository.setTestCurrentUser(
+            AuthUser(
+                uid = "admin_super_999",
+                email = "admin.emeka@careflux.internal",
+                displayName = "Emeka Okonkwo",
+                isEmailVerified = true
+            )
+        )
+
+        val viewModel = PharmacyViewModel(app)
+        viewModel.setCurrentPharmacistRole("SuperAdmin")
+
+        var callbackSuccess: Boolean? = null
+        var callbackMessage: String? = null
+
+        viewModel.forceSyncNode("node_test_sync_2", "Samsung S23") { success, msg ->
+            callbackSuccess = success
+            callbackMessage = msg
+        }
+
+        for (i in 0 until 20) {
+            ShadowLooper.idleMainLooper()
+            delay(50)
+            if (callbackSuccess != null) break
+        }
+
+        assertEquals(true, callbackSuccess)
+        assertTrue(callbackMessage?.contains("Node sync forced", ignoreCase = true) == true)
+
+        val auditLogs = dao.getAllAdminAuditLogs().first()
+        assertEquals(1, auditLogs.size)
+        val log = auditLogs.first()
+        assertEquals("Emeka Okonkwo", log.adminName)
+        assertEquals("FORCE_SYNC_NODE", log.actionPerformed)
+        assertEquals("node_test_sync_2", log.affectedNodeId)
+    }
+
+    @Test
+    fun testUnauthorizedUserCannotToggleCarefluxAi() = runBlocking {
+        AuthRepository.setTestCurrentUser(
+            AuthUser(
+                uid = "technician_1",
+                email = "tech@careflux.internal",
+                displayName = "Tech User",
+                isEmailVerified = true
+            )
+        )
+
+        val viewModel = PharmacyViewModel(app)
+        viewModel.setCurrentPharmacistRole("Technician")
+
+        var callbackSuccess: Boolean? = null
+        var callbackMessage: String? = null
+
+        viewModel.toggleCarefluxAi("node_test_ai_1", "Pixel 8", false) { success, msg ->
+            callbackSuccess = success
+            callbackMessage = msg
+        }
+
+        for (i in 0 until 10) {
+            ShadowLooper.idleMainLooper()
+            delay(50)
+            if (callbackSuccess != null) break
+        }
+
+        assertEquals(false, callbackSuccess)
+        assertTrue(callbackMessage?.contains("Unauthorized", ignoreCase = true) == true)
+
+        val auditLogs = dao.getAllAdminAuditLogs().first()
+        assertTrue("No audit logs should be inserted for unauthorized AI toggle", auditLogs.isEmpty())
+    }
+
+    @Test
+    fun testAuthorizedAdminCanToggleCarefluxAiWithAuthoritativeIdentity() = runBlocking {
+        AuthRepository.setTestCurrentUser(
+            AuthUser(
+                uid = "admin_super_999",
+                email = "admin.emeka@careflux.internal",
+                displayName = "Emeka Okonkwo",
+                isEmailVerified = true
+            )
+        )
+
+        val viewModel = PharmacyViewModel(app)
+        viewModel.setCurrentPharmacistRole("SuperAdmin")
+
+        var callbackSuccess: Boolean? = null
+        var callbackMessage: String? = null
+
+        viewModel.toggleCarefluxAi("node_test_ai_2", "Galaxy Tab", true) { success, msg ->
+            callbackSuccess = success
+            callbackMessage = msg
+        }
+
+        for (i in 0 until 20) {
+            ShadowLooper.idleMainLooper()
+            delay(50)
+            if (callbackSuccess != null) break
+        }
+
+        assertEquals(true, callbackSuccess)
+
+        val auditLogs = dao.getAllAdminAuditLogs().first()
+        assertEquals(1, auditLogs.size)
+        val log = auditLogs.first()
+        assertEquals("Emeka Okonkwo", log.adminName)
+        assertEquals("ENABLE_AI_SUPPORT", log.actionPerformed)
+        assertEquals("node_test_ai_2", log.affectedNodeId)
+    }
+
+    @Test
+    fun testUnauthorizedManagerAppointmentFailsClosed() = runBlocking {
+        // Unauthenticated / unauthorized user
+        AuthRepository.setTestCurrentUser(
+            AuthUser(
+                uid = "regular_pharmacist_123",
+                email = "staff@careflux.internal",
+                displayName = "Staff User",
+                isEmailVerified = true
+            )
+        )
+
+        val viewModel = PharmacyViewModel(app)
+        viewModel.setCurrentPharmacistRole("Pharmacist")
+
+        var callbackSuccess: Boolean? = null
+        var callbackMessage: String? = null
+
+        viewModel.appointManager(
+            branchId = "BR_UNAUTH",
+            branchName = "Unauthorized Branch",
+            pharmacistUid = "target_pharma_1",
+            pharmacistName = "Target Pharmacist",
+            pharmacistEmail = "target@careflux.internal"
+        ) { success, msg ->
+            callbackSuccess = success
+            callbackMessage = msg
+        }
+
+        for (i in 0 until 20) {
+            ShadowLooper.idleMainLooper()
+            delay(50)
+            if (callbackSuccess != null) break
+        }
+
+        assertEquals(false, callbackSuccess)
+        assertTrue(callbackMessage?.contains("Unauthorized", ignoreCase = true) == true)
+    }
 }

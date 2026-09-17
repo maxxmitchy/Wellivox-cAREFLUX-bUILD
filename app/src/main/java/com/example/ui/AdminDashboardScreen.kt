@@ -1795,31 +1795,8 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
 
                                             OutlinedButton(
                                                 onClick = {
-                                                    val currentTime = System.currentTimeMillis()
-                                                    scope.launch {
-                                                        remoteDataSource.upsertDocument("device_configs", nodeId, mapOf(
-                                                            "deviceId" to nodeId,
-                                                            "deviceModel" to modelName,
-                                                            "aiContentEnabled" to true,
-                                                            "carefluxAiEnabled" to true,
-                                                            "lastActive" to currentTime
-                                                        ))
-                                                        val sdf = java.text.SimpleDateFormat("MMMM d, yyyy, h:mm:ss a", java.util.Locale.getDefault()).apply {
-                                                            timeZone = java.util.TimeZone.getTimeZone("Africa/Lagos")
-                                                        }
-                                                        val dateString = sdf.format(java.util.Date(currentTime))
-                                                        android.widget.Toast.makeText(context, "Node sync forced: $dateString", android.widget.Toast.LENGTH_SHORT).show()
-                                                        val adminActor = currentAuthUser?.displayName?.takeIf { it.isNotBlank() }
-                                                            ?: currentAuthUser?.email?.takeIf { it.isNotBlank() }
-                                                            ?: currentAuthUser?.uid?.takeIf { it.isNotBlank() }
-                                                            ?: "Admin"
-                                                        viewModel.logAdminAction(
-                                                            admin = adminActor,
-                                                            action = "FORCE_SYNC_NODE",
-                                                            nodeId = nodeId,
-                                                            nodeModel = modelName,
-                                                            reason = "Manual Admin Force Sync"
-                                                        )
+                                                    viewModel.forceSyncNode(nodeId, modelName) { success, msg ->
+                                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
                                                     }
                                                 },
                                                 border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.5f)),
@@ -1836,35 +1813,12 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                             OutlinedButton(
                                                 onClick = {
                                                     val newAiVal = !carefluxAi
-                                                    localCarefluxAiOverrides = localCarefluxAiOverrides + (nodeId to newAiVal)
-                                                    
-                                                    val remote = FirestoreRemoteDataSourceImpl()
-                                                    val scope = kotlinx.coroutines.MainScope()
-                                                    scope.launch {
-                                                        remote.upsertDocument("device_configs", nodeId, mapOf("carefluxAiEnabled" to newAiVal))
-                                                        remote.upsertDocument("registered_pharmacists", nodeId, mapOf("carefluxAiEnabled" to newAiVal))
-                                                        val pharmacistByDevice = remote.getDocumentsWhereEquals("registered_pharmacists", "deviceId", nodeId)
-                                                        if (pharmacistByDevice.isSuccess) {
-                                                            pharmacistByDevice.getOrNull()?.forEach { pharmacistDoc ->
-                                                                val pId = pharmacistDoc["id"] as? String
-                                                                if (!pId.isNullOrBlank()) {
-                                                                    remote.upsertDocument("registered_pharmacists", pId, mapOf("carefluxAiEnabled" to newAiVal))
-                                                                }
-                                                            }
+                                                    viewModel.toggleCarefluxAi(nodeId, modelName, newAiVal) { success, msg ->
+                                                        if (success) {
+                                                            localCarefluxAiOverrides = localCarefluxAiOverrides + (nodeId to newAiVal)
                                                         }
+                                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
                                                     }
- 
-                                                    val adminActor = currentAuthUser?.displayName?.takeIf { it.isNotBlank() }
-                                                        ?: currentAuthUser?.email?.takeIf { it.isNotBlank() }
-                                                        ?: currentAuthUser?.uid?.takeIf { it.isNotBlank() }
-                                                        ?: "Admin"
-                                                    viewModel.logAdminAction(
-                                                        admin = adminActor,
-                                                        action = if (newAiVal) "ENABLE_AI_SUPPORT" else "DISABLE_AI_SUPPORT",
-                                                        nodeId = nodeId,
-                                                        nodeModel = modelName,
-                                                        reason = "Manual Admin Configuration override"
-                                                    )
                                                 },
                                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
                                                 modifier = Modifier.weight(1f).height(32.dp),
@@ -2817,32 +2771,32 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .clickable {
-                                                            // 1. Optimistic UI updates
-                                                            localBranchManagerOverrides = localBranchManagerOverrides + (bId to mapOf(
-                                                                "managerId" to pUid,
-                                                                "managerName" to pName,
-                                                                "managerEmail" to pEmail
-                                                            ))
-                                                            localPharmacistRoleOverrides = localPharmacistRoleOverrides + (pUid to "Branch Manager")
-                                                            localPharmacistBranchOverrides = localPharmacistBranchOverrides + (pUid to bName)
-                                                            
-                                                            // Demote any other managers in this same branch optimistically
-                                                            pharmacistsList.forEach { p ->
-                                                                val otherUid = p["id"] as? String ?: ""
-                                                                if (otherUid != pUid && (p["branchId"] as? String) == bId) {
-                                                                    val currentRole = localPharmacistRoleOverrides[otherUid] ?: p["role"] as? String ?: ""
-                                                                    if (currentRole == "Branch Manager") {
-                                                                        localPharmacistRoleOverrides = localPharmacistRoleOverrides + (otherUid to "Pharmacist")
-                                                                    }
-                                                                }
-                                                            }
-
-                                                            // Dismiss immediately for instantaneous UX response
+                                                            // Dismiss dialog
                                                             showManagerDialog = false
                                                             selectedBranchForManager = null
 
-                                                            // Trigger Firebase write in background
+                                                            // Trigger ViewModel write
                                                             viewModel.appointManager(bId, bName, pUid, pName, pEmail) { success, msg ->
+                                                                if (success) {
+                                                                    localBranchManagerOverrides = localBranchManagerOverrides + (bId to mapOf(
+                                                                        "managerId" to pUid,
+                                                                        "managerName" to pName,
+                                                                        "managerEmail" to pEmail
+                                                                    ))
+                                                                    localPharmacistRoleOverrides = localPharmacistRoleOverrides + (pUid to "Branch Manager")
+                                                                    localPharmacistBranchOverrides = localPharmacistBranchOverrides + (pUid to bName)
+                                                                    
+                                                                    // Demote any other managers in this same branch
+                                                                    pharmacistsList.forEach { p ->
+                                                                        val otherUid = p["id"] as? String ?: ""
+                                                                        if (otherUid != pUid && (p["branchId"] as? String) == bId) {
+                                                                            val currentRole = localPharmacistRoleOverrides[otherUid] ?: p["role"] as? String ?: ""
+                                                                            if (currentRole == "Branch Manager") {
+                                                                                localPharmacistRoleOverrides = localPharmacistRoleOverrides + (otherUid to "Pharmacist")
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
                                                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                                             }
                                                         }
@@ -2996,13 +2950,11 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         confirmButton = {
                             Button(
                                 onClick = {
-                                    // 1. Optimistic UI update so the change reflects instantly on screen
-                                    localPharmacistRoleOverrides = localPharmacistRoleOverrides + (pUid to selectedRole)
-                                    
-                                    // 2. Perform write to Firestore in background
-                                    viewModel.updateStaffRoleOrApproval(pUid, selectedRole, isApproved, pEmail)
-                                    Toast.makeText(context, "Role updated to $selectedRole successfully", Toast.LENGTH_SHORT).show()
-                                    
+                                    viewModel.updateStaffRoleOrApproval(pUid, selectedRole, isApproved, pEmail) { success, msg ->
+                                        if (success) {
+                                            localPharmacistRoleOverrides = localPharmacistRoleOverrides + (pUid to selectedRole)
+                                        }
+                                    }
                                     showEditStaffRoleDialog = false
                                     selectedStaffForRoleEdit = null
                                 },
@@ -4030,12 +3982,14 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                 Button(
                     onClick = {
                         val isSuspendVal = (actionType == "SUSPEND")
-                        localIsSuspendedOverrides = localIsSuspendedOverrides + (nId to isSuspendVal)
-                        
-                        if (isSuspendVal) {
-                            viewModel.updateNodeStatus(nId, "SUSPEND", suspendReason)
-                        } else {
-                            viewModel.updateNodeStatus(nId, "REACTIVATE", suspendReason)
+                        val targetAction = if (isSuspendVal) "SUSPEND" else "REACTIVATE"
+                        viewModel.updateNodeStatus(nId, targetAction, suspendReason) { success, msg ->
+                            if (success) {
+                                localIsSuspendedOverrides = localIsSuspendedOverrides + (nId to isSuspendVal)
+                                android.widget.Toast.makeText(context, "Node status updated: $targetAction", android.widget.Toast.LENGTH_SHORT).show()
+                            } else {
+                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         }
                         nodeToSuspend = null
                     },
