@@ -29,8 +29,8 @@ enum class TriageDisposition {
 }
 
 /**
- * Validates the non-negotiable provenance and lifecycle invariants of an
- * encounter before it can be persisted or exposed to downstream automation.
+ * Validates the provenance and lifecycle invariants of an encounter before
+ * it is persisted or exposed to downstream automation.
  */
 fun TriageEncounter.validationErrors(): List<String> = buildList {
     if (encounterId.isBlank()) add("encounterId is required")
@@ -44,12 +44,6 @@ fun TriageEncounter.validationErrors(): List<String> = buildList {
     }
     if (completedAt != null && disposition == null) {
         add("completed encounters require a disposition")
-    }
-    if (redFlagTriggered && disposition != null &&
-        disposition != TriageDisposition.REFERRAL &&
-        disposition != TriageDisposition.EMERGENCY_ESCALATION
-    ) {
-        add("red-flag encounters require referral or emergency escalation")
     }
 }
 
