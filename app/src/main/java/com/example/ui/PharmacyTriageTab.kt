@@ -36,14 +36,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.Customer
 import com.example.data.TriageCondition
 import com.example.data.TriageQuestion
+import com.example.data.triage.*
 import com.example.ui.theme.*
+import com.example.ui.triage.GuidedPatientAssessmentFlow
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import java.text.SimpleDateFormat
 import java.util.*
+
+enum class TriageMode {
+    ASSESSMENT,
+    LIBRARY
+}
 
 private val moshiLocal = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
 private val questionsLocalAdapter = moshiLocal.adapter<List<TriageQuestion>>(
@@ -75,6 +83,10 @@ fun PharmacyTriageTabContent(
     val conditions by viewModel.triageConditions.collectAsStateWithLifecycle()
     val triageAiState by viewModel.triageAiState.collectAsStateWithLifecycle()
     val customers by viewModel.customers.collectAsStateWithLifecycle()
+
+    // Mode switcher: Primary Guided Assessment vs Reference Library
+    var activeMode by remember { mutableStateOf(TriageMode.ASSESSMENT) }
+    var protocolForAssessment by remember { mutableStateOf<TriageCondition?>(null) }
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
@@ -133,7 +145,7 @@ fun PharmacyTriageTabContent(
                     color = TealPrimary
                 )
                 Text(
-                    text = "Clinical Knowledge Base & Patient Screener",
+                    text = "Clinical Assessment Flow & Protocol Library",
                     style = MaterialTheme.typography.bodySmall,
                     color = SlateTextMedium
                 )
@@ -155,13 +167,95 @@ fun PharmacyTriageTabContent(
             }
         }
 
-        // Action Buttons Grid - Sleek, compact and styled like Analytics
+        // Primary vs Reference Library Mode Switcher
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(bottom = 10.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(SlateBackgroundLight)
+                .border(1.dp, SlateBorderLight, RoundedCornerShape(10.dp))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            val isAssessment = activeMode == TriageMode.ASSESSMENT
+            Surface(
+                color = if (isAssessment) TealPrimary else Color.Transparent,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { activeMode = TriageMode.ASSESSMENT }
+                    .padding(vertical = 6.dp)
+                    .testTag("tab_patient_assessment")
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PersonSearch,
+                        contentDescription = null,
+                        tint = if (isAssessment) Color.Black else SlateTextMedium,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Patient Assessment",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = if (isAssessment) Color.Black else SlateTextMedium
+                    )
+                }
+            }
+
+            val isLibrary = activeMode == TriageMode.LIBRARY
+            Surface(
+                color = if (isLibrary) TealPrimary else Color.Transparent,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { activeMode = TriageMode.LIBRARY }
+                    .padding(vertical = 6.dp)
+                    .testTag("tab_protocol_library")
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MenuBook,
+                        contentDescription = null,
+                        tint = if (isLibrary) Color.Black else SlateTextMedium,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Protocol Library (${conditions.size})",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = if (isLibrary) Color.Black else SlateTextMedium
+                    )
+                }
+            }
+        }
+
+        if (activeMode == TriageMode.ASSESSMENT) {
+            GuidedPatientAssessmentFlow(
+                conditions = conditions,
+                customers = customers,
+                viewModel = viewModel,
+                initialProtocol = protocolForAssessment,
+                onBrowseLibrary = { activeMode = TriageMode.LIBRARY },
+                onProtocolAssigned = { protocolForAssessment = null }
+            )
+        } else {
+            // Action Buttons Grid - Sleek, compact and styled like Analytics
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
             Button(
                 onClick = { 
                     editingCondition = null
@@ -492,10 +586,39 @@ fun PharmacyTriageTabContent(
                                     fontSize = 9.sp
                                 )
                             }
+
+                            // Row 4: Action button to initiate guided assessment directly with this protocol
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Button(
+                                    onClick = {
+                                        protocolForAssessment = condition
+                                        activeMode = TriageMode.ASSESSMENT
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = TealPrimary.copy(alpha = 0.15f),
+                                        contentColor = TealPrimary
+                                    ),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                    modifier = Modifier
+                                        .height(28.dp)
+                                        .testTag("assess_patient_button_${condition.id}")
+                                ) {
+                                    Icon(Icons.Filled.PersonSearch, contentDescription = null, modifier = Modifier.size(12.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Assess Patient", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
         }
     }
 
@@ -511,12 +634,10 @@ fun PharmacyTriageTabContent(
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
             text = {
                 val questions = remember(condition.questionsJson) { parseQuestions(condition.questionsJson) }
-                // Interactive checklist state for pharmacist real-time assessment
-                var checkedQuestions by remember { mutableStateOf(setOf<Int>()) }
-                val redFlagQuestionsChecked = remember(checkedQuestions, questions) {
-                    questions.filterIndexed { index, triageQuestion ->
-                        triageQuestion.isRedFlag && checkedQuestions.contains(index)
-                    }
+                // Deterministic question assessment state
+                var screenerAnswers by remember { mutableStateOf(mapOf<Int, TriageAnswer>()) }
+                val evalResult = remember(questions, screenerAnswers) {
+                    DeterministicTriageEvaluator.evaluate(questions, screenerAnswers)
                 }
 
                 Column(
@@ -526,6 +647,28 @@ fun PharmacyTriageTabContent(
                         .padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    // Quick Launch Guided Patient Assessment Button
+                    Button(
+                        onClick = {
+                            protocolForAssessment = condition
+                            activeConditionForDetail = null
+                            activeMode = TriageMode.ASSESSMENT
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = TealPrimary,
+                            contentColor = Color.Black
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .testTag("launch_assessment_from_dialog")
+                    ) {
+                        Icon(Icons.Filled.PersonSearch, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Launch Guided Patient Assessment with Protocol", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+
                     // Header Card
                     Card(
                         colors = CardDefaults.cardColors(containerColor = TealSurface),
@@ -583,13 +726,13 @@ fun PharmacyTriageTabContent(
                     } else {
                         Card(
                             colors = CardDefaults.cardColors(
-                                containerColor = if (redFlagQuestionsChecked.isNotEmpty()) {
+                                containerColor = if (evalResult.redFlagTriggered) {
                                     WarningRedContainerSoft
                                 } else TealSurface
                             ),
                             border = BorderStroke(
                                 1.dp,
-                                if (redFlagQuestionsChecked.isNotEmpty()) WarningRed else SlateBorderLight
+                                if (evalResult.redFlagTriggered) WarningRed else SlateBorderLight
                             ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -600,13 +743,13 @@ fun PharmacyTriageTabContent(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        "Patient Screening Companion",
+                                        "Structured Screening Companion",
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.bodyLarge,
-                                        color = if (redFlagQuestionsChecked.isNotEmpty()) WarningRedTitle else TealTertiary
+                                        color = if (evalResult.redFlagTriggered) WarningRedTitle else TealTertiary
                                     )
                                     Text(
-                                        "${checkedQuestions.size}/${questions.size} Checked",
+                                        "${screenerAnswers.size}/${questions.size} Answered",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = SlateTextMedium
                                     )
@@ -614,38 +757,20 @@ fun PharmacyTriageTabContent(
                                 Spacer(modifier = Modifier.height(8.dp))
                                 
                                 questions.forEachIndexed { idx, q ->
+                                    val currentAns = screenerAnswers[idx]
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable {
-                                                checkedQuestions = if (checkedQuestions.contains(idx)) {
-                                                    checkedQuestions - idx
-                                                } else {
-                                                    checkedQuestions + idx
-                                                }
-                                            }
                                             .padding(vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Checkbox(
-                                            checked = checkedQuestions.contains(idx),
-                                            onCheckedChange = {
-                                                checkedQuestions = if (it == true) {
-                                                    checkedQuestions + idx
-                                                } else {
-                                                    checkedQuestions - idx
-                                                }
-                                            }
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(
-                                                    text = q.question,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = TealTertiary
-                                                )
-                                            }
+                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                            Text(
+                                                text = q.question,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = TealTertiary
+                                            )
                                             Row(
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 modifier = Modifier.padding(top = 2.dp)
@@ -679,6 +804,63 @@ fun PharmacyTriageTabContent(
                                                 }
                                             }
                                         }
+
+                                        // YES / NO / UNCERTAIN toggle chips
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            val isYes = currentAns == TriageAnswer.YES
+                                            Surface(
+                                                color = if (isYes) (if (q.isRedFlag) WarningRed else TealPrimary) else SlateBackgroundLight,
+                                                shape = RoundedCornerShape(6.dp),
+                                                border = BorderStroke(1.dp, if (isYes) Color.Transparent else SlateBorderLight),
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clickable { screenerAnswers = screenerAnswers + (idx to TriageAnswer.YES) }
+                                            ) {
+                                                Text(
+                                                    text = "YES",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isYes) (if (q.isRedFlag) Color.White else Color.Black) else SlateTextMedium,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                                                )
+                                            }
+
+                                            val isNo = currentAns == TriageAnswer.NO
+                                            Surface(
+                                                color = if (isNo) SlateTextMedium else SlateBackgroundLight,
+                                                shape = RoundedCornerShape(6.dp),
+                                                border = BorderStroke(1.dp, if (isNo) Color.Transparent else SlateBorderLight),
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clickable { screenerAnswers = screenerAnswers + (idx to TriageAnswer.NO) }
+                                            ) {
+                                                Text(
+                                                    text = "NO",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isNo) Color.White else SlateTextMedium,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                                                )
+                                            }
+
+                                            val isUncertain = currentAns == TriageAnswer.UNCERTAIN
+                                            Surface(
+                                                color = if (isUncertain) Color(0xFFF59E0B) else SlateBackgroundLight,
+                                                shape = RoundedCornerShape(6.dp),
+                                                border = BorderStroke(1.dp, if (isUncertain) Color.Transparent else SlateBorderLight),
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clickable { screenerAnswers = screenerAnswers + (idx to TriageAnswer.UNCERTAIN) }
+                                            ) {
+                                                Text(
+                                                    text = "?",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isUncertain) Color.Black else SlateTextMedium,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                     if (idx < questions.lastIndex) {
                                         HorizontalDivider(color = SlateBorderLight)
@@ -687,7 +869,7 @@ fun PharmacyTriageTabContent(
 
                                 // Interactive warning trigger
                                 AnimatedVisibility(
-                                    visible = redFlagQuestionsChecked.isNotEmpty(),
+                                    visible = evalResult.redFlagTriggered,
                                     enter = fadeIn() + expandVertically(),
                                     exit = fadeOut() + shrinkVertically()
                                 ) {
@@ -715,15 +897,50 @@ fun PharmacyTriageTabContent(
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            "Patient exhibits urgent symptoms matching: ${redFlagQuestionsChecked.map { it.question.take(25) + "..." }.joinToString(", ")}",
+                                            "Patient exhibits urgent symptoms matching: ${evalResult.triggeredRedFlags.map { it.question.take(25) + "..." }.joinToString(", ")}",
                                             color = WarningRedTitle,
                                             style = MaterialTheme.typography.bodySmall
                                         )
                                         Text(
-                                            "Action: Initiate doctor/ER handoff immediately based on referral criteria.",
+                                            "Action: Professional pharmacist clinical disposition / ER handoff required.",
                                             color = WarningRedTitle,
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+
+                                AnimatedVisibility(
+                                    visible = evalResult.uncertainQuestions.isNotEmpty(),
+                                    enter = fadeIn() + expandVertically(),
+                                    exit = fadeOut() + shrinkVertically()
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .padding(top = 8.dp)
+                                            .fillMaxWidth()
+                                            .background(Color(0xFFFEF3C7), RoundedCornerShape(8.dp))
+                                            .padding(10.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                Icons.Filled.Help,
+                                                contentDescription = "Uncertain",
+                                                tint = Color(0xFFB45309),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                "Uncertain Criteria Recorded (${evalResult.uncertainQuestions.size})",
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF78350F),
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        Text(
+                                            "Preserved as uncertain. Exercise clinical judgment during disposition.",
+                                            color = Color(0xFF78350F),
+                                            style = MaterialTheme.typography.labelSmall
                                         )
                                     }
                                 }
@@ -757,8 +974,16 @@ fun PharmacyTriageTabContent(
                             Spacer(modifier = Modifier.height(10.dp))
                             Button(
                                 onClick = {
-                                    val symptomsJoined = checkedQuestions.map { questions[it].question }.joinToString(", ")
-                                    selectedSymptomsForDossier = if (symptomsJoined.isNotBlank()) symptomsJoined else "General symptom screening completed"
+                                    val findingsSummary = buildString {
+                                        appendLine("PROTOCOL SCREENER: ${condition.conditionName}")
+                                        evalResult.findings.forEach { f ->
+                                            val flag = if (f.isRedFlag) " [RED FLAG]" else ""
+                                            val uncert = if (f.isUncertain) " [UNCERTAIN]" else ""
+                                            appendLine("• ${f.question}: ${f.answer}$flag$uncert")
+                                        }
+                                        appendLine("Red Flag Triggered: ${evalResult.redFlagTriggered}")
+                                    }
+                                    selectedSymptomsForDossier = findingsSummary
                                     showDossierDialogFor = condition
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
