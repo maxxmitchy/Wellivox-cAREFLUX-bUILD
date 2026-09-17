@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -264,91 +265,165 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                         }
                     }
                 } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "History & Queue",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Surface(
-                            color = TealPrimary.copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = "${history.size} Carousels",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TealPrimary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                    var historySearchQuery by remember { mutableStateOf("") }
+                    val filteredHistory = remember(history, historySearchQuery) {
+                        if (historySearchQuery.isBlank()) history
+                        else history.filter {
+                            it.topicTitle.contains(historySearchQuery, ignoreCase = true) ||
+                            it.caption.contains(historySearchQuery, ignoreCase = true)
                         }
                     }
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(history) { carousel ->
-                            Card(
-                                onClick = { viewModel.viewHistoryItem(carousel) },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = TealSurface),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.4f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Library & Generated History",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Surface(
+                                color = TealPrimary.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(8.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(TealPrimary.copy(alpha = 0.1f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Dashboard,
-                                                contentDescription = null,
-                                                tint = TealPrimary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column {
-                                            Text(
-                                                text = carousel.topicTitle,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            val date = SimpleDateFormat("MMM dd, yyyy • HH:mm", Locale.getDefault()).format(Date(carousel.createdAt))
-                                            Text(
-                                                text = "Generated $date",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = SlateTextMedium
-                                            )
-                                        }
+                                Text(
+                                    text = "${filteredHistory.size} Carousels",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TealPrimary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = historySearchQuery,
+                            onValueChange = { historySearchQuery = it },
+                            placeholder = { Text("Search generated carousels by topic or caption...", fontSize = 13.sp) },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(18.dp)) },
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f),
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f),
+                                focusedBorderColor = TealPrimary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                            ),
+                            trailingIcon = {
+                                if (historySearchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { historySearchQuery = "" }, modifier = Modifier.size(24.dp)) {
+                                        Icon(Icons.Filled.Clear, contentDescription = "Clear", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                                     }
-                                    IconButton(
-                                        onClick = { viewModel.deleteCarousel(carousel) },
-                                        modifier = Modifier.size(36.dp)
+                                }
+                            }
+                        )
+
+                        if (filteredHistory.isEmpty()) {
+                            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "No carousels match '$historySearchQuery'",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(filteredHistory) { carousel ->
+                                    Card(
+                                        onClick = { viewModel.viewHistoryItem(carousel) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = CardDefaults.cardColors(containerColor = TealSurface),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.4f))
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Delete,
-                                            contentDescription = "Delete",
-                                            tint = WarningRed.copy(alpha = 0.8f),
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(38.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(TealPrimary.copy(alpha = 0.12f)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Dashboard,
+                                                        contentDescription = null,
+                                                        tint = TealPrimary,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.width(12.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = carousel.topicTitle,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        modifier = Modifier.padding(top = 2.dp)
+                                                    ) {
+                                                        val date = SimpleDateFormat("MMM dd, yyyy • HH:mm", Locale.getDefault()).format(Date(carousel.createdAt))
+                                                        Text(
+                                                            text = date,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = SlateTextMedium
+                                                        )
+                                                        Text(
+                                                            text = "•",
+                                                            fontSize = 10.sp,
+                                                            color = SlateTextMedium
+                                                        )
+                                                        Surface(
+                                                            color = TealPrimary.copy(alpha = 0.08f),
+                                                            shape = RoundedCornerShape(4.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = carousel.visualTheme.ifBlank { "Educational" },
+                                                                fontSize = 9.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = TealPrimary,
+                                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            IconButton(
+                                                onClick = { viewModel.deleteCarousel(carousel) },
+                                                modifier = Modifier.size(36.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Delete,
+                                                    contentDescription = "Delete",
+                                                    tint = WarningRed.copy(alpha = 0.8f),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

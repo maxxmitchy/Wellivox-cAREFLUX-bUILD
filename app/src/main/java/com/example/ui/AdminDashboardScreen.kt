@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -3561,109 +3562,264 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                 }
             }
         } else if (selectedSubTab == 4) {
+            // --- AUDIT TRAIL GOVERNANCE CONSOLE ---
+            var auditSearchQuery by remember { mutableStateOf("") }
+            var selectedActionCategory by remember { mutableStateOf("ALL") }
 
-            if (auditLogs.isEmpty()) {
-                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "No administrative modifications logged yet.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                Column(
+            val actionCategories = listOf(
+                "ALL" to "All Actions",
+                "SUSPEND" to "Suspensions",
+                "SYNC" to "Node Sync",
+                "ROLE" to "Role / Staff",
+                "AI" to "AI Toggles",
+                "BRANCH" to "Branches"
+            )
+
+            val filteredAuditLogs = remember(auditLogs, auditSearchQuery, selectedActionCategory) {
+                auditLogs.filter { log ->
+                    val matchesCategory = when (selectedActionCategory) {
+                        "ALL" -> true
+                        "SUSPEND" -> log.actionPerformed.contains("SUSPEND", ignoreCase = true) || log.actionPerformed.contains("REACTIVATE", ignoreCase = true)
+                        "SYNC" -> log.actionPerformed.contains("SYNC", ignoreCase = true)
+                        "ROLE" -> log.actionPerformed.contains("ROLE", ignoreCase = true) || log.actionPerformed.contains("STAFF", ignoreCase = true) || log.actionPerformed.contains("MANAGER", ignoreCase = true)
+                        "AI" -> log.actionPerformed.contains("AI", ignoreCase = true)
+                        "BRANCH" -> log.actionPerformed.contains("BRANCH", ignoreCase = true)
+                        else -> true
+                    }
+                    val query = auditSearchQuery.trim()
+                    val matchesQuery = if (query.isBlank()) true else {
+                        log.actionPerformed.contains(query, ignoreCase = true) ||
+                        log.adminName.contains(query, ignoreCase = true) ||
+                        log.affectedNodeId.contains(query, ignoreCase = true) ||
+                        log.affectedNodeModel.contains(query, ignoreCase = true) ||
+                        log.reason.contains(query, ignoreCase = true)
+                    }
+                    matchesCategory && matchesQuery
+                }.sortedByDescending { it.timestamp }
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Header Deck
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    auditLogs.sortedByDescending { it.timestamp }.forEach { log ->
-                        val isCritical = log.actionPerformed.contains("SUSPEND") || log.actionPerformed.contains("DISABLE")
-                        val actionColor = if (isCritical) com.example.ui.theme.WarningRed else TealPrimary
-                        val originColorContainer = if (isCritical) com.example.ui.theme.WarningRedContainerSoft else TealPrimary.copy(alpha = 0.08f)
+                    Column {
+                        Text(
+                            text = "Security & Governance Audit Trail",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Immutable audit log of all administrative modifications",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = TealPrimary.copy(alpha = 0.12f))
+                    ) {
+                        Text(
+                            text = "${filteredAuditLogs.size} Events",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TealPrimary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
 
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                // Search Bar
+                OutlinedTextField(
+                    value = auditSearchQuery,
+                    onValueChange = { auditSearchQuery = it },
+                    placeholder = { Text("Search by admin actor, action, node ID, or rationale...", fontSize = 13.sp) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f),
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f),
+                        focusedBorderColor = TealPrimary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                    ),
+                    trailingIcon = {
+                        if (auditSearchQuery.isNotEmpty()) {
+                            IconButton(onClick = { auditSearchQuery = "" }, modifier = Modifier.size(24.dp)) {
+                                Icon(Icons.Filled.Clear, contentDescription = "Clear search", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                )
+
+                // Action Filter Chips
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    actionCategories.forEach { (catKey, catLabel) ->
+                        val isSelected = selectedActionCategory == catKey
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { selectedActionCategory = catKey },
+                            label = { Text(catLabel, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = TealPrimary,
+                                selectedLabelColor = Color.Black
+                            )
+                        )
+                    }
+                }
+
+                if (filteredAuditLogs.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Filled.ShieldMoon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))
+                            Text(
+                                text = if (auditLogs.isEmpty()) "No administrative modifications logged yet." else "No audit events match the current filter criteria.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        filteredAuditLogs.forEach { log ->
+                            val isCritical = log.actionPerformed.contains("SUSPEND") || log.actionPerformed.contains("DISABLE") || log.actionPerformed.contains("DELETE")
+                            val isSuccess = log.actionPerformed.contains("ENABLE") || log.actionPerformed.contains("REACTIVATE") || log.actionPerformed.contains("APPOINT")
+                            val actionColor = when {
+                                isCritical -> com.example.ui.theme.WarningRed
+                                isSuccess -> com.example.ui.theme.OKGreen
+                                else -> TealPrimary
+                            }
+                            val originColorContainer = when {
+                                isCritical -> com.example.ui.theme.WarningRedContainerSoft
+                                isSuccess -> com.example.ui.theme.OKGreen.copy(alpha = 0.12f)
+                                else -> TealPrimary.copy(alpha = 0.08f)
+                            }
+
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Lock,
-                                            contentDescription = null,
-                                            tint = actionColor,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        
-                                        // Colored Action tag badge
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(originColorContainer)
-                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                            modifier = Modifier.weight(1f, fill = false)
                                         ) {
+                                            Icon(
+                                                imageVector = if (isCritical) Icons.Filled.Lock else Icons.Filled.Gavel,
+                                                contentDescription = null,
+                                                tint = actionColor,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            
+                                            // Colored Action tag badge
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(originColorContainer)
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = log.actionPerformed,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = actionColor,
+                                                    letterSpacing = 0.5.sp
+                                                )
+                                            }
+                                        }
+                                        val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(log.timestamp))
+                                        Text(
+                                            text = dateStr,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = log.actionPerformed,
-                                                fontSize = 10.sp,
+                                                text = "Target Identity",
+                                                fontSize = 9.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = "${log.affectedNodeModel.ifBlank { "System Record" }} (${if (log.affectedNodeId.length > 14) log.affectedNodeId.take(14) + "..." else log.affectedNodeId})",
+                                                style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = FontWeight.Bold,
-                                                color = actionColor,
-                                                letterSpacing = 0.5.sp
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Admin Signature",
+                                                fontSize = 9.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = log.adminName.ifBlank { "System Admin" },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = TealPrimary
                                             )
                                         }
                                     }
-                                    val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(log.timestamp))
-                                    Text(
-                                        text = dateStr,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                
-                                Text(
-                                    text = "Affiliated Node: ${log.affectedNodeModel} (${log.affectedNodeId})",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Admin Signature: ${log.adminName}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
 
-                                // Information box for compliance reason
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f))
-                                        .padding(10.dp),
-                                    verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Info,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(14.dp).padding(top = 1.dp)
-                                    )
-                                    Text(
-                                        text = "Reason: ${log.reason.ifBlank { "No explicit rationale assigned." }}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        lineHeight = 15.sp
-                                    )
+                                    // Information box for compliance reason
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f))
+                                            .padding(10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Info,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(14.dp).padding(top = 1.dp)
+                                        )
+                                        Text(
+                                            text = "Rationale: ${log.reason.ifBlank { "Standard administrative operation execution." }}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            lineHeight = 15.sp
+                                        )
+                                    }
                                 }
                             }
                         }
