@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.data.*
+import com.example.data.ai.AIAuditRecorder
+import com.example.data.ai.AIValidationStatus
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.JsonAdapter
 import com.squareup.moshi.JsonClass
@@ -851,79 +853,40 @@ class AIContentEngineViewModel(private val repository: PharmacyRepository) : Vie
         viewModelScope.launch {
             _uiState.value = ContentEngineState.Generating("Designing an educational carousel based on your inventory...")
             try {
-                val availableProducts = items.map { "${it.name} (${it.category})" }
-                
-                if (availableProducts.isEmpty()) {
+                if (items.isEmpty()) {
                     _uiState.value = ContentEngineState.Error("No products selected or available.")
                     return@launch
                 }
 
-                val prompt = """
-                    You are an expert AI Content Engine for a healthcare app called CareFlux.
-                    We have the following products in our inventory: ${availableProducts.joinToString(", ")}.
-                    
-                    TASK: Create an engaging, highly-shareable educational social-media carousel post (5 to 6 slides).
-                    First, select a single compelling health/wellness topic that heavily relates to the provided inventory.
-                    Then, generate the slides for that topic.
-                    Prioritize education over promotion (80% education, 20% product mention).
-                    Mention products ONLY in the final slides when naturally relevant to the topic.
-                    The tone should be professional, empathetic, and easy to understand.
-                    
-                    Respond strictly in JSON format matching this schema without any markdown wrapping (no ```json):
-                    {
-                        "topicTitle": "Topic title",
-                        "caption": "Short caption for the post with hashtags",
-                        "slides": [
-                            {
-                                "slideNumber": 1,
-                                "heading": "Slide heading",
-                                "text": "Slide subtext or paragraph",
-                                "keyPoints": ["list", "of", "key points"],
-                                "recommendedProducts": ["Product Name 1", "Product Name 2"]
-                            }
-                        ]
-                    }
-                        
-                    NOTE: For recommendedProducts, only list actual inventory items, and only do this on the last slide if relevant.
-                """.trimIndent()
+                val branchId = items.firstOrNull()?.branchId?.toIntOrNull() ?: 1
 
-                val providerResult = CarefluxAIEngine.currentProvider.generateCarousel(
-                    prompt = prompt,
+                val proposal = CarefluxAIEngine.generateCarouselProposal(
+                    apiKey = BuildConfig.GEMINI_API_KEY,
+                    items = items,
                     theme = theme,
-                    apiKey = BuildConfig.GEMINI_API_KEY
+                    branchId = branchId
                 )
 
-                when (providerResult) {
-                    is com.example.data.ai.AIProviderResult.Success -> {
-                        val carouselResponse = providerResult.data
-                        val slidesJson = slidesAdapter.toJson(carouselResponse.slides)
-                        val newCarousel = AICarousel(
-                            topicTitle = carouselResponse.topicTitle,
-                            caption = carouselResponse.caption,
-                            slidesJson = slidesJson,
-                            visualTheme = theme
-                        )
-                        val insertedId = repository.insertAICarousel(newCarousel).toInt()
-                        _uiState.value = ContentEngineState.Success(carouselResponse, theme, insertedId)
-                    }
-                    is com.example.data.ai.AIProviderResult.Fallback -> {
-                        val carouselResponse = providerResult.data
-                        val slidesJson = slidesAdapter.toJson(carouselResponse.slides)
-                        val newCarousel = AICarousel(
-                            topicTitle = carouselResponse.topicTitle,
-                            caption = carouselResponse.caption,
-                            slidesJson = slidesJson,
-                            visualTheme = theme
-                        )
-                        val insertedId = repository.insertAICarousel(newCarousel).toInt()
-                        _uiState.value = ContentEngineState.Success(carouselResponse, theme, insertedId)
-                    }
-                    is com.example.data.ai.AIProviderResult.Error -> {
-                        if (providerResult.code == "RATE_LIMITED_429" || providerResult.code.contains("429")) {
-                            _uiState.value = ContentEngineState.Error("GEMINI_429_RATE_LIMIT")
-                        } else {
-                            _uiState.value = ContentEngineState.Error(providerResult.message)
-                        }
+                // Authoritative recording in immutable audit log
+                AIAuditRecorder.recordProposalGenerated(repository.pharmacyDao, proposal)
+
+                if (proposal.validationStatus == AIValidationStatus.VALIDATED) {
+                    val carouselResponse = proposal.payload
+                    val slidesJson = slidesAdapter.toJson(carouselResponse.slides)
+                    val newCarousel = AICarousel(
+                        topicTitle = carouselResponse.topicTitle,
+                        caption = carouselResponse.caption,
+                        slidesJson = slidesJson,
+                        visualTheme = theme
+                    )
+                    val insertedId = repository.insertAICarousel(newCarousel).toInt()
+                    _uiState.value = ContentEngineState.Success(carouselResponse, theme, insertedId)
+                } else {
+                    val rejection = proposal.rejectionReason ?: "Validation failed for generated carousel."
+                    if (rejection == "GEMINI_429_RATE_LIMIT" || rejection.contains("429") || rejection == "RATE_LIMITED_429") {
+                        _uiState.value = ContentEngineState.Error("GEMINI_429_RATE_LIMIT")
+                    } else {
+                        _uiState.value = ContentEngineState.Error(rejection)
                     }
                 }
             } catch (e: Exception) {

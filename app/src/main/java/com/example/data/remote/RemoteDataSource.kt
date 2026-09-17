@@ -93,5 +93,8 @@ interface RemoteDataSource {
     suspend fun unregisterDevice(
         deviceId: String
     ): Result<Unit>
+
+    suspend fun updateNodeStatus(nodeId: String, isSuspended: Boolean, reason: String): Result<Unit> = Result.success(Unit)
+    suspend fun toggleCarefluxAi(nodeId: String, isAiEnabled: Boolean): Result<Unit> = Result.success(Unit)
 }
 

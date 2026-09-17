@@ -18,6 +18,7 @@ import com.example.data.ai.EvidenceReference
 import com.example.data.ai.GeminiAIProvider
 import com.example.data.ai.NearExpiryBriefingPayload
 import com.example.data.ai.ValidationResult
+import com.example.ui.CarouselResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -780,5 +781,197 @@ object CarefluxAIEngine {
             markdownPresentation = getFallbackExpiryStrategy(item),
             isAiGenerated = false
         )
+    }
+
+    /**
+     * Generates a formal AI Proposal envelope for educational carousel generation.
+     * Integrates context building, deterministic inventory evidence, provider dispatch, deterministic validation, and lifecycle metadata.
+     */
+    suspend fun generateCarouselProposal(
+        apiKey: String,
+        items: List<InventoryItem>,
+        theme: String,
+        branchId: Int = 1
+    ): AIProposal<CarouselResponse> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val proposalId = "PROP_CAROUSEL_${UUID.randomUUID()}"
+
+        // 1. Enforce branch isolation at context boundary (Fail-Closed)
+        val branchValidation = AIDeterministicValidator.validateBranchIsolation(branchId, items, emptyList())
+        if (branchValidation is ValidationResult.Invalid) {
+            Log.w("CarefluxAIEngine", "Branch isolation check failed for carousel: ${branchValidation.reason}")
+            return@withContext AIProposal(
+                proposalId = proposalId,
+                taskType = AITaskType.HEALTH_CAROUSEL,
+                modelProvider = "BranchSecurityBoundary",
+                modelVersion = "fail-closed",
+                promptVersion = "N/A",
+                branchId = branchId,
+                createdAt = now,
+                contextFingerprint = "INVALID_BRANCH_CONTEXT",
+                evidenceReferences = emptyList(),
+                payload = CarouselResponse(
+                    topicTitle = "Security Error",
+                    caption = "Cross-branch inventory leak rejected.",
+                    slides = emptyList()
+                ),
+                confidence = null,
+                validationStatus = AIValidationStatus.REJECTED,
+                evidenceCompleteness = EvidenceCompleteness.INSUFFICIENT_EVIDENCE,
+                rejectionReason = "BRANCH_ISOLATION_FAILURE: ${branchValidation.reason}",
+                reviewStatus = AIReviewStatus.PENDING_REVIEW
+            )
+        }
+
+        if (items.isEmpty()) {
+            return@withContext AIProposal(
+                proposalId = proposalId,
+                taskType = AITaskType.HEALTH_CAROUSEL,
+                modelProvider = "InputValidation",
+                modelVersion = "fail-closed",
+                promptVersion = "N/A",
+                branchId = branchId,
+                createdAt = now,
+                contextFingerprint = "EMPTY_ITEMS",
+                evidenceReferences = emptyList(),
+                payload = CarouselResponse(
+                    topicTitle = "No Products",
+                    caption = "No products selected or available.",
+                    slides = emptyList()
+                ),
+                confidence = null,
+                validationStatus = AIValidationStatus.REJECTED,
+                evidenceCompleteness = EvidenceCompleteness.INSUFFICIENT_EVIDENCE,
+                rejectionReason = "No products selected or available.",
+                reviewStatus = AIReviewStatus.PENDING_REVIEW
+            )
+        }
+
+        // 2. Build privacy-safe inventory context
+        val itemOpaqueMap = AIPrivacyBoundary.createInventoryOpaqueMap(items)
+        val availableProducts = items.map { "${it.name} (${it.category})" }
+        val prompt = """
+            You are an expert AI Content Engine for a healthcare app called CareFlux.
+            We have the following products in our inventory: ${availableProducts.joinToString(", ")}.
+            
+            TASK: Create an engaging, highly-shareable educational social-media carousel post (5 to 6 slides).
+            First, select a single compelling health/wellness topic that heavily relates to the provided inventory.
+            Then, generate the slides for that topic.
+            Prioritize education over promotion (80% education, 20% product mention).
+            Mention products ONLY in the final slides when naturally relevant to the topic.
+            The tone should be professional, empathetic, and easy to understand.
+            
+            Respond strictly in JSON format matching this schema without any markdown wrapping (no ```json):
+            {
+                "topicTitle": "Topic title",
+                "caption": "Short caption for the post with hashtags",
+                "slides": [
+                    {
+                        "slideNumber": 1,
+                        "heading": "Slide heading",
+                        "text": "Slide subtext or paragraph",
+                        "keyPoints": ["list", "of", "key points"],
+                        "recommendedProducts": ["Product Name 1", "Product Name 2"]
+                    }
+                ]
+            }
+                
+            NOTE: For recommendedProducts, only list actual inventory items, and only do this on the last slide if relevant.
+        """.trimIndent()
+
+        val contextFingerprint = AIEvidenceContext.computeSha256("BRANCH_$branchId|THEME_$theme|ITEMS_${items.map { it.id }.sorted().joinToString(",")}")
+        
+        val verifiedEvidence = items.map { item ->
+            val opaqueId = itemOpaqueMap.forward[item.id] ?: "ITEM_${item.id}"
+            val itemContent = "${item.id}|${item.name}|${item.category}|${item.stockQuantity}"
+            val hash = AIEvidenceContext.computeSha256(itemContent)
+            EvidenceReference(
+                evidenceId = "EVID_CAROUSEL_${opaqueId}_${hash.take(8)}",
+                sourceType = "LOCAL_INVENTORY",
+                sourceRecordId = opaqueId,
+                contentHash = hash,
+                branchId = branchId
+            )
+        }
+
+        val providerResult = currentProvider.generateCarousel(
+            prompt = prompt,
+            theme = theme,
+            apiKey = apiKey
+        )
+
+        when (providerResult) {
+            is AIProviderResult.Success -> {
+                val validation = AIDeterministicValidator.validateHealthCarouselProposal(
+                    rawResponse = providerResult.data,
+                    branchId = branchId,
+                    availableInventory = items
+                )
+                AIProposal(
+                    proposalId = proposalId,
+                    taskType = AITaskType.HEALTH_CAROUSEL,
+                    modelProvider = currentProvider.providerName,
+                    modelVersion = providerResult.model,
+                    promptVersion = providerResult.promptVersion,
+                    branchId = branchId,
+                    createdAt = now,
+                    contextFingerprint = contextFingerprint,
+                    evidenceReferences = verifiedEvidence,
+                    payload = if (validation is ValidationResult.Valid) validation.validatedData else providerResult.data,
+                    confidence = null,
+                    validationStatus = if (validation is ValidationResult.Valid) AIValidationStatus.VALIDATED else AIValidationStatus.REJECTED,
+                    evidenceCompleteness = EvidenceCompleteness.COMPLETE,
+                    rejectionReason = if (validation is ValidationResult.Invalid) validation.reason else null,
+                    reviewStatus = AIReviewStatus.PENDING_REVIEW
+                )
+            }
+            is AIProviderResult.Fallback -> {
+                val validation = AIDeterministicValidator.validateHealthCarouselProposal(
+                    rawResponse = providerResult.data,
+                    branchId = branchId,
+                    availableInventory = items
+                )
+                AIProposal(
+                    proposalId = proposalId,
+                    taskType = AITaskType.HEALTH_CAROUSEL,
+                    modelProvider = "OfflineHeuristic",
+                    modelVersion = providerResult.model,
+                    promptVersion = "HEURISTIC_V1",
+                    branchId = branchId,
+                    createdAt = now,
+                    contextFingerprint = contextFingerprint,
+                    evidenceReferences = verifiedEvidence,
+                    payload = if (validation is ValidationResult.Valid) validation.validatedData else providerResult.data,
+                    confidence = null,
+                    validationStatus = if (validation is ValidationResult.Valid) AIValidationStatus.VALIDATED else AIValidationStatus.REJECTED,
+                    evidenceCompleteness = EvidenceCompleteness.COMPLETE,
+                    rejectionReason = if (validation is ValidationResult.Invalid) validation.reason else null,
+                    reviewStatus = AIReviewStatus.PENDING_REVIEW
+                )
+            }
+            is AIProviderResult.Error -> {
+                AIProposal(
+                    proposalId = proposalId,
+                    taskType = AITaskType.HEALTH_CAROUSEL,
+                    modelProvider = currentProvider.providerName,
+                    modelVersion = "error",
+                    promptVersion = "N/A",
+                    branchId = branchId,
+                    createdAt = now,
+                    contextFingerprint = contextFingerprint,
+                    evidenceReferences = verifiedEvidence,
+                    payload = CarouselResponse(
+                        topicTitle = "Error",
+                        caption = providerResult.message,
+                        slides = emptyList()
+                    ),
+                    confidence = null,
+                    validationStatus = AIValidationStatus.REJECTED,
+                    evidenceCompleteness = EvidenceCompleteness.INSUFFICIENT_EVIDENCE,
+                    rejectionReason = if (providerResult.code == "RATE_LIMITED_429" || providerResult.code.contains("429")) "GEMINI_429_RATE_LIMIT" else providerResult.message,
+                    reviewStatus = AIReviewStatus.PENDING_REVIEW
+                )
+            }
+        }
     }
 }

@@ -7528,16 +7528,22 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun logAdminAction(admin: String, action: String, nodeId: String, nodeModel: String, reason: String) {
-        viewModelScope.launch {
-            val log = AdminAuditLog(
-                adminName = admin,
-                actionPerformed = action,
-                timestamp = System.currentTimeMillis(),
-                affectedNodeId = nodeId,
-                affectedNodeModel = nodeModel,
-                reason = reason
-            )
+    suspend fun recordAdminAction(
+        admin: String,
+        action: String,
+        nodeId: String,
+        nodeModel: String,
+        reason: String
+    ): Result<AdminAuditLog> {
+        val log = AdminAuditLog(
+            adminName = admin,
+            actionPerformed = action,
+            timestamp = System.currentTimeMillis(),
+            affectedNodeId = nodeId,
+            affectedNodeModel = nodeModel,
+            reason = reason
+        )
+        return try {
             repository.insertAdminAuditLog(log)
             try {
                 val map = mapOf(
@@ -7552,6 +7558,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             } catch (e: Exception) {
                 e.printStackTrace()
             }
+            Result.success(log)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    fun logAdminAction(admin: String, action: String, nodeId: String, nodeModel: String, reason: String) {
+        viewModelScope.launch {
+            recordAdminAction(admin, action, nodeId, nodeModel, reason)
         }
     }
 
@@ -7588,29 +7603,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
         viewModelScope.launch {
             try {
-                val updateData = mapOf(
-                    "isSuspended" to resolvedVal,
-                    "statusReason" to reason,
-                    "statusLastUpdated" to System.currentTimeMillis()
-                )
-                
-                val deviceResult = repository.upsertRemoteDocument("device_configs", cleanNodeId, updateData)
-                val pharmacistResult = repository.upsertRemoteDocument("registered_pharmacists", cleanNodeId, mapOf("isSuspended" to resolvedVal))
+                val updateResult = repository.updateNodeStatus(cleanNodeId, resolvedVal, reason)
+                if (updateResult.isFailure) {
+                    onFinished?.invoke(false, updateResult.exceptionOrNull()?.localizedMessage ?: "Failed to update node status.")
+                    return@launch
+                }
 
-                if (deviceResult.isSuccess && pharmacistResult.isSuccess) {
-                    logAdminAction(
-                        admin = adminActor,
-                        action = if (resolvedVal) "SUSPEND_NODE" else "REACTIVATE_NODE",
-                        nodeId = cleanNodeId,
-                        nodeModel = "Device $cleanNodeId",
-                        reason = reason
-                    )
+                val auditResult = recordAdminAction(
+                    admin = adminActor,
+                    action = if (resolvedVal) "SUSPEND_NODE" else "REACTIVATE_NODE",
+                    nodeId = cleanNodeId,
+                    nodeModel = "Device $cleanNodeId",
+                    reason = reason
+                )
+                if (auditResult.isSuccess) {
                     onFinished?.invoke(true, "Node status updated successfully.")
                 } else {
-                    val errorMsg = deviceResult.exceptionOrNull()?.localizedMessage
-                        ?: pharmacistResult.exceptionOrNull()?.localizedMessage
-                        ?: "Failed to update node status."
-                    onFinished?.invoke(false, errorMsg)
+                    onFinished?.invoke(false, auditResult.exceptionOrNull()?.localizedMessage ?: "Failed to complete audit log.")
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -7653,25 +7662,28 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "lastActive" to currentTime
                 )
                 val result = repository.upsertRemoteDocument("device_configs", cleanNodeId, payload)
-                result.fold(
-                    onSuccess = {
-                        logAdminAction(
-                            admin = adminActor,
-                            action = "FORCE_SYNC_NODE",
-                            nodeId = cleanNodeId,
-                            nodeModel = modelName,
-                            reason = "Manual Admin Force Sync"
-                        )
-                        val sdf = java.text.SimpleDateFormat("MMMM d, yyyy, h:mm:ss a", java.util.Locale.getDefault()).apply {
-                            timeZone = java.util.TimeZone.getTimeZone("Africa/Lagos")
-                        }
-                        val dateString = sdf.format(java.util.Date(currentTime))
-                        onFinished(true, "Node sync forced: $dateString")
-                    },
-                    onFailure = { e ->
-                        onFinished(false, "Failed to force sync node: ${e.localizedMessage}")
-                    }
+                if (result.isFailure) {
+                    onFinished(false, result.exceptionOrNull()?.localizedMessage ?: "Failed to force sync node.")
+                    return@launch
+                }
+
+                val auditResult = recordAdminAction(
+                    admin = adminActor,
+                    action = "FORCE_SYNC_NODE",
+                    nodeId = cleanNodeId,
+                    nodeModel = modelName,
+                    reason = "Manual Admin Force Sync"
                 )
+
+                if (auditResult.isSuccess) {
+                    val sdf = java.text.SimpleDateFormat("MMMM d, yyyy, h:mm:ss a", java.util.Locale.getDefault()).apply {
+                        timeZone = java.util.TimeZone.getTimeZone("Africa/Lagos")
+                    }
+                    val dateString = sdf.format(java.util.Date(currentTime))
+                    onFinished(true, "Node sync forced: $dateString")
+                } else {
+                    onFinished(false, auditResult.exceptionOrNull()?.localizedMessage ?: "Failed to complete audit log.")
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
                 onFinished(false, e.localizedMessage ?: "Failed to force sync node.")
@@ -7705,44 +7717,24 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
         viewModelScope.launch {
             try {
-                val devRes = repository.upsertRemoteDocument("device_configs", cleanNodeId, mapOf("carefluxAiEnabled" to newAiVal))
-                if (devRes.isFailure) {
-                    onFinished(false, devRes.exceptionOrNull()?.localizedMessage ?: "Failed to update device config.")
+                val toggleResult = repository.toggleCarefluxAi(cleanNodeId, newAiVal)
+                if (toggleResult.isFailure) {
+                    onFinished(false, toggleResult.exceptionOrNull()?.localizedMessage ?: "Failed to toggle Careflux AI.")
                     return@launch
                 }
 
-                val pharmDocRes = repository.upsertRemoteDocument("registered_pharmacists", cleanNodeId, mapOf("carefluxAiEnabled" to newAiVal))
-                if (pharmDocRes.isFailure) {
-                    onFinished(false, pharmDocRes.exceptionOrNull()?.localizedMessage ?: "Failed to update registered pharmacist record.")
-                    return@launch
-                }
-
-                val pharmacistByDevice = repository.getRemoteDocumentsWhereEquals("registered_pharmacists", "deviceId", cleanNodeId)
-                if (pharmacistByDevice.isFailure) {
-                    onFinished(false, pharmacistByDevice.exceptionOrNull()?.localizedMessage ?: "Failed to query pharmacists for device.")
-                    return@launch
-                }
-
-                val docs = pharmacistByDevice.getOrNull().orEmpty()
-                for (pharmacistDoc in docs) {
-                    val pId = pharmacistDoc["id"] as? String
-                    if (!pId.isNullOrBlank()) {
-                        val pRes = repository.upsertRemoteDocument("registered_pharmacists", pId, mapOf("carefluxAiEnabled" to newAiVal))
-                        if (pRes.isFailure) {
-                            onFinished(false, pRes.exceptionOrNull()?.localizedMessage ?: "Failed to update pharmacist $pId.")
-                            return@launch
-                        }
-                    }
-                }
-
-                logAdminAction(
+                val auditResult = recordAdminAction(
                     admin = adminActor,
                     action = if (newAiVal) "ENABLE_AI_SUPPORT" else "DISABLE_AI_SUPPORT",
                     nodeId = cleanNodeId,
                     nodeModel = modelName,
                     reason = "Manual Admin Configuration override"
                 )
-                onFinished(true, if (newAiVal) "Careflux AI enabled for node." else "Careflux AI muted for node.")
+                if (auditResult.isSuccess) {
+                    onFinished(true, if (newAiVal) "Careflux AI enabled for node." else "Careflux AI muted for node.")
+                } else {
+                    onFinished(false, auditResult.exceptionOrNull()?.localizedMessage ?: "Failed to complete audit log.")
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
                 onFinished(false, e.localizedMessage ?: "Failed to toggle Careflux AI.")

@@ -1287,6 +1287,65 @@ class FirestoreRemoteDataSourceImpl(
         }
     }
 
+    override suspend fun updateNodeStatus(
+        nodeId: String,
+        isSuspended: Boolean,
+        reason: String
+    ): Result<Unit> {
+        if (nodeId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Node ID cannot be blank."))
+        }
+        return try {
+            val batch = firestore.batch()
+            val updateData = mapOf(
+                "isSuspended" to isSuspended,
+                "statusReason" to reason,
+                "statusLastUpdated" to System.currentTimeMillis()
+            )
+            val deviceRef = firestore.collection("device_configs").document(nodeId)
+            batch.set(deviceRef, updateData, com.google.firebase.firestore.SetOptions.merge())
+
+            val pharmacistRef = firestore.collection("registered_pharmacists").document(nodeId)
+            batch.set(pharmacistRef, mapOf("isSuspended" to isSuspended), com.google.firebase.firestore.SetOptions.merge())
+
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun toggleCarefluxAi(
+        nodeId: String,
+        isAiEnabled: Boolean
+    ): Result<Unit> {
+        if (nodeId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Node ID cannot be blank."))
+        }
+        return try {
+            val batch = firestore.batch()
+            val devRef = firestore.collection("device_configs").document(nodeId)
+            batch.set(devRef, mapOf("carefluxAiEnabled" to isAiEnabled), com.google.firebase.firestore.SetOptions.merge())
+
+            val pharmRef = firestore.collection("registered_pharmacists").document(nodeId)
+            batch.set(pharmRef, mapOf("carefluxAiEnabled" to isAiEnabled), com.google.firebase.firestore.SetOptions.merge())
+
+            val pharmacistDocsSnapshot = firestore.collection("registered_pharmacists").whereEqualTo("deviceId", nodeId).get().await()
+            for (doc in pharmacistDocsSnapshot.documents) {
+                val pId = doc.id
+                if (pId.isNotBlank() && pId != nodeId) {
+                    val linkedRef = firestore.collection("registered_pharmacists").document(pId)
+                    batch.set(linkedRef, mapOf("carefluxAiEnabled" to isAiEnabled), com.google.firebase.firestore.SetOptions.merge())
+                }
+            }
+
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun getDocument(collection: String, documentId: String): Result<Map<String, Any>?> {
         return try {
             val doc = firestore.collection(collection).document(documentId).get().await()

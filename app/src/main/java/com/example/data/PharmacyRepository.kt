@@ -68,6 +68,12 @@ class PharmacyRepository(
     suspend fun upsertRemoteDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit> =
         remoteDataSource.upsertDocument(collection, documentId, data)
 
+    suspend fun updateNodeStatus(nodeId: String, isSuspended: Boolean, reason: String): Result<Unit> =
+        remoteDataSource.updateNodeStatus(nodeId, isSuspended, reason)
+
+    suspend fun toggleCarefluxAi(nodeId: String, isAiEnabled: Boolean): Result<Unit> =
+        remoteDataSource.toggleCarefluxAi(nodeId, isAiEnabled)
+
     suspend fun upsertBatchWithVersionCheck(
         collection: String,
         documentId: String,

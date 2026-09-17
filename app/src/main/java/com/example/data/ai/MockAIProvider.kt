@@ -24,6 +24,7 @@ class MockAIProvider(
     var customBriefingResponse: String? = null,
     var customStructuredBriefingResponse: ClinicalBriefingProposalData? = null,
     var customNearExpiryBriefingResponse: NearExpiryBriefingPayload? = null,
+    var customCarouselResponse: CarouselResponse? = null,
     var operationalInsightsCallCount: Int = 0,
     var nearExpiryBriefingCallCount: Int = 0,
     var structuredClinicalBriefingCallCount: Int = 0,
@@ -190,7 +191,7 @@ class MockAIProvider(
             )
         }
 
-        val carousel = CarouselResponse(
+        val carousel = customCarouselResponse ?: CarouselResponse(
             topicTitle = "Mock Health Education",
             caption = "#Careflux #HealthTips",
             slides = listOf(

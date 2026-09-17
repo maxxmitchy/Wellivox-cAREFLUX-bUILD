@@ -4,6 +4,7 @@ import com.example.data.AIResponse
 import com.example.data.ClinicalDdiEngine
 import com.example.data.Customer
 import com.example.data.InventoryItem
+import com.example.ui.CarouselResponse
 
 /**
  * Deterministic Validation Boundary.
@@ -368,6 +369,77 @@ object AIDeterministicValidator {
         return ValidationResult.Valid(
             validatedData = briefingText,
             validationNotes = "Passed ClinicalDdiEngine safety screening."
+        )
+    }
+
+    /**
+     * Validates Educational Health Carousel AI proposals.
+     * Enforces that recommended products are actual available inventory items,
+     * checks branch isolation, verifies no patient PII is leaked, and ensures valid topic/slides structure.
+     */
+    fun validateHealthCarouselProposal(
+        rawResponse: CarouselResponse,
+        branchId: Int,
+        availableInventory: List<InventoryItem>
+    ): ValidationResult<CarouselResponse> {
+        if (rawResponse.topicTitle.isBlank()) {
+            return ValidationResult.Invalid("CAROUSEL_VALIDATION_ERROR: Topic title is empty.")
+        }
+        if (rawResponse.slides.isEmpty()) {
+            return ValidationResult.Invalid("CAROUSEL_VALIDATION_ERROR: Slides list is empty.")
+        }
+
+        // Branch context check
+        val branchIsolation = validateBranchIsolation(branchId, availableInventory, emptyList())
+        if (branchIsolation is ValidationResult.Invalid) {
+            return ValidationResult.Invalid("BRANCH_ISOLATION_FAILURE: ${branchIsolation.reason}")
+        }
+
+        // PII Detection Regexes
+        val phoneRegex = Regex("""(\+?\d{1,4}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4,6}""")
+        val emailRegex = Regex("""[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,6}""")
+        val ninBvnRegex = Regex("""(?i)(NIN|BVN|ID)\s*[:=]?\s*\d{10,11}""")
+        val piiTokens = listOf("PT_", "CUST_", "MED_")
+
+        fun containsPii(text: String): Boolean {
+            if (phoneRegex.containsMatchIn(text) || emailRegex.containsMatchIn(text) || ninBvnRegex.containsMatchIn(text)) {
+                return true
+            }
+            return piiTokens.any { token -> text.contains(token) }
+        }
+
+        if (containsPii(rawResponse.topicTitle) || containsPii(rawResponse.caption)) {
+            return ValidationResult.Invalid("PII_LEAK_IN_CAROUSEL: Topic or caption contains patient PII or internal IDs.")
+        }
+
+        val availableNames = availableInventory.map { it.name.trim().lowercase() }
+
+        for (slide in rawResponse.slides) {
+            if (slide.heading.isBlank() || slide.text.isBlank()) {
+                return ValidationResult.Invalid("CAROUSEL_VALIDATION_ERROR: Slide ${slide.slideNumber} heading or text is empty.")
+            }
+            if (containsPii(slide.heading) || containsPii(slide.text) || slide.keyPoints.any { containsPii(it) }) {
+                return ValidationResult.Invalid("PII_LEAK_IN_CAROUSEL: Slide ${slide.slideNumber} contains patient PII or internal IDs.")
+            }
+
+            // Recommended products must strictly belong to available inventory items
+            slide.recommendedProducts?.forEach { recommended ->
+                if (recommended.isNotBlank()) {
+                    if (containsPii(recommended)) {
+                        return ValidationResult.Invalid("PII_LEAK_IN_CAROUSEL: Recommended product contains patient PII.")
+                    }
+                    val normRec = recommended.trim().lowercase()
+                    val matchesInventory = availableNames.any { it.contains(normRec) || normRec.contains(it) }
+                    if (!matchesInventory) {
+                        return ValidationResult.Invalid("FABRICATED_PRODUCT_REFERENCE: Recommended product '$recommended' not found in available branch inventory.")
+                    }
+                }
+            }
+        }
+
+        return ValidationResult.Valid(
+            validatedData = rawResponse,
+            validationNotes = "Health carousel validated against branch $branchId inventory (${availableInventory.size} items)."
         )
     }
 }
