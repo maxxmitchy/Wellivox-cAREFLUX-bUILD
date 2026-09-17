@@ -358,75 +358,143 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
             }
             is ContentEngineState.SelectStrategy -> {
                 Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    Text("Select Visual Theme:", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    Text(
+                        text = "Visual Palette & Style",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         AllThemes.forEach { theme ->
+                            val isSel = selectedTheme == theme
                             FilterChip(
-                                selected = selectedTheme == theme,
+                                selected = isSel,
                                 onClick = { selectedTheme = theme },
-                                label = { Text(theme.name) },
-                                modifier = Modifier.padding(end = 8.dp)
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clip(CircleShape)
+                                            .background(theme.accentColor)
+                                            .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                                    )
+                                },
+                                label = { Text(theme.name, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) }
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
-                    Text("What should we focus on?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Content Strategy Focus",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Select an intelligent generation model or create custom slides manually",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Spacer(modifier = Modifier.height(16.dp))
                     
                     ElevatedCard(
                         onClick = { viewModel.generateCarouselWithStrategy("HighStock", selectedTheme.name) },
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("🔥", fontSize = 24.sp)
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column {
-                                Text("High Stock Items", fontWeight = FontWeight.Bold)
-                                Text("Focus on products with high inventory", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                            Surface(
+                                color = Color(0xFFFF9800).copy(alpha = 0.15f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("🔥", fontSize = 22.sp)
+                                }
                             }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("High Stock Priority", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                Text("Generate patient education around top in-stock products", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
 
                     ElevatedCard(
                         onClick = { viewModel.generateCarouselWithStrategy("Random", selectedTheme.name) },
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("🎲", fontSize = 24.sp)
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column {
-                                Text("Surprise Me", fontWeight = FontWeight.Bold)
-                                Text("Pick 15 random products", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                            Surface(
+                                color = TealPrimary.copy(alpha = 0.15f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("🎲", fontSize = 22.sp)
+                                }
                             }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Surprise & Discover", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                Text("Intelligently select 15 complementary products", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
 
                     ElevatedCard(
                         onClick = { viewModel.startSpecificSelection() },
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("📦", fontSize = 24.sp)
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column {
-                                Text("+ Select Specific Products", fontWeight = FontWeight.Bold)
-                                Text("Manually choose up to 15 items", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                            Surface(
+                                color = Color(0xFF3F51B5).copy(alpha = 0.15f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("📦", fontSize = 22.sp)
+                                }
                             }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Curated Product Selection", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                Text("Handpick up to 15 medications from inventory", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
 
                     ElevatedCard(
                         onClick = { viewModel.startManualCreation(selectedTheme.name) },
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("✍️", fontSize = 24.sp)
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column {
-                                Text("Create Manually", fontWeight = FontWeight.Bold)
-                                Text("Design a custom educational carousel slide-by-slide manually", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                            Surface(
+                                color = Color(0xFF4CAF50).copy(alpha = 0.15f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("✍️", fontSize = 22.sp)
+                                }
                             }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Custom Studio Creator", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                Text("Author clinical carousels slide-by-slide offline", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -485,11 +553,42 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
             }
 
             is ContentEngineState.Generating -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator()
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(state.message, color = Color.Gray)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.3f)),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(24.dp).fillMaxWidth()
+                        ) {
+                            CircularProgressIndicator(
+                                color = TealPrimary,
+                                strokeWidth = 3.dp,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Spacer(modifier = Modifier.height(20.dp))
+                            Text(
+                                text = "Synthesizing Content...",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = state.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
                     }
                 }
             }

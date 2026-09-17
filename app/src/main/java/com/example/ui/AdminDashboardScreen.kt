@@ -93,7 +93,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
 
     // Live query observer of global patients registries
     LaunchedEffect(selectedSubTab) {
-        if (selectedSubTab == 2) {
+        if (selectedSubTab == 3 || selectedSubTab == 0) {
             isLoadingAnalytics = true
             try {
                 val remote = FirestoreRemoteDataSourceImpl()
@@ -558,7 +558,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
             }
         }
 
-        // Sub-navigation tabs (Segmented Style - Icon Only for maximum layout breathing room)
+        // Sub-navigation tabs (Segmented Style - Icon + Label for command-center clarity)
         if (selectedNodeForDetail == null) {
             Row(
                 modifier = Modifier
@@ -569,11 +569,12 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf(
-                    "Nodes" to Icons.Filled.Store,
-                    "Pharmacies" to Icons.Filled.MedicalServices,
-                    "LGA Analytics" to Icons.Filled.Analytics,
-                    "Audit Trail" to Icons.Filled.HistoryToggleOff,
-                    "NDPA Compliance" to Icons.Filled.Security
+                    "Overview" to Icons.Filled.Dashboard,
+                    "Nodes" to Icons.Filled.Dns,
+                    "Pharmacies" to Icons.Filled.Store,
+                    "Analytics" to Icons.Filled.Analytics,
+                    "Audit" to Icons.Filled.HistoryToggleOff,
+                    "NDPA" to Icons.Filled.Security
                 ).forEachIndexed { idx, pair ->
                     val isSelected = selectedSubTab == idx
                     Box(
@@ -582,21 +583,374 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             .clip(RoundedCornerShape(8.dp))
                             .background(if (isSelected) TealPrimary else Color.Transparent)
                             .clickable { selectedSubTab = idx }
-                            .padding(vertical = 12.dp),
+                            .padding(vertical = 8.dp, horizontal = 2.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = pair.second,
-                            contentDescription = pair.first,
-                            tint = if (isSelected) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = pair.second,
+                                contentDescription = pair.first,
+                                tint = if (isSelected) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = pair.first,
+                                fontSize = 9.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
         }
 
         if (selectedSubTab == 0) {
+            // --- Control Room Landing / Executive Overview ---
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Command Center Status Banner
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.3f)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(com.example.ui.theme.OKGreen)
+                                )
+                                Text(
+                                    text = "System Operational",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = com.example.ui.theme.OKGreenText
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                            ) {
+                                Text(
+                                    text = "Local Node: ${currentDeviceId.take(8)}",
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Admin Control Room Overview",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Real-time governance console for multi-branch operations, fleet synchronization, and clinical compliance.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+
+                // Operational Attention & Alerts Section
+                val suspendedNodes = nodesList.filter { it["isSuspended"] as? Boolean ?: false }
+                val branchesWithoutManagers = allBranches.filter { (it["managerId"] as? String).isNullOrBlank() }
+                val hasAlerts = suspendedNodes.isNotEmpty() || branchesWithoutManagers.isNotEmpty()
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (hasAlerts) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.1f)
+                        else com.example.ui.theme.OKGreen.copy(alpha = 0.08f)
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        if (hasAlerts) MaterialTheme.colorScheme.error.copy(alpha = 0.25f)
+                        else com.example.ui.theme.OKGreen.copy(alpha = 0.25f)
+                    ),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(
+                                imageVector = if (hasAlerts) Icons.Filled.Warning else Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = if (hasAlerts) com.example.ui.theme.WarningRed else com.example.ui.theme.OKGreen,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = if (hasAlerts) "Attention & Operational Alerts" else "Fleet Health Status",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = if (hasAlerts) MaterialTheme.colorScheme.error else com.example.ui.theme.OKGreenText
+                            )
+                        }
+
+                        if (!hasAlerts) {
+                            Text(
+                                text = "All network nodes and pharmacy branches are operational with zero active compliance locks.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            if (suspendedNodes.isNotEmpty()) {
+                                Text(
+                                    text = "${suspendedNodes.size} node(s) currently under administrative compliance hold:",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                suspendedNodes.forEach { node ->
+                                    val nId = node["id"] as? String ?: ""
+                                    val nModel = node["deviceModel"] as? String ?: "Device Node"
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(MaterialTheme.colorScheme.surface)
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(nModel, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            Text("ID: $nId", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                selectedSubTab = 1
+                                                selectedNodeForDetail = node
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                            modifier = Modifier.height(30.dp)
+                                        ) {
+                                            Text("Inspect", fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (branchesWithoutManagers.isNotEmpty()) {
+                                Text(
+                                    text = "${branchesWithoutManagers.size} pharmacy branch(es) without appointed manager:",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = com.example.ui.theme.WarningRed
+                                )
+                                branchesWithoutManagers.take(3).forEach { branch ->
+                                    val bName = branch["name"] as? String ?: "Pharmacy Branch"
+                                    val bLga = branch["lga"] as? String ?: ""
+                                    val bState = branch["state"] as? String ?: ""
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(MaterialTheme.colorScheme.surface)
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(bName, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            Text("$bLga, $bState", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { selectedSubTab = 2 },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                            modifier = Modifier.height(30.dp)
+                                        ) {
+                                            Text("Appoint", fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Recent Activity / Governance Feed
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Recent Administrative Activity",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (auditLogs.isNotEmpty()) {
+                                TextButton(
+                                    onClick = { selectedSubTab = 4 },
+                                    contentPadding = PaddingValues(0.dp)
+                                ) {
+                                    Text("View All", fontSize = 11.sp, color = TealPrimary, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        if (auditLogs.isEmpty()) {
+                            Text(
+                                text = "No administrative events logged yet. All actions are audited in real time.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            val sdf = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+                            auditLogs.take(5).forEach { log ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.1f))
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        color = TealPrimary.copy(alpha = 0.15f),
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = sdf.format(Date(log.timestamp)),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TealPrimary,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(
+                                                text = log.actionPerformed,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "by ${log.adminName}",
+                                                fontSize = 10.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        val target = log.affectedNodeModel ?: log.affectedNodeId ?: ""
+                                        if (target.isNotBlank()) {
+                                            Text(
+                                                text = "Target: $target${if (log.reason.isNotBlank()) " • ${log.reason}" else ""}",
+                                                fontSize = 10.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Quick Navigation Command Shortcuts
+                Text(
+                    text = "Operational Command Shortcuts",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Card(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { selectedSubTab = 1 },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Filled.Dns, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
+                            Text("Node Fleet", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Configure hardware nodes & sync", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                        }
+                    }
+                    Card(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { selectedSubTab = 2 },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Filled.Store, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
+                            Text("Pharmacies", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Branches & staff governance", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Card(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { selectedSubTab = 3 },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Filled.Analytics, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
+                            Text("Analytics", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("LGA epidemiology distributions", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                        }
+                    }
+                    Card(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { selectedSubTab = 4 },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Filled.HistoryToggleOff, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
+                            Text("Audit Trail", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Full security mutation logs", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                        }
+                    }
+                }
+            }
+        } else if (selectedSubTab == 1) {
             if (selectedNodeForDetail != null) {
                 val node = selectedNodeForDetail!!
                 val nodeId = node["id"] as? String ?: ""
@@ -1546,7 +1900,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     }
                 }
             }
-        } else if (selectedSubTab == 1) {
+        } else if (selectedSubTab == 2) {
             // --- Pharmacies / Branches Control Deck ---
             var searchQuery by remember { mutableStateOf("") }
             var showDeleteDialog by remember { mutableStateOf(false) }
@@ -2668,7 +3022,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     )
                 }
             }
-        } else if (selectedSubTab == 2) {
+        } else if (selectedSubTab == 3) {
             // --- LGA Disease Distribution Analytics Block ---
             var selectedLgaFilter by remember { mutableStateOf("All LGAs") }
             var selectedCategoryFilter by remember { mutableStateOf("All Diseases") }
@@ -3206,7 +3560,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     }
                 }
             }
-        } else if (selectedSubTab == 3) {
+        } else if (selectedSubTab == 4) {
 
             if (auditLogs.isEmpty()) {
                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
@@ -3316,7 +3670,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     }
                 }
             }
-        } else if (selectedSubTab == 4) {
+        } else if (selectedSubTab == 5) {
             // --- NDPA PRIVACY POLICY & COMPLIANCE PLEDGE TAB ---
             val isPledgeSigned by viewModel.isNdpaPledgeSigned.collectAsStateWithLifecycle()
             var showPledgeDialog by remember { mutableStateOf(false) }
