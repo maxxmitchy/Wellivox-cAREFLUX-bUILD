@@ -544,7 +544,6 @@ fun PharmacyRootScreen(
     var showExportDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showSyncStatusDialog by remember { mutableStateOf(false) }
-    var showPersonalKeyDialog by remember { mutableStateOf(false) }
     var showAddMedDialog by remember { mutableStateOf(false) }
     var showLogVolumeDialog by remember { mutableStateOf(false) }
     var showAddCustomerDialog by remember { mutableStateOf(false) }
@@ -737,21 +736,6 @@ fun PharmacyRootScreen(
                         modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                     )
                 }
-
-                if (!isSystemAdmin) {
-                    androidx.compose.material3.NavigationDrawerItem(
-                        label = { Text("Personal Gemini Key", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
-                        selected = false,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            showPersonalKeyDialog = true
-                        },
-                        icon = { Icon(Icons.Filled.Key, contentDescription = "Personal Gemini Key", modifier = Modifier.size(18.dp)) },
-                        modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
-                    )
-                }
-
-
 
                 androidx.compose.material3.NavigationDrawerItem(
                     label = { Text("Sign Out", color = MaterialTheme.colorScheme.error, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
@@ -1213,52 +1197,6 @@ fun PharmacyRootScreen(
             }
         }
 
-        if (showPersonalKeyDialog) {
-            var tempPersonalApiKey by remember { mutableStateOf(viewModel.getApiKey()) }
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { showPersonalKeyDialog = false },
-                title = { Text("Personal Gemini Key", fontWeight = FontWeight.Bold) },
-                text = {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "Configure your own personal Gemini API Key for Careflux's clinical AI assistants. This bypasses system shared quotas and avoids error rates.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text("Personal API Key", style = MaterialTheme.typography.labelMedium)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = tempPersonalApiKey,
-                            onValueChange = { tempPersonalApiKey = it },
-                            placeholder = { Text("Paste your API Key here") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "This key is saved locally to your device and is never synchronized to administrative database dashboards.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        viewModel.setApiKey(tempPersonalApiKey)
-                        showPersonalKeyDialog = false
-                    }) {
-                        Text("Save")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showPersonalKeyDialog = false }) {
-                        Text("Cancel")
-                    }
-                }
-            )
-        }
-
         csvImportSessionState?.let { session ->
             CsvImportDiscrepancyDialog(
                 sessionState = session,
@@ -1587,8 +1525,7 @@ fun PharmacyRootScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = 56.dp)
-                    .navigationBarsPadding()
+                    .padding(bottom = 60.dp)
                     .padding(horizontal = 8.dp)
             ) {
                 when (activeTab) {

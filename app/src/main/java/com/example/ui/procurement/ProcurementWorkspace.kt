@@ -74,9 +74,9 @@ import kotlinx.coroutines.launch
  * Top-level tabs for Procurement & Supply Workspace.
  */
 enum class ProcurementSubTab(val title: String, val icon: ImageVector) {
-    PURCHASE_ORDERS("Purchase Orders", Icons.Default.ReceiptLong),
+    PURCHASE_ORDERS("Orders", Icons.Default.ReceiptLong),
     SUPPLIERS("Suppliers", Icons.Default.Business),
-    SUGGESTED_REORDERS("Suggested Reorders", Icons.Default.ShoppingCart),
+    SUGGESTED_REORDERS("Reorders", Icons.Default.ShoppingCart),
     TRANSFERS("Transfers", Icons.Default.SwapHoriz),
     LEDGER("Ledger", Icons.Default.History),
     CATALOG("Catalog", Icons.Default.MenuBook)
@@ -221,7 +221,7 @@ fun ProcurementWorkspace(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 Text(
                     text = "PROCUREMENT & SUPPLY",
@@ -260,9 +260,17 @@ fun ProcurementWorkspace(
             }
 
             // LAYER 3: Primary Navigation Tabs
+            Text(
+                text = "SUPPLY OPERATIONS",
+                style = CarefluxTheme.typography.taskStatus,
+                color = CarefluxTheme.colors.onSurfaceVariant,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+            Spacer(modifier = Modifier.height(2.dp))
             ScrollableTabRow(
                 selectedTabIndex = activeSubTab.ordinal,
-                edgePadding = 12.dp,
+                edgePadding = 4.dp,
                 containerColor = CarefluxTheme.colors.surface,
                 contentColor = CarefluxTheme.colors.primary,
                 indicator = { tabPositions ->
@@ -320,7 +328,7 @@ fun ProcurementWorkspace(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 16.dp)
             ) {
                 when (activeSubTab) {
                     ProcurementSubTab.PURCHASE_ORDERS -> {

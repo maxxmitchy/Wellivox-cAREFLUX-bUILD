@@ -326,6 +326,34 @@ fun SteppedWorkflowView(
     val coroutineScope = rememberCoroutineScope()
 
     Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "WORKFLOW",
+                    style = CarefluxTheme.typography.taskStatus,
+                    color = CarefluxTheme.colors.onSurfaceVariant,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${currentStep.stepNumber} of 6 • ${currentStep.title}",
+                    style = CarefluxTheme.typography.bodySecondary,
+                    fontWeight = FontWeight.Bold,
+                    color = CarefluxTheme.colors.onSurface
+                )
+            }
+            Text(
+                text = if (currentStep.stepNumber >= 6) "Verification" else "In progress",
+                style = CarefluxTheme.typography.metadata,
+                color = CarefluxTheme.colors.primary
+            )
+        }
+
         // Lifecycle Progress Stepper Bar
         LifecycleStepIndicator(
             currentStep = currentStep,
