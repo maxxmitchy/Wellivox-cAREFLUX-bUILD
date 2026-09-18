@@ -525,6 +525,8 @@ class CloudSyncWorker(
                                     if (transferId.isNotBlank()) {
                                         dao.acknowledgeRescueHandoffInventoryOutboxes(
                                             transferId = transferId,
+                                            listingId = (payloadMap["listingId"] as? String).orEmpty(),
+                                            sourceBatchGlobalId = (payloadMap["sourceBatchGlobalId"] as? String).orEmpty(),
                                             syncedAt = syncedAt
                                         )
                                     }
