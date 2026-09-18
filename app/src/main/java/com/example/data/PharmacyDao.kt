@@ -1722,6 +1722,33 @@ interface PharmacyDao {
     @Query("DELETE FROM sync_outbox WHERE id = :id")
     suspend fun deleteOutboxRecordById(id: Int)
 
+    /**
+     * Atomically claims an outbox record for this worker instance.
+     *
+     * Multiple WorkManager executions can overlap (manual retry, connectivity
+     * trigger, or a previous worker crossing its timeout). Reading a PENDING
+     * record and then updating it in two separate operations permits both
+     * workers to replay the same remote mutation. The conditional UPDATE makes
+     * ownership explicit: exactly one worker can transition the eligible row
+     * to IN_PROGRESS.
+     */
+    @Query("""
+        UPDATE sync_outbox
+        SET status = 'IN_PROGRESS',
+            lastAttemptAt = :attemptAt,
+            errorMessage = NULL
+        WHERE id = :id
+          AND (
+              status IN ('PENDING', 'FAILED')
+              OR (status = 'IN_PROGRESS' AND lastAttemptAt < :stuckThresholdMs)
+          )
+    """)
+    suspend fun tryClaimOutboxRecord(
+        id: Int,
+        attemptAt: Long,
+        stuckThresholdMs: Long
+    ): Int
+
     @Query("SELECT * FROM sync_outbox WHERE status = 'PENDING' OR status = 'FAILED' OR (status = 'IN_PROGRESS' AND lastAttemptAt < :stuckThresholdMs) ORDER BY createdAt ASC")
     suspend fun getPendingOutboxRecords(stuckThresholdMs: Long = 0L): List<com.example.data.sync.SyncOutboxRecord>
 
