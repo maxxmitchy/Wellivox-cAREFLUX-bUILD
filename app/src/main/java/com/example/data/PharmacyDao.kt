@@ -1,4 +1,6 @@
 package com.example.data
+import com.example.domain.rescue.RescueLifecycle
+import com.example.domain.rescue.RescueLifecycleRules
 
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
@@ -4723,6 +4725,9 @@ interface PharmacyDao {
         val now = System.currentTimeMillis()
         val qty = listing.quantity
         if (qty <= 0) throw IllegalArgumentException("Rescue handoff quantity must be positive")
+        if (RescueLifecycleRules.fromPersistedStatus(listing.status) != RescueLifecycle.ACCEPTED) {
+            throw IllegalStateException("Rescue handoff requires an accepted listing")
+        }
         if (listing.firestoreId.isBlank() || listing.ownerUid.isBlank() || listing.branchId.isBlank()) throw IllegalArgumentException("Rescue listing lineage missing")
         if (listing.claimantUid.isBlank() || listing.claimantBranchId.isBlank()) throw IllegalArgumentException("Rescue claimant lineage missing")
         if (sourceBatch.id <= 0 || sourceBatch.globalId.isBlank()) throw IllegalArgumentException("Source batch identity is missing")
@@ -4828,8 +4833,6 @@ interface PharmacyDao {
         handoffConfirmationOutbox?.let { insertOutboxRecord(it) }
         sourceBatchOutbox?.let { insertOutboxRecord(it.copy(payloadJson = authoritativeSourceBatchPayload ?: it.payloadJson)) }
         recipientBatchOutbox?.let { insertOutboxRecord(it.copy(payloadJson = authoritativeRecipientBatchPayload ?: it.payloadJson)) }
-        sourceBatchOutbox?.let { insertOutboxRecord(it) }
-        recipientBatchOutbox?.let { insertOutboxRecord(it) }
         return custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now)
     }
 
