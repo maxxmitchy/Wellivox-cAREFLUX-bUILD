@@ -4789,7 +4789,8 @@ interface PharmacyDao {
         item: InventoryItem,
         updatedItem: InventoryItem,
         sale: MedicationSale,
-        outbox: com.example.data.sync.SyncOutboxRecord
+        outbox: com.example.data.sync.SyncOutboxRecord,
+        rescueConfirmationOutbox: com.example.data.sync.SyncOutboxRecord? = null
     ) {
         require(custody.id == updatedCustody.id) { "Custody identity mismatch" }
         require(custody.recipientBranchId == updatedCustody.recipientBranchId) { "Custody branch mismatch" }
@@ -4805,6 +4806,7 @@ interface PharmacyDao {
         updateRescueCustody(updatedCustody)
         insertMedicationSale(sale)
         insertOutboxRecord(outbox)
+        rescueConfirmationOutbox?.let { insertOutboxRecord(it) }
     }
 
 }
