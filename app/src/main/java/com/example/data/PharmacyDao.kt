@@ -5010,13 +5010,29 @@ interface PharmacyDao {
         // Re-read authoritative Room rows inside this transaction so a stale UI snapshot
         // cannot overwrite a newer custody or batch quantity during a rapid retry/double-tap.
         val existingSale = getMedicationSaleByClientTransactionId(sale.clientTransactionId)
+        val existingSaleLedger = getLedgerEntryByReferenceId(sale.clientTransactionId)
         if (existingSale != null) {
             require(
                 existingSale.branchId == sale.branchId &&
                     existingSale.quantitySold == sale.quantitySold &&
                     existingSale.salePrice == sale.salePrice
             ) { "Rescue sale transaction ID was reused with different economics" }
+            require(existingSaleLedger != null) {
+                "Rescue sale exists without its authoritative inventory ledger entry"
+            }
+            require(
+                existingSaleLedger.transactionType == "SALE" &&
+                    existingSaleLedger.branchId == sale.branchId &&
+                    existingSaleLedger.inventoryItemId == item.id &&
+                    existingSaleLedger.batchNumber == batch.batchNumber &&
+                    existingSaleLedger.quantity == sale.quantitySold &&
+                    existingSaleLedger.unitPrice == custody.rescueSaleUnitPrice &&
+                    existingSaleLedger.totalValue == sale.salePrice
+            ) { "Existing Rescue sale ledger does not match the canonical sale" }
             return
+        }
+        require(existingSaleLedger == null) {
+            "Rescue sale ledger exists without its canonical medication sale"
         }
 
         val currentCustody = getRescueCustodyById(custody.id)
@@ -5054,6 +5070,32 @@ interface PharmacyDao {
             updatedCustody.quantityRemaining == 0 ||
                 RescueLifecycleRules.fromPersistedStatus(updatedCustody.status) == RescueLifecycle.IN_CUSTODY
         ) { "Partial Rescue sale must retain active custody" }
+
+        // Claim the local physical-sale ledger entry inside the same Room transaction
+        // as the batch/item/custody/sale mutations. Room's IGNORE strategy returns
+        // -1 on a conflicting insert, so a duplicate ledger reference fails closed
+        // instead of allowing a second physical sale to proceed.
+        val saleLedger = InventoryLedgerEntry(
+            inventoryItemId = item.id,
+            itemName = item.name,
+            batchNumber = batch.batchNumber,
+            transactionType = "SALE",
+            debitAccount = "CUSTOMER:Rescue Marketplace",
+            creditAccount = "BRANCH:${custody.recipientBranchId}",
+            quantity = sale.quantitySold,
+            unitPrice = custody.rescueSaleUnitPrice,
+            totalValue = sale.salePrice,
+            referenceId = sale.clientTransactionId,
+            actorName = outbox.originatingUserUid,
+            notes = "Rescue Marketplace sale: ${custody.productName}",
+            timestamp = now,
+            branchId = sale.branchId
+        )
+        val insertedSaleLedger = insertInventoryLedgerEntry(saleLedger)
+        require(insertedSaleLedger != -1L) {
+            "Rescue sale inventory ledger could not be recorded"
+        }
+
         // Derive the aggregate from authoritative Room state after the batch mutation.
         // The caller's InventoryItem snapshot may be stale; never let it overwrite a
         // newer aggregate during retries, concurrent sales, or offline replay.
