@@ -4901,6 +4901,19 @@ interface PharmacyDao {
         require(currentBatch.stockQuantity == batch.stockQuantity) { "Rescue batch changed; refresh before selling" }
         require(currentBatch.stockQuantity >= sale.quantitySold) { "Insufficient Rescue batch stock" }
 
+        require(outbox.clientTransactionId == sale.clientTransactionId) { "Rescue sale outbox transaction mismatch" }
+        require(outbox.branchId == sale.branchId) { "Rescue sale outbox branch mismatch" }
+        require(outbox.operationType == "SALE_SYNC") { "Rescue sale outbox operation mismatch" }
+        require(outbox.entityId == sale.clientTransactionId) { "Rescue sale outbox entity mismatch" }
+        require(outbox.originatingUserUid.isNotBlank()) { "Rescue sale outbox actor is required" }
+        rescueConfirmationOutbox?.let { confirmation ->
+            require(confirmation.clientTransactionId == "${sale.clientTransactionId}:RESCUE") { "Rescue confirmation outbox transaction mismatch" }
+            require(confirmation.branchId == sale.branchId) { "Rescue confirmation outbox branch mismatch" }
+            require(confirmation.entityId == custody.firestoreListingId) { "Rescue confirmation outbox listing mismatch" }
+            require(confirmation.operationType == "RESCUE_SALE_CONFIRM") { "Rescue confirmation outbox operation mismatch" }
+            require(confirmation.originatingUserUid == outbox.originatingUserUid) { "Rescue confirmation outbox actor mismatch" }
+        }
+
         require(updatedCustody.quantityRemaining == currentCustody.quantityRemaining - sale.quantitySold) { "Custody quantity mismatch" }
         require(updatedCustody.quantityRemaining >= 0) { "Rescue custody quantity cannot be negative" }
         require(updatedBatch.stockQuantity == currentBatch.stockQuantity - sale.quantitySold) { "Batch quantity mismatch" }
