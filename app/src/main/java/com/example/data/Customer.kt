@@ -35,6 +35,7 @@ data class Customer(
     // NDPA Compliance & Consent Fields
     val consentPrescriptionTracking: Boolean = true,
     val consentSmsRefills: Boolean = false,
+    val consentWhatsApp: Boolean = false,
     val consentCloudSync: Boolean = false,
     val consentLastUpdated: Long = System.currentTimeMillis(),
     val consentChannel: String = "Verbal Consent",
