@@ -1810,9 +1810,20 @@ interface PharmacyDao {
         WHERE status IN ('PENDING', 'FAILED', 'IN_PROGRESS', 'BLOCKED')
           AND entityType IN ('INVENTORY', 'INVENTORY_BATCH')
           AND operationType = 'UPSERT'
+          AND (
+              entityType = 'INVENTORY_BATCH'
+              OR payloadJson LIKE '%' || :transferId || '%'
+          )
           AND payloadJson LIKE '%' || :transferId || '%'
+          AND payloadJson LIKE '%' || :listingId || '%'
+          AND payloadJson LIKE '%' || :sourceBatchGlobalId || '%'
     """)
-    suspend fun acknowledgeRescueHandoffInventoryOutboxes(transferId: String, syncedAt: Long): Int
+    suspend fun acknowledgeRescueHandoffInventoryOutboxes(
+        transferId: String,
+        listingId: String,
+        sourceBatchGlobalId: String,
+        syncedAt: Long
+    ): Int
 
 
     /** A Rescue sale atomically creates/repairs the canonical medication sale remotely. */
