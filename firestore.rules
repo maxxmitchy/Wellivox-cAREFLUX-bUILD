@@ -801,7 +801,11 @@ service cloud.firestore {
         existsAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)) &&
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.claimantUid == request.auth.uid &&
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.claimantBranchId == getBranchId() &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.ownerUid != request.auth.uid &&
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.status in ["In custody", "Sold"] &&
+        get(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.status == "In custody" &&
+        get(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.quantity >= request.resource.data.quantity &&
+        get(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.expiryDate > request.time &&
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.quantity == request.resource.data.remainingQuantity &&
         request.resource.data.saleRevenue ==
           getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.sellingPrice * request.resource.data.quantity &&
