@@ -75,6 +75,13 @@ class PharmacyRepository(
     suspend fun toggleCarefluxAi(nodeId: String, isAiEnabled: Boolean): Result<Unit> =
         remoteDataSource.toggleCarefluxAi(nodeId, isAiEnabled)
 
+    suspend fun upsertInventoryWithTimestampCheck(
+        collection: String,
+        documentId: String,
+        data: Map<String, Any?>,
+        localLastUpdated: Long
+    ): Result<Unit> = remoteDataSource.upsertInventoryWithTimestampCheck(collection, documentId, data, localLastUpdated)
+
     suspend fun upsertBatchWithVersionCheck(
         collection: String,
         documentId: String,
