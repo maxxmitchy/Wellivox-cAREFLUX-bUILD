@@ -4866,11 +4866,27 @@ interface PharmacyDao {
         require(custody.inventoryBatchGlobalId == batch.globalId) { "Custody batch mismatch" }
         require(batch.id == updatedBatch.id && batch.inventoryItemId == item.id) { "Inventory lineage mismatch" }
         require(sale.branchId == custody.recipientBranchId) { "Sale branch mismatch" }
+        require(sale.clientTransactionId.isNotBlank()) { "Rescue sale transaction identity is required" }
         require(sale.quantitySold > 0 && sale.quantitySold <= custody.quantityRemaining) { "Invalid Rescue sale quantity" }
+        require(sale.totalAmount > 0.0) { "Rescue sale revenue must be positive" }
+        require(
+            sale.unitPrice > 0.0 &&
+                sale.totalAmount == sale.unitPrice * sale.quantitySold
+        ) { "Rescue sale economics are inconsistent" }
         require(sale.quantitySold <= batch.stockQuantity) { "Insufficient Rescue batch stock" }
 
         // Re-read authoritative Room rows inside this transaction so a stale UI snapshot
         // cannot overwrite a newer custody or batch quantity during a rapid retry/double-tap.
+        val existingSale = getMedicationSaleByClientTransactionId(sale.clientTransactionId)
+        if (existingSale != null) {
+            require(
+                existingSale.branchId == sale.branchId &&
+                    existingSale.quantitySold == sale.quantitySold &&
+                    existingSale.totalAmount == sale.totalAmount
+            ) { "Rescue sale transaction ID was reused with different economics" }
+            return
+        }
+
         val currentCustody = getRescueCustodyById(custody.id)
             ?: throw IllegalStateException("Rescue custody no longer exists")
         require(currentCustody.globalId == custody.globalId) { "Rescue custody identity changed" }
