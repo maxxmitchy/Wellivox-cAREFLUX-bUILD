@@ -51,15 +51,6 @@ interface RemoteDataSource {
         claimantBranchId: String,
         quantity: Int
     ): Result<Boolean>
-    suspend fun recordRescueHandoff(
-        listingId: String,
-        transferId: String,
-        claimantUid: String,
-        claimantBranchId: String,
-        sourceBatchGlobalId: String,
-        destinationBranchId: String,
-        quantity: Int
-    ): Result<Boolean>
     suspend fun recordRescueHandoffAtomic(
         listingId: String,
         transferId: String,
@@ -71,10 +62,7 @@ interface RemoteDataSource {
         destinationBranchId: String,
         destinationInventoryItemId: Int,
         quantity: Int
-    ): Result<Boolean> = recordRescueHandoff(
-        listingId, transferId, claimantUid, claimantBranchId,
-        sourceBatchGlobalId, destinationBranchId, quantity
-    )
+    ): Result<Boolean>
 
     suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean): Result<Unit> = Result.success(Unit)
     suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean, branchId: String?): Result<Unit> = updateStaffCredentials(staffUid, staffEmail, newRole, isApproved)
