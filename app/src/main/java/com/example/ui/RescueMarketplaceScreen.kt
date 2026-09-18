@@ -2534,14 +2534,14 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
         icon = {
             Icon(
                 imageVector = Icons.Filled.Hub,
-                contentDescription = "Stock Broadcaster",
+                contentDescription = "Broadcast stock request",
                 tint = Color.Black,
                 modifier = Modifier.size(20.dp)
             )
         },
         text = {
             Text(
-                text = "Stock Broadcaster",
+                text = "Broadcast Stock",
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
                 color = Color.Black
