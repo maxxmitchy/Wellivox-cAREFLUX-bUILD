@@ -349,11 +349,14 @@ fun BulkTransferTabContent(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 120.dp)
-    ) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = 16.dp)
+        ) {
         // Step 1: Destination and Reason Configuration
         item {
             Card(
@@ -463,40 +466,45 @@ fun BulkTransferTabContent(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Quick select chips horizontally (Corrected Scrollable LazyRow)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    // Wrap optional quick reasons on narrow screens so every
+                    // shortcut remains readable and comfortably tappable.
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Quick:",
+                            text = "Quick reasons",
                             style = MaterialTheme.typography.labelSmall,
                             color = SlateTextMedium,
-                            fontSize = 11.sp
+                            fontWeight = FontWeight.SemiBold
                         )
-                        LazyRow(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            items(quickReasons) { reason ->
-                                val isSelectedReason = transferReason == reason
-                                Box(
-                                    modifier = Modifier
-                                        .background(
-                                            if (isSelectedReason) TealPrimary.copy(alpha = 0.2f) else SlateBackgroundLight,
-                                            RoundedCornerShape(12.dp)
+                        quickReasons.chunked(2).forEach { rowReasons ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                rowReasons.forEach { reason ->
+                                    val isSelectedReason = transferReason == reason
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .background(
+                                                if (isSelectedReason) TealPrimary.copy(alpha = 0.2f) else SlateBackgroundLight,
+                                                RoundedCornerShape(10.dp)
+                                            )
+                                            .clickable { transferReason = reason }
+                                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                                        contentAlignment = Alignment.CenterStart
+                                    ) {
+                                        Text(
+                                            text = reason,
+                                            fontSize = 10.sp,
+                                            fontWeight = if (isSelectedReason) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelectedReason) TealPrimary else SlateTextMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                        .clickable { transferReason = reason }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                                ) {
-                                    Text(
-                                        text = reason,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (isSelectedReason) TealPrimary else SlateTextMedium
-                                    )
+                                    }
+                                }
+                                repeat(2 - rowReasons.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }
@@ -694,7 +702,7 @@ fun BulkTransferTabContent(
                                         }
                                     },
                                     modifier = Modifier
-                                        .size(28.dp)
+                                        .size(CarefluxTheme.spacing.minTouchTarget)
                                         .background(SlateBackgroundLight, CircleShape)
                                 ) {
                                     Icon(Icons.Filled.Remove, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurface)
@@ -715,7 +723,7 @@ fun BulkTransferTabContent(
                                         }
                                     },
                                     modifier = Modifier
-                                        .size(28.dp)
+                                        .size(CarefluxTheme.spacing.minTouchTarget)
                                         .background(SlateBackgroundLight, CircleShape)
                                 ) {
                                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurface)
@@ -728,69 +736,65 @@ fun BulkTransferTabContent(
         }
     }
 
-    // Sticky Footer Execution Card
+    // Keep the action surface in normal layout flow so it never covers rows.
     if (selectedTransfers.isNotEmpty()) {
-        Box(
-            modifier = Modifier.fillMaxSize()
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(12.dp),
+            color = TealSurface,
+            border = BorderStroke(1.dp, SlateBorderLight),
+            tonalElevation = 6.dp,
+            shadowElevation = 4.dp
         ) {
-            Surface(
+            Row(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(4.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = TealSurface,
-                border = BorderStroke(1.dp, SlateBorderLight),
-                tonalElevation = 6.dp,
-                shadowElevation = 4.dp
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${selectedTransfers.size} items selected",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "To: ${if (selectedBranchName.isBlank()) "Select branch above" else selectedBranchName}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SlateTextMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${selectedTransfers.size} items selected",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "To: ${if (selectedBranchName.isBlank()) "Select branch above" else selectedBranchName}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SlateTextMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
-                    Button(
-                        onClick = {
-                            val list = selectedTransfers.values.toList()
-                            onExecuteTransfer(list, selectedBranchName, transferReason)
-                            selectedTransfers.clear()
-                            transferReason = ""
-                            selectedBranchId = ""
-                            selectedBranchName = ""
-                        },
-                        enabled = selectedBranchName.isNotBlank() && transferReason.isNotBlank() && selectedTransfers.isNotEmpty(),
-                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
-                        Icon(Icons.Filled.Send, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Send Stock", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
+                Button(
+                    onClick = {
+                        val list = selectedTransfers.values.toList()
+                        onExecuteTransfer(list, selectedBranchName, transferReason)
+                        selectedTransfers.clear()
+                        transferReason = ""
+                        selectedBranchId = ""
+                        selectedBranchName = ""
+                    },
+                    enabled = selectedBranchName.isNotBlank() && transferReason.isNotBlank() && selectedTransfers.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                ) {
+                    Icon(Icons.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Send Stock", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
     }
-}
-
+    }
+    
 // ================= TAB 2: TRANSFER LEDGER / DOUBLE-ENTRY INVENTORY LEDGER =================
 @Composable
 fun TransferLedgerContent(
@@ -869,72 +873,63 @@ fun TransferLedgerContent(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Mode Selector: Double-Entry Ledger vs Audit Trail Logs
-        Row(
+        SingleChoiceSegmentedButtonRow(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(bottom = 6.dp)
+        ) {
+            SegmentedButton(
+                selected = ledgerMode == 0,
+                onClick = { ledgerMode = 0 },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = "Double-Entry Ledger",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1
+                )
+            }
+            SegmentedButton(
+                selected = ledgerMode == 1,
+                onClick = { ledgerMode = 1 },
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = "Audit Logs",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1
+                )
+            }
+        }
+
+        Surface(
+            modifier = Modifier
+                .align(Alignment.End)
                 .padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+            shape = RoundedCornerShape(8.dp)
         ) {
             Row(
-                modifier = Modifier
-                    .background(SlateBackgroundLight, RoundedCornerShape(8.dp))
-                    .padding(2.dp)
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (ledgerMode == 0) TealPrimary else Color.Transparent)
-                        .clickable { ledgerMode = 0 }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = "Double-Entry Ledger",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (ledgerMode == 0) Color.Black else SlateTextMedium
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (ledgerMode == 1) TealPrimary else Color.Transparent)
-                        .clickable { ledgerMode = 1 }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = "Audit Logs",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (ledgerMode == 1) Color.Black else SlateTextMedium
-                    )
-                }
-            }
-
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Filled.LocationOn,
-                        contentDescription = "Branch",
-                        modifier = Modifier.size(12.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = currentBranchName.ifBlank { "Current Branch" },
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1
-                    )
-                }
+                Icon(
+                    Icons.Filled.LocationOn,
+                    contentDescription = "Branch",
+                    modifier = Modifier.size(13.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = currentBranchName.ifBlank { "Current Branch" },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
@@ -1689,31 +1684,32 @@ fun UniversalCatalogTabContent(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onOpenCatalogPicker,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
-                        contentPadding = PaddingValues(vertical = 8.dp, horizontal = 10.dp)
+                        contentPadding = PaddingValues(vertical = 8.dp, horizontal = 12.dp)
                     ) {
-                        Icon(Icons.Filled.LibraryAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.LibraryAdd, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Select from Universal List", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
 
                     OutlinedButton(
                         onClick = onOpenAddCustomModal,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, TealPrimary),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = TealPrimary),
-                        contentPadding = PaddingValues(vertical = 8.dp, horizontal = 10.dp)
+                        contentPadding = PaddingValues(vertical = 8.dp, horizontal = 12.dp)
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("+ Add Custom Product", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
