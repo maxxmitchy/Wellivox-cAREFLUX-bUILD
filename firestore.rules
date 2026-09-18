@@ -86,13 +86,13 @@ service cloud.firestore {
     function isRescueHandoffSourceUpdate(targetBranchId) {
       return isApprovedStaff() &&
         getBranchId() != null &&
-        exists(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)) &&
-        get(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.claimantUid == request.auth.uid &&
-        get(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationBranchId == getBranchId() &&
-        get(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.sourceBranchId == targetBranchId &&
-        get(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.transferId == request.resource.data.rescueHandoffTransferId &&
-        get(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.listingId == request.resource.data.rescueHandoffListingId &&
-        get(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.sourceBatchGlobalId == request.resource.data.rescueHandoffSourceBatchGlobalId;
+        existsAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)) &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.claimantUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationBranchId == getBranchId() &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.sourceBranchId == targetBranchId &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.transferId == request.resource.data.rescueHandoffTransferId &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.listingId == request.resource.data.rescueHandoffListingId &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.sourceBatchGlobalId == request.resource.data.rescueHandoffSourceBatchGlobalId;
     }
 
     // ============================================================
