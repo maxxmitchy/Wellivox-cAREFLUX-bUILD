@@ -262,7 +262,7 @@ fun ProcurementWorkspace(
             // LAYER 3: Primary Navigation Tabs
             ScrollableTabRow(
                 selectedTabIndex = activeSubTab.ordinal,
-                edgePadding = 12.dp,
+                edgePadding = 16.dp,
                 containerColor = CarefluxTheme.colors.surface,
                 contentColor = CarefluxTheme.colors.primary,
                 indicator = { tabPositions ->
@@ -284,7 +284,10 @@ fun ProcurementWorkspace(
                         selected = isSelected,
                         onClick = { activeSubTab = tab },
                         modifier = Modifier
-                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                            .defaultMinSize(
+                                minWidth = 96.dp,
+                                minHeight = CarefluxTheme.spacing.minTouchTarget
+                            )
                             .testTag("procurement_tab_${tab.name.lowercase()}"),
                         text = {
                             Row(
