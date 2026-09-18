@@ -176,10 +176,12 @@ class CloudSyncWorker(
                     // CloudSyncWorker executions both read the same PENDING/FAILED
                     // row and independently replay the same remote mutation.
                     val attemptAt = System.currentTimeMillis()
+                    val processingToken = UUID.randomUUID().toString()
                     val claimed = dao.tryClaimOutboxRecord(
                         id = record.id,
                         attemptAt = attemptAt,
-                        stuckThresholdMs = stuckThreshold
+                        stuckThresholdMs = stuckThreshold,
+                        processingToken = processingToken
                     )
                     if (claimed != 1) {
                         // Another worker owns the record, or it changed state while
@@ -190,7 +192,8 @@ class CloudSyncWorker(
                     val inProgressRecord = record.copy(
                         status = "IN_PROGRESS",
                         lastAttemptAt = attemptAt,
-                        errorMessage = null
+                        errorMessage = null,
+                        processingToken = processingToken
                     )
 
                     // Process Outbox Record based on entityType and operationType
@@ -490,13 +493,17 @@ class CloudSyncWorker(
                         uploadResult.fold(
                             onSuccess = {
                                 val syncedAt = System.currentTimeMillis()
-                                dao.updateOutboxRecord(
-                                    inProgressRecord.copy(
-                                        status = "SYNCED",
-                                        lastAttemptAt = syncedAt,
-                                        errorMessage = null
-                                    )
+                                val completed = dao.completeOutboxRecord(
+                                    id = inProgressRecord.id,
+                                    processingToken = inProgressRecord.processingToken,
+                                    syncedAt = syncedAt
                                 )
+                                if (completed != 1) {
+                                    android.util.Log.w(
+                                        "CloudSyncWorker",
+                                        "Outbox ${inProgressRecord.id} completion ignored because its processing lease is no longer owned by this worker"
+                                    )
+                                }
 
                                 // RESCUE_HANDOFF_CONFIRM is an atomic remote transaction:
                                 // it already applies the source/destination inventory and
@@ -523,25 +530,35 @@ class CloudSyncWorker(
                                 }
                             },
                             onFailure = { err ->
-                                dao.updateOutboxRecord(
-                                    inProgressRecord.copy(
-                                        status = "FAILED",
-                                        retryCount = inProgressRecord.retryCount + 1,
-                                        lastAttemptAt = System.currentTimeMillis(),
-                                        errorMessage = err.localizedMessage
-                                    )
+                                val failedAt = System.currentTimeMillis()
+                                val failed = dao.failOutboxRecord(
+                                    id = inProgressRecord.id,
+                                    processingToken = inProgressRecord.processingToken,
+                                    failedAt = failedAt,
+                                    errorMessage = err.localizedMessage
                                 )
+                                if (failed != 1) {
+                                    android.util.Log.w(
+                                        "CloudSyncWorker",
+                                        "Outbox ${inProgressRecord.id} failure ignored because its processing lease is no longer owned by this worker"
+                                    )
+                                }
                             }
                         )
                     } catch (ex: Exception) {
-                        dao.updateOutboxRecord(
-                            inProgressRecord.copy(
-                                status = "FAILED",
-                                retryCount = inProgressRecord.retryCount + 1,
-                                lastAttemptAt = System.currentTimeMillis(),
-                                errorMessage = ex.localizedMessage
-                            )
+                        val failedAt = System.currentTimeMillis()
+                        val failed = dao.failOutboxRecord(
+                            id = inProgressRecord.id,
+                            processingToken = inProgressRecord.processingToken,
+                            failedAt = failedAt,
+                            errorMessage = ex.localizedMessage
                         )
+                        if (failed != 1) {
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Outbox ${inProgressRecord.id} exception ignored because its processing lease is no longer owned by this worker"
+                            )
+                        }
                     }
                 }
             } catch (e: Exception) {
