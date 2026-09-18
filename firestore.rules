@@ -734,6 +734,25 @@ service cloud.firestore {
       );
     }
 
+    // Immutable rescue sale event ledger used for idempotency and auditability.
+    // Clients cannot modify or delete a recorded rescue sale.
+    match /rescue_sale_events/{saleEventId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (resource.data.claimantUid == request.auth.uid && resource.data.branchId == getBranchId())
+      );
+      allow create: if isAuth() && isApprovedStaff() &&
+        getBranchId() != null &&
+        request.resource.data.claimantUid == request.auth.uid &&
+        request.resource.data.branchId == getBranchId() &&
+        request.resource.data.listingId != null &&
+        request.resource.data.quantity > 0 &&
+        request.resource.data.saleRevenue >= 0 &&
+        request.resource.data.rescuerShare >= 0;
+      allow update, delete: if false;
+    }
+
+
     // Consent Handshakes (NDPA Clinical Consent)
     match /consent_handshakes/{handshakeId} {
       allow read: if isAuth() && userExists() && (
