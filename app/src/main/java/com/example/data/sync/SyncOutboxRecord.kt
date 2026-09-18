@@ -10,7 +10,8 @@ import java.util.UUID
     indices = [
         Index(value = ["branchId"]),
         Index(value = ["status"]),
-        Index(value = ["clientTransactionId"])
+        Index(value = ["clientTransactionId"]),
+        Index(value = ["processingToken"])
     ]
 )
 data class SyncOutboxRecord(
