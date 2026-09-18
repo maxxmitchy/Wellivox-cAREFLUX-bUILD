@@ -208,4 +208,19 @@ class RescueDomainEngineTest {
     companion object {
         private const val DAY = 24L * 60L * 60L * 1000L
     }
+    @Test
+    fun persistedStatuses_roundTripThroughCanonicalLifecycle() {
+        RescueLifecycle.values()
+            .filter { it != RescueLifecycle.INVENTORY && it != RescueLifecycle.EXPIRY_RISK && it != RescueLifecycle.ELIGIBLE }
+            .forEach { lifecycle ->
+                val persisted = RescueLifecycleRules.toPersistedStatus(lifecycle)
+                assertEquals(lifecycle, RescueLifecycleRules.fromPersistedStatus(persisted))
+            }
+    }
+
+    @Test
+    fun unknownPersistedStatus_isRejected() {
+        assertEquals(null, RescueLifecycleRules.fromPersistedStatus("some future state"))
+    }
+
 }
