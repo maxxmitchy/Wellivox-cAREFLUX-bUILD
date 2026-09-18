@@ -44,3 +44,30 @@ object RescueTransferRules {
         RescueTransfer.Status.CANCELLED -> false
     }
 }
+
+/**
+ * Server-side replay must only converge when the original transaction's
+ * physical mutations are visibly present. An event alone is not sufficient.
+ */
+data class RescueHandoffReplayState(
+    val listingStatus: String?,
+    val listingTransferId: String?,
+    val sourceItemTransferId: String?,
+    val sourceBatchTransferId: String?,
+    val destinationItemExists: Boolean,
+    val destinationBatchExists: Boolean,
+    val destinationBatchTransferId: String?,
+    val destinationBatchGlobalId: String?
+)
+
+object RescueHandoffReplayRules {
+    fun isComplete(state: RescueHandoffReplayState, transferId: String, sourceBatchGlobalId: String): Boolean =
+        state.listingStatus == "In custody" &&
+            state.listingTransferId == transferId &&
+            state.sourceItemTransferId == transferId &&
+            state.sourceBatchTransferId == transferId &&
+            state.destinationItemExists &&
+            state.destinationBatchExists &&
+            state.destinationBatchTransferId == transferId &&
+            state.destinationBatchGlobalId == sourceBatchGlobalId
+}
