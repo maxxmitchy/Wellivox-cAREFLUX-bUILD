@@ -10,6 +10,8 @@ data class RescueListing(
     val productName: String,
     val batchNumber: String = "",
     val inventoryItemId: Int = 0,
+    /** Stable cross-branch product identity; local inventoryItemId is branch-local. */
+    val inventoryItemGlobalId: String = "",
     val inventoryBatchId: Int = 0,
     val inventoryBatchGlobalId: String = "",
     val quantity: Int = 0,
