@@ -684,7 +684,7 @@ service cloud.firestore {
         // accepted. Quantity can only decrease and settlement cannot be forged
         // backwards.
         (
-          resource.data.status == 'Accepted' &&
+          resource.data.status in ['Accepted', 'In custody'] &&
           resource.data.claimantUid == request.auth.uid &&
           resource.data.claimantBranchId == getBranchId() &&
           request.resource.data.branchId == resource.data.branchId &&
@@ -696,7 +696,7 @@ service cloud.firestore {
             'status', 'quantity', 'soldAt', 'profitShareAmount'
           ]) &&
           (
-            request.resource.data.status == 'Accepted' ||
+            request.resource.data.status == 'In custody' ||
             request.resource.data.status == 'Sold'
           )
         ) ||
