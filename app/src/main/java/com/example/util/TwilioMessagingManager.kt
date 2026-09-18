@@ -244,22 +244,22 @@ object TwilioMessagingManager {
             is TransportDispatchResult.Success -> {
                 val sid = dispatchResult.providerMessageId
                 val status = "sent"
-                val costEst = if (channelUsed == "WhatsApp") "Standard WhatsApp Rate" else "Standard SMS Rate"
+                val costEst = if (requestedChannel == "WHATSAPP") "Standard WhatsApp Rate" else "Standard SMS Rate"
 
                 markDispatchRecord(context, cleanPhone, medicationIdOrKey, messageType)
                 incrementDailyMessageCount(context)
                 incrementPatientMessageCount(context, cleanPhone)
-                logDispatchToDb(dao, cleanPhone, messageContent, status, dispatchResult.provider, null, channelUsed, messageType, sid, costEst)
+                logDispatchToDb(dao, cleanPhone, messageContent, status, dispatchResult.provider, null, requestedChannel, messageType, sid, costEst)
 
-                return@withContext DispatchResult.Success(sid = sid, channel = channelUsed, status = status, cost = costEst)
+                return@withContext DispatchResult.Success(sid = sid, channel = requestedChannel, status = status, cost = costEst)
             }
             is TransportDispatchResult.Blocked -> {
-                logDispatchToDb(dao, cleanPhone, messageContent, "Blocked", "Careflux Multi-Channel", dispatchResult.reason, channelUsed, messageType, null, "$0.00")
+                logDispatchToDb(dao, cleanPhone, messageContent, "Blocked", "Careflux Multi-Channel", dispatchResult.reason, requestedChannel, messageType, null, "$0.00")
                 return@withContext DispatchResult.Blocked(dispatchResult.reason)
             }
             is TransportDispatchResult.Failed -> {
                 val errMsg = dispatchResult.error
-                logDispatchToDb(dao, cleanPhone, messageContent, "Failed", dispatchResult.provider, errMsg, channelUsed, messageType, null, "$0.00")
+                logDispatchToDb(dao, cleanPhone, messageContent, "Failed", dispatchResult.provider, errMsg, requestedChannel, messageType, null, "$0.00")
                 return@withContext DispatchResult.Failed(errMsg)
             }
         }

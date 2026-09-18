@@ -824,7 +824,7 @@ fun PharmacyRootScreen(
 
         // --- Settings Dialog ---
         if (showSettingsDialog) {
-            var tempApiKey by remember { mutableStateOf(viewModel.getApiKey()) }
+            var tempApiKey by remember { mutableStateOf<String>(viewModel.getApiKey()) }
             var tempPharmacyName by remember { mutableStateOf(viewModel.getPharmacyName()) }
             var tempPharmacyLga by remember { mutableStateOf(viewModel.getPharmacyLga()) }
             var tempPharmacyState by remember { mutableStateOf(viewModel.getPharmacyState()) }

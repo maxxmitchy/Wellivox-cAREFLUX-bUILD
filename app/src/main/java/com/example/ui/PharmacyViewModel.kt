@@ -12537,6 +12537,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setApiKey(key: String) {
+        val prefs = getApplication<Application>().getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
+        prefs.edit().putString("custom_api_key", key.trim()).apply()
+    }
+
     class Factory(private val application: Application) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(PharmacyViewModel::class.java)) {
