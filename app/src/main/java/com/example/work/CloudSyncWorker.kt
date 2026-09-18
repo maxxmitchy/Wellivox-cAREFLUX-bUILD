@@ -347,7 +347,22 @@ class CloudSyncWorker(
                                         claimantBranchId = claimantBranchId,
                                         quantity = quantity
                                     ).fold(
-                                        onSuccess = { ok -> if (ok) kotlin.Result.success(Unit) else kotlin.Result.failure(Exception("Remote Rescue sale was rejected")) },
+                                        onSuccess = { ok ->
+                                            if (ok) {
+                                                // recordRescueSale is the authoritative remote
+                                                // transaction: it atomically commits the Rescue
+                                                // sale event and the canonical medication sale.
+                                                // The generic SALE_SYNC outbox is therefore
+                                                // redundant once this transaction succeeds.
+                                                dao.acknowledgeRescueSaleCanonicalOutbox(
+                                                    saleTransactionId = saleTransactionId,
+                                                    syncedAt = System.currentTimeMillis()
+                                                )
+                                                kotlin.Result.success(Unit)
+                                            } else {
+                                                kotlin.Result.failure(Exception("Remote Rescue sale was rejected"))
+                                            }
+                                        },
                                         onFailure = { error -> kotlin.Result.failure(error) }
                                     )
                                 }
