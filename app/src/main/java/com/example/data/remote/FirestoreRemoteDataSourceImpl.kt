@@ -691,7 +691,6 @@ class FirestoreRemoteDataSourceImpl(
                     ownerUid.isBlank() ||
                     ownerBranchId.isBlank() ||
                     ownerUid == claimantUid ||
-                    claimantBranchId == ownerBranchId ||
                     listingExpired
                 ) {
                     false
