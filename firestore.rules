@@ -549,6 +549,17 @@ service cloud.firestore {
     // 5. BRANCH-SPECIFIC REAL-TIME COLLECTIONS
     // ============================================================
 
+    function isRescueSaleInventoryMutation() {
+      return isAuth() &&
+        getBranchId() != null &&
+        request.resource.data.rescueSaleEventId != null &&
+        request.resource.data.rescueListingId != null &&
+        request.resource.data.branchId == getBranchId() &&
+        existsAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.rescueSaleEventId)) &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.rescueSaleEventId)).data.listingId == request.resource.data.rescueListingId &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.rescueSaleEventId)).data.branchId == request.resource.data.branchId;
+    }
+
     match /branch_inventory/{docId} {
       allow read: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
       allow create: if isAuth() && (
@@ -569,7 +580,11 @@ service cloud.firestore {
           resource.data.branchId == getBranchId() &&
           request.resource.data.branchId == resource.data.branchId &&
           (
-            !('rescueHandoffTransferId' in request.resource.data) ||
+            (
+              !('rescueHandoffTransferId' in request.resource.data) &&
+              !('rescueSaleEventId' in request.resource.data)
+            ) ||
+            isRescueSaleInventoryMutation() ||
             (
               request.resource.data.entityType != 'INVENTORY_BATCH' &&
               existsAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)) &&
@@ -914,7 +929,22 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.quantitySold == request.resource.data.quantity &&
         getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.salePrice == request.resource.data.saleRevenue &&
         getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.batchNumber ==
-          getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.batchNumber;
+          getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.batchNumber &&
+        request.resource.data.inventoryBatchGlobalId ==
+          getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.inventoryBatchGlobalId &&
+        request.resource.data.destinationInventoryItemId > 0 &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_' + request.resource.data.destinationInventoryItemId)).data.globalId ==
+          getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.inventoryItemGlobalId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_' + request.resource.data.destinationInventoryItemId)).data.rescueSaleEventId == saleEventId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_' + request.resource.data.destinationInventoryItemId)).data.rescueListingId == request.resource.data.listingId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_' + request.resource.data.destinationInventoryItemId)).data.stockQuantity ==
+          get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_' + request.resource.data.destinationInventoryItemId)).data.stockQuantity - request.resource.data.quantity &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_batch_' + request.resource.data.inventoryBatchGlobalId)).data.globalId == request.resource.data.inventoryBatchGlobalId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_batch_' + request.resource.data.inventoryBatchGlobalId)).data.inventoryItemId == request.resource.data.destinationInventoryItemId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_batch_' + request.resource.data.inventoryBatchGlobalId)).data.rescueSaleEventId == saleEventId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_batch_' + request.resource.data.inventoryBatchGlobalId)).data.rescueListingId == request.resource.data.listingId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_batch_' + request.resource.data.inventoryBatchGlobalId)).data.stockQuantity ==
+          get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_batch_' + request.resource.data.inventoryBatchGlobalId)).data.stockQuantity - request.resource.data.quantity;
       allow update, delete: if false;
     }
 
