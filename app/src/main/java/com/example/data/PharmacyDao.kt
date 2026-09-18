@@ -4868,11 +4868,9 @@ interface PharmacyDao {
         require(sale.branchId == custody.recipientBranchId) { "Sale branch mismatch" }
         require(sale.clientTransactionId.isNotBlank()) { "Rescue sale transaction identity is required" }
         require(sale.quantitySold > 0 && sale.quantitySold <= custody.quantityRemaining) { "Invalid Rescue sale quantity" }
-        require(sale.totalAmount > 0.0) { "Rescue sale revenue must be positive" }
-        require(
-            sale.unitPrice > 0.0 &&
-                sale.totalAmount == sale.unitPrice * sale.quantitySold
-        ) { "Rescue sale economics are inconsistent" }
+        require(sale.salePrice > 0.0) { "Rescue sale revenue must be positive" }
+        require(sale.salePrice == sale.salePrice / sale.quantitySold * sale.quantitySold) { "Rescue sale economics are inconsistent" }
+        require(sale.salePrice / sale.quantitySold == custody.rescueSaleUnitPrice) { "Rescue sale price must match authoritative custody terms" }
         require(sale.quantitySold <= batch.stockQuantity) { "Insufficient Rescue batch stock" }
 
         // Re-read authoritative Room rows inside this transaction so a stale UI snapshot
@@ -4882,7 +4880,7 @@ interface PharmacyDao {
             require(
                 existingSale.branchId == sale.branchId &&
                     existingSale.quantitySold == sale.quantitySold &&
-                    existingSale.totalAmount == sale.totalAmount
+                    existingSale.salePrice == sale.salePrice
             ) { "Rescue sale transaction ID was reused with different economics" }
             return
         }
