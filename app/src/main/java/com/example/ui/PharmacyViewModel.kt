@@ -7513,15 +7513,36 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun retractRescueListing(listing: RescueListing) {
         viewModelScope.launch {
-            if (listing.firestoreId.isEmpty()) return@launch
-            try {
-                // Remove local Room record immediately
-                repository.deleteRescueListingByFirestoreId(listing.firestoreId)
+            val actorUid = getCurrentUserUid()
+            val branchId = getActiveBranchId()
+            if (listing.firestoreId.isBlank() || actorUid.isBlank() || branchId.isBlank()) return@launch
 
-                // Trigger remote deletion
-                repository.deleteRemoteDocument("expiry_rescue_listings", listing.firestoreId)
+            try {
+                if (!isUserAuthorizedForBranch(branchId)) return@launch
+                if (listing.ownerDeviceId != deviceId || listing.status != "Available") return@launch
+
+                // Retraction is a state transition, not deletion. Keeping the
+                // immutable event remotely preserves auditability and prevents
+                // an offline client from silently erasing a network transaction.
+                val now = System.currentTimeMillis()
+                val result = repository.upsertRemoteDocument(
+                    "expiry_rescue_listings",
+                    listing.firestoreId,
+                    mapOf(
+                        "status" to "Retracted",
+                        "retractedAt" to now
+                    )
+                )
+                if (result.isSuccess) {
+                    repository.deleteRescueListingByFirestoreId(listing.firestoreId)
+                } else {
+                    android.util.Log.w(
+                        "PharmacyViewModel",
+                        "Rescue retraction failed: ${result.exceptionOrNull()?.localizedMessage}"
+                    )
+                }
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("PharmacyViewModel", "Rescue retraction failed", e)
             }
         }
     }
