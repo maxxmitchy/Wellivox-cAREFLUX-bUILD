@@ -55,4 +55,37 @@ class RescueSettlementRulesTest {
             )
         )
     }
+    @Test
+    fun committed_settlement_cannot_be_reused_with_changed_economics() {
+        val original = settlement()
+        val changed = original.copy(
+            grossSaleRevenue = 2500.0,
+            rescuerShare = 225.0,
+            settlementAmount = 225.0
+        )
+        assertFalse(RescueSettlementRules.isReplay(original, changed))
+    }
+
+    @Test
+    fun settlement_transition_is_one_way() {
+        assertTrue(
+            RescueSettlementRules.canTransition(
+                RescueSettlement.Status.PENDING,
+                RescueSettlement.Status.COMMITTED
+            )
+        )
+        assertFalse(
+            RescueSettlementRules.canTransition(
+                RescueSettlement.Status.COMMITTED,
+                RescueSettlement.Status.PENDING
+            )
+        )
+        assertFalse(
+            RescueSettlementRules.canTransition(
+                RescueSettlement.Status.COMMITTED,
+                RescueSettlement.Status.FAILED
+            )
+        )
+    }
+
 }
