@@ -940,6 +940,7 @@ class FirestoreRemoteDataSourceImpl(
             val allocationRef = firestore.collection("rescue_settlement_allocations").document(saleEventId)
             val listingRef = firestore.collection("expiry_rescue_listings").document(listingId)
             val saleRef = firestore.collection("rescue_sale_events").document(saleEventId)
+            val medicationSaleRef = firestore.collection("medication_sales").document(saleEventId)
             val now = System.currentTimeMillis()
 
             val success = firestore.runTransaction { transaction ->
@@ -986,7 +987,8 @@ class FirestoreRemoteDataSourceImpl(
 
                 val listing = transaction.get(listingRef)
                 val sale = transaction.get(saleRef)
-                if (!listing.exists() || !sale.exists()) return@runTransaction false
+                val medicationSale = transaction.get(medicationSaleRef)
+                if (!listing.exists() || !sale.exists() || !medicationSale.exists()) return@runTransaction false
 
                 val ownerUid = listing.getString("ownerUid") ?: ""
                 val listingBranchId = listing.getString("branchId") ?: ""
@@ -996,6 +998,14 @@ class FirestoreRemoteDataSourceImpl(
                 val claimantUid = sale.getString("claimantUid") ?: ""
                 val claimantBranchId = sale.getString("branchId") ?: ""
                 val saleQuantity = sale.getLong("quantity") ?: 0L
+                val saleRemainingQuantity = sale.getLong("remainingQuantity") ?: -1L
+                val saleEventClaimantUid = sale.getString("claimantUid") ?: ""
+                val saleEventBranchId = sale.getString("branchId") ?: ""
+                val ledgerClientTransactionId = medicationSale.getString("clientTransactionId") ?: ""
+                val ledgerBranchId = medicationSale.getString("branchId") ?: ""
+                val ledgerOriginatingUid = medicationSale.getString("originatingUserUid") ?: ""
+                val ledgerQuantity = medicationSale.getLong("quantitySold") ?: -1L
+                val ledgerSalePrice = medicationSale.getDouble("salePrice") ?: -1.0
                 val expectedRevenue = (listing.getDouble("sellingPrice") ?: 0.0) * saleQuantity
                 val expectedShare = expectedRevenue * ((listing.getDouble("commissionPercentage") ?: -1.0) / 100.0)
 
@@ -1015,6 +1025,15 @@ class FirestoreRemoteDataSourceImpl(
                 if (!RescueSettlementRules.canCommit(settlement) ||
                     saleListingId != listingId ||
                     listingBranchId != sourceBranchId ||
+                    saleEventBranchId != claimantBranchId ||
+                    saleEventClaimantUid.isBlank() ||
+                    claimantUid != saleEventClaimantUid ||
+                    saleRemainingQuantity < 0L ||
+                    ledgerClientTransactionId != saleEventId ||
+                    ledgerBranchId != claimantBranchId ||
+                    ledgerOriginatingUid != claimantUid ||
+                    ledgerQuantity != saleQuantity ||
+                    ledgerSalePrice != saleRevenue ||
                     ownerUid.isBlank() ||
                     claimantUid.isBlank() ||
                     claimantBranchId.isBlank() ||
