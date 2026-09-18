@@ -37,6 +37,7 @@ on:
           - PATIENTS_CLINICAL
           - PHASE_27_19A
           - PHASE_27_21
+          - RESCUE_MARKETPLACE
           - PHASE_27_22
           - ALL
 
