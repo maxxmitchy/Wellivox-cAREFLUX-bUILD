@@ -298,6 +298,19 @@ class RescueCustodyTransactionIntegrityTest {
             originatingUserUid = claimantUid
         )
 
+        val sourceBatchOutbox = SyncOutboxRecord(
+            branchId = sourceBranch, entityType = "INVENTORY_BATCH",
+            entityId = physicalBatchGlobalId, operationType = "UPSERT",
+            payloadJson = "{\"inventoryItemId\":" + sourceItem.id + ",\"batchNumber\":\"" + persistedSourceBatch.batchNumber + "\",\"stockQuantity\":999,\"expiryDate\":" + persistedSourceBatch.expiryDate + ",\"price\":1000.0,\"costPrice\":600.0,\"receivedAt\":" + persistedSourceBatch.receivedAt + ",\"branchId\":\"" + sourceBranch + "\",\"version\":999,\"updatedAt\":" + persistedSourceBatch.updatedAt + ",\"originatingUserUid\":\"" + ownerUid + "\",\"globalId\":\"" + physicalBatchGlobalId + "\",\"status\":\"ACTIVE\"}",
+            clientTransactionId = "handoff-rescue-602:SOURCE_BATCH", originatingUserUid = claimantUid
+        )
+        val recipientBatchOutbox = SyncOutboxRecord(
+            branchId = recipientBranch, entityType = "INVENTORY_BATCH",
+            entityId = physicalBatchGlobalId, operationType = "UPSERT",
+            payloadJson = "{\"inventoryItemId\":" + persistedRecipientItem.id + ",\"batchNumber\":\"" + persistedSourceBatch.batchNumber + "\",\"stockQuantity\":999,\"expiryDate\":" + persistedSourceBatch.expiryDate + ",\"price\":800.0,\"costPrice\":600.0,\"receivedAt\":" + now + ",\"branchId\":\"" + recipientBranch + "\",\"version\":999,\"updatedAt\":" + now + ",\"originatingUserUid\":\"" + claimantUid + "\",\"globalId\":\"" + physicalBatchGlobalId + "\",\"status\":\"ACTIVE\"}",
+            clientTransactionId = "handoff-rescue-602:DESTINATION_BATCH", originatingUserUid = claimantUid
+        )
+
         val confirmationOutbox = SyncOutboxRecord(
             branchId = recipientBranch, entityType = "RESCUE_HANDOFF",
             entityId = listingId, operationType = "RESCUE_HANDOFF_CONFIRM",
@@ -309,7 +322,7 @@ class RescueCustodyTransactionIntegrityTest {
         val first = dao.executeRescueHandoffTransaction(
             listing, sourceItem, persistedSourceBatch, persistedRecipientItem,
             recipientBatch, custody, sourceLedger, recipientLedger,
-            sourceOutbox, recipientOutbox, confirmationOutbox
+            sourceOutbox, recipientOutbox, confirmationOutbox, sourceBatchOutbox, recipientBatchOutbox
         )
         val second = dao.executeRescueHandoffTransaction(
             listing, sourceItem, persistedSourceBatch, persistedRecipientItem,
@@ -338,6 +351,7 @@ class RescueCustodyTransactionIntegrityTest {
         val outbox = dao.getPendingOutboxForBranchDirect(sourceBranch) +
             dao.getPendingOutboxForBranchDirect(recipientBranch)
         assertEquals(1, outbox.count { it.entityType == "RESCUE_HANDOFF" })
+        assertEquals(2, outbox.count { it.entityType == "INVENTORY_BATCH" })
         assertEquals(2, outbox.count { it.entityType == "INVENTORY" })
         assertEquals(1, outbox.count { it.operationType == "RESCUE_HANDOFF_CONFIRM" })
 
