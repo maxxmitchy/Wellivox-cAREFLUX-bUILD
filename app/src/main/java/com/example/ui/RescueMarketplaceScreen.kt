@@ -270,7 +270,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 Icon(Icons.Filled.HistoryToggleOff, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
                                 Column {
                                     Text(
-                                        "Logistics Match Simulator",
+                                        "Routing & Match Rules",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = TealPrimary
