@@ -4922,8 +4922,27 @@ interface PharmacyDao {
             updatedCustody.quantityRemaining == 0 ||
                 RescueLifecycleRules.fromPersistedStatus(updatedCustody.status) == RescueLifecycle.IN_CUSTODY
         ) { "Partial Rescue sale must retain active custody" }
+        // Derive the aggregate from authoritative Room state after the batch mutation.
+        // The caller's InventoryItem snapshot may be stale; never let it overwrite a
+        // newer aggregate during retries, concurrent sales, or offline replay.
         updateInventoryBatch(updatedBatch)
-        updateInventoryItem(updatedItem)
+        val authoritativeItem = getInventoryItemById(item.id)
+            ?: throw IllegalStateException("Rescue inventory item no longer exists")
+        require(authoritativeItem.branchId == custody.recipientBranchId) { "Rescue inventory item branch changed" }
+        require(authoritativeItem.globalId == item.globalId) { "Rescue inventory item identity changed" }
+        val now = System.currentTimeMillis()
+        val authoritativeBatches = getBatchesForItemAndBranchDirect(item.id, custody.recipientBranchId)
+        val authoritativeStock = authoritativeBatches
+            .filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
+            .sumOf { it.stockQuantity }
+        require(authoritativeStock >= 0) { "Rescue inventory aggregate cannot be negative" }
+        val authoritativeUpdatedItem = authoritativeItem.copy(
+            stockQuantity = authoritativeStock,
+            totalSoldQuantity = authoritativeItem.totalSoldQuantity + sale.quantitySold,
+            lastSoldDate = now,
+            lastUpdated = now
+        )
+        updateInventoryItem(authoritativeUpdatedItem)
         updateRescueCustody(updatedCustody)
         insertMedicationSale(sale)
         insertOutboxRecord(outbox)
