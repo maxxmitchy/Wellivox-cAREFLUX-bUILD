@@ -600,7 +600,7 @@ private fun PatientAndProtocolSelectionStep(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(6.dp))
-                                            .clickable { onSelectCustomer(customer) }
+                                            .carefluxTappable { onSelectCustomer(customer) }
                                             .padding(horizontal = 8.dp, vertical = 6.dp)
                                     ) {
                                         Row(
@@ -827,7 +827,7 @@ private fun PatientAndProtocolSelectionStep(
                                     border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.7f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { onSelectProtocol(protocol) }
+                                        .carefluxTappable { onSelectProtocol(protocol) }
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -1630,7 +1630,7 @@ private fun PharmacistReviewStep(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(6.dp))
-                            .clickable { onJumpToQuestion(idx) }
+                            .carefluxTappable { onJumpToQuestion(idx) }
                             .padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -1721,7 +1721,7 @@ private fun PharmacistReviewStep(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { onSelectDisposition(disposition) }
+                            .carefluxTappable { onSelectDisposition(disposition) }
                             .testTag("disposition_${disposition.name.lowercase()}")
                     ) {
                         Row(
