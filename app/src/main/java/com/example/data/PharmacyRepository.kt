@@ -162,11 +162,25 @@ class PharmacyRepository(
         custody: RescueCustody,
         sourceLedger: InventoryLedgerEntry,
         recipientLedger: InventoryLedgerEntry,
-        sourceOutbox: com.example.data.sync.SyncOutboxRecord,
-        recipientOutbox: com.example.data.sync.SyncOutboxRecord
+        sourceOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        recipientOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        handoffConfirmationOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        sourceBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        recipientBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null
     ): RescueCustody = pharmacyDao.executeRescueHandoffTransaction(
-        listing, sourceItem, sourceBatch, recipientItem, recipientBatch, custody,
-        sourceLedger, recipientLedger, sourceOutbox, recipientOutbox
+        listing = listing,
+        sourceItem = sourceItem,
+        sourceBatch = sourceBatch,
+        recipientItem = recipientItem,
+        recipientBatch = recipientBatch,
+        custody = custody,
+        sourceLedger = sourceLedger,
+        recipientLedger = recipientLedger,
+        sourceOutbox = sourceOutbox,
+        recipientOutbox = recipientOutbox,
+        handoffConfirmationOutbox = handoffConfirmationOutbox,
+        sourceBatchOutbox = sourceBatchOutbox,
+        recipientBatchOutbox = recipientBatchOutbox
     )
 
     suspend fun insertInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord): Long =
@@ -1602,10 +1616,25 @@ class PharmacyRepository(
         listing: RescueListing, sourceItem: InventoryItem, sourceBatch: InventoryBatch,
         recipientItem: InventoryItem, recipientBatch: InventoryBatch, custody: RescueCustody,
         sourceLedger: InventoryLedgerEntry, recipientLedger: InventoryLedgerEntry,
-        sourceOutbox: com.example.data.sync.SyncOutboxRecord, recipientOutbox: com.example.data.sync.SyncOutboxRecord
+        sourceOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        recipientOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        handoffConfirmationOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        sourceBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        recipientBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null
     ): RescueCustody = pharmacyDao.executeRescueHandoffTransaction(
-        listing, sourceItem, sourceBatch, recipientItem, recipientBatch, custody,
-        sourceLedger, recipientLedger, sourceOutbox, recipientOutbox
+        listing = listing,
+        sourceItem = sourceItem,
+        sourceBatch = sourceBatch,
+        recipientItem = recipientItem,
+        recipientBatch = recipientBatch,
+        custody = custody,
+        sourceLedger = sourceLedger,
+        recipientLedger = recipientLedger,
+        sourceOutbox = sourceOutbox,
+        recipientOutbox = recipientOutbox,
+        handoffConfirmationOutbox = handoffConfirmationOutbox,
+        sourceBatchOutbox = sourceBatchOutbox,
+        recipientBatchOutbox = recipientBatchOutbox
     )
 
     suspend fun recordRescueCustodySaleTransaction(
