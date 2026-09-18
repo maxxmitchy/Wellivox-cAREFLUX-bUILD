@@ -647,6 +647,7 @@ class CustomerEngagementWorkspaceTest {
             name = "Emeka Okafor",
             phoneNumber = "+2348099887766",
             consentSmsRefills = true,
+            consentWhatsApp = true,
             branchId = branchA
         )
 
@@ -736,9 +737,68 @@ class CustomerEngagementWorkspaceTest {
         assertTrue("Customer 301 must have SMS consent", verifyChannelConsent(customerWithSmsOnly, "SMS"))
         assertFalse("Customer 302 must NOT have SMS consent", verifyChannelConsent(customerWithCarePlanConsent, "SMS"))
 
-        // Verifying WhatsApp consent fails closed for both since no explicit WhatsApp consent mechanism exists
+        val customerWithWhatsAppConsent = customerWithCarePlanConsent.copy(
+            consentWhatsApp = true
+        )
+        assertTrue("Explicit WhatsApp consent must authorize WhatsApp", verifyChannelConsent(customerWithWhatsAppConsent, "WhatsApp"))
+
+        // Generic consent fields must not authorize WhatsApp
         assertFalse("Customer 301 must NOT have WhatsApp consent", verifyChannelConsent(customerWithSmsOnly, "WhatsApp"))
         assertFalse("Generic care plan consent string must NOT authorize WhatsApp", verifyChannelConsent(customerWithCarePlanConsent, "WhatsApp"))
+    }
+
+    @Test
+    fun testAuthorizedWhatsAppStagingProducesDraft() {
+        val patient = Customer(
+            id = 401,
+            name = "Ngozi Eze",
+            phoneNumber = "+2348011223344",
+            consentWhatsApp = true,
+            branchId = branchA
+        )
+        val item = InventoryItem(
+            id = 401,
+            name = "Metformin",
+            dosage = "500mg",
+            stockQuantity = 50,
+            minRequiredStock = 10,
+            category = "Diabetes",
+            price = 3000.0,
+            branchId = branchA
+        )
+        val opportunity = PharmacyOpportunity(
+            id = "refill_401",
+            title = "Refill Due: Metformin",
+            category = OpportunityCategory.PATIENT,
+            type = OpportunityType.REFILL_DUE,
+            triggerReason = "Refill due",
+            clinicalOrOperationalImpact = "Therapy continuity",
+            affectedWho = "1 patient",
+            affectedItem = item,
+            affectedCustomers = listOf(patient),
+            timingLabel = "Due today",
+            recommendedAction = "Stage for pharmacist review",
+            defaultTemplate = "Hello [Name], your Metformin refill is ready.",
+            recommendedChannel = "WhatsApp",
+            estimatedValue = 3000.0,
+            estimatedValueLabel = "Estimated opportunity value",
+            priorityScore = 90,
+            requiresCommunication = true
+        )
+
+        val staged = stageOpportunityForReview(
+            opportunity = opportunity,
+            selectedCustomerIds = mapOf(patient.id to true),
+            selectedChannel = "WhatsApp",
+            templateText = opportunity.defaultTemplate,
+            branchId = branchA,
+            originatingUserUid = pharmacistUid
+        )
+
+        assertEquals(1, staged.size)
+        assertEquals("WhatsApp", staged.first().channel)
+        assertEquals(CommunicationStatus.DRAFT, staged.first().status)
+        assertEquals(patient.id, staged.first().customerId)
     }
 
     @Test

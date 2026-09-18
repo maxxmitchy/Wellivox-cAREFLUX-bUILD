@@ -5098,6 +5098,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         city: String = "",
         consentPrescriptionTracking: Boolean = true,
         consentSmsRefills: Boolean = false,
+        consentWhatsApp: Boolean = false,
         consentCloudSync: Boolean = false,
         consentChannel: String = "Verbal Consent",
         onComplete: ((Boolean, String) -> Unit)? = null
@@ -5148,6 +5149,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     city = city.trim(),
                     consentPrescriptionTracking = consentPrescriptionTracking,
                     consentSmsRefills = consentSmsRefills,
+                    consentWhatsApp = consentWhatsApp,
                     consentCloudSync = consentCloudSync,
                     consentChannel = consentChannel,
                     consentLastUpdated = System.currentTimeMillis(),
@@ -5166,6 +5168,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "city" to newCust.city,
                     "consentPrescriptionTracking" to newCust.consentPrescriptionTracking,
                     "consentSmsRefills" to newCust.consentSmsRefills,
+                    "consentWhatsApp" to newCust.consentWhatsApp,
                     "consentCloudSync" to newCust.consentCloudSync,
                     "consentChannel" to newCust.consentChannel,
                     "consentLastUpdated" to newCust.consentLastUpdated,
@@ -5240,6 +5243,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "city" to customer.city,
                     "consentPrescriptionTracking" to customer.consentPrescriptionTracking,
                     "consentSmsRefills" to customer.consentSmsRefills,
+                    "consentWhatsApp" to customer.consentWhatsApp,
                     "consentCloudSync" to customer.consentCloudSync,
                     "consentChannel" to customer.consentChannel,
                     "consentLastUpdated" to customer.consentLastUpdated,
@@ -8656,6 +8660,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             val state = data["state"] as? String ?: ""
                             val lga = data["lga"] as? String ?: ""
                             val city = data["city"] as? String ?: ""
+                            val consentPrescriptionTracking = data["consentPrescriptionTracking"] as? Boolean ?: true
+                            val consentSmsRefills = data["consentSmsRefills"] as? Boolean ?: false
+                            val consentWhatsApp = data["consentWhatsApp"] as? Boolean ?: false
+                            val consentCloudSync = data["consentCloudSync"] as? Boolean ?: false
+                            val consentChannel = data["consentChannel"] as? String ?: "Verbal Consent"
+                            val consentLastUpdated = (data["consentLastUpdated"] as? Number)?.toLong()
+                                ?: System.currentTimeMillis()
 
                             com.example.data.Customer(
                                 id = id,
@@ -8671,6 +8682,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 state = state,
                                 lga = lga,
                                 city = city,
+                                consentPrescriptionTracking = consentPrescriptionTracking,
+                                consentSmsRefills = consentSmsRefills,
+                                consentWhatsApp = consentWhatsApp,
+                                consentCloudSync = consentCloudSync,
+                                consentChannel = consentChannel,
+                                consentLastUpdated = consentLastUpdated,
                                 branchId = docBranchId,
                                 originatingUserUid = data["originatingUserUid"] as? String ?: ""
                             )
