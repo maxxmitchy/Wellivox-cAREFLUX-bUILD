@@ -423,7 +423,7 @@ private fun PatientAndProtocolSelectionStep(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .padding(start = 4.dp, top = 6.dp, end = 4.dp, bottom = 96.dp)
             .testTag("patient_protocol_selection_screen"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -823,8 +823,8 @@ private fun PatientAndProtocolSelectionStep(
                             filteredProtocols.forEach { protocol ->
                                 val qCount = remember(protocol.questionsJson) { parseProtocolQuestions(protocol.questionsJson).size }
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight),
-                                    border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.5f)),
+                                    colors = CardDefaults.cardColors(containerColor = TealSurface),
+                                    border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.7f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { onSelectProtocol(protocol) }
@@ -848,11 +848,22 @@ private fun PatientAndProtocolSelectionStep(
                                                 color = SlateTextMedium
                                             )
                                         }
-                                        Icon(
-                                            Icons.Filled.CheckCircleOutline,
-                                            contentDescription = "Select",
-                                            tint = TealPrimary
-                                        )
+                                        Column(
+                                            horizontalAlignment = Alignment.End,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.CheckCircleOutline,
+                                                contentDescription = "Select",
+                                                tint = TealPrimary
+                                            )
+                                            Text(
+                                                text = "Select",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TealPrimary,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     }
                                 }
                             }
