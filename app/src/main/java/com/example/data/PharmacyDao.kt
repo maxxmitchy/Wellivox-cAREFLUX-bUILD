@@ -1753,6 +1753,23 @@ interface PharmacyDao {
     """)
     suspend fun acknowledgeRescueHandoffInventoryOutboxes(transferId: String, syncedAt: Long): Int
 
+
+    /** A Rescue sale atomically creates/repairs the canonical medication sale remotely. */
+    @Query("""
+        UPDATE sync_outbox
+        SET status = 'SYNCED',
+            lastAttemptAt = :syncedAt,
+            errorMessage = NULL
+        WHERE status IN ('PENDING', 'FAILED', 'IN_PROGRESS', 'BLOCKED')
+          AND entityType = 'SALE'
+          AND operationType = 'SALE_SYNC'
+          AND clientTransactionId = :saleTransactionId
+    """)
+    suspend fun acknowledgeRescueSaleCanonicalOutbox(
+        saleTransactionId: String,
+        syncedAt: Long
+    ): Int
+
     @Query("DELETE FROM sync_outbox")
     suspend fun clearSyncOutbox()
 
