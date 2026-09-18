@@ -75,7 +75,7 @@ class RescueCustodyTransactionIntegrityTest {
         suspend fun attempt(txId: String): Result<Unit> {
             val saleQty = 6
             val currentItem = dao.getInventoryItemById(item.id)!!
-            val currentBatch = dao.getBatchByIdAndBranch(persistedBatch.id, branchId)!!
+            val currentBatch = dao.getBatchByIdAndBranchDirect(persistedBatch.id, branchId)!!
             val currentCustody = dao.getRescueCustodyById(persistedCustody.id)!!
             val updatedCustody = currentCustody.copy(quantityRemaining = currentCustody.quantityRemaining - saleQty)
             val updatedBatch = currentBatch.copy(stockQuantity = currentBatch.stockQuantity - saleQty, version = currentBatch.version + 1)
@@ -125,7 +125,7 @@ class RescueCustodyTransactionIntegrityTest {
         assertEquals(1, results.count { it.isFailure })
 
         val finalCustody = dao.getRescueCustodyById(persistedCustody.id)!!
-        val finalBatch = dao.getBatchByIdAndBranch(persistedBatch.id, branchId)!!
+        val finalBatch = dao.getBatchByIdAndBranchDirect(persistedBatch.id, branchId)!!
         val finalItem = dao.getInventoryItemById(item.id)!!
         assertEquals(4, finalCustody.quantityRemaining)
         assertEquals(4, finalBatch.stockQuantity)
