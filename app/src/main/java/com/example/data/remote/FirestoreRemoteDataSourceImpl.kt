@@ -988,6 +988,8 @@ class FirestoreRemoteDataSourceImpl(
                         existingSettlement.getDouble("settlementAmount") == existingRescuerShare &&
                         existingSaleRevenue == expectedReplayRevenue &&
                         existingRescuerShare == expectedReplayShare &&
+                        existingSaleQuantity > 0L &&
+                        existingSale.getLong("remainingQuantity")?.let { it >= 0L && it <= existingSaleQuantity } == true &&
                         existingAllocation.getString("settlementId") == settlementId &&
                         existingAllocation.getString("saleEventId") == saleEventId &&
                         existingAllocation.getString("listingId") == listingId &&
@@ -1051,6 +1053,7 @@ class FirestoreRemoteDataSourceImpl(
                     saleEventClaimantUid.isBlank() ||
                     saleEventClaimantUid != (listing.getString("claimantUid") ?: "") ||
                     saleRemainingQuantity < 0L ||
+                    saleRemainingQuantity > saleQuantity ||
                     ledgerClientTransactionId != saleEventId ||
                     ledgerBranchId != saleEventBranchId ||
                     ledgerOriginatingUid != saleEventClaimantUid ||
