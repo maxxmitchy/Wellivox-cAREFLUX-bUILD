@@ -4731,7 +4731,8 @@ interface PharmacyDao {
         if (recipientBatch.id != 0 || recipientBatch.inventoryItemId != recipientItem.id) throw IllegalArgumentException("Recipient batch identity mismatch")
         if (recipientBatch.branchId != recipientItem.branchId || recipientBatch.globalId != sourceBatch.globalId || recipientBatch.batchNumber != sourceBatch.batchNumber || recipientBatch.expiryDate != sourceBatch.expiryDate) throw IllegalArgumentException("Recipient batch does not preserve physical lineage")
         if (custody.firestoreListingId != listing.firestoreId || custody.sourceBranchId != listing.branchId || custody.recipientBranchId != listing.claimantBranchId || custody.inventoryBatchGlobalId != sourceBatch.globalId || custody.quantityReceived != qty || custody.quantityRemaining != qty) throw IllegalArgumentException("Custody lineage mismatch")
-        if (sourceLedger.referenceId != "RESCUE_HANDOFF:"+listing.firestoreId || recipientLedger.referenceId != sourceLedger.referenceId) throw IllegalArgumentException("Rescue ledger reference mismatch")
+        val rescueReferencePrefix = "RESCUE_HANDOFF:" + listing.firestoreId + ":"
+        if (sourceLedger.referenceId != rescueReferencePrefix + "SOURCE" || recipientLedger.referenceId != rescueReferencePrefix + "DESTINATION") throw IllegalArgumentException("Rescue ledger reference mismatch")
         if (sourceOutbox.branchId != listing.branchId || recipientOutbox.branchId != listing.claimantBranchId || sourceOutbox.payloadJson.isBlank() || recipientOutbox.payloadJson.isBlank()) throw IllegalArgumentException("Rescue outbox lineage mismatch")
         org.json.JSONObject(sourceOutbox.payloadJson); org.json.JSONObject(recipientOutbox.payloadJson)
 
