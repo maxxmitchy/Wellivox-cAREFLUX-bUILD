@@ -4743,15 +4743,11 @@ interface PharmacyDao {
         if (custody.rescueSaleUnitPrice != listing.sellingPrice || custody.rescueCommissionPercentage != listing.commissionPercentage) throw IllegalArgumentException("Custody settlement terms do not match Rescue listing")
         val rescueReferencePrefix = "RESCUE_HANDOFF:" + listing.firestoreId + ":"
         if (sourceLedger.referenceId != rescueReferencePrefix + "SOURCE" || recipientLedger.referenceId != rescueReferencePrefix + "DESTINATION") throw IllegalArgumentException("Rescue ledger reference mismatch")
-        if ((sourceOutbox == null) != (recipientOutbox == null)) throw IllegalArgumentException("Rescue inventory outboxes must be provided as a pair")
-        sourceOutbox?.let {
-            if (it.branchId != listing.branchId || it.payloadJson.isBlank()) throw IllegalArgumentException("Rescue source outbox lineage mismatch")
-            org.json.JSONObject(it.payloadJson)
-        }
-        recipientOutbox?.let {
-            if (it.branchId != listing.claimantBranchId || it.payloadJson.isBlank()) throw IllegalArgumentException("Rescue recipient outbox lineage mismatch")
-            org.json.JSONObject(it.payloadJson)
-        }
+        if (sourceOutbox == null || recipientOutbox == null) throw IllegalArgumentException("Rescue inventory outboxes are required")
+        if (sourceOutbox.branchId != listing.branchId || sourceOutbox.payloadJson.isBlank()) throw IllegalArgumentException("Rescue source outbox lineage mismatch")
+        org.json.JSONObject(sourceOutbox.payloadJson)
+        if (recipientOutbox.branchId != listing.claimantBranchId || recipientOutbox.payloadJson.isBlank()) throw IllegalArgumentException("Rescue recipient outbox lineage mismatch")
+        org.json.JSONObject(recipientOutbox.payloadJson)
         sourceBatchOutbox?.let { org.json.JSONObject(it.payloadJson) }
         recipientBatchOutbox?.let { org.json.JSONObject(it.payloadJson) }
 
@@ -4777,6 +4773,10 @@ interface PharmacyDao {
         }
         val effectiveRecipientItem = getInventoryItemByGlobalIdAndBranch(recipientItem.globalId, recipientItem.branchId)
             ?: throw IllegalStateException("Recipient inventory item could not be persisted")
+        val existingRecipientBatch = getBatchByBranchAndGlobalId(effectiveRecipientItem.branchId, sourceBatch.globalId)
+        if (existingRecipientBatch != null) {
+            throw IllegalStateException("Recipient Rescue batch lineage already exists")
+        }
         val newBatchId = insertInventoryBatch(
             recipientBatch.copy(
                 id = 0,
@@ -4832,9 +4832,8 @@ interface PharmacyDao {
         insertInventoryLedgerEntry(sourceLedger.copy(inventoryItemId = sourceItem.id, batchNumber = sourceBatch.batchNumber, branchId = listing.branchId, quantity = qty, timestamp = now))
         insertInventoryLedgerEntry(recipientLedger.copy(inventoryItemId = effectiveRecipientItem.id, batchNumber = recipientBatch.batchNumber, branchId = recipientItem.branchId, quantity = qty, timestamp = now))
         insertRescueCustody(custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now))
-        sourceOutbox?.let { insertOutboxRecord(it.copy(payloadJson = authoritativeSourcePayload)) }
-        recipientOutbox?.let {
-            insertOutboxRecord(it.copy(
+        insertOutboxRecord(sourceOutbox.copy(payloadJson = authoritativeSourcePayload))
+        insertOutboxRecord(recipientOutbox.copy(
                 entityId = effectiveRecipientItem.id.toString(),
                 payloadJson = authoritativeRecipientPayload
             ))
