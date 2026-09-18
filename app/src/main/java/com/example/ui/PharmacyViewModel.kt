@@ -7419,58 +7419,94 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun createRescueListing(inv: InventoryItem, qty: Int, price: Double, commPercentage: Double, durationDays: Int) {
         viewModelScope.launch {
             val deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
-            try {
-                val firestoreId = "rescue_" + System.currentTimeMillis() + "_" + (1000..9999).random()
+            val actorUid = getCurrentUserUid()
+            val branchId = getActiveBranchId()
+            val ownerDeviceId = deviceId
+            val now = System.currentTimeMillis()
 
+            try {
+                val validation = com.example.domain.rescue.RescueSecurityValidator.validateCreate(
+                    inventory = inv,
+                    actorUid = actorUid,
+                    ownerDeviceId = ownerDeviceId,
+                    quantity = qty,
+                    price = price,
+                    commissionPercentage = commPercentage,
+                    durationDays = durationDays,
+                    now = now
+                )
+                if (!validation.valid) {
+                    android.util.Log.w("PharmacyViewModel", "Rescue listing rejected: ${validation.failure}")
+                    return@launch
+                }
+                if (branchId.isBlank() || !isUserAuthorizedForBranch(branchId)) {
+                    android.util.Log.w("PharmacyViewModel", "Rescue listing rejected: missing or unauthorized branch.")
+                    return@launch
+                }
+
+                val firestoreId = "rescue_" + java.util.UUID.randomUUID().toString()
                 val lgaVal = getPharmacyLga()
                 val stateVal = getPharmacyState()
 
-                // 1. Insert local copy to Room immediately for instant responsiveness
-                repository.insertRescueListing(
-                    RescueListing(
-                        id = 0,
-                        firestoreId = firestoreId,
-                        productName = inv.name,
-                        batchNumber = inv.batchNumber,
-                        quantity = qty,
-                        expiryDate = inv.expiryDate,
-                        sellingPrice = price,
-                        commissionPercentage = commPercentage,
-                        rescueDurationDays = durationDays,
-                        ownerDeviceId = deviceId,
-                        ownerDeviceModel = deviceModel,
-                        listedAt = System.currentTimeMillis(),
-                        status = "Available",
-                        ownerLga = lgaVal,
-                        ownerState = stateVal
-                    )
-                )
-
-                // 2. Synchronize to Firestore
-                val listingData = mapOf(
+                // Remote write is the authoritative publication step. The local
+                // projection is only updated after the server accepts the listing.
+                val listingData = mapOf<String, Any?>(
                     "firestoreId" to firestoreId,
-                    "productName" to inv.name,
-                    "batchNumber" to inv.batchNumber,
+                    "productName" to inv.name.trim(),
+                    "batchNumber" to inv.batchNumber.trim(),
                     "quantity" to qty,
                     "expiryDate" to inv.expiryDate,
                     "sellingPrice" to price,
                     "commissionPercentage" to commPercentage,
                     "rescueDurationDays" to durationDays,
-                    "ownerDeviceId" to deviceId,
+                    "ownerDeviceId" to ownerDeviceId,
                     "ownerDeviceModel" to deviceModel,
-                    "listedAt" to System.currentTimeMillis(),
+                    "ownerUid" to actorUid,
+                    "branchId" to branchId,
+                    "listedAt" to now,
+                    "createdAt" to now,
                     "status" to "Available",
                     "acceptedByDeviceId" to "",
                     "acceptedByDeviceModel" to "",
                     "acceptedAt" to 0L,
-                    "soldAt" to 0L,
                     "profitShareAmount" to 0.0,
+                    "claimantUid" to "",
+                    "claimantBranchId" to "",
+                    "claimedAt" to 0L,
+                    "soldAt" to 0L,
                     "ownerLga" to lgaVal,
                     "ownerState" to stateVal
                 )
-                repository.upsertRemoteDocument("expiry_rescue_listings", firestoreId, listingData)
+
+                val remoteResult = repository.upsertRemoteDocument("expiry_rescue_listings", firestoreId, listingData)
+                if (remoteResult.isFailure) {
+                    android.util.Log.w(
+                        "PharmacyViewModel",
+                        "Rescue listing publication failed: ${remoteResult.exceptionOrNull()?.localizedMessage}"
+                    )
+                    return@launch
+                }
+
+                repository.insertRescueListing(
+                    RescueListing(
+                        firestoreId = firestoreId,
+                        productName = inv.name.trim(),
+                        batchNumber = inv.batchNumber.trim(),
+                        quantity = qty,
+                        expiryDate = inv.expiryDate,
+                        sellingPrice = price,
+                        commissionPercentage = commPercentage,
+                        rescueDurationDays = durationDays,
+                        ownerDeviceId = ownerDeviceId,
+                        ownerDeviceModel = deviceModel,
+                        listedAt = now,
+                        status = "Available",
+                        ownerLga = lgaVal,
+                        ownerState = stateVal
+                    )
+                )
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("PharmacyViewModel", "Rescue listing creation failed", e)
             }
         }
     }
@@ -7492,14 +7528,34 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun acceptRescueListing(listing: RescueListing, onFinished: (Boolean, String) -> Unit = { _, _ -> }) {
         viewModelScope.launch {
+            val actorUid = getCurrentUserUid()
+            val branchId = getActiveBranchId()
             val deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
-            if (listing.firestoreId.isEmpty()) {
-                onFinished(false, "Invalid listing document reference.")
-                return@launch
-            }
 
             try {
-                val result = repository.claimRescueListing(listing.firestoreId, deviceId, deviceModel)
+                if (branchId.isBlank() || !isUserAuthorizedForBranch(branchId)) {
+                    onFinished(false, "Your active branch is not authorized for Rescue.")
+                    return@launch
+                }
+
+                val validation = com.example.domain.rescue.RescueSecurityValidator.validateAccept(
+                    listing = listing,
+                    actorUid = actorUid,
+                    actorDeviceId = deviceId
+                )
+                if (!validation.valid) {
+                    onFinished(false, "Rescue claim rejected: ${validation.failure?.name?.lowercase()?.replace('_', ' ')}.")
+                    return@launch
+                }
+
+                val result = repository.claimRescueListing(
+                    listingId = listing.firestoreId,
+                    claimantUid = actorUid,
+                    claimantBranchId = branchId,
+                    deviceId = deviceId,
+                    deviceModel = deviceModel
+                )
+
                 result.fold(
                     onSuccess = { success ->
                         if (success) {
@@ -7514,26 +7570,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                     )
                                 )
                             }
-                            onFinished(true, "Rescue listing secured successfully!")
+                            onFinished(true, "Rescue listing secured successfully.")
                         } else {
-                            val matched = repository.getRescueListingByFirestoreId(listing.firestoreId)
-                            if (matched != null) {
-                                repository.insertRescueListing(
-                                    matched.copy(
-                                        status = "Claimed_Other"
-                                    )
-                                )
-                            }
-                            onFinished(false, "Transaction failed: This medicine listing was already claimed by another pharmacy.")
+                            onFinished(false, "This rescue opportunity is no longer available.")
                         }
                     },
                     onFailure = { e ->
-                        onFinished(false, "Network error: ${e.localizedMessage ?: "Could not verify claim status."}")
+                        android.util.Log.w("PharmacyViewModel", "Rescue claim failed", e)
+                        onFinished(false, "Could not secure this rescue opportunity.")
                     }
                 )
             } catch (e: Exception) {
-                e.printStackTrace()
-                onFinished(false, "Network error: ${e.localizedMessage ?: "Could not verify claim status."}")
+                android.util.Log.e("PharmacyViewModel", "Rescue claim failed", e)
+                onFinished(false, "Could not secure this rescue opportunity.")
             }
         }
     }
