@@ -4866,7 +4866,12 @@ interface PharmacyDao {
         val existingSourceItem = getInventoryItemById(sourceItem.id) ?: throw IllegalArgumentException("Source inventory item does not exist")
         val existingSourceBatch = getBatchByIdAndBranchDirect(sourceBatch.id, listing.branchId) ?: throw IllegalArgumentException("Source inventory batch does not exist")
         if (existingSourceItem.branchId != listing.branchId || existingSourceBatch.branchId != listing.branchId || existingSourceBatch.globalId != sourceBatch.globalId || existingSourceBatch.stockQuantity < qty) throw IllegalStateException("Source inventory changed before Rescue handoff")
-        if (getLedgerEntryByReferenceId(sourceLedger.referenceId) != null) throw IllegalStateException("Rescue handoff ledger exists without custody record")
+        if (getLedgerEntryByReferenceId(sourceLedger.referenceId) != null) {
+            throw IllegalStateException("Rescue source handoff ledger exists without custody record")
+        }
+        if (getLedgerEntryByReferenceId(recipientLedger.referenceId) != null) {
+            throw IllegalStateException("Rescue destination handoff ledger exists without custody record")
+        }
 
         val remainingSource = existingSourceBatch.stockQuantity - qty
         updateInventoryBatch(existingSourceBatch.copy(stockQuantity = remainingSource, status = if (remainingSource == 0) BatchStatus.DEPLETED else existingSourceBatch.status, version = existingSourceBatch.version + 1L, updatedAt = now))
@@ -4941,8 +4946,27 @@ interface PharmacyDao {
             }.toString()
         }
 
-        insertInventoryLedgerEntry(sourceLedger.copy(inventoryItemId = sourceItem.id, batchNumber = sourceBatch.batchNumber, branchId = listing.branchId, quantity = qty, timestamp = now))
-        insertInventoryLedgerEntry(recipientLedger.copy(inventoryItemId = effectiveRecipientItem.id, batchNumber = recipientBatch.batchNumber, branchId = recipientItem.branchId, quantity = qty, timestamp = now))
+        val insertedSourceLedger = insertInventoryLedgerEntry(
+            sourceLedger.copy(
+                inventoryItemId = sourceItem.id,
+                batchNumber = sourceBatch.batchNumber,
+                branchId = listing.branchId,
+                quantity = qty,
+                timestamp = now
+            )
+        )
+        require(insertedSourceLedger != -1L) { "Rescue source handoff ledger could not be recorded" }
+
+        val insertedRecipientLedger = insertInventoryLedgerEntry(
+            recipientLedger.copy(
+                inventoryItemId = effectiveRecipientItem.id,
+                batchNumber = recipientBatch.batchNumber,
+                branchId = recipientItem.branchId,
+                quantity = qty,
+                timestamp = now
+            )
+        )
+        require(insertedRecipientLedger != -1L) { "Rescue destination handoff ledger could not be recorded" }
         insertRescueCustody(custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now))
         insertOutboxRecord(sourceOutbox.copy(payloadJson = authoritativeSourcePayload))
         insertOutboxRecord(recipientOutbox.copy(
