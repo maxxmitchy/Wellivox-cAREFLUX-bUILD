@@ -105,12 +105,13 @@ class RescueHandoffStateTest {
             listingClaimantUid = "claimant",
             listingClaimantBranchId = "branch-destination",
             listingStatus = "In custody",
-            listingQuantity = 4L,
+            listingQuantity = 2L,
             saleEventExists = true,
             saleEventListingId = "listing-sale",
             saleEventClaimantUid = "claimant",
             saleEventBranchId = "branch-destination",
-            saleEventQuantity = 2L
+            saleEventQuantity = 2L,
+            saleEventRemainingQuantity = 2L
         )
         assertTrue(
             RescueSaleReplayRules.isComplete(
@@ -131,7 +132,8 @@ class RescueHandoffStateTest {
             saleEventListingId = "different-listing",
             saleEventClaimantUid = "claimant",
             saleEventBranchId = "branch-destination",
-            saleEventQuantity = 2L
+            saleEventQuantity = 2L,
+            saleEventRemainingQuantity = 2L
         )
         assertFalse(
             RescueSaleReplayRules.isComplete(
