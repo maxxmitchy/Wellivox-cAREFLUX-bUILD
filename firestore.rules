@@ -844,7 +844,14 @@ service cloud.firestore {
         existsAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)) &&
         getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.listingId == request.resource.data.listingId &&
         getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.saleRevenue == request.resource.data.grossSaleRevenue &&
-        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.rescuerShare == request.resource.data.rescuerShare;
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.rescuerShare == request.resource.data.rescuerShare &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.claimantUid != request.resource.data.ownerUid &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.branchId == getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.claimantBranchId &&
+        existsAfter(/databases/$(database)/documents/medication_sales/$(request.resource.data.saleEventId)) &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(request.resource.data.saleEventId)).data.clientTransactionId == request.resource.data.saleEventId &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(request.resource.data.saleEventId)).data.branchId == getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.branchId &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(request.resource.data.saleEventId)).data.quantitySold == getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.quantity &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(request.resource.data.saleEventId)).data.salePrice == getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.saleRevenue;
       allow update, delete: if false;
     }
 
