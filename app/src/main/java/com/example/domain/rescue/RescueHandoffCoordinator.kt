@@ -129,7 +129,7 @@ class RescueHandoffCoordinator(
             totalValue = sourceBatch.costPrice * listing.quantity,
             debitAccount = "IN_TRANSIT:$transferId",
             creditAccount = "INVENTORY:${listing.branchId}",
-            referenceId = referenceId,
+            referenceId = sourceReferenceId,
             actorName = actorUid,
             notes = "Rescue handoff to branch $recipientBranchId",
             timestamp = now,
@@ -146,15 +146,22 @@ class RescueHandoffCoordinator(
             totalValue = sourceBatch.costPrice * listing.quantity,
             debitAccount = "INVENTORY:$recipientBranchId",
             creditAccount = "IN_TRANSIT:$transferId",
-            referenceId = referenceId,
+            referenceId = destinationReferenceId,
             actorName = actorUid,
             notes = "Rescue handoff received from branch ${listing.branchId}",
             timestamp = now,
             branchId = recipientBranchId
         )
 
-        val sourcePayload = inventoryPayload(sourceItem, listing.branchId)
-        val recipientPayload = inventoryPayload(recipientItem, recipientBranchId)
+        val sourcePostStock = repository.getBatchesForItemAndBranchDirect(sourceItem.id, listing.branchId)
+            .filter { it.status == BatchStatus.ACTIVE }
+            .sumOf { it.stockQuantity } - listing.quantity
+        val recipientPostStock = repository.getBatchesForItemAndBranchDirect(recipientItem.id, recipientBranchId)
+            .filter { it.status == BatchStatus.ACTIVE }
+            .sumOf { it.stockQuantity } + listing.quantity
+        require(sourcePostStock >= 0) { "Source post-handoff stock would be negative" }
+        val sourcePayload = inventoryPayload(sourceItem.copy(stockQuantity = sourcePostStock), listing.branchId)
+        val recipientPayload = inventoryPayload(recipientItem.copy(stockQuantity = recipientPostStock), recipientBranchId)
 
         val sourceOutbox = SyncOutboxRecord(
             branchId = listing.branchId,
