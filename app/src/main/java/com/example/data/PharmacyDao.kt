@@ -1836,9 +1836,15 @@ interface PharmacyDao {
           AND entityType = 'SALE'
           AND operationType = 'SALE_SYNC'
           AND clientTransactionId = :saleTransactionId
+          AND payloadJson LIKE '%' || :listingId || '%'
+          AND payloadJson LIKE '%' || :claimantUid || '%'
+          AND payloadJson LIKE '%' || :claimantBranchId || '%'
     """)
     suspend fun acknowledgeRescueSaleCanonicalOutbox(
         saleTransactionId: String,
+        listingId: String,
+        claimantUid: String,
+        claimantBranchId: String,
         syncedAt: Long
     ): Int
 
