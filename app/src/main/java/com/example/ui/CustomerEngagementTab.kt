@@ -599,8 +599,16 @@ fun CustomerEngagementTab(
         val opp = selectedOpportunity!!
 
         var templateText by remember(opp) { mutableStateOf(opp.defaultTemplate) }
-        // Dynamic Channel: Supported channels are "SMS" and "WhatsApp"
-        var selectedChannel by remember { mutableStateOf(opp.recommendedChannel) }
+        // Prefer the recommended channel only when at least one selected opportunity patient is eligible.
+        var selectedChannel by remember {
+            mutableStateOf(
+                when {
+                    opp.affectedCustomers.any { verifyChannelConsent(it, opp.recommendedChannel) } -> opp.recommendedChannel
+                    opp.affectedCustomers.any { verifyChannelConsent(it, "WhatsApp") } -> "WhatsApp"
+                    else -> "SMS"
+                }
+            )
+        }
 
         // Managed patient selection
         var includedCustomerIds by remember(opp) {
@@ -710,7 +718,7 @@ fun CustomerEngagementTab(
                         ) {
                             listOf("SMS", "WhatsApp").forEach { channel ->
                                 val isSelected = selectedChannel == channel
-                                val isChannelSupported = channel == "SMS" // In existing CAREflux model, only SMS has explicit customer consent mechanism
+                                val isChannelSupported = opp.affectedCustomers.any { verifyChannelConsent(it, channel) }
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
@@ -727,7 +735,7 @@ fun CustomerEngagementTab(
                                             color = if (isSelected) TealPrimary else SlateBorderLight,
                                             shape = RoundedCornerShape(8.dp)
                                         )
-                                        .clickable { selectedChannel = channel }
+                                        .clickable(enabled = isChannelSupported) { selectedChannel = channel }
                                         .padding(vertical = 6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -779,6 +787,9 @@ fun CustomerEngagementTab(
 
                     // Target Audience & Eligibility / Consent Table
                     val selectedTargetCount = opp.affectedCustomers.count { includedCustomerIds[it.id] ?: true }
+                    val eligibleTargetCount = opp.affectedCustomers.count {
+                        (includedCustomerIds[it.id] ?: true) && verifyChannelConsent(it, selectedChannel)
+                    }
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
@@ -947,12 +958,17 @@ fun CustomerEngagementTab(
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                             shape = RoundedCornerShape(8.dp),
-                            enabled = selectedTargetCount > 0,
+                            enabled = eligibleTargetCount > 0,
                             modifier = Modifier.height(36.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Icon(Icons.Filled.Assignment, null, modifier = Modifier.size(12.dp), tint = Color.Black)
-                                Text("Stage for Review", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (eligibleTargetCount == selectedTargetCount) "Stage for Review" else "Stage $eligibleTargetCount Eligible",
+                                    color = Color.Black,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }
@@ -1814,17 +1830,14 @@ fun stageOpportunityForReview(
  *
  * Semantics in CAREflux:
  * - "SMS": Authorized if customer.consentSmsRefills is true.
- * - "WhatsApp": In the existing CAREflux architecture, WhatsApp has no separate database consent column
- *   and generic fields like `consentPrescriptionTracking` or generic `consentChannel` string values
- *   (e.g. "Care Plan Sign-up" or "Verbal Consent") do not establish truthful WhatsApp authorization.
- *   Fails closed (returns false) to prevent unauthorized automated WhatsApp transmission until explicit
- *   WhatsApp consent authorization is established in the model.
+ * - "WhatsApp": Authorized only when the patient's explicit `consentWhatsApp` field is true.
+ *   Legacy patients default to false and must be explicitly opted in.
  * - Unknown or unsupported channels: Returns false (fail closed).
  */
 fun verifyChannelConsent(customer: Customer, channel: String): Boolean {
     return when (channel) {
         "SMS" -> customer.consentSmsRefills
-        "WhatsApp" -> false // Fails closed: no explicit WhatsApp consent mechanism exists in current Customer model
+        "WhatsApp" -> customer.consentWhatsApp
         else -> false
     }
 }
