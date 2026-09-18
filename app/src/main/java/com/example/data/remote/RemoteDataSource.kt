@@ -44,6 +44,14 @@ interface RemoteDataSource {
 
     // Compound / Domain Remote Operations
     suspend fun claimRescueListing(listingId: String, claimantUid: String, claimantBranchId: String, deviceId: String, deviceModel: String): Result<Boolean>\n    suspend fun recordRescueSale(listingId: String, saleTransactionId: String, claimantUid: String, claimantBranchId: String, quantity: Int): Result<Boolean>
+        listingId: String,
+        transferId: String,
+        claimantUid: String,
+        claimantBranchId: String,
+        sourceBatchGlobalId: String,
+        destinationBranchId: String,
+        quantity: Int
+    ): Result<Boolean>
     suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean): Result<Unit> = Result.success(Unit)
     suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean, branchId: String?): Result<Unit> = updateStaffCredentials(staffUid, staffEmail, newRole, isApproved)
     suspend fun joinBranch(uid: String, email: String, displayName: String, phoneNumber: String, branchCode: String, deviceId: String, deviceModel: String, requestedRole: String = "Pharmacist"): Result<Pair<String, String>>
