@@ -95,6 +95,35 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.sourceBatchGlobalId == request.resource.data.rescueHandoffSourceBatchGlobalId;
     }
 
+    function isRescueHandoffSourceBatchUpdate(targetBranchId) {
+      return isRescueHandoffSourceUpdate(targetBranchId) &&
+        resource.data.entityType == 'INVENTORY_BATCH' &&
+        request.resource.data.entityType == resource.data.entityType &&
+        resource.data.globalId == request.resource.data.rescueHandoffSourceBatchGlobalId &&
+        request.resource.data.globalId == resource.data.globalId &&
+        request.resource.data.inventoryItemId == getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.sourceInventoryItemId &&
+        request.resource.data.branchId == targetBranchId &&
+        request.resource.data.stockQuantity == resource.data.stockQuantity -
+          getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity;
+    }
+
+    function isRescueHandoffDestinationBatchMutation() {
+      return isApprovedStaff() &&
+        getBranchId() != null &&
+        request.resource.data.entityType == 'INVENTORY_BATCH' &&
+        request.resource.data.branchId == getBranchId() &&
+        request.resource.data.rescueHandoffTransferId != null &&
+        existsAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)) &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.claimantUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationBranchId == getBranchId() &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.transferId == request.resource.data.rescueHandoffTransferId &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationInventoryItemId == request.resource.data.inventoryItemId &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.sourceBatchGlobalId == request.resource.data.globalId &&
+        request.resource.data.rescueHandoffListingId == getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.listingId &&
+        request.resource.data.stockQuantity == getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity &&
+        request.resource.data.status == 'ACTIVE';
+    }
+
     // ============================================================
     // 1. PHARMACIST PROFILES
     // ============================================================
@@ -522,26 +551,48 @@ service cloud.firestore {
 
     match /branch_inventory/{docId} {
       allow read: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
-      allow create: if isAuth() && (isAdmin() || (getBranchId() != null && request.resource.data.branchId == getBranchId()));
+      allow create: if isAuth() && (
+        isAdmin() ||
+        (
+          getBranchId() != null &&
+          request.resource.data.branchId == getBranchId() &&
+          (
+            !('rescueHandoffTransferId' in request.resource.data) ||
+            isRescueHandoffDestinationBatchMutation()
+          )
+        )
+      );
       allow update: if isAuth() && (
         isAdmin() ||
         (
           getBranchId() != null &&
           resource.data.branchId == getBranchId() &&
           request.resource.data.branchId == resource.data.branchId &&
-          (!('rescueHandoffTransferId' in request.resource.data) ||
-           !existsAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)) ||
-           (
-             getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationBranchId == request.resource.data.branchId &&
-             request.resource.data.stockQuantity == resource.data.stockQuantity +
-               getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity
-           ))
+          (
+            !('rescueHandoffTransferId' in request.resource.data) ||
+            (
+              request.resource.data.entityType != 'INVENTORY_BATCH' &&
+              existsAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)) &&
+              getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationBranchId == request.resource.data.branchId &&
+              request.resource.data.stockQuantity == resource.data.stockQuantity +
+                getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity
+            ) ||
+            (
+              request.resource.data.entityType == 'INVENTORY_BATCH' &&
+              isRescueHandoffDestinationBatchMutation()
+            )
+          )
         ) ||
         (
           request.resource.data.branchId == resource.data.branchId &&
           isRescueHandoffSourceUpdate(resource.data.branchId) &&
+          request.resource.data.entityType != 'INVENTORY_BATCH' &&
           request.resource.data.stockQuantity == resource.data.stockQuantity -
             getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity
+        ) ||
+        (
+          request.resource.data.branchId == resource.data.branchId &&
+          isRescueHandoffSourceBatchUpdate(resource.data.branchId)
         )
       );
       allow delete: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
