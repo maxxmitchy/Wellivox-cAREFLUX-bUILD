@@ -4715,7 +4715,8 @@ interface PharmacyDao {
         recipientItem: InventoryItem, recipientBatch: InventoryBatch, custody: RescueCustody,
         sourceLedger: InventoryLedgerEntry, recipientLedger: InventoryLedgerEntry,
         sourceOutbox: com.example.data.sync.SyncOutboxRecord,
-        recipientOutbox: com.example.data.sync.SyncOutboxRecord
+        recipientOutbox: com.example.data.sync.SyncOutboxRecord,
+        handoffConfirmationOutbox: com.example.data.sync.SyncOutboxRecord? = null
     ): RescueCustody {
         val now = System.currentTimeMillis()
         val qty = listing.quantity
@@ -4799,6 +4800,7 @@ interface PharmacyDao {
             entityId = effectiveRecipientItem.id.toString(),
             payloadJson = authoritativeRecipientPayload
         ))
+        handoffConfirmationOutbox?.let { insertOutboxRecord(it) }
         return custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now)
     }
 
