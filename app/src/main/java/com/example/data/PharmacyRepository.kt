@@ -282,6 +282,23 @@ class PharmacyRepository(
     )
 
 
+    suspend fun recordRescueHandoffAtomic(
+        listingId: String,
+        transferId: String,
+        claimantUid: String,
+        claimantBranchId: String,
+        sourceBranchId: String,
+        sourceInventoryItemId: Int,
+        sourceBatchGlobalId: String,
+        destinationBranchId: String,
+        destinationInventoryItemId: Int,
+        quantity: Int
+    ): Result<Boolean> = remoteDataSource.recordRescueHandoffAtomic(
+        listingId, transferId, claimantUid, claimantBranchId, sourceBranchId,
+        sourceInventoryItemId, sourceBatchGlobalId, destinationBranchId,
+        destinationInventoryItemId, quantity
+    )
+
     suspend fun updateStaffCredentials(
         staffUid: String,
         staffEmail: String?,
