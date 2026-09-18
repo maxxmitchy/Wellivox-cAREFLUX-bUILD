@@ -7560,6 +7560,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             listing.quantity
                         )
                         if (remote.isSuccess && remote.getOrNull() == true) {
+                            repository.pharmacyDao.getOutboxRecordByClientTxId(result.transferId)?.let { outbox ->
+                                repository.pharmacyDao.updateOutboxRecord(
+                                    outbox.copy(
+                                        status = "SYNCED",
+                                        lastAttemptAt = System.currentTimeMillis(),
+                                        errorMessage = null
+                                    )
+                                )
+                            }
                             repository.insertRescueListing(
                                 listing.copy(status = "In custody")
                             )
@@ -7580,6 +7589,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             custody.quantityReceived
                         )
                         if (remote.isSuccess && remote.getOrNull() == true) {
+                            repository.pharmacyDao.getOutboxRecordByClientTxId(custody.clientTransactionId)?.let { outbox ->
+                                repository.pharmacyDao.updateOutboxRecord(
+                                    outbox.copy(
+                                        status = "SYNCED",
+                                        lastAttemptAt = System.currentTimeMillis(),
+                                        errorMessage = null
+                                    )
+                                )
+                            }
                             repository.insertRescueListing(listing.copy(status = "In custody"))
                             onFinished(true, "Stock is already in custody.")
                         } else {
