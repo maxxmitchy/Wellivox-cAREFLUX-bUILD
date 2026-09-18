@@ -35,6 +35,7 @@ class PharmacyRepository(
 
     suspend fun getPharmacistBranchId(uid: String): String? = remoteDataSource.getPharmacistBranchId(uid)
     suspend fun getPharmacistRole(uid: String): String? = remoteDataSource.getPharmacistRole(uid)
+    suspend fun getPharmacistIsSystemAdmin(uid: String): Boolean = remoteDataSource.getPharmacistIsSystemAdmin(uid)
 
     fun observePharmacist(uid: String): Flow<Map<String, Any>?> = remoteDataSource.observePharmacist(uid)
     fun observeBranchSettings(branchId: String): Flow<Map<String, Any>?> = remoteDataSource.observeBranchSettings(branchId)
@@ -261,7 +262,6 @@ class PharmacyRepository(
         val remoteResult = remoteDataSource.updateStaffCredentials(staffUid, staffEmail, newRole, isApproved, branchId)
         if (remoteResult.isSuccess) {
             val localUser = pharmacyDao.getUserByGlobalId(staffUid)
-                ?: if (!staffEmail.isNullOrBlank()) pharmacyDao.getUserByPhone(staffEmail) else null
             if (localUser != null) {
                 val updatedUser = localUser.copy(
                     role = newRole,
@@ -391,7 +391,6 @@ class PharmacyRepository(
         val remoteResult = remoteDataSource.appointManager(cleanBranchId, branchName, pharmacistUid, pharmacistName, pharmacistEmail)
         if (remoteResult.isSuccess) {
             val localUser = pharmacyDao.getUserByGlobalId(pharmacistUid)
-                ?: if (pharmacistEmail.isNotBlank()) pharmacyDao.getUserByPhone(pharmacistEmail) else null
             if (localUser != null) {
                 pharmacyDao.updateUser(localUser.copy(role = "Branch Manager", isActive = true, updatedAt = System.currentTimeMillis()))
                 ensureUserBranchAccess(localUser.id, cleanBranchId, isPrimary = false)
@@ -972,32 +971,19 @@ class PharmacyRepository(
 
     suspend fun isUserAuthorizedForBranch(userGlobalId: String, branchId: String): Boolean {
         if (userGlobalId.isBlank() || branchId.isBlank()) return false
+        if (getPharmacistIsSystemAdmin(userGlobalId)) return true
         val user = pharmacyDao.getUserByGlobalId(userGlobalId) ?: return false
         if (!user.isActive) return false
-        val role = user.role
-        if (role.equals("Admin", ignoreCase = true) ||
-            role.equals("SuperAdmin", ignoreCase = true) ||
-            role.equals("SUPER_ADMIN", ignoreCase = true) ||
-            role.equals("ADMIN", ignoreCase = true)
-        ) {
-            return true
-        }
         val access = pharmacyDao.getUserBranchAccessForBranch(user.id, branchId)
         return access != null
     }
 
     suspend fun isUserAuthorizedForBranchAdmin(userGlobalId: String, branchId: String): Boolean {
         if (userGlobalId.isBlank() || branchId.isBlank()) return false
+        if (getPharmacistIsSystemAdmin(userGlobalId)) return true
         val user = pharmacyDao.getUserByGlobalId(userGlobalId) ?: return false
         if (!user.isActive) return false
         val role = user.role
-        if (role.equals("Admin", ignoreCase = true) ||
-            role.equals("SuperAdmin", ignoreCase = true) ||
-            role.equals("SUPER_ADMIN", ignoreCase = true) ||
-            role.equals("ADMIN", ignoreCase = true)
-        ) {
-            return true
-        }
         val access = pharmacyDao.getUserBranchAccessForBranch(user.id, branchId) ?: return false
         return role.equals("Branch Manager", ignoreCase = true) ||
                role.equals("BRANCH_MANAGER", ignoreCase = true)

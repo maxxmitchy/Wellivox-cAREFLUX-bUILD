@@ -464,6 +464,7 @@ open class FakeDeviceRemoteDataSource : RemoteDataSource {
     override fun getCurrentUserEmail(): String? = null
     override suspend fun getPharmacistBranchId(uid: String): String? = userBranches[uid]
     override suspend fun getPharmacistRole(uid: String): String? = userRoles[uid] ?: "Pharmacist"
+    override suspend fun getPharmacistIsSystemAdmin(uid: String): Boolean = false
 
     override fun observePharmacist(uid: String): Flow<Map<String, Any>?> = emptyFlow()
     override fun observeBranchSettings(branchId: String): Flow<Map<String, Any>?> = emptyFlow()

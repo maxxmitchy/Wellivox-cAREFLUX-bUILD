@@ -70,11 +70,10 @@ fun OperationsWorkspace(
     val isBranchAssigned = !currentBranchId.isNullOrBlank()
     val activeStaffName = currentPharmacistName?.takeIf { it.isNotBlank() } ?: "Duty Pharmacist"
     val currentUserId = remember { viewModel.getCurrentUserUid() }
-    val isManager = (currentPharmacistRole ?: "").let { role ->
+    val isSystemAdmin by viewModel.isSystemAdmin.collectAsStateWithLifecycle()
+    val isManager = isSystemAdmin || (currentPharmacistRole ?: "").let { role ->
         role.contains("manager", ignoreCase = true) ||
-        role.contains("owner", ignoreCase = true) ||
-        role.contains("super", ignoreCase = true) ||
-        role.contains("admin", ignoreCase = true)
+        role.contains("owner", ignoreCase = true)
     }
 
     // Branch-scoped authoritative cold-chain state from local SharedPreferences:

@@ -29,7 +29,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AdminAuditLog
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
-import com.example.data.remote.FirestoreRemoteDataSourceImpl
 import java.text.SimpleDateFormat
 import java.util.*
 import android.content.ClipData
@@ -41,6 +40,51 @@ import androidx.compose.ui.text.font.FontFamily
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
+    val isSystemAdmin by viewModel.isSystemAdmin.collectAsStateWithLifecycle()
+    if (!isSystemAdmin) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "Access Denied",
+                        tint = WarningRed,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "Access Restricted",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "You do not have System Administrator authority to access the Control Room.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+        return
+    }
+
     val auditLogs by viewModel.adminAuditLogs.collectAsStateWithLifecycle()
     val allBranches by viewModel.allBranches.collectAsStateWithLifecycle()
     val directoryState by viewModel.pharmacyDirectoryState.collectAsStateWithLifecycle()
@@ -53,10 +97,10 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
     var localPharmacistRoleOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var localPharmacistBranchOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
-    var selectedSubTab by remember { mutableStateOf(0) } // 0 = Nodes, 1 = Pharmacies, 2 = LGA Analytics, 3 = Audit Trail, 4 = NDPA Compliance
-    var pharmacistsList by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
-    var deviceConfigsList by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
-    var isLoadingNodes by remember { mutableStateOf(true) }
+    var selectedSubTab by remember { mutableStateOf(0) }
+    val pharmacistsList by viewModel.allPharmacists.collectAsStateWithLifecycle()
+    val deviceConfigsList by viewModel.deviceConfigs.collectAsStateWithLifecycle()
+    val isLoadingNodes = false
 
     // Global LGA/Disease Analytics States from ViewModel
     val globalCustomersForAnalytics by viewModel.globalAnalyticsCustomers.collectAsStateWithLifecycle()
@@ -119,62 +163,11 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
 
     val scope = rememberCoroutineScope()
     val authRepository = remember { com.example.data.auth.AuthRepository() }
-    val remoteDataSource = remember { com.example.data.remote.FirestoreRemoteDataSourceImpl() }
     val currentAuthUser = remember { authRepository.getCurrentUser() }
     val currentDeviceId = viewModel.deviceId
     val isCurrentSuspended by viewModel.isSuspended.collectAsStateWithLifecycle()
     val isCurrentAiContentEnabled by viewModel.isAiContentEnabled.collectAsStateWithLifecycle()
     val isCurrentCarefluxAiEnabled by viewModel.isCarefluxAiEnabled.collectAsStateWithLifecycle()
-
-    // 1. Fetch dynamic nodes list from RemoteDataSource
-    LaunchedEffect(Unit) {
-        scope.launch {
-            remoteDataSource.observeAllPharmacists().collect { list ->
-                pharmacistsList = list
-            }
-        }
-        scope.launch {
-            remoteDataSource.observeDeviceConfigs().collect { list ->
-                deviceConfigsList = list
-                isLoadingNodes = false
-            }
-        }
-    }
-
-    // 2. Specific single-document fallback listeners
-    LaunchedEffect(currentAuthUser, currentDeviceId) {
-        if (currentAuthUser != null) {
-            scope.launch {
-                remoteDataSource.observePharmacist(currentAuthUser.uid).collect { profileData ->
-                    if (profileData != null) {
-                        val currentList = pharmacistsList.toMutableList()
-                        val idx = currentList.indexOfFirst { it["id"] == profileData["id"] || it["uid"] == currentAuthUser.uid }
-                        if (idx >= 0) {
-                            currentList[idx] = profileData
-                        } else {
-                            currentList.add(profileData)
-                        }
-                        pharmacistsList = currentList
-                    }
-                }
-            }
-            scope.launch {
-                remoteDataSource.observeDeviceConfig(currentDeviceId).collect { nodeData ->
-                    if (nodeData != null) {
-                        val currentList = deviceConfigsList.toMutableList()
-                        val idx = currentList.indexOfFirst { it["id"] == nodeData["id"] || it["deviceId"] == currentDeviceId }
-                        if (idx >= 0) {
-                            currentList[idx] = nodeData
-                        } else {
-                            currentList.add(nodeData)
-                        }
-                        deviceConfigsList = currentList
-                        isLoadingNodes = false
-                    }
-                }
-            }
-        }
-    }
 
     LaunchedEffect(selectedNodeForDetail) {
         val node = selectedNodeForDetail
@@ -233,40 +226,28 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                 nodeDetailError = null
                 isLoadingNodeDetail = true
                 try {
-                    val remote = FirestoreRemoteDataSourceImpl()
-                    val custRes = remote.getDocumentsWhereEquals("customers", "syncedFromDevice", nodeId)
-                    if (custRes.isSuccess) {
-                        syncedCustomers = custRes.getOrDefault(emptyList()).map { d ->
-                            val map = d.toMutableMap()
-                            map["id"] = map["id"]?.toString() ?: ""
-                            map
-                        }
-                    } else {
-                        nodeDetailError = custRes.exceptionOrNull()?.localizedMessage ?: "Failed to retrieve node customer records"
+                    val (custs, meds, ints) = viewModel.getNodeSyncedData(nodeId)
+                    syncedCustomers = custs.map { d ->
+                        val map = d.toMutableMap()
+                        map["id"] = map["id"]?.toString() ?: ""
+                        map
                     }
-                    val medRes = remote.getDocumentsWhereEquals("customer_medications", "syncedFromDevice", nodeId)
-                    if (medRes.isSuccess) {
-                        syncedMeds = medRes.getOrDefault(emptyList()).map { d ->
-                            val map = d.toMutableMap()
-                            map["id"] = map["id"]?.toString() ?: ""
-                            map["customerId"] = map["customerId"]?.toString() ?: ""
-                            map
-                        }
+                    syncedMeds = meds.map { d ->
+                        val map = d.toMutableMap()
+                        map["id"] = map["id"]?.toString() ?: ""
+                        map["customerId"] = map["customerId"]?.toString() ?: ""
+                        map
                     }
-                    val intRes = remote.getDocumentsWhereEquals("interventions", "syncedFromDevice", nodeId)
-                    if (intRes.isSuccess) {
-                        syncedInterventions = intRes.getOrDefault(emptyList()).map { d ->
-                            val map = d.toMutableMap()
-                            map["id"] = map["id"]?.toString() ?: ""
-                            map["customerId"] = map["customerId"]?.toString() ?: ""
-                            map
-                        }
+                    syncedInterventions = ints.map { d ->
+                        val map = d.toMutableMap()
+                        map["id"] = map["id"]?.toString() ?: ""
+                        map["customerId"] = map["customerId"]?.toString() ?: ""
+                        map
                     }
                     isLoadingNodeDetail = false
                 } catch (e: Exception) {
                     isLoadingNodeDetail = false
                     nodeDetailError = e.localizedMessage ?: "Failed to connect to node data service"
-                    e.printStackTrace()
                 }
             }
         }
@@ -363,36 +344,6 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
             }
         }
 
-        // 3. Robust Fallback: Always guarantee that the caller's active device (this simulated node) appears in directory
-        val hasCurrent = mergedList.any { 
-            val id = it["id"] as? String ?: ""
-            val uid = it["ownerUid"] as? String ?: ""
-            id == currentDeviceId || (currentAuthUser != null && uid == currentAuthUser.uid)
-        }
-        if (!hasCurrent) {
-            val nodeMap = mutableMapOf<String, Any>()
-            nodeMap["id"] = currentDeviceId
-            
-            var modelName = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
-            modelName = modelName.replace("google", "Google")
-                .replace("Google Google", "Google")
-                .trim()
-            if (modelName.isBlank() || modelName.equals("unknown unknown", ignoreCase = true)) {
-                modelName = "Simulated Android Device (CPU Node)"
-            }
-            
-            nodeMap["deviceModel"] = modelName
-            nodeMap["ownerEmail"] = currentAuthUser?.email ?: ""
-            nodeMap["ownerName"] = currentAuthUser?.displayName?.takeIf { it.isNotBlank() } ?: "System Administrator"
-            nodeMap["ownerUid"] = currentAuthUser?.uid ?: ""
-            nodeMap["lastActive"] = System.currentTimeMillis()
-            nodeMap["isSuspended"] = localIsSuspendedOverrides[currentDeviceId] ?: isCurrentSuspended
-            nodeMap["aiContentEnabled"] = isCurrentAiContentEnabled
-            nodeMap["carefluxAiEnabled"] = localCarefluxAiOverrides[currentDeviceId] ?: isCurrentCarefluxAiEnabled
-            nodeMap["isRegisteredUser"] = true
-            mergedList.add(nodeMap)
-        }
-        
         mergedList
     }
 

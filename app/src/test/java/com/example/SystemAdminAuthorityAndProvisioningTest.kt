@@ -328,6 +328,7 @@ class ProfileControllableRemoteDataSource : RemoteDataSource {
     override fun getCurrentUserEmail(): String? = null
     override suspend fun getPharmacistBranchId(uid: String): String? = null
     override suspend fun getPharmacistRole(uid: String): String? = "Pharmacist"
+    override suspend fun getPharmacistIsSystemAdmin(uid: String): Boolean = profileFlow.value?.get("isSystemAdmin") as? Boolean ?: false
     override fun observeBranchSettings(branchId: String) = kotlinx.coroutines.flow.emptyFlow<Map<String, Any>?>()
     override fun observeStaffMembers(branchId: String) = kotlinx.coroutines.flow.emptyFlow<List<Map<String, Any>>>()
     override fun observeBranchInventory(branchId: String) = kotlinx.coroutines.flow.emptyFlow<List<Map<String, Any>>>()

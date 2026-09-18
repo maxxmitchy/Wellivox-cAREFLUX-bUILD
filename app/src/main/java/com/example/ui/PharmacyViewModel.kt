@@ -803,6 +803,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     private val _registeredNodes = kotlinx.coroutines.flow.MutableStateFlow<List<Map<String, Any>>>(emptyList())
     val registeredNodes: StateFlow<List<Map<String, Any>>> = _registeredNodes.asStateFlow()
+    val allPharmacists: StateFlow<List<Map<String, Any>>> = _registeredNodes.asStateFlow()
+
+    private val _allDeviceConfigs = kotlinx.coroutines.flow.MutableStateFlow<List<Map<String, Any>>>(emptyList())
+    val deviceConfigs: StateFlow<List<Map<String, Any>>> = _allDeviceConfigs.asStateFlow()
 
     private val _keyRequests = kotlinx.coroutines.flow.MutableStateFlow<List<Map<String, Any>>>(emptyList())
     val keyRequests: StateFlow<List<Map<String, Any>>> = _keyRequests.asStateFlow()
@@ -1048,10 +1052,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
 
         if (authUser != null) {
-            println("DEBUG_TEST: init calling handleUserAuthenticated with uid=${authUser.uid}")
             handleUserAuthenticated(authUser)
-        } else {
-            println("DEBUG_TEST: init authUser is NULL")
         }
 
         val startupUid = getCurrentUserUid()
@@ -1152,6 +1153,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 .catch { e -> android.util.Log.w("PharmacyViewModel", "observeAllPharmacists failed: ${e.localizedMessage}") }
                 .collect { list ->
                     _registeredNodes.value = list
+                }
+        }
+
+        viewModelScope.launch {
+            repository.observeDeviceConfigs()
+                .catch { e -> android.util.Log.w("PharmacyViewModel", "observeDeviceConfigs failed: ${e.localizedMessage}") }
+                .collect { list ->
+                    _allDeviceConfigs.value = list
                 }
         }
 
@@ -8457,80 +8466,30 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 }
                             }
                         } else {
-                        _isSystemAdmin.value = false
-                        _isProfileLoading.value = false
-                        val devId = deviceId
-                        val deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
-                        val userEmail = user.email.orEmpty()
-
-                        if (userEmail.isNotBlank()) {
-                            viewModelScope.launch {
-                                try {
-                                    val existingRes = repository.getRemoteDocumentsWhereEquals("registered_pharmacists", "email", userEmail)
-                                    val existingDoc = existingRes.getOrNull()?.firstOrNull()
-                                    val existingRole = existingDoc?.get("role") as? String ?: "Pharmacist"
-                                    val existingSysAdmin = existingDoc?.get("isSystemAdmin") as? Boolean ?: false
-                                    val existingBranchId = existingDoc?.get("branchId") as? String ?: ""
-                                    val existingBranchName = existingDoc?.get("branchName") as? String ?: ""
-                                    val existingApproved = existingDoc?.get("isApproved") as? Boolean ?: true
-
-                                    val defaultMap = hashMapOf<String, Any?>(
-                                        "uid" to user.uid,
-                                        "email" to userEmail,
-                                        "displayName" to (user.displayName ?: userEmail.substringBefore("@") ?: "Staff Pharmacist"),
-                                        "deviceId" to devId,
-                                        "deviceModel" to deviceModel,
-                                        "phoneNumber" to "+2348000000000",
-                                        "registeredAt" to System.currentTimeMillis(),
-                                        "lastLoginAt" to System.currentTimeMillis(),
-                                        "branchId" to existingBranchId,
-                                        "branchName" to existingBranchName,
-                                        "role" to existingRole,
-                                        "isApproved" to existingApproved
-                                    )
-
-                                    val localUser = repository.getOrCreateLocalUser(
-                                        globalId = user.uid,
-                                        fullName = user.displayName ?: userEmail.substringBefore("@") ?: "Staff Pharmacist",
-                                        phoneNumber = "+2348000000000",
-                                        role = existingRole
-                                    )
-                                    if (existingBranchId.isNotBlank()) {
-                                        repository.ensureUserBranchAccess(
-                                            userId = localUser.id,
-                                            branchId = existingBranchId,
-                                            isPrimary = true
-                                        )
-                                    }
-                                    startObservingAuthorizedBranches()
-
-                                    _currentPharmacistRole.value = existingRole
-                                    if (existingBranchId.isNotBlank()) {
-                                        _currentPharmacistBranchId.value = existingBranchId
-                                        _currentPharmacistBranchName.value = existingBranchName
-                                    }
-                                    repository.upsertRemoteDocument("registered_pharmacists", user.uid, defaultMap)
-
-                                    // Register active device & FCM token binding
-                                    try {
-                                        deviceRepository.handleUserAuthenticated(user.uid, existingRole, existingBranchId)
-                                    } catch (e: Exception) {
-                                        // Fail-safe
-                                    }
-                                } catch (e: Exception) {
-                                    // Fail-safe
-                                }
-                            }
+                            _isSystemAdmin.value = false
+                            _isProfileLoading.value = false
+                            _currentPharmacistRole.value = "Inactive"
+                            fallbackToUnconfiguredBranch("Pharmacist profile document not found")
                         }
-                    }
-                    } catch (t: Throwable) {
-                        println("DEBUG_TEST: collect error: ${t.stackTraceToString()}")
+                    } catch (e: Exception) {
+                        android.util.Log.w("PharmacyViewModel", "Error processing pharmacist profile snapshot: ${e.localizedMessage}")
                     }
                 }
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.w("PharmacyViewModel", "Error in handleUserAuthenticated: ${e.localizedMessage}")
         }
+    }
+
+    suspend fun getNodeSyncedData(nodeId: String): Triple<List<Map<String, Any>>, List<Map<String, Any>>, List<Map<String, Any>>> {
+        val custRes = repository.getRemoteDocumentsWhereEquals("customers", "syncedFromDevice", nodeId)
+        val medRes = repository.getRemoteDocumentsWhereEquals("customer_medications", "syncedFromDevice", nodeId)
+        val intRes = repository.getRemoteDocumentsWhereEquals("interventions", "syncedFromDevice", nodeId)
+        return Triple(
+            custRes.getOrDefault(emptyList()),
+            medRes.getOrDefault(emptyList()),
+            intRes.getOrDefault(emptyList())
+        )
     }
 
     private fun setupBranchRealtimeSync(userBranchId: String) {

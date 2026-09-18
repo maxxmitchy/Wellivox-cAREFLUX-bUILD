@@ -72,6 +72,7 @@ class Gate3OfflineTransactionCertificationTest {
         override fun getCurrentUserEmail(): String? = "pharmacist@careflux.com"
         override suspend fun getPharmacistBranchId(uid: String): String? = currentBranchId
         override suspend fun getPharmacistRole(uid: String): String? = currentRole
+        override suspend fun getPharmacistIsSystemAdmin(uid: String): Boolean = false
 
         override fun observePharmacist(uid: String): Flow<Map<String, Any>?> = emptyFlow()
         override fun observeBranchSettings(branchId: String): Flow<Map<String, Any>?> = emptyFlow()

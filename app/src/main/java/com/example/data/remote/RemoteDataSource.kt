@@ -10,6 +10,7 @@ interface RemoteDataSource {
 
     suspend fun getPharmacistBranchId(uid: String): String?
     suspend fun getPharmacistRole(uid: String): String?
+    suspend fun getPharmacistIsSystemAdmin(uid: String): Boolean
 
     // Real-time flow streams
     fun observePharmacist(uid: String): Flow<Map<String, Any>?>

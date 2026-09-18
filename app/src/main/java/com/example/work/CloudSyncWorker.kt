@@ -58,22 +58,9 @@ class CloudSyncWorker(
                 }
             }
 
-            val userRole = if (currentUserUid != null) {
-                repository.getPharmacistRole(currentUserUid)
-                    ?: try {
-                        applicationContext.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
-                            .getString("cached_role", null)?.takeIf { it.isNotBlank() }
-                    } catch (e: Exception) {
-                        null
-                    }
-            } else null
-
-            val isSystemAdmin = userRole != null && (
-                userRole.equals("Admin", ignoreCase = true) ||
-                userRole.equals("SuperAdmin", ignoreCase = true) ||
-                userRole.equals("SystemAdmin", ignoreCase = true) ||
-                userRole.equals("System Administrator", ignoreCase = true)
-            )
+            val isSystemAdmin = if (currentUserUid != null) {
+                repository.getPharmacistIsSystemAdmin(currentUserUid)
+            } else false
 
             val devicePrefs = try {
                 applicationContext.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)

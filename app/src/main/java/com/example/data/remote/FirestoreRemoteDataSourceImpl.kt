@@ -43,6 +43,16 @@ class FirestoreRemoteDataSourceImpl(
         }
     }
 
+    override suspend fun getPharmacistIsSystemAdmin(uid: String): Boolean {
+        if (uid.isBlank()) return false
+        return try {
+            val doc = firestore.collection("registered_pharmacists").document(uid).get().await()
+            doc.getBoolean("isSystemAdmin") ?: false
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     override fun observePharmacist(uid: String): Flow<Map<String, Any>?> = callbackFlow {
         val fs = firestore
         if (fs == null) {
@@ -706,25 +716,10 @@ class FirestoreRemoteDataSourceImpl(
                     firestore.collection("registered_pharmacists").document(staffUid)
                         .set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
                 }
-                val snap = firestore.collection("registered_pharmacists").whereEqualTo("uid", staffUid).get().await()
-                for (doc in snap.documents) {
-                    val docBranch = (doc.data?.get("activeBranchId") as? String) ?: (doc.data?.get("branchId") as? String)
-                    if (branchId.isNullOrBlank() || docBranch == branchId) {
-                        doc.reference.set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
-                    }
-                }
-            }
-            if (!staffEmail.isNullOrBlank()) {
-                val snap = firestore.collection("registered_pharmacists").whereEqualTo("email", staffEmail).get().await()
-                for (doc in snap.documents) {
-                    val docBranch = (doc.data?.get("activeBranchId") as? String) ?: (doc.data?.get("branchId") as? String)
-                    if (!branchId.isNullOrBlank()) {
-                        doc.reference.collection("branch_access").document(branchId)
-                            .set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
-                    }
-                    if (branchId.isNullOrBlank() || docBranch == branchId) {
-                        doc.reference.set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
-                    }
+                if (!branchId.isNullOrBlank()) {
+                    firestore.collection("registered_pharmacists").document(staffUid)
+                        .collection("branch_access").document(branchId)
+                        .set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
                 }
             }
             Result.success(Unit)
