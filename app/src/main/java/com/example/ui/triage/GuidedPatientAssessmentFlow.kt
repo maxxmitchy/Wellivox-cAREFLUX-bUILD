@@ -481,12 +481,20 @@ private fun PatientAndProtocolSelectionStep(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Badge, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Patient Identification",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = TealTertiary
-                        )
+                        Column {
+                            Text(
+                                text = "PATIENT CONTEXT",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SlateTextMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Patient Identification",
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TealTertiary
+                            )
+                        }
                     }
                     TextButton(
                         onClick = { onToggleNewCustomerMode(!isNewCustomerMode) },
@@ -641,12 +649,20 @@ private fun PatientAndProtocolSelectionStep(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Hearing, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Presenting Complaint / Chief Symptoms *",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TealTertiary
-                    )
+                    Column {
+                        Text(
+                            text = "CLINICAL INPUT",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SlateTextMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Presenting Complaint / Chief Symptoms *",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TealTertiary
+                        )
+                    }
                 }
 
                 OutlinedTextField(
