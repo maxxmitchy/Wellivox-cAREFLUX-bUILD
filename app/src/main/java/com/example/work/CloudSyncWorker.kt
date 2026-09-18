@@ -442,11 +442,11 @@ class CloudSyncWorker(
                         val loyaltyPoints = (doc["loyaltyPoints"] as? Number)?.toInt() ?: 0
                         val refillStreak = (doc["refillStreak"] as? Number)?.toInt() ?: 0
                         val dateAdded = (doc["dateAdded"] as? Number)?.toLong() ?: syncTime
-                        val age = (doc["age"] as? Number)?.toInt() ?: 30
-                        val gender = doc["gender"] as? String ?: "Male"
-                        val state = doc["state"] as? String ?: "Lagos"
-                        val lga = doc["lga"] as? String ?: "Ikeja"
-                        val city = doc["city"] as? String ?: "Ikeja"
+                        val age = (doc["age"] as? Number)?.toInt() ?: 0
+                        val gender = doc["gender"] as? String ?: ""
+                        val state = doc["state"] as? String ?: ""
+                        val lga = doc["lga"] as? String ?: ""
+                        val city = doc["city"] as? String ?: ""
                         val consentPrescriptionTracking = doc["consentPrescriptionTracking"] as? Boolean ?: true
                         val consentSmsRefills = doc["consentSmsRefills"] as? Boolean ?: false
                         val consentCloudSync = doc["consentCloudSync"] as? Boolean ?: false

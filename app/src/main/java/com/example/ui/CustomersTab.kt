@@ -2766,11 +2766,11 @@ fun AddCustomerDialog(
 
     var isExpanded by remember { mutableStateOf(false) }
     var isNdpaExpanded by remember { mutableStateOf(false) }
-    var ageStr by remember { mutableStateOf("30") }
-    var gender by remember { mutableStateOf("Male") }
-    var stateField by remember { mutableStateOf("Lagos") }
-    var lgaField by remember { mutableStateOf("Ikeja") }
-    var cityField by remember { mutableStateOf("Ikeja") }
+    var ageStr by remember { mutableStateOf("") }
+    var gender by remember { mutableStateOf("") }
+    var stateField by remember { mutableStateOf("") }
+    var lgaField by remember { mutableStateOf("") }
+    var cityField by remember { mutableStateOf("") }
 
     // NDPA States
     var consentPrescriptionTracking by remember { mutableStateOf(true) }
@@ -2785,11 +2785,11 @@ fun AddCustomerDialog(
                       phone.isNotBlank() ||
                       email.isNotBlank() ||
                       notes.isNotBlank() ||
-                      ageStr != "30" ||
-                      gender != "Male" ||
-                      stateField != "Lagos" ||
-                      lgaField != "Ikeja" ||
-                      cityField != "Ikeja" ||
+                      ageStr.isNotBlank() ||
+                      gender.isNotBlank() ||
+                      stateField.isNotBlank() ||
+                      lgaField.isNotBlank() ||
+                      cityField.isNotBlank() ||
                       !consentPrescriptionTracking ||
                       consentSmsRefills ||
                       consentCloudSync ||
@@ -3098,7 +3098,7 @@ fun AddCustomerDialog(
                 if (name.isBlank() || phone.isBlank()) {
                     isError = true
                 } else {
-                    val ageNum = ageStr.toIntOrNull() ?: 30
+                    val ageNum = ageStr.toIntOrNull() ?: 0
                     onConfirm(
                         name, phone, email, notes, ageNum, gender, stateField, lgaField, cityField,
                         consentPrescriptionTracking, consentSmsRefills, consentCloudSync, consentChannel

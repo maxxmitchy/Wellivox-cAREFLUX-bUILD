@@ -7572,11 +7572,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
                 // Double record medication sale for demographics analytics with correct attribution
                 val deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
-                val patientAge = customer?.age ?: 30
-                val patientGen = customer?.gender ?: "Male"
-                val patientSt = customer?.state ?: "Lagos"
-                val patientLgaName = customer?.lga ?: "Ikeja"
-                val patientCityVal = customer?.city ?: "Ikeja"
+                val patientAge = customer?.age ?: 0
+                val patientGen = customer?.gender ?: ""
+                val patientSt = customer?.state ?: ""
+                val patientLgaName = customer?.lga ?: ""
+                val patientCityVal = customer?.city ?: ""
 
                 val rescueActiveBranchId = _currentPharmacistBranchId.value ?: ""
                 val rescueDateSold = System.currentTimeMillis()
@@ -8651,11 +8651,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             val loyaltyPoints = (data["loyaltyPoints"] as? Number)?.toInt() ?: 0
                             val refillStreak = (data["refillStreak"] as? Number)?.toInt() ?: 0
                             val dateAdded = (data["dateAdded"] as? Number)?.toLong() ?: 0L
-                            val age = (data["age"] as? Number)?.toInt() ?: 30
-                            val gender = data["gender"] as? String ?: "Male"
-                            val state = data["state"] as? String ?: "Lagos"
-                            val lga = data["lga"] as? String ?: "Ikeja"
-                            val city = data["city"] as? String ?: "Ikeja"
+                            val age = (data["age"] as? Number)?.toInt() ?: 0
+                            val gender = data["gender"] as? String ?: ""
+                            val state = data["state"] as? String ?: ""
+                            val lga = data["lga"] as? String ?: ""
+                            val city = data["city"] as? String ?: ""
 
                             com.example.data.Customer(
                                 id = id,
@@ -9009,11 +9009,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             val qty = (data["quantitySold"] as? Number)?.toInt() ?: 0
                             val dSold = (data["dateSold"] as? Number)?.toLong() ?: System.currentTimeMillis()
                             val node = data["pharmacyNode"] as? String ?: ""
-                            val age = (data["patientAge"] as? Number)?.toInt() ?: 30
-                            val genGender = data["patientGender"] as? String ?: "Male"
-                            val st = data["patientState"] as? String ?: "Lagos"
-                            val lgaName = data["patientLga"] as? String ?: "Ikeja"
-                            val city = data["patientCity"] as? String ?: "Ikeja"
+                            val age = (data["patientAge"] as? Number)?.toInt() ?: 0
+                            val genGender = data["patientGender"] as? String ?: ""
+                            val st = data["patientState"] as? String ?: ""
+                            val lgaName = data["patientLga"] as? String ?: ""
+                            val city = data["patientCity"] as? String ?: ""
                             val price = (data["salePrice"] as? Number)?.toDouble() ?: 0.0
                             val batchNum = data["batchNumber"] as? String ?: ""
 

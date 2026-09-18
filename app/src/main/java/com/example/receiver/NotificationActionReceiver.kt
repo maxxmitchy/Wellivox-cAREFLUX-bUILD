@@ -64,13 +64,13 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                val isSystemAdmin = if (userUid.isNotBlank()) repository.getPharmacistIsSystemAdmin(userUid) else false
                 when (action) {
                     ACTION_CLAIM_TASK -> {
                         val task = repository.getOperationTaskById(taskId.toInt())
                         // Only claim if task exists and is not already completed
                         if (task != null && !task.isCompleted) {
-                            val isUserAdmin = userRole.equals("Admin", ignoreCase = true) || userRole.equals("SuperAdmin", ignoreCase = true)
-                            if (task.branchId != branchId && !isUserAdmin) {
+                            if (task.branchId != branchId && !isSystemAdmin) {
                                 android.util.Log.e("NotificationActionReceiver", "Cross-branch authorization breach attempt: User in branch $branchId tried claiming task belonging to branch ${task.branchId}. Failing closed.")
                                 return@launch
                             }
@@ -118,9 +118,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         }
                     }
                     ACTION_QUARANTINE_TASK -> {
-                        val isAuthorized = userRole.equals("Pharmacist", ignoreCase = true) ||
-                                userRole.equals("Admin", ignoreCase = true) ||
-                                userRole.equals("SuperAdmin", ignoreCase = true) ||
+                        val isAuthorized = isSystemAdmin ||
+                                userRole.equals("Pharmacist", ignoreCase = true) ||
+                                userRole.equals("Branch Manager", ignoreCase = true) ||
                                 userRole.equals("Manager", ignoreCase = true)
 
                         if (!isAuthorized) {
@@ -137,8 +137,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         val task = repository.getOperationTaskById(taskId.toInt())
                         // Do not overwrite verification metadata if already completed
                         if (task != null && !task.isCompleted) {
-                            val isUserAdmin = userRole.equals("Admin", ignoreCase = true) || userRole.equals("SuperAdmin", ignoreCase = true)
-                            if (task.branchId.isBlank() || (task.branchId != branchId && !isUserAdmin)) {
+                            if (task.branchId.isBlank() || (task.branchId != branchId && !isSystemAdmin)) {
                                 android.util.Log.e("NotificationActionReceiver", "Cross-branch authorization breach attempt: User in branch $branchId tried quarantining task belonging to branch ${task.branchId}. Failing closed.")
                                 return@launch
                             }

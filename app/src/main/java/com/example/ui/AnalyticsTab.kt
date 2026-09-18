@@ -1378,14 +1378,17 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val ages = filteredSales.map { it.patientAge }
+                            val recordedAges = ages.filter { it > 0 }
+                            val unrecordedCount = ages.count { it <= 0 }
                             val categories = listOf(
-                                "0–12 Child" to ages.count { it in 0..12 },
-                                "13–19 Teen" to ages.count { it in 13..19 },
-                                "20–35 Youth" to ages.count { it in 20..35 },
-                                "36–50 Adult" to ages.count { it in 36..50 },
-                                "51–65 Senior" to ages.count { it in 51..65 },
-                                "65+ Geriatric" to ages.count { it > 65 }
-                            )
+                                "1–12 Child" to recordedAges.count { it in 1..12 },
+                                "13–19 Teen" to recordedAges.count { it in 13..19 },
+                                "20–35 Youth" to recordedAges.count { it in 20..35 },
+                                "36–50 Adult" to recordedAges.count { it in 36..50 },
+                                "51–65 Senior" to recordedAges.count { it in 51..65 },
+                                "65+ Geriatric" to recordedAges.count { it > 65 },
+                                "Unspecified" to unrecordedCount
+                            ).filter { it.second > 0 || it.first != "Unspecified" }
                             val maxAgeCount = categories.maxOfOrNull { it.second } ?: 1
                             categories.forEach { (label, count) ->
                                 val pct = if (maxAgeCount > 0) count.toFloat() / maxAgeCount else 0.0f
@@ -1511,7 +1514,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("State Distribution Heat Map", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
-                            val groupedState = filteredSales.groupBy { it.patientState }
+                            val groupedState = filteredSales.groupBy { it.patientState.ifBlank { "Unspecified State" } }
                                 .mapValues { entry -> entry.value.sumOf { it.quantitySold } }
                                 .toList()
                                 .sortedByDescending { it.second }
@@ -1545,7 +1548,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
 
                             Spacer(modifier = Modifier.height(6.dp))
                             Text("City Level Distribution", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
-                            val groupedCity = filteredSales.groupBy { it.patientCity }
+                            val groupedCity = filteredSales.groupBy { it.patientCity.ifBlank { "Unspecified City" } }
                                 .mapValues { entry -> entry.value.sumOf { it.quantitySold } }
                                 .toList()
                                 .sortedByDescending { it.second }

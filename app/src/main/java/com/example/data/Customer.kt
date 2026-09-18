@@ -26,11 +26,11 @@ data class Customer(
     val dateAdded: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val lastInteractionAt: Long = System.currentTimeMillis(),
-    val age: Int = 30,
-    val gender: String = "Male",   // Male, Female, Other
-    val state: String = "Lagos",   // e.g., Lagos, Abuja, Rivers
-    val lga: String = "Ikeja",     // Local Government Area
-    val city: String = "Ikeja",
+    val age: Int = 0,
+    val gender: String = "",   // Male, Female, Other, or empty if unrecorded
+    val state: String = "",    // e.g., Lagos, Abuja, Rivers
+    val lga: String = "",      // Local Government Area
+    val city: String = "",
     
     // NDPA Compliance & Consent Fields
     val consentPrescriptionTracking: Boolean = true,

@@ -20,11 +20,11 @@ data class MedicationSale(
     val quantitySold: Int,
     val dateSold: Long = System.currentTimeMillis(),
     val pharmacyNode: String = "",         // Name or ID of device node
-    val patientAge: Int = 30,
-    val patientGender: String = "Male",    // Male, Female, Other
-    val patientState: String = "Lagos",    // Location fields
-    val patientLga: String = "Ikeja",
-    val patientCity: String = "Ikeja",
+    val patientAge: Int = 0,
+    val patientGender: String = "",        // Male, Female, Other, or empty if unrecorded
+    val patientState: String = "",         // Location fields
+    val patientLga: String = "",
+    val patientCity: String = "",
     val salePrice: Double = 0.0,
     val batchNumber: String = "",
     val clientTransactionId: String = "",

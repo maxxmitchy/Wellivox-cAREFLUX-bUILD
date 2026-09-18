@@ -89,6 +89,60 @@ class SystemAdminAuthorityAndProvisioningTest {
     }
 
     @Test
+    fun testMaduemeziachineduEmailWithRoleStringsCannotConferSystemAdmin() = runBlocking {
+        val uid = "legacy_user_maduemeziachinedu"
+        AuthRepository.setTestCurrentUser(
+            AuthUser(
+                uid = uid,
+                email = "maduemeziachinedu6@gmail.com",
+                displayName = "Chinedu User",
+                isEmailVerified = true
+            )
+        )
+
+        val viewModel = PharmacyViewModel(app)
+        ShadowLooper.idleMainLooper()
+
+        // Profile has legacy role "SuperAdmin" or "Admin", but isSystemAdmin == false
+        testRemote.profileFlow.value = mapOf(
+            "uid" to uid,
+            "email" to "maduemeziachinedu6@gmail.com",
+            "displayName" to "Chinedu User",
+            "role" to "SuperAdmin",
+            "isSystemAdmin" to false,
+            "branchId" to "B_MAIN",
+            "isApproved" to true,
+            "isSuspended" to false
+        )
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(
+            "Role string 'SuperAdmin' on maduemeziachinedu6 must NOT confer System Admin if isSystemAdmin is false",
+            viewModel.isCurrentUserSystemAdmin()
+        )
+        assertFalse(viewModel.isSystemAdmin.value)
+
+        // Test with role "Admin"
+        testRemote.profileFlow.value = mapOf(
+            "uid" to uid,
+            "email" to "maduemeziachinedu6@gmail.com",
+            "displayName" to "Chinedu User",
+            "role" to "Admin",
+            "isSystemAdmin" to false,
+            "branchId" to "B_MAIN",
+            "isApproved" to true,
+            "isSuspended" to false
+        )
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(
+            "Role string 'Admin' on maduemeziachinedu6 must NOT confer System Admin if isSystemAdmin is false",
+            viewModel.isCurrentUserSystemAdmin()
+        )
+        assertFalse(viewModel.isSystemAdmin.value)
+    }
+
+    @Test
     fun testSystemAdminCannotBePersistedOrSpoofedViaSharedPreferences() = runBlocking {
         // Attempt to spoof system admin privilege by inserting cached flag into SharedPreferences
         val prefs = app.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
