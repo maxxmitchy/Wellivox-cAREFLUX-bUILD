@@ -195,6 +195,20 @@ class CloudSyncWorker(
                             emptyMap<String, Any?>()
                         }
 
+                        // Rescue handoff confirmation is the sole remote authority for the physical movement.
+                        // Any generic Rescue-derived inventory writes must never race it or overwrite its
+                        // authoritative transaction with a stale local snapshot.
+                        val rescueTransferId = payloadMap["rescueHandoffTransferId"] as? String
+                        val isRescueDerivedInventoryWrite =
+                            rescueTransferId != null &&
+                                rescueTransferId.isNotBlank() &&
+                                (inProgressRecord.entityType == "INVENTORY" || inProgressRecord.entityType == "INVENTORY_BATCH") &&
+                                inProgressRecord.operationType == "UPSERT"
+                        if (isRescueDerivedInventoryWrite) {
+                            uploadResult = kotlin.Result.failure(
+                                IllegalStateException("Rescue-derived inventory writes are not independently syncable; atomic handoff owns cloud inventory state.")
+                            )
+                        } else
                         if (inProgressRecord.operationType == "DELETE") {
                             val targetCollection = when (inProgressRecord.entityType) {
                                 "CUSTOMER" -> "branch_customers"
