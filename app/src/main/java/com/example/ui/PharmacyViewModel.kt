@@ -7725,6 +7725,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     actorUid = actorUid,
                     sourceBranchId = sourceBranchId
                 )
+                if (remote.isSuccess && remote.getOrNull() == true) {
+                    repository.getOutboxRecordByClientTxId(settlementId)?.let { queued ->
+                        repository.updateOutboxRecord(
+                            queued.copy(
+                                status = "SYNCED",
+                                lastAttemptAt = System.currentTimeMillis(),
+                                errorMessage = null
+                            )
+                        )
+                    }
+                }
                 onFinished(
                     remote.isSuccess && remote.getOrNull() == true,
                     if (remote.isSuccess && remote.getOrNull() == true)
