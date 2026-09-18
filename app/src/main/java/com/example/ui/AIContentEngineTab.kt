@@ -45,6 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -205,7 +207,9 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
             style = CarefluxTheme.typography.taskStatus,
             color = CarefluxTheme.colors.onSurfaceVariant,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 2.dp)
+            modifier = Modifier
+                .padding(horizontal = 2.dp)
+                .semantics { heading() }
         )
 
         if (activeSubTab == "carousel") {
