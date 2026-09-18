@@ -51,6 +51,7 @@ import java.util.*
 @Composable
 fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
     val listings by viewModel.rescueListings.collectAsStateWithLifecycle()
+    val rescueCustody by viewModel.activeRescueCustody.collectAsStateWithLifecycle()
     val inventory by viewModel.inventoryItems.collectAsStateWithLifecycle()
     val customers by viewModel.customers.collectAsStateWithLifecycle()
     val medicationSales by viewModel.medicationSales.collectAsStateWithLifecycle()
@@ -374,11 +375,10 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
             }
 
             1 -> {
-                val rescuedItems = listings.filter {
-                    it.acceptedByDeviceId == currentDeviceId &&
-                        it.status == "Accepted" &&
-                        it.quantity > 0
+                val pendingClaims = listings.filter {
+                    it.claimantUid == viewModel.getCurrentUserUid() && it.status == "Accepted" && it.quantity > 0
                 }
+                val custodyItems = rescueCustody.filter { it.quantityRemaining > 0 && it.status == "IN_CUSTODY" }
 
                 Column(
                     modifier = Modifier.fillMaxSize(),
@@ -387,17 +387,17 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     RescueSectionHeader(
                         eyebrow = "MY STOCK",
                         title = "Rescued stock",
-                        subtitle = "Stock currently held in your pharmacy for resale.",
+                        subtitle = "Accepted claims become sellable stock only after physical receipt.",
                         actionLabel = "Find stock",
                         onAction = { selectedSection = 0 }
                     )
 
-                    if (rescuedItems.isEmpty()) {
+                    if (pendingClaims.isEmpty() && custodyItems.isEmpty()) {
                         RescueEmptyState(
                             modifier = Modifier.weight(1f),
                             icon = Icons.Filled.Inventory2,
                             title = "Your custody is empty",
-                            message = "When you accept a rescue opportunity, it will appear here with the quantity and sale details you need.",
+                            message = "Claimed stock appears here until you receive it. Received stock then moves into custody for sale.",
                             actionLabel = "Browse opportunities",
                             onAction = { selectedSection = 0 }
                         )
@@ -407,15 +407,35 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(bottom = 12.dp)
                         ) {
-                            items(rescuedItems) { item ->
-                                RescuedStockRow(
-                                    item = item,
-                                    onSell = {
-                                        listingToSell = item
-                                        quantityToSellString = "1"
-                                        selectedCustomerForRescueSale = null
-                                    }
-                                )
+                            if (pendingClaims.isNotEmpty()) {
+                                item {
+                                    Text("AWAITING HANDOFF", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                items(pendingClaims) { claim ->
+                                    RescueClaimRow(
+                                        listing = claim,
+                                        onReceive = {
+                                            viewModel.receiveRescueStock(claim) { _, msg ->
+                                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                            if (custodyItems.isNotEmpty()) {
+                                item {
+                                    Text("IN CUSTODY", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                items(custodyItems) { custody ->
+                                    RescuedStockRow(
+                                        item = custody,
+                                        onSell = {
+                                            listingToSell = listings.firstOrNull { it.firestoreId == custody.firestoreListingId }
+                                            quantityToSellString = "1"
+                                            selectedCustomerForRescueSale = null
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1978,7 +1998,30 @@ private fun RescueOpportunityRow(
 }
 
 @Composable
-private fun RescuedStockRow(item: RescueListing, onSell: () -> Unit) {
+private fun RescueClaimRow(listing: RescueListing, onReceive: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(11.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.11f))
+    ) {
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(listing.productName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text("${listing.quantity} units • batch ${listing.batchNumber}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Awaiting physical handoff", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Button(onClick = onReceive, modifier = Modifier.heightIn(min = 44.dp), shape = RoundedCornerShape(9.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
+                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp)) {
+                Text("Receive", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RescuedStockRow(item: com.example.data.RescueCustody, onSell: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(11.dp),
@@ -1989,12 +2032,12 @@ private fun RescuedStockRow(item: RescueListing, onSell: () -> Unit) {
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(item.productName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "Custody " + item.quantity + " units • " + formatRescuePrice(item.sellingPrice) + " per unit",
+                    "Custody " + item.quantityRemaining + " units • batch " + item.batchNumber,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    "Owner: " + item.ownerDeviceModel.ifBlank { "Network pharmacy" },
+                    "Source: " + item.sourceBranchId + " • received " + SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(item.receivedAt)),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2017,7 +2060,7 @@ private fun RescueOfferRow(offer: RescueListing, onRetract: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }
     val statusLabel = when (offer.status) {
         "Available" -> "Active"
-        "Accepted" -> "In custody"
+        "Accepted" -> "Awaiting handoff"
         "Sold" -> "Sold"
         "Expired" -> "Expired"
         else -> offer.status
@@ -2038,7 +2081,7 @@ private fun RescueOfferRow(offer: RescueListing, onRetract: () -> Unit) {
                 )
                 if (offer.status == "Accepted") {
                     Text(
-                        "Held by " + offer.acceptedByDeviceModel.ifBlank { "reseller node" },
+                        "Claimed by " + offer.acceptedByDeviceModel.ifBlank { "reseller node" },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
