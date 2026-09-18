@@ -328,10 +328,7 @@ fun BulkTransferTabContent(
     var isDropdownExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
-    // Multi-item transfer state: Map of Item ID to Pair(Item, Quantity)
     val selectedTransfers = remember { mutableStateMapOf<Int, Pair<InventoryItem, Int>>() }
-
-    // Quick select reasons
     val quickReasons = listOf(
         "Expiring Stock Redistribution",
         "Overstock Rebalancing",
@@ -339,163 +336,142 @@ fun BulkTransferTabContent(
         "Inventory Restocking"
     )
 
-    // Filtered inventory based on search query and availability of stock
     val filteredInventory = remember(inventory, searchQuery) {
         inventory.filter { item ->
             item.stockQuantity > 0 &&
-            (item.name.contains(searchQuery, ignoreCase = true) ||
-             item.brand.contains(searchQuery, ignoreCase = true) ||
-             item.dosage.contains(searchQuery, ignoreCase = true))
+                (item.name.contains(searchQuery, ignoreCase = true) ||
+                 item.brand.contains(searchQuery, ignoreCase = true) ||
+                 item.dosage.contains(searchQuery, ignoreCase = true))
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 120.dp)
-    ) {
-        // Step 1: Destination and Reason Configuration
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = TealSurface),
-                border = BorderStroke(1.dp, SlateBorderLight),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = "1. Configuration Details",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = TealPrimary
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)
+        ) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = TealSurface),
+                    border = BorderStroke(1.dp, SlateBorderLight),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("1. Configure Transfer", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = TealPrimary)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            "Choose the receiving branch and explain why the stock is moving.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SlateTextMedium
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                    // Destination Branch Dropdown Selector
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        OutlinedCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { isDropdownExpanded = !isDropdownExpanded },
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, SlateBorderLight)
-                        ) {
-                            Row(
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                                    .clickable { isDropdownExpanded = !isDropdownExpanded },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, SlateBorderLight)
                             ) {
-                                Column {
-                                    Text(
-                                        text = "Destination Branch",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SlateTextMedium,
-                                        fontSize = 10.sp
-                                    )
-                                    Text(
-                                        text = if (selectedBranchName.isBlank()) "Select Destination Branch..." else selectedBranchName,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (selectedBranchName.isBlank()) FontWeight.Normal else FontWeight.Bold,
-                                        color = if (selectedBranchName.isBlank()) SlateTextMedium else MaterialTheme.colorScheme.onSurface
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Destination branch", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            if (selectedBranchName.isBlank()) "Select a destination branch" else selectedBranchName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (selectedBranchName.isBlank()) FontWeight.Normal else FontWeight.SemiBold,
+                                            color = if (selectedBranchName.isBlank()) SlateTextMedium else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = if (isDropdownExpanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
+                                        contentDescription = "Choose destination branch",
+                                        tint = SlateTextMedium
                                     )
                                 }
-                                Icon(
-                                    imageVector = if (isDropdownExpanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
-                                    contentDescription = null,
-                                    tint = SlateTextMedium
-                                )
                             }
-                        }
 
-                        DropdownMenu(
-                            expanded = isDropdownExpanded,
-                            onDismissRequest = { isDropdownExpanded = false },
-                            modifier = Modifier.fillMaxWidth(0.85f)
-                        ) {
-                            if (destinationBranches.isEmpty()) {
-                                DropdownMenuItem(
-                                    text = { Text("No other branches registered", style = MaterialTheme.typography.bodyMedium) },
-                                    onClick = { isDropdownExpanded = false }
-                                )
-                            } else {
-                                destinationBranches.forEach { branch ->
-                                    val bId = branch["id"] as? String ?: ""
-                                    val bName = branch["name"] as? String ?: "Unnamed Branch"
-                                    val bLoc = branch["location"] as? String ?: ""
+                            DropdownMenu(
+                                expanded = isDropdownExpanded,
+                                onDismissRequest = { isDropdownExpanded = false },
+                                modifier = Modifier.fillMaxWidth(0.88f)
+                            ) {
+                                if (destinationBranches.isEmpty()) {
                                     DropdownMenuItem(
-                                        text = {
-                                            Column {
-                                                Text(bName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-                                                if (bLoc.isNotBlank()) {
-                                                    Text(bLoc, style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
-                                                }
-                                            }
-                                        },
-                                        onClick = {
-                                            selectedBranchId = bId
-                                            selectedBranchName = bName
-                                            isDropdownExpanded = false
-                                        }
+                                        text = { Text("No other branches registered") },
+                                        onClick = { isDropdownExpanded = false }
                                     )
+                                } else {
+                                    destinationBranches.forEach { branch ->
+                                        val bId = branch["id"] as? String ?: ""
+                                        val bName = branch["name"] as? String ?: "Unnamed Branch"
+                                        val bLoc = branch["location"] as? String ?: ""
+                                        DropdownMenuItem(
+                                            text = {
+                                                Column {
+                                                    Text(bName, fontWeight = FontWeight.SemiBold)
+                                                    if (bLoc.isNotBlank()) Text(bLoc, style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+                                                }
+                                            },
+                                            onClick = {
+                                                selectedBranchId = bId
+                                                selectedBranchName = bName
+                                                isDropdownExpanded = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Reason Field
-                    OutlinedTextField(
-                        value = transferReason,
-                        onValueChange = { transferReason = it },
-                        label = { Text("Transfer Authorization Reason", fontSize = 12.sp) },
-                        placeholder = { Text("e.g. Redistribution of stock", fontSize = 12.sp) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedBorderColor = SlateBorderLight,
-                            focusedBorderColor = TealPrimary
-                        ),
-                        singleLine = true
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Quick select chips horizontally (Corrected Scrollable LazyRow)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Quick:",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SlateTextMedium,
-                            fontSize = 11.sp
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = transferReason,
+                            onValueChange = { transferReason = it },
+                            label = { Text("Transfer authorization reason") },
+                            placeholder = { Text("e.g. Redistribution of stock") },
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                unfocusedBorderColor = SlateBorderLight,
+                                focusedBorderColor = TealPrimary
+                            ),
+                            singleLine = true
                         )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text("Quick reasons", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Spacer(modifier = Modifier.height(6.dp))
                         LazyRow(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(end = 8.dp)
                         ) {
                             items(quickReasons) { reason ->
                                 val isSelectedReason = transferReason == reason
-                                Box(
-                                    modifier = Modifier
-                                        .background(
-                                            if (isSelectedReason) TealPrimary.copy(alpha = 0.2f) else SlateBackgroundLight,
-                                            RoundedCornerShape(12.dp)
-                                        )
-                                        .clickable { transferReason = reason }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                Surface(
+                                    modifier = Modifier.defaultMinSize(minHeight = 40.dp).clickable { transferReason = reason },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelectedReason) TealPrimary.copy(alpha = 0.16f) else SlateBackgroundLight,
+                                    border = BorderStroke(1.dp, if (isSelectedReason) TealPrimary else SlateBorderLight)
                                 ) {
                                     Text(
-                                        text = reason,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (isSelectedReason) TealPrimary else SlateTextMedium
+                                        reason,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelectedReason) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelectedReason) TealPrimary else SlateTextMedium,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                                     )
                                 }
                             }
@@ -503,287 +479,178 @@ fun BulkTransferTabContent(
                     }
                 }
             }
-        }
 
-        // Step 2: Item Selection and Quantity Configuration
-        item {
-            Column {
-                Text(
-                    text = "2. Select Inventory to Transfer",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Select products and designate exact quantities to transfer",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SlateTextMedium
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Search Bar (Using BasicTextField for robust vertical alignment and clipping-free 44dp height styling)
-                androidx.compose.foundation.text.BasicTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 13.sp
-                    ),
-                    singleLine = true,
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(TealPrimary),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp),
-                    decorationBox = { innerTextField ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    color = TealSurface,
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = SlateBorderLight.copy(alpha = 0.4f),
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = "Search",
-                                tint = SlateTextMedium,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (searchQuery.isEmpty()) {
-                                    Text(
-                                        text = "Search product name, brand or category...",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = SlateTextMedium,
-                                        fontSize = 13.sp
-                                    )
-                                }
-                                innerTextField()
-                            }
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { searchQuery = "" },
-                                    modifier = Modifier.size(24.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = "Clear",
-                                        tint = SlateTextMedium,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                )
-            }
-        }
-
-        if (filteredInventory.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No stock available matching query",
-                        color = SlateTextMedium,
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodyMedium
+                Column {
+                    Text("2. Select inventory", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text("Select products, then set the exact quantity to move.", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp),
+                        singleLine = true,
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(TealPrimary),
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        decorationBox = { innerTextField ->
+                            Row(
+                                modifier = Modifier.fillMaxSize().background(TealSurface, RoundedCornerShape(10.dp)).border(1.dp, SlateBorderLight, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.Search, contentDescription = "Search inventory", tint = SlateTextMedium, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                    if (searchQuery.isEmpty()) Text("Search product, brand or dosage...", style = MaterialTheme.typography.bodyMedium, color = SlateTextMedium)
+                                    innerTextField()
+                                }
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(40.dp)) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = SlateTextMedium)
+                                    }
+                                }
+                            }
+                        }
                     )
                 }
             }
-        } else {
-            items(filteredInventory) { item ->
-                val isSelected = selectedTransfers.containsKey(item.id)
-                val activeQty = selectedTransfers[item.id]?.second ?: 1
 
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            if (isSelected) {
-                                selectedTransfers.remove(item.id)
-                            } else {
-                                selectedTransfers[item.id] = item to 1
-                            }
-                        },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isSelected) TealPrimary.copy(alpha = 0.08f) else TealSurface
-                    ),
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (isSelected) TealPrimary else SlateBorderLight
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = isSelected,
-                            onCheckedChange = { checked ->
-                                if (checked) {
-                                    selectedTransfers[item.id] = item to activeQty
-                                } else {
-                                    selectedTransfers.remove(item.id)
-                                }
-                            },
-                            colors = CheckboxDefaults.colors(checkedColor = TealPrimary)
+            if (filteredInventory.isEmpty()) {
+                item {
+                    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            if (searchQuery.isBlank()) "No stock is currently available for transfer." else "No stock matches your search.",
+                            color = SlateTextMedium,
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyMedium
                         )
+                    }
+                }
+            } else {
+                items(filteredInventory) { item ->
+                    val isSelected = selectedTransfers.containsKey(item.id)
+                    val activeQty = selectedTransfers[item.id]?.second ?: 1
 
-                        Spacer(modifier = Modifier.width(4.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            if (isSelected) selectedTransfers.remove(item.id) else selectedTransfers[item.id] = item to 1
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = if (isSelected) TealPrimary.copy(alpha = 0.08f) else TealSurface),
+                        border = BorderStroke(1.dp, if (isSelected) TealPrimary else SlateBorderLight)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = isSelected,
+                                    onCheckedChange = { checked ->
+                                        if (checked) selectedTransfers[item.id] = item to activeQty else selectedTransfers.remove(item.id)
+                                    },
+                                    colors = CheckboxDefaults.colors(checkedColor = TealPrimary)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        "${item.dosage} • ${if (item.brand.isBlank()) "Generic" else item.brand}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SlateTextMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Batch ${item.batchNumber}", style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            "Stock ${item.stockQuantity}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (item.stockQuantity <= item.minRequiredStock) WarningRed else OKGreenText
+                                        )
+                                    }
+                                }
+                            }
 
+                            if (isSelected) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                HorizontalDivider(color = SlateBorderLight)
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Column {
+                                        Text("Transfer quantity", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("Maximum ${item.stockQuantity} units", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        IconButton(
+                                            onClick = { if (activeQty > 1) selectedTransfers[item.id] = item to (activeQty - 1) },
+                                            enabled = activeQty > 1,
+                                            modifier = Modifier.size(40.dp).background(SlateBackgroundLight, CircleShape)
+                                        ) {
+                                            Icon(Icons.Filled.Remove, contentDescription = "Decrease quantity", tint = MaterialTheme.colorScheme.onSurface)
+                                        }
+                                        Text(activeQty.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        IconButton(
+                                            onClick = { if (activeQty < item.stockQuantity) selectedTransfers[item.id] = item to (activeQty + 1) },
+                                            enabled = activeQty < item.stockQuantity,
+                                            modifier = Modifier.size(40.dp).background(SlateBackgroundLight, CircleShape)
+                                        ) {
+                                            Icon(Icons.Filled.Add, contentDescription = "Increase quantity", tint = MaterialTheme.colorScheme.onSurface)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (selectedTransfers.isNotEmpty()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = TealSurface,
+                border = BorderStroke(1.dp, SlateBorderLight),
+                tonalElevation = 6.dp
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = item.name,
+                                selectedTransfers.size.toString() + if (selectedTransfers.size == 1) " item selected" else " items selected",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                if (selectedBranchName.isBlank()) "Choose a destination branch above" else "To: " + selectedBranchName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (selectedBranchName.isBlank()) WarningRed else SlateTextMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
-                                text = "Dosage: ${item.dosage} | Brand: ${if (item.brand.isBlank()) "Generic" else item.brand}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SlateTextMedium
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "Batch: ${item.batchNumber}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TealPrimary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Stock: ${item.stockQuantity}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (item.stockQuantity <= item.minRequiredStock) WarningRed else OKGreenText
-                                )
-                            }
                         }
-
-                        if (isSelected) {
-                            // High density counter buttons
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        if (activeQty > 1) {
-                                            selectedTransfers[item.id] = item to (activeQty - 1)
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .background(SlateBackgroundLight, CircleShape)
-                                ) {
-                                    Icon(Icons.Filled.Remove, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurface)
-                                }
-
-                                Text(
-                                    text = "$activeQty",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 4.dp),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-
-                                IconButton(
-                                    onClick = {
-                                        if (activeQty < item.stockQuantity) {
-                                            selectedTransfers[item.id] = item to (activeQty + 1)
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .background(SlateBackgroundLight, CircleShape)
-                                ) {
-                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurface)
-                                }
-                            }
+                        Button(
+                            onClick = {
+                                val list = selectedTransfers.values.toList()
+                                onExecuteTransfer(list, selectedBranchName, transferReason)
+                                selectedTransfers.clear()
+                                transferReason = ""
+                                selectedBranchId = ""
+                                selectedBranchName = ""
+                            },
+                            enabled = selectedBranchName.isNotBlank() && transferReason.isNotBlank(),
+                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                        ) {
+                            Icon(Icons.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Send stock", fontWeight = FontWeight.Bold)
                         }
-                    }
-                }
-            }
-        }
-    }
-
-    // Sticky Footer Execution Card
-    if (selectedTransfers.isNotEmpty()) {
-        Box(
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = TealSurface,
-                border = BorderStroke(1.dp, SlateBorderLight),
-                tonalElevation = 6.dp,
-                shadowElevation = 4.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${selectedTransfers.size} items selected",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "To: ${if (selectedBranchName.isBlank()) "Select branch above" else selectedBranchName}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SlateTextMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Button(
-                        onClick = {
-                            val list = selectedTransfers.values.toList()
-                            onExecuteTransfer(list, selectedBranchName, transferReason)
-                            selectedTransfers.clear()
-                            transferReason = ""
-                            selectedBranchId = ""
-                            selectedBranchName = ""
-                        },
-                        enabled = selectedBranchName.isNotBlank() && transferReason.isNotBlank() && selectedTransfers.isNotEmpty(),
-                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
-                        Icon(Icons.Filled.Send, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Send Stock", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
