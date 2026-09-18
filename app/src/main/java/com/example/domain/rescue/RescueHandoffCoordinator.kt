@@ -40,7 +40,9 @@ class RescueHandoffCoordinator(
         require(listing.ownerUid.isNotBlank() && listing.branchId.isNotBlank()) { "Rescue owner lineage is missing" }
         require(listing.claimantUid == actorUid) { "Only the accepted claimant can receive this Rescue listing" }
         require(listing.claimantBranchId == recipientBranchId) { "Recipient branch does not match the accepted claim" }
-        require(listing.status == "Accepted") { "Rescue listing is not awaiting handoff" }
+        require(
+            RescueLifecycleRules.fromPersistedStatus(listing.status) == RescueLifecycle.ACCEPTED
+        ) { "Rescue listing is not awaiting handoff" }
         require(listing.quantity > 0) { "Rescue quantity must be positive" }
         require(listing.inventoryItemGlobalId.isNotBlank()) { "Rescue listing has no stable product identity" }
         require(listing.inventoryBatchGlobalId.isNotBlank()) { "Rescue listing has no stable batch identity" }
