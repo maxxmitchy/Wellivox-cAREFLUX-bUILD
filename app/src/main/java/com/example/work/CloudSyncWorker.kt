@@ -291,19 +291,25 @@ class CloudSyncWorker(
                                     val claimantUid = payloadMap["claimantUid"] as? String ?: inProgressRecord.originatingUserUid
                                     val claimantBranchId = payloadMap["claimantBranchId"] as? String ?: inProgressRecord.branchId
                                     val sourceBatchGlobalId = payloadMap["sourceBatchGlobalId"] as? String ?: ""
+                                    val sourceBranchId = payloadMap["sourceBranchId"] as? String ?: ""
+                                    val sourceInventoryItemId = (payloadMap["sourceInventoryItemId"] as? Number)?.toInt() ?: 0
                                     val destinationBranchId = payloadMap["destinationBranchId"] as? String ?: claimantBranchId
+                                    val destinationInventoryItemId = (payloadMap["destinationInventoryItemId"] as? Number)?.toInt() ?: 0
                                     val quantity = (payloadMap["quantity"] as? Number)?.toInt() ?: 0
                                     if (inProgressRecord.operationType != "RESCUE_HANDOFF_CONFIRM") {
                                         uploadResult = kotlin.Result.failure(Exception("Unsupported Rescue handoff operation"))
                                     } else {
-                                        uploadResult = repository.recordRescueHandoff(
+                                        uploadResult = repository.recordRescueHandoffAtomic(
                                             listingId = listingId,
                                             transferId = transferId,
                                             claimantUid = claimantUid,
                                             claimantBranchId = claimantBranchId,
                                             sourceBatchGlobalId = sourceBatchGlobalId,
                                             destinationBranchId = destinationBranchId,
-                                            quantity = quantity
+                                            quantity = quantity,
+                                            sourceBranchId = sourceBranchId,
+                                            sourceInventoryItemId = sourceInventoryItemId,
+                                            destinationInventoryItemId = destinationInventoryItemId
                                         ).fold(
                                             onSuccess = { ok -> if (ok) kotlin.Result.success(Unit) else kotlin.Result.failure(Exception("Remote Rescue handoff was rejected")) },
                                             onFailure = { error -> kotlin.Result.failure(error) }
