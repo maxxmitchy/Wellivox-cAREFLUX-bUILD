@@ -22,6 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TriageCondition::class,
         MedicationSale::class,
         RescueListing::class,
+        RescueCustody::class,
         AdminAuditLog::class,
         InventoryBatch::class,
         OutboundSmsLog::class,
@@ -44,7 +45,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AppNotification::class,
         com.example.data.triage.TriageEncounter::class
     ],
-    version = 51,
+    version = 52,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -680,6 +681,42 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_51_52 = object : Migration(51, 52) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `rescue_custody` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `globalId` TEXT NOT NULL,
+                        `firestoreListingId` TEXT NOT NULL,
+                        `sourceBranchId` TEXT NOT NULL,
+                        `recipientBranchId` TEXT NOT NULL,
+                        `ownerUid` TEXT NOT NULL,
+                        `claimantUid` TEXT NOT NULL,
+                        `productName` TEXT NOT NULL,
+                        `batchNumber` TEXT NOT NULL,
+                        `inventoryBatchGlobalId` TEXT NOT NULL,
+                        `inventoryItemId` INTEGER NOT NULL,
+                        `inventoryBatchId` INTEGER NOT NULL,
+                        `quantityReceived` INTEGER NOT NULL,
+                        `quantityRemaining` INTEGER NOT NULL,
+                        `expiryDate` INTEGER NOT NULL,
+                        `acquisitionUnitPrice` REAL NOT NULL,
+                        `receivedAt` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `clientTransactionId` TEXT NOT NULL,
+                        `originatingUserUid` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_firestoreListingId` ON `rescue_custody` (`firestoreListingId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_recipientBranchId` ON `rescue_custody` (`recipientBranchId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_sourceBranchId` ON `rescue_custody` (`sourceBranchId`)")
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_rescue_custody_inventoryBatchGlobalId` ON `rescue_custody` (`inventoryBatchGlobalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_status` ON `rescue_custody` (`status`)")
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_rescue_custody_globalId` ON `rescue_custody` (`globalId`)")
+            }
+        }
+
         fun createNonblankUniqueIndexes(db: SupportSQLiteDatabase) {
             db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_inventory_ledger_entries_referenceId_nonblank` ON `inventory_ledger_entries` (`referenceId`) WHERE `referenceId` IS NOT NULL AND TRIM(`referenceId`) != ''")
             db.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
@@ -737,7 +774,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     PharmacyDatabase::class.java,
                     "pharmacy_database"
                 )
-                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44, MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51)
+                .addMigrations(MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_17_18, MIGRATION_22_23, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44, MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52)
                 .addCallback(DB_CALLBACK)
                 .build()
                 INSTANCE = instance
