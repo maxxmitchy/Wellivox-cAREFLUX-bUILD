@@ -70,7 +70,7 @@ jobs:
         with:
           python-version: '3.x'
       - name: Validate Selector Harness
-        run: python .github/scripts/test_ci_change_aware_selector.py -v
+        run: python .github/scripts/test_ci_change_aware_selector.py
       - name: Select Relevant Test Suites
         id: selector
         env:
@@ -206,7 +206,7 @@ jobs:
         with:
           python-version: '3.x'
       - name: Validate Selector Harness
-        run: python .github/scripts/test_ci_change_aware_selector.py -v
+        run: python .github/scripts/test_ci_change_aware_selector.py
       - name: Validate Workflow Structure
         shell: python
         run: |
