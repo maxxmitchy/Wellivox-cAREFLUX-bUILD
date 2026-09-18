@@ -9,6 +9,9 @@ data class RescueListing(
     val firestoreId: String = "",       // Remote ID for node-to-node sync
     val productName: String,
     val batchNumber: String = "",
+    val inventoryItemId: Int = 0,
+    val inventoryBatchId: Int = 0,
+    val inventoryBatchGlobalId: String = "",
     val quantity: Int = 0,
     val expiryDate: Long = 0L,
     val sellingPrice: Double = 0.0,
