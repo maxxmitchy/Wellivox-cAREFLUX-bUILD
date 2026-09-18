@@ -443,10 +443,36 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
             }
 
             2 -> {
-                val myOffers = listings.filter { it.ownerDeviceId == currentDeviceId }
                 val eligibleInventory = inventory.filter {
                     RescueEligibilityEngine.evaluateInventory(it).eligible
                 }
+                val myOffers = listings.filter { it.ownerDeviceId == currentDeviceId }
+                var recoveryEvents by remember { mutableStateOf<Map<String, List<Map<String, Any>>>>(emptyMap()) }
+                var settledSaleEvents by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+                LaunchedEffect(myOffers.map { it.firestoreId to it.status to it.quantity }) {
+                    val events = mutableMapOf<String, List<Map<String, Any>>>()
+                    val settled = mutableSetOf<String>()
+                    myOffers.filter { it.status == "Sold" || it.quantity < 1 }.forEach { offer ->
+                        viewModel.getRescueSaleEventsForListing(offer.firestoreId)
+                            .onSuccess { rows ->
+                                events[offer.firestoreId] = rows
+                                rows.forEach { row ->
+                                    val eventId = row["id"] as? String ?: ""
+                                    if (eventId.isNotBlank()) {
+                                        viewModel.getRescueSettlementAllocation(eventId)
+                                            .onSuccess { allocation ->
+                                                if (allocation != null) settled.add(eventId)
+                                            }
+                                    }
+                                }
+                            }
+                    }
+                    recoveryEvents = events
+                    settledSaleEvents = settled
+                }
+
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -459,6 +485,59 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         title = "Offer stock for rescue",
                         subtitle = "Move near-expiry inventory into the Careflux recovery network."
                     )
+
+                    if (recoveryEvents.isNotEmpty()) {
+                        RescueFormSection(
+                            title = "Recovery",
+                            helper = "Recorded sales can be settled once; settlement is tied to the immutable sale event."
+                        ) {
+                            recoveryEvents.entries.forEach { (listingId, events) ->
+                                events.forEach { event ->
+                                    val eventId = event["id"] as? String ?: ""
+                                    val quantity = (event["quantity"] as? Number)?.toInt() ?: 0
+                                    val revenue = (event["saleRevenue"] as? Number)?.toDouble() ?: 0.0
+                                    val share = (event["rescuerShare"] as? Number)?.toDouble() ?: 0.0
+                                    val settled = eventId in settledSaleEvents
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                quantity.toString() + " units • " + formatRescuePrice(revenue),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                if (settled) "Settled" else "Recovery due: " + formatRescuePrice(share),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (settled) MaterialTheme.colorScheme.onSurfaceVariant else TealPrimary
+                                            )
+                                        }
+                                        if (!settled && eventId.isNotBlank()) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    viewModel.settleRescueSale(
+                                                        listingId = listingId,
+                                                        saleEventId = eventId,
+                                                        settlementId = "SETTLEMENT_" + eventId
+                                                    ) { ok, msg ->
+                                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                                        if (ok) settledSaleEvents = settledSaleEvents + eventId
+                                                    }
+                                                },
+                                                modifier = Modifier.heightIn(min = 44.dp),
+                                                shape = RoundedCornerShape(9.dp)
+                                            ) {
+                                                Text("Settle")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     RescueFormSection(
                         title = "1  Select stock",
