@@ -575,7 +575,7 @@ fun BranchTeamTab(
                                         contentColor = CarefluxTheme.colors.primary
                                     ),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    modifier = Modifier.weight(1f).height(36.dp)
+                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.SwapHoriz,
@@ -599,7 +599,7 @@ fun BranchTeamTab(
                                         contentColor = CarefluxTheme.colors.primary
                                     ),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    modifier = Modifier.weight(1f).height(36.dp)
+                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Edit,
