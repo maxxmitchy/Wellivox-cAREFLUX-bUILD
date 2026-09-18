@@ -870,6 +870,15 @@ class FirestoreRemoteDataSourceImpl(
                     val existingSale = transaction.get(saleRef)
                     val existingSaleRevenue = existingSale.getDouble("saleRevenue") ?: -1.0
                     val existingRescuerShare = existingSale.getDouble("rescuerShare") ?: -1.0
+                    val existingSaleQuantity = existingSale.getLong("quantity") ?: -1L
+                    val existingListingPrice = existingListing.getDouble("sellingPrice") ?: -1.0
+                    val existingListingCommission = existingListing.getDouble("commissionPercentage") ?: -1.0
+                    val expectedReplayRevenue =
+                        if (existingSaleQuantity > 0L) existingListingPrice * existingSaleQuantity else -1.0
+                    val expectedReplayShare =
+                        if (expectedReplayRevenue > 0.0 && existingListingCommission in 0.0..100.0)
+                            expectedReplayRevenue * (existingListingCommission / 100.0)
+                        else -1.0
                     return@runTransaction existingSettlement.getString("settlementId") == settlementId &&
                         existingSettlement.getString("listingId") == listingId &&
                         existingSettlement.getString("saleEventId") == saleEventId &&
@@ -880,6 +889,8 @@ class FirestoreRemoteDataSourceImpl(
                         existingSettlement.getDouble("grossSaleRevenue") == existingSaleRevenue &&
                         existingSettlement.getDouble("rescuerShare") == existingRescuerShare &&
                         existingSettlement.getDouble("settlementAmount") == existingRescuerShare &&
+                        existingSaleRevenue == expectedReplayRevenue &&
+                        existingRescuerShare == expectedReplayShare &&
                         existingAllocation.getString("settlementId") == settlementId &&
                         existingAllocation.getString("saleEventId") == saleEventId &&
                         existingAllocation.getString("listingId") == listingId &&
@@ -902,6 +913,9 @@ class FirestoreRemoteDataSourceImpl(
                 val rescuerShare = sale.getDouble("rescuerShare") ?: 0.0
                 val claimantUid = sale.getString("claimantUid") ?: ""
                 val claimantBranchId = sale.getString("branchId") ?: ""
+                val saleQuantity = sale.getLong("quantity") ?: 0L
+                val expectedRevenue = (listing.getDouble("sellingPrice") ?: 0.0) * saleQuantity
+                val expectedShare = expectedRevenue * ((listing.getDouble("commissionPercentage") ?: -1.0) / 100.0)
 
                 val settlement = RescueSettlement(
                     settlementId = settlementId,
@@ -924,7 +938,10 @@ class FirestoreRemoteDataSourceImpl(
                     claimantBranchId.isBlank() ||
                     claimantUid == ownerUid ||
                     saleRevenue <= 0.0 ||
-                    rescuerShare < 0.0
+                    rescuerShare < 0.0 ||
+                    saleQuantity <= 0L ||
+                    saleRevenue != expectedRevenue ||
+                    rescuerShare != expectedShare
                 ) {
                     false
                 } else {
