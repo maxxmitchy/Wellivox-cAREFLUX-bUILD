@@ -362,11 +362,20 @@ fun BulkTransferTabContent(
                         Text("1. Configure Transfer", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = TealPrimary)
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            "Choose the receiving branch and explain why the stock is moving.",
+                            "Set the destination and authorization reason before selecting stock.",
                             style = MaterialTheme.typography.bodySmall,
                             color = SlateTextMedium
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Text(
+                            "WHERE IS THE STOCK GOING?",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = SlateTextMedium,
+                            letterSpacing = 0.5.sp
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         Box(modifier = Modifier.fillMaxWidth()) {
                             OutlinedCard(
@@ -436,6 +445,14 @@ fun BulkTransferTabContent(
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            "WHY IS IT MOVING?",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = SlateTextMedium,
+                            letterSpacing = 0.5.sp
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
                         OutlinedTextField(
                             value = transferReason,
                             onValueChange = { transferReason = it },
@@ -451,29 +468,40 @@ fun BulkTransferTabContent(
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text("Quick reasons", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            "COMMON REASONS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = SlateTextMedium,
+                            letterSpacing = 0.5.sp
+                        )
                         Spacer(modifier = Modifier.height(6.dp))
-                        LazyRow(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(end = 8.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(quickReasons) { reason ->
+                            quickReasons.forEach { reason ->
                                 val isSelectedReason = transferReason == reason
-                                Surface(
-                                    modifier = Modifier.defaultMinSize(minHeight = 40.dp).clickable { transferReason = reason },
+                                FilterChip(
+                                    selected = isSelectedReason,
+                                    onClick = { transferReason = reason },
+                                    label = {
+                                        Text(
+                                            reason,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSelectedReason) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    },
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (isSelectedReason) TealPrimary.copy(alpha = 0.16f) else SlateBackgroundLight,
-                                    border = BorderStroke(1.dp, if (isSelectedReason) TealPrimary else SlateBorderLight)
-                                ) {
-                                    Text(
-                                        reason,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSelectedReason) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelectedReason) TealPrimary else SlateTextMedium,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                    modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = TealPrimary,
+                                        selectedLabelColor = Color.Black,
+                                        containerColor = MaterialTheme.colorScheme.surface,
+                                        labelColor = SlateTextMedium
                                     )
-                                }
+                                )
                             }
                         }
                     }
@@ -797,6 +825,14 @@ fun TransferLedgerContent(
 
         if (ledgerMode == 0) {
             // DOUBLE-ENTRY LEDGER VIEW
+            Text(
+                "LEDGER SUMMARY",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = SlateTextMedium,
+                letterSpacing = 0.5.sp,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
             Card(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 shape = RoundedCornerShape(12.dp),
@@ -849,7 +885,15 @@ fun TransferLedgerContent(
                 }
             }
 
-            // Search and Filter Bar
+            // Transaction exploration controls
+            Text(
+                "EXPLORE TRANSACTIONS",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = SlateTextMedium,
+                letterSpacing = 0.5.sp,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
             Card(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 colors = CardDefaults.cardColors(containerColor = TealSurface),
@@ -879,6 +923,14 @@ fun TransferLedgerContent(
                         singleLine = true
                     )
 
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        "FILTER BY TYPE",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = SlateTextMedium,
+                        letterSpacing = 0.5.sp
+                    )
                     Spacer(modifier = Modifier.height(6.dp))
 
                     LazyRow(
@@ -1483,6 +1535,15 @@ fun UniversalCatalogTabContent(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        // Catalog actions remain together and separate from branch inventory.
+        Text(
+            "CATALOG ACTIONS",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = SlateTextMedium,
+            letterSpacing = 0.5.sp,
+            modifier = Modifier.padding(bottom = 6.dp)
+        )
         // Universal Catalog Banner Card
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -1580,7 +1641,16 @@ fun UniversalCatalogTabContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Text(
+            "BRANCH INVENTORY",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = SlateTextMedium,
+            letterSpacing = 0.5.sp,
+            modifier = Modifier.padding(bottom = 6.dp)
+        )
 
         // Search & Filter Row
         OutlinedTextField(
