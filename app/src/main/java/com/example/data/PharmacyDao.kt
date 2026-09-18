@@ -4794,6 +4794,27 @@ interface PharmacyDao {
             put("globalId", effectiveRecipientItem.globalId)
         }.toString()
 
+        val authoritativeSourceBatchPayload = sourceBatchOutbox?.let {
+            org.json.JSONObject(it.payloadJson).apply {
+                put("stockQuantity", remainingSource)
+                put("status", if (remainingSource == 0) BatchStatus.DEPLETED else existingSourceBatch.status)
+                put("version", existingSourceBatch.version + 1L)
+                put("updatedAt", now)
+                put("branchId", listing.branchId)
+                put("globalId", existingSourceBatch.globalId)
+            }.toString()
+        }
+        val authoritativeRecipientBatchPayload = recipientBatchOutbox?.let {
+            org.json.JSONObject(it.payloadJson).apply {
+                put("inventoryItemId", effectiveRecipientItem.id)
+                put("stockQuantity", qty)
+                put("version", 1L)
+                put("updatedAt", now)
+                put("branchId", effectiveRecipientItem.branchId)
+                put("globalId", sourceBatch.globalId)
+            }.toString()
+        }
+
         insertInventoryLedgerEntry(sourceLedger.copy(inventoryItemId = sourceItem.id, batchNumber = sourceBatch.batchNumber, branchId = listing.branchId, quantity = qty, timestamp = now))
         insertInventoryLedgerEntry(recipientLedger.copy(inventoryItemId = effectiveRecipientItem.id, batchNumber = recipientBatch.batchNumber, branchId = recipientItem.branchId, quantity = qty, timestamp = now))
         insertRescueCustody(custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now))
@@ -4803,6 +4824,8 @@ interface PharmacyDao {
             payloadJson = authoritativeRecipientPayload
         ))
         handoffConfirmationOutbox?.let { insertOutboxRecord(it) }
+        sourceBatchOutbox?.let { insertOutboxRecord(it.copy(payloadJson = authoritativeSourceBatchPayload ?: it.payloadJson)) }
+        recipientBatchOutbox?.let { insertOutboxRecord(it.copy(payloadJson = authoritativeRecipientBatchPayload ?: it.payloadJson)) }
         sourceBatchOutbox?.let { insertOutboxRecord(it) }
         recipientBatchOutbox?.let { insertOutboxRecord(it) }
         return custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now)
