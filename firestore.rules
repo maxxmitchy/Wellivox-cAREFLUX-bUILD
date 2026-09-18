@@ -662,7 +662,7 @@ service cloud.firestore {
         request.resource.data.commissionPercentage >= 0 &&
         request.resource.data.commissionPercentage <= 100 &&
         request.resource.data.rescueDurationDays > 0 &&
-        request.resource.data.expiryDate > request.time.toMillis() &&
+        request.resource.data.expiryDate > request.time.seconds * 1000 &&
         request.resource.data.listedAt <= request.time.toMillis();
 
       allow update: if isAuth() && isApprovedStaff() && (
