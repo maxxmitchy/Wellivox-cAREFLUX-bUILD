@@ -542,6 +542,7 @@ class FirestoreRemoteDataSourceImpl(
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         android.util.Log.w("FirestoreRemote", "observeAllBranches listen error: ${error.localizedMessage}")
+                        close(error)
                         return@addSnapshotListener
                     }
                     val list = snapshot?.documents?.map { doc ->
@@ -553,6 +554,7 @@ class FirestoreRemoteDataSourceImpl(
                 }
         } catch (e: Exception) {
             android.util.Log.w("FirestoreRemote", "observeAllBranches registration error: ${e.localizedMessage}")
+            close(e)
             null
         }
         awaitClose { listener?.remove() }

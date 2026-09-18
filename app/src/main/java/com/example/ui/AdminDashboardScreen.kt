@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontFamily
 fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
     val auditLogs by viewModel.adminAuditLogs.collectAsStateWithLifecycle()
     val allBranches by viewModel.allBranches.collectAsStateWithLifecycle()
+    val directoryState by viewModel.pharmacyDirectoryState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     // Local override state for instant, offline-resilient UI reactive feedback and sync fallback
@@ -57,10 +58,10 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
     var deviceConfigsList by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
     var isLoadingNodes by remember { mutableStateOf(true) }
 
-    // Global LGA/Disease Analytics States
-    var globalCustomersForAnalytics by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
-    var globalMedsForAnalytics by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
-    var isLoadingAnalytics by remember { mutableStateOf(false) }
+    // Global LGA/Disease Analytics States from ViewModel
+    val globalCustomersForAnalytics by viewModel.globalAnalyticsCustomers.collectAsStateWithLifecycle()
+    val globalMedsForAnalytics by viewModel.globalAnalyticsMedications.collectAsStateWithLifecycle()
+    val isLoadingAnalytics by viewModel.isLoadingGlobalAnalytics.collectAsStateWithLifecycle()
 
     // Truthful analytics query: Filter real cloud-consented patients from active (non-suspended) nodes
     val resolvedAnalyticsCustomers = remember(globalCustomersForAnalytics, deviceConfigsList, localIsSuspendedOverrides) {
@@ -92,25 +93,10 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
         }
     }
 
-    // Live query observer of global patients registries
+    // Live query observer of global patients registries routed through ViewModel
     LaunchedEffect(selectedSubTab) {
         if (selectedSubTab == 3 || selectedSubTab == 0) {
-            isLoadingAnalytics = true
-            try {
-                val remote = FirestoreRemoteDataSourceImpl()
-                val custRes = remote.getAllDocuments("customers")
-                if (custRes.isSuccess) {
-                    globalCustomersForAnalytics = custRes.getOrDefault(emptyList())
-                }
-                val medRes = remote.getAllDocuments("customer_medications")
-                if (medRes.isSuccess) {
-                    globalMedsForAnalytics = medRes.getOrDefault(emptyList())
-                }
-                isLoadingAnalytics = false
-            } catch (e: Exception) {
-                isLoadingAnalytics = false
-                e.printStackTrace()
-            }
+            viewModel.loadGlobalAnalytics()
         }
     }
 
@@ -1881,19 +1867,16 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
             var showEditStaffRoleDialog by remember { mutableStateOf(false) }
             var selectedStaffForRoleEdit by remember { mutableStateOf<Map<String, Any>?>(null) }
 
-            val filteredBranches = remember(allBranches, searchQuery) {
+            val allEntries = (directoryState as? PharmacyDirectoryUiState.Success)?.entries ?: emptyList()
+            val filteredEntries = remember(allEntries, searchQuery) {
                 if (searchQuery.isBlank()) {
-                    allBranches
+                    allEntries
                 } else {
-                    allBranches.filter { branch ->
-                        val bName = branch["name"] as? String ?: ""
-                        val bId = branch["id"] as? String ?: ""
-                        val bLga = branch["lga"] as? String ?: ""
-                        val bState = branch["state"] as? String ?: ""
-                        bName.contains(searchQuery, ignoreCase = true) ||
-                        bId.contains(searchQuery, ignoreCase = true) ||
-                        bLga.contains(searchQuery, ignoreCase = true) ||
-                        bState.contains(searchQuery, ignoreCase = true)
+                    allEntries.filter { entry ->
+                        entry.name.contains(searchQuery, ignoreCase = true) ||
+                        entry.branchId.contains(searchQuery, ignoreCase = true) ||
+                        entry.lga.contains(searchQuery, ignoreCase = true) ||
+                        entry.state.contains(searchQuery, ignoreCase = true)
                     }
                 }
             }
@@ -1916,8 +1899,13 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = TealPrimary.copy(alpha = 0.15f))
                     ) {
+                        val headerBadgeText = when (directoryState) {
+                            is PharmacyDirectoryUiState.Loading -> "Loading…"
+                            is PharmacyDirectoryUiState.Error -> "Error"
+                            is PharmacyDirectoryUiState.Success -> "${allEntries.size} registered"
+                        }
                         Text(
-                            text = "${allBranches.size} registered",
+                            text = headerBadgeText,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = TealPrimary,
@@ -1950,336 +1938,466 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     }
                 )
 
-                if (filteredBranches.isEmpty()) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f)),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 40.dp, horizontal = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                when (val state = directoryState) {
+                    is PharmacyDirectoryUiState.Loading -> {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f)),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.SearchOff,
-                                contentDescription = null,
-                                tint = TealPrimary,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Text(
-                                text = "No registered branches found matching your search.",
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 40.dp, horizontal = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    color = TealPrimary,
+                                    modifier = Modifier.size(36.dp),
+                                    strokeWidth = 3.dp
+                                )
+                                Text(
+                                    text = "Loading registered pharmacies…",
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        filteredBranches.forEach { branch ->
-                            val bId = branch["id"] as? String ?: "Unknown Code"
-                            val bName = branch["name"] as? String ?: "Unnamed Pharmacy"
-                            val bLga = branch["lga"] as? String ?: "Ikeja"
-                            val bState = branch["state"] as? String ?: "Lagos"
-                            val bCreatedAt = branch["createdAt"] as? Long ?: 0L
-                            val bCreatedBy = branch["createdBy"] as? String ?: ""
-                            
-                            val creationDateStr = if (bCreatedAt > 0L) {
-                                SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(bCreatedAt))
-                            } else "Legendary Node"
-
-                            // Team members count
-                            val staffCount = pharmacistsList.count { (it["branchId"] as? String) == bId }
-
+                    is PharmacyDirectoryUiState.Error -> {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.15f)),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.2f))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 36.dp, horizontal = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                                Text(
+                                    text = "Unable to load pharmacy registry.",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "Check the connection and try again.",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Button(
+                                    onClick = { viewModel.refreshBranches() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Retry", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                    is PharmacyDirectoryUiState.Success -> {
+                        if (allEntries.isEmpty()) {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f)),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
                             ) {
-                                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                                    // Visual color highlight indicator
-                                    Box(
-                                        modifier = Modifier
-                                            .width(4.dp)
-                                            .fillMaxHeight()
-                                            .background(TealPrimary)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 40.dp, horizontal = 24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Storefront,
+                                        contentDescription = null,
+                                        tint = TealPrimary,
+                                        modifier = Modifier.size(48.dp)
                                     )
+                                    Text(
+                                        text = "No registered pharmacies are currently available.",
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        } else if (filteredEntries.isEmpty()) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f)),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 40.dp, horizontal = 24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.SearchOff,
+                                        contentDescription = null,
+                                        tint = TealPrimary,
+                                        modifier = Modifier.size(48.dp)
+                                    )
+                                    Text(
+                                        text = "No registered branches found matching your search.",
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                filteredEntries.forEach { entry ->
+                                    val branch = entry.rawBranchData
+                                    val bId = entry.branchId
+                                    val bName = entry.name
+                                    val bLga = entry.lga
+                                    val bState = entry.state
+                                    val bCreatedAt = entry.createdAt ?: 0L
+                                    val bCreatedBy = branch["createdBy"] as? String ?: ""
+                                    
+                                    val creationDateStr = if (bCreatedAt > 0L) {
+                                        SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(bCreatedAt))
+                                    } else "Not available"
 
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    // Team members count
+                                    val staffCount = if (entry.staffMembers.isNotEmpty()) entry.staffMembers.size else pharmacistsList.count { (it["branchId"] as? String) == bId }
+
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.Top
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = bName,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = TealPrimary,
-                                                    fontSize = 15.sp
-                                                )
-                                                Spacer(modifier = Modifier.height(1.dp))
-                                                Text(
-                                                    text = "Established: $creationDateStr",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    fontSize = 11.sp
-                                                )
-                                            }
-
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                // Copyable Terminal Code pill
-                                                Card(
-                                                    colors = CardDefaults.cardColors(
-                                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                                                    ),
-                                                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.3f)),
-                                                    modifier = Modifier.clickable {
-                                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                        val clip = ClipData.newPlainText("Pharmacy Code", bId)
-                                                        clipboard.setPrimaryClip(clip)
-                                                        Toast.makeText(context, "Code '$bId' copied!", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = bId,
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            fontFamily = FontFamily.Monospace,
-                                                            color = MaterialTheme.colorScheme.onSurface
-                                                        )
-                                                        Icon(
-                                                            imageVector = Icons.Filled.ContentCopy,
-                                                            contentDescription = "Copy code",
-                                                            tint = TealPrimary,
-                                                            modifier = Modifier.size(10.dp)
-                                                        )
-                                                    }
-                                                }
-
-                                                // Feature Toggles button
-                                                IconButton(
-                                                    onClick = {
-                                                        selectedBranchForFeatures = branch
-                                                        showFeaturesDialog = true
-                                                     },
-                                                     modifier = Modifier.size(24.dp)
-                                                 ) {
-                                                     Icon(
-                                                         imageVector = Icons.Filled.ToggleOn,
-                                                         contentDescription = "Feature Toggles",
-                                                         tint = TealPrimary,
-                                                         modifier = Modifier.size(18.dp)
-                                                     )
-                                                 }
-
-                                                // Edit button
-                                                IconButton(
-                                                    onClick = {
-                                                        selectedBranchForEdit = branch
-                                                        editBranchName = bName
-                                                        editBranchLga = bLga
-                                                        editBranchState = bState
-                                                        showEditDialog = true
-                                                    },
-                                                    modifier = Modifier.size(24.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Edit,
-                                                        contentDescription = "Edit Branch",
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                }
-
-                                                // Delete button
-                                                IconButton(
-                                                    onClick = {
-                                                        selectedBranchForDelete = branch
-                                                        showDeleteDialog = true
-                                                    },
-                                                    modifier = Modifier.size(24.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Delete,
-                                                        contentDescription = "Delete Branch",
-                                                        tint = MaterialTheme.colorScheme.error,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        // Location & Team members row
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                Icon(Icons.Filled.Place, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(12.dp))
-                                                Text(
-                                                    text = "$bLga, $bState",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    fontSize = 11.sp
-                                                )
-                                            }
-
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                                            // Visual color highlight indicator
+                                            Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(TealPrimary.copy(alpha = 0.08f))
-                                                    .clickable { expandedBranchStaffId = if (expandedBranchStaffId == bId) null else bId }
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    .width(4.dp)
+                                                    .fillMaxHeight()
+                                                    .background(TealPrimary)
+                                            )
+
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Group,
-                                                    contentDescription = null,
-                                                    tint = TealPrimary,
-                                                    modifier = Modifier.size(10.dp)
-                                                )
-                                                Text(
-                                                    text = "$staffCount ${if (staffCount == 1) "member" else "members"}",
-                                                    fontSize = 9.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = TealPrimary
-                                                )
-                                                Icon(
-                                                    imageVector = if (expandedBranchStaffId == bId) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                                                    contentDescription = null,
-                                                    tint = TealPrimary,
-                                                    modifier = Modifier.size(12.dp)
-                                                )
-                                            }
-                                        }
-
-                                        // Manager section
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(vertical = 2.dp),
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
-                                        )
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            val managerOverride = localBranchManagerOverrides[bId]
-                                            val mName = managerOverride?.get("managerName") ?: branch["managerName"] as? String ?: pharmacistsList.find { (it["branchId"] as? String) == bId && (localPharmacistRoleOverrides[it["id"] as? String ?: ""] ?: it["role"]) == "Branch Manager" }?.let { it["displayName"] as? String } ?: ""
-                                            val mEmail = managerOverride?.get("managerEmail") ?: branch["managerEmail"] as? String ?: pharmacistsList.find { (it["branchId"] as? String) == bId && (localPharmacistRoleOverrides[it["id"] as? String ?: ""] ?: it["role"]) == "Branch Manager" }?.let { it["email"] as? String } ?: ""
-                                            
-                                            if (mName.isNotBlank()) {
                                                 Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                    modifier = Modifier.weight(1f)
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.Top
                                                 ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Shield,
-                                                        contentDescription = "Manager",
-                                                        tint = TealPrimary,
-                                                        modifier = Modifier.size(13.dp)
-                                                    )
-                                                    Column {
-                                                        Text(
-                                                            text = "Mgr: $mName",
-                                                            fontSize = 11.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = MaterialTheme.colorScheme.onSurface
-                                                        )
-                                                        if (mEmail.isNotBlank()) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                        ) {
                                                             Text(
-                                                                text = mEmail,
-                                                                fontSize = 9.sp,
-                                                                color = SlateTextMedium
+                                                                text = bName,
+                                                                style = MaterialTheme.typography.titleMedium,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = TealPrimary,
+                                                                fontSize = 15.sp
+                                                            )
+                                                            if (entry.isDerivedFallback) {
+                                                                Card(
+                                                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f)),
+                                                                    shape = RoundedCornerShape(4.dp)
+                                                                ) {
+                                                                    Text(
+                                                                        text = "Incomplete Metadata (Derived)",
+                                                                        fontSize = 9.sp,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                        Spacer(modifier = Modifier.height(1.dp))
+                                                        Text(
+                                                            text = "Established: $creationDateStr",
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            fontSize = 11.sp
+                                                        )
+                                                    }
+
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        // Copyable Terminal Code pill
+                                                        Card(
+                                                            colors = CardDefaults.cardColors(
+                                                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                                            ),
+                                                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.3f)),
+                                                            modifier = Modifier.clickable {
+                                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                                val clip = ClipData.newPlainText("Pharmacy Code", bId)
+                                                                clipboard.setPrimaryClip(clip)
+                                                                Toast.makeText(context, "Code '$bId' copied!", Toast.LENGTH_SHORT).show()
+                                                            }
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                            ) {
+                                                                Text(
+                                                                    text = bId,
+                                                                    fontSize = 10.sp,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    fontFamily = FontFamily.Monospace,
+                                                                    color = MaterialTheme.colorScheme.onSurface
+                                                                )
+                                                                Icon(
+                                                                    imageVector = Icons.Filled.ContentCopy,
+                                                                    contentDescription = "Copy code",
+                                                                    tint = TealPrimary,
+                                                                    modifier = Modifier.size(10.dp)
+                                                                )
+                                                            }
+                                                        }
+
+                                                        // Feature Toggles button
+                                                        IconButton(
+                                                            onClick = {
+                                                                selectedBranchForFeatures = branch
+                                                                showFeaturesDialog = true
+                                                             },
+                                                             modifier = Modifier.size(24.dp)
+                                                         ) {
+                                                             Icon(
+                                                                 imageVector = Icons.Filled.ToggleOn,
+                                                                 contentDescription = "Feature Toggles",
+                                                                 tint = TealPrimary,
+                                                                 modifier = Modifier.size(18.dp)
+                                                             )
+                                                         }
+
+                                                        // Edit button
+                                                        IconButton(
+                                                            onClick = {
+                                                                selectedBranchForEdit = branch
+                                                                editBranchName = if (bName != "Not available") bName else ""
+                                                                editBranchLga = if (bLga != "Not available") bLga else ""
+                                                                editBranchState = if (bState != "Not available") bState else ""
+                                                                showEditDialog = true
+                                                            },
+                                                            modifier = Modifier.size(24.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.Edit,
+                                                                contentDescription = "Edit Branch",
+                                                                tint = MaterialTheme.colorScheme.primary,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+
+                                                        // Delete button
+                                                        IconButton(
+                                                            onClick = {
+                                                                selectedBranchForDelete = branch
+                                                                showDeleteDialog = true
+                                                            },
+                                                            modifier = Modifier.size(24.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.Delete,
+                                                                contentDescription = "Delete Branch",
+                                                                tint = MaterialTheme.colorScheme.error,
+                                                                modifier = Modifier.size(16.dp)
                                                             )
                                                         }
                                                     }
                                                 }
-                                                
-                                                TextButton(
-                                                    onClick = {
-                                                        selectedBranchForManager = branch
-                                                        managerSearchQuery = ""
-                                                        showManagerDialog = true
-                                                    },
-                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                                    modifier = Modifier.height(24.dp)
-                                                ) {
-                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                        Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(11.dp), tint = TealPrimary)
-                                                        Text("Reassign", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
-                                                    }
-                                                }
-                                            } else {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Shield,
-                                                        contentDescription = "No Manager",
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                                        modifier = Modifier.size(13.dp)
-                                                    )
-                                                    Text(
-                                                        text = "No Manager Appointed",
-                                                        fontSize = 11.sp,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                                
-                                                TextButton(
-                                                    onClick = {
-                                                        selectedBranchForManager = branch
-                                                        managerSearchQuery = ""
-                                                        showManagerDialog = true
-                                                    },
-                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                                    modifier = Modifier.height(24.dp)
-                                                ) {
-                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                        Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(11.dp), tint = TealPrimary)
-                                                        Text("Appoint", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
-                                                    }
-                                                }
-                                            }
-                                        }
 
-                                        if (expandedBranchStaffId == bId) {
-                                            val branchStaff = pharmacistsList.filter { 
-                                                val staffId = it["id"] as? String ?: ""
-                                                (localPharmacistBranchOverrides[staffId] != null && localPharmacistBranchOverrides[staffId] == bName) || 
-                                                (localPharmacistBranchOverrides[staffId] == null && (it["branchId"] as? String) == bId)
-                                            }
+                                                // Location & Team members row
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        Icon(Icons.Filled.Place, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(12.dp))
+                                                        val locationText = if (bLga != "Not available" || bState != "Not available") {
+                                                            "$bLga, $bState"
+                                                        } else {
+                                                            "Location: Not available"
+                                                        }
+                                                        Text(
+                                                            text = locationText,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            fontSize = 11.sp
+                                                        )
+                                                    }
+
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .background(TealPrimary.copy(alpha = 0.08f))
+                                                            .clickable { expandedBranchStaffId = if (expandedBranchStaffId == bId) null else bId }
+                                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Group,
+                                                            contentDescription = null,
+                                                            tint = TealPrimary,
+                                                            modifier = Modifier.size(10.dp)
+                                                        )
+                                                        Text(
+                                                            text = "$staffCount ${if (staffCount == 1) "member" else "members"}",
+                                                            fontSize = 9.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = TealPrimary
+                                                        )
+                                                        Icon(
+                                                            imageVector = if (expandedBranchStaffId == bId) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                                                            contentDescription = null,
+                                                            tint = TealPrimary,
+                                                            modifier = Modifier.size(12.dp)
+                                                        )
+                                                    }
+                                                }
+
+                                                // Manager section
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(vertical = 2.dp),
+                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                                                )
+
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    val managerOverride = localBranchManagerOverrides[bId]
+                                                    val mName = managerOverride?.get("managerName") ?: entry.managerName ?: branch["managerName"] as? String ?: pharmacistsList.find { (it["branchId"] as? String) == bId && (localPharmacistRoleOverrides[it["id"] as? String ?: ""] ?: it["role"]) == "Branch Manager" }?.let { it["displayName"] as? String } ?: ""
+                                                    val mEmail = managerOverride?.get("managerEmail") ?: entry.managerEmail ?: branch["managerEmail"] as? String ?: pharmacistsList.find { (it["branchId"] as? String) == bId && (localPharmacistRoleOverrides[it["id"] as? String ?: ""] ?: it["role"]) == "Branch Manager" }?.let { it["email"] as? String } ?: ""
+                                                    
+                                                    if (mName.isNotBlank()) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.Shield,
+                                                                contentDescription = "Manager",
+                                                                tint = TealPrimary,
+                                                                modifier = Modifier.size(13.dp)
+                                                            )
+                                                            Column {
+                                                                Text(
+                                                                    text = "Mgr: $mName",
+                                                                    fontSize = 11.sp,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = MaterialTheme.colorScheme.onSurface
+                                                                )
+                                                                if (mEmail.isNotBlank()) {
+                                                                    Text(
+                                                                        text = mEmail,
+                                                                        fontSize = 9.sp,
+                                                                        color = SlateTextMedium
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                        
+                                                        TextButton(
+                                                            onClick = {
+                                                                selectedBranchForManager = branch
+                                                                managerSearchQuery = ""
+                                                                showManagerDialog = true
+                                                            },
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                            modifier = Modifier.height(24.dp)
+                                                        ) {
+                                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(11.dp), tint = TealPrimary)
+                                                                Text("Reassign", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                                                            }
+                                                        }
+                                                    } else {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.Shield,
+                                                                contentDescription = "No Manager",
+                                                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                                                modifier = Modifier.size(13.dp)
+                                                            )
+                                                            Text(
+                                                                text = "No Manager Appointed",
+                                                                fontSize = 11.sp,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                        
+                                                        TextButton(
+                                                            onClick = {
+                                                                selectedBranchForManager = branch
+                                                                managerSearchQuery = ""
+                                                                showManagerDialog = true
+                                                            },
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                            modifier = Modifier.height(24.dp)
+                                                        ) {
+                                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(11.dp), tint = TealPrimary)
+                                                                Text("Appoint", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                if (expandedBranchStaffId == bId) {
+                                                    val branchStaff = if (entry.staffMembers.isNotEmpty()) {
+                                                        entry.staffMembers
+                                                    } else {
+                                                        pharmacistsList.filter { 
+                                                            val staffId = it["id"] as? String ?: ""
+                                                            (localPharmacistBranchOverrides[staffId] != null && localPharmacistBranchOverrides[staffId] == bName) || 
+                                                            (localPharmacistBranchOverrides[staffId] == null && (it["branchId"] as? String) == bId)
+                                                        }
+                                                    }
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -2360,6 +2478,8 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         }
                     }
                 }
+            }
+        }
 
                 val unassignedStaff = pharmacistsList.filter { 
                     val staffId = it["id"] as? String ?: ""

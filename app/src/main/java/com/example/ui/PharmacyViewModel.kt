@@ -810,6 +810,115 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     private val _allBranches = kotlinx.coroutines.flow.MutableStateFlow<List<Map<String, Any>>>(emptyList())
     val allBranches: StateFlow<List<Map<String, Any>>> = _allBranches.asStateFlow()
 
+    private val _branchesLoading = kotlinx.coroutines.flow.MutableStateFlow(true)
+    val isBranchesLoading: StateFlow<Boolean> = _branchesLoading.asStateFlow()
+
+    private val _branchesError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val branchesError: StateFlow<String?> = _branchesError.asStateFlow()
+
+    val pharmacyDirectoryState: StateFlow<PharmacyDirectoryUiState> = kotlinx.coroutines.flow.combine(
+        _allBranches,
+        _registeredNodes,
+        _branchesLoading,
+        _branchesError
+    ) { branches, pharmacists, isLoading, error ->
+        when {
+            isLoading -> PharmacyDirectoryUiState.Loading
+            error != null -> PharmacyDirectoryUiState.Error(error)
+            else -> {
+                val entries = PharmacyDirectoryBuilder.buildEntries(branches, pharmacists)
+                PharmacyDirectoryUiState.Success(entries)
+            }
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = kotlinx.coroutines.flow.SharingStarted.Eagerly,
+        initialValue = PharmacyDirectoryUiState.Loading
+    )
+
+    // Global analytics states
+    private val _globalAnalyticsCustomers = kotlinx.coroutines.flow.MutableStateFlow<List<Map<String, Any>>>(emptyList())
+    val globalAnalyticsCustomers: StateFlow<List<Map<String, Any>>> = _globalAnalyticsCustomers.asStateFlow()
+
+    private val _globalAnalyticsMedications = kotlinx.coroutines.flow.MutableStateFlow<List<Map<String, Any>>>(emptyList())
+    val globalAnalyticsMedications: StateFlow<List<Map<String, Any>>> = _globalAnalyticsMedications.asStateFlow()
+
+    private val _isLoadingGlobalAnalytics = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val isLoadingGlobalAnalytics: StateFlow<Boolean> = _isLoadingGlobalAnalytics.asStateFlow()
+
+    private val _globalAnalyticsError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val globalAnalyticsError: StateFlow<String?> = _globalAnalyticsError.asStateFlow()
+
+    private var branchesObservationJob: kotlinx.coroutines.Job? = null
+
+    fun startObservingBranches() {
+        branchesObservationJob?.cancel()
+        _branchesLoading.value = true
+        _branchesError.value = null
+        branchesObservationJob = viewModelScope.launch {
+            repository.observeAllBranches()
+                .catch { e ->
+                    android.util.Log.w("PharmacyViewModel", "observeAllBranches failed: ${e.localizedMessage}")
+                    _branchesError.value = e.localizedMessage ?: "Unable to load pharmacy registry"
+                    _branchesLoading.value = false
+                }
+                .collect { list ->
+                    _allBranches.value = list
+                    _branchesLoading.value = false
+                    _branchesError.value = null
+                }
+        }
+    }
+
+    fun refreshBranches() {
+        startObservingBranches()
+    }
+
+    fun loadGlobalAnalytics() {
+        viewModelScope.launch {
+            _isLoadingGlobalAnalytics.value = true
+            _globalAnalyticsError.value = null
+            try {
+                val custRes = repository.getAllRemoteDocuments("customers")
+                if (custRes.isSuccess) {
+                    _globalAnalyticsCustomers.value = custRes.getOrDefault(emptyList())
+                } else {
+                    _globalAnalyticsError.value = custRes.exceptionOrNull()?.localizedMessage ?: "Failed to load global customers"
+                }
+
+                val medRes = repository.getAllRemoteDocuments("customer_medications")
+                if (medRes.isSuccess) {
+                    _globalAnalyticsMedications.value = medRes.getOrDefault(emptyList())
+                } else {
+                    _globalAnalyticsError.value = medRes.exceptionOrNull()?.localizedMessage ?: "Failed to load global medications"
+                }
+            } catch (e: Exception) {
+                _globalAnalyticsError.value = e.localizedMessage ?: "Failed to load global analytics"
+            } finally {
+                _isLoadingGlobalAnalytics.value = false
+            }
+        }
+    }
+
+    fun setTestBranches(branches: List<Map<String, Any>>) {
+        _allBranches.value = branches
+        _branchesLoading.value = false
+        _branchesError.value = null
+    }
+
+    fun setTestBranchesLoading(isLoading: Boolean) {
+        _branchesLoading.value = isLoading
+    }
+
+    fun setTestBranchesError(error: String?) {
+        _branchesError.value = error
+        if (error != null) _branchesLoading.value = false
+    }
+
+    fun setTestRegisteredPharmacists(pharmacists: List<Map<String, Any>>) {
+        _registeredNodes.value = pharmacists
+    }
+
     private val _canonicalProductCatalog = kotlinx.coroutines.flow.MutableStateFlow<List<com.example.data.CanonicalProduct>>(emptyList())
     val canonicalProductCatalog: StateFlow<List<com.example.data.CanonicalProduct>> = _canonicalProductCatalog.asStateFlow()
 
@@ -1065,13 +1174,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
         }
 
-        viewModelScope.launch {
-            repository.observeAllBranches()
-                .catch { e -> android.util.Log.w("PharmacyViewModel", "observeAllBranches failed: ${e.localizedMessage}") }
-                .collect { list ->
-                    _allBranches.value = list
-                }
-        }
+        startObservingBranches()
         startObservingAuthorizedBranches()
 
         _canonicalProductCatalog.value = defaultCanonicalProducts
