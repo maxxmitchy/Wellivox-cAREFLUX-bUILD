@@ -19,7 +19,7 @@ import java.util.UUID
         Index(value = ["firestoreListingId"]),
         Index(value = ["recipientBranchId"]),
         Index(value = ["sourceBranchId"]),
-        Index(value = ["inventoryBatchGlobalId"], unique = true),
+        Index(value = ["inventoryBatchGlobalId"]),
         Index(value = ["status"])
     ]
 )
