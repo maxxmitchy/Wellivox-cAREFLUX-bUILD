@@ -4780,6 +4780,33 @@ interface PharmacyDao {
         return custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now)
     }
 
+    @Transaction
+    suspend fun recordRescueCustodySaleTransaction(
+        custody: RescueCustody,
+        updatedCustody: RescueCustody,
+        batch: InventoryBatch,
+        updatedBatch: InventoryBatch,
+        item: InventoryItem,
+        updatedItem: InventoryItem,
+        sale: MedicationSale,
+        outbox: com.example.data.sync.SyncOutboxRecord
+    ) {
+        require(custody.id == updatedCustody.id) { "Custody identity mismatch" }
+        require(custody.recipientBranchId == updatedCustody.recipientBranchId) { "Custody branch mismatch" }
+        require(custody.inventoryBatchGlobalId == batch.globalId) { "Custody batch mismatch" }
+        require(batch.id == updatedBatch.id && batch.inventoryItemId == item.id) { "Inventory lineage mismatch" }
+        require(sale.branchId == custody.recipientBranchId) { "Sale branch mismatch" }
+        require(sale.quantitySold > 0 && sale.quantitySold <= custody.quantityRemaining) { "Invalid Rescue sale quantity" }
+        require(sale.quantitySold <= batch.stockQuantity) { "Insufficient Rescue batch stock" }
+        require(updatedCustody.quantityRemaining == custody.quantityRemaining - sale.quantitySold) { "Custody quantity mismatch" }
+        require(updatedBatch.stockQuantity == batch.stockQuantity - sale.quantitySold) { "Batch quantity mismatch" }
+        updateInventoryBatch(updatedBatch)
+        updateInventoryItem(updatedItem)
+        updateRescueCustody(updatedCustody)
+        insertMedicationSale(sale)
+        insertOutboxRecord(outbox)
+    }
+
 }
 
 data class AuthoritativeInventoryIntakeResult(
