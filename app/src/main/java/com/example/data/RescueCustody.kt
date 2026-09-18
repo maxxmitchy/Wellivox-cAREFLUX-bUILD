@@ -42,6 +42,7 @@ data class RescueCustody(
     val acquisitionUnitPrice: Double,
     /** Price agreed by the Rescue listing and preserved for settlement. */
     val rescueSaleUnitPrice: Double,
+    val rescueCommissionPercentage: Double,
     val receivedAt: Long = System.currentTimeMillis(),
     val status: String = "IN_CUSTODY",
     val clientTransactionId: String = "",
