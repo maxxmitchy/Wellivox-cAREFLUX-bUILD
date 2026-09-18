@@ -735,6 +735,9 @@ class FirestoreRemoteDataSourceImpl(
         ) {
             return Result.failure(IllegalArgumentException("Complete rescue sale identity is required."))
         }
+        if (auth.currentUser?.uid != claimantUid) {
+            return Result.failure(IllegalArgumentException("Rescue sale actor must be the authenticated claimant."))
+        }
 
         return try {
             val listingRef = firestore.collection("expiry_rescue_listings").document(listingId)
@@ -782,12 +785,15 @@ class FirestoreRemoteDataSourceImpl(
                 val expiryDate = listingSnapshot.getLong("expiryDate") ?: 0L
                 val price = listingSnapshot.getDouble("sellingPrice") ?: 0.0
                 val commission = listingSnapshot.getDouble("commissionPercentage") ?: 0.0
+                val ownerUid = listingSnapshot.getString("ownerUid") ?: ""
                 val now = System.currentTimeMillis()
 
                 if (
                     status != "In custody" ||
                     storedClaimantUid != claimantUid ||
                     storedClaimantBranchId != claimantBranchId ||
+                    ownerUid.isBlank() ||
+                    ownerUid == claimantUid ||
                     currentQuantity < quantity.toLong() ||
                     expiryDate <= now ||
                     price <= 0.0 ||
