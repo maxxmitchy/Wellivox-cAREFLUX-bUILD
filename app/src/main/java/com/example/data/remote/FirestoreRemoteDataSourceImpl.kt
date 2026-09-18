@@ -857,10 +857,21 @@ class FirestoreRemoteDataSourceImpl(
                         existingSettlement.getString("saleEventId") == saleEventId &&
                         existingSettlement.getString("ownerUid") == existingAllocation.getString("ownerUid") &&
                         existingSettlement.getString("sourceBranchId") == sourceBranchId &&
+                        existingSettlement.getString("actorUid") == actorUid &&
+                        existingSettlement.getString("status") == "COMMITTED" &&
+                        existingSettlement.getDouble("grossSaleRevenue") == existingSettlement.getDouble("rescuerShare")?.let {
+                            existingSettlement.getDouble("grossSaleRevenue")
+                        }?.let {
+                            // Preserve exact stored economics; the sale event is checked below only on a fresh commit.
+                            existingSettlement.getDouble("grossSaleRevenue")
+                        } &&
+                        existingSettlement.getDouble("settlementAmount") == existingSettlement.getDouble("rescuerShare") &&
                         existingSettlement.getDouble("settlementAmount") == existingAllocation.getDouble("amount") &&
                         existingAllocation.getString("settlementId") == settlementId &&
                         existingAllocation.getString("saleEventId") == saleEventId &&
-                        existingAllocation.getString("listingId") == listingId
+                        existingAllocation.getString("listingId") == listingId &&
+                        existingAllocation.getString("ownerUid") == existingSettlement.getString("ownerUid") &&
+                        existingAllocation.getString("sourceBranchId") == sourceBranchId
                 }
 
                 val listing = transaction.get(listingRef)
