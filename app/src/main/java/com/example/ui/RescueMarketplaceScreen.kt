@@ -153,7 +153,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     color = CarefluxTheme.colors.primary
                 )
                 Text(
-                    text = "Cooperative zero-waste near-expiry medical pool routing.",
+                    text = "Recover value from near-expiry stock through the Careflux pharmacy network.",
                     style = CarefluxTheme.typography.bodySecondary,
                     color = CarefluxTheme.colors.onSurfaceVariant
                 )
@@ -182,8 +182,8 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
         ) {
             val sections = listOf(
                 Triple("Feed", Icons.Filled.Group, 0),
-                Triple("Stock", Icons.Filled.VerifiedUser, 1),
-                Triple("Post", Icons.Filled.PostAdd, 2),
+                Triple("My Stock", Icons.Filled.VerifiedUser, 1),
+                Triple("List Stock", Icons.Filled.PostAdd, 2),
                 Triple("Network", Icons.Filled.Hub, 3)
             )
             sections.forEachIndexed { index, (label, icon, section) ->
@@ -277,7 +277,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                     )
                                     if (!isSimControlExpanded) {
                                         Text(
-                                            text = "Security Ring Routing • Hr $simulatedTimelineHour Active",
+                                            text = "Network routing • Hour $simulatedTimelineHour",
                                             style = MaterialTheme.typography.bodySmall,
                                             fontSize = 10.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -472,19 +472,19 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 ) {
                     Column {
                         Text(
-                            text = "Browse Community Deals",
+                            text = "Community Rescue Opportunities",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Black
                         )
                         Text(
-                            text = "Distributed Network • Capacity: up to 2,000+ Listings",
+                            text = "Verified near-expiry stock available to your network",
                             style = MaterialTheme.typography.bodySmall,
                             fontSize = 10.sp,
                             color = SlateTextMedium
                         )
                     }
                     Text(
-                        text = "${visibleFeedDeals.size} of ${feedDeals.size} visible",
+                        text = "${visibleFeedDeals.size} available",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary,
                         fontWeight = FontWeight.Bold
@@ -500,12 +500,12 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         ) {
                             Icon(Icons.Filled.Inbox, contentDescription = null, modifier = Modifier.size(54.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
                             Text(
-                                text = "No active community deals",
+                                text = "No rescue opportunities right now",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "There are no verified near-expiry listings available to your pharmacy right now.",
+                                text = "Careflux is checking verified pharmacy nodes for near-expiry stock that matches your network.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -681,7 +681,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 }
 
                 Text(
-                    text = "My Rescued Stock in Custody",
+                    text = "Rescued Stock in Custody",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Black
                 )
@@ -696,7 +696,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(54.dp), tint = TealPrimary)
                             Text("No rescued items in your custody.", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Text(
-                                "Navigate to the Community Feed and claim near-expiry stocks to help partner pharmacies liquidate their inventory and earn commission rewards.",
+                                "No rescued stock is currently assigned to this pharmacy. Browse the Community Feed to discover available near-expiry opportunities.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -851,9 +851,15 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text(
-                        "Offer Near-Expiry Medication",
+                        "List Stock for Rescue",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Black
+                    )
+                    Text(
+                        "Offer stock approaching expiry to verified pharmacy nodes so its value can be recovered.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 16.sp
                     )
 
                     // Selection fields
@@ -1149,7 +1155,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
 
                     val myOffers = listings.filter { it.ownerDeviceId == currentDeviceId }
                     Text(
-                        text = "My Posted Offers (${myOffers.size})",
+                        text = "My Active Rescue Offers (${myOffers.count { it.status == "Available" }})",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Black
                     )
@@ -1785,7 +1791,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Cooperative Nodes Directory",
+                            text = "Cooperative Network",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -1813,7 +1819,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                     .background(TealPrimary)
                             )
                             Text(
-                                text = "${allPharmacies.size} Active Nodes",
+                                text = "${allPharmacies.size} active nodes",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = SlateTextMedium,
                                 fontSize = 10.sp
