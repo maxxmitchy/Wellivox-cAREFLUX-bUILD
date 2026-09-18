@@ -34,4 +34,67 @@ class RescueHandoffStateTest {
             )
         )
     }
+
+    @Test
+    fun lostResponseReplay_converges_only_when_physical_mutation_is_complete() {
+        val transferId = "transfer-replay-1"
+        val batchGlobalId = "physical-batch-replay-1"
+
+        val complete = RescueHandoffReplayState(
+            listingStatus = "In custody",
+            listingTransferId = transferId,
+            sourceItemTransferId = transferId,
+            sourceBatchTransferId = transferId,
+            destinationItemExists = true,
+            destinationBatchExists = true,
+            destinationBatchTransferId = transferId,
+            destinationBatchGlobalId = batchGlobalId
+        )
+        assertTrue(
+            RescueHandoffReplayRules.isComplete(complete, transferId, batchGlobalId)
+        )
+    }
+
+    @Test
+    fun replay_does_not_converge_from_event_alone() {
+        val transferId = "transfer-replay-2"
+        val batchGlobalId = "physical-batch-replay-2"
+
+        val incomplete = RescueHandoffReplayState(
+            listingStatus = "Accepted",
+            listingTransferId = null,
+            sourceItemTransferId = null,
+            sourceBatchTransferId = null,
+            destinationItemExists = false,
+            destinationBatchExists = false,
+            destinationBatchTransferId = null,
+            destinationBatchGlobalId = null
+        )
+        assertFalse(
+            RescueHandoffReplayRules.isComplete(incomplete, transferId, batchGlobalId)
+        )
+    }
+
+    @Test
+    fun replay_rejects_wrong_physical_batch_lineage() {
+        val transferId = "transfer-replay-3"
+
+        val wrongLineage = RescueHandoffReplayState(
+            listingStatus = "In custody",
+            listingTransferId = transferId,
+            sourceItemTransferId = transferId,
+            sourceBatchTransferId = transferId,
+            destinationItemExists = true,
+            destinationBatchExists = true,
+            destinationBatchTransferId = transferId,
+            destinationBatchGlobalId = "different-physical-batch"
+        )
+        assertFalse(
+            RescueHandoffReplayRules.isComplete(
+                wrongLineage,
+                transferId,
+                "physical-batch-replay-3"
+            )
+        )
+    )
 }
