@@ -4743,8 +4743,17 @@ interface PharmacyDao {
         if (custody.rescueSaleUnitPrice != listing.sellingPrice || custody.rescueCommissionPercentage != listing.commissionPercentage) throw IllegalArgumentException("Custody settlement terms do not match Rescue listing")
         val rescueReferencePrefix = "RESCUE_HANDOFF:" + listing.firestoreId + ":"
         if (sourceLedger.referenceId != rescueReferencePrefix + "SOURCE" || recipientLedger.referenceId != rescueReferencePrefix + "DESTINATION") throw IllegalArgumentException("Rescue ledger reference mismatch")
-        if (sourceOutbox.branchId != listing.branchId || recipientOutbox.branchId != listing.claimantBranchId || sourceOutbox.payloadJson.isBlank() || recipientOutbox.payloadJson.isBlank()) throw IllegalArgumentException("Rescue outbox lineage mismatch")
-        org.json.JSONObject(sourceOutbox.payloadJson); org.json.JSONObject(recipientOutbox.payloadJson)
+        if ((sourceOutbox == null) != (recipientOutbox == null)) throw IllegalArgumentException("Rescue inventory outboxes must be provided as a pair")
+        sourceOutbox?.let {
+            if (it.branchId != listing.branchId || it.payloadJson.isBlank()) throw IllegalArgumentException("Rescue source outbox lineage mismatch")
+            org.json.JSONObject(it.payloadJson)
+        }
+        recipientOutbox?.let {
+            if (it.branchId != listing.claimantBranchId || it.payloadJson.isBlank()) throw IllegalArgumentException("Rescue recipient outbox lineage mismatch")
+            org.json.JSONObject(it.payloadJson)
+        }
+        sourceBatchOutbox?.let { org.json.JSONObject(it.payloadJson) }
+        recipientBatchOutbox?.let { org.json.JSONObject(it.payloadJson) }
 
         val existingCustody = getRescueCustodyByListingId(listing.firestoreId)
         if (existingCustody != null) return existingCustody
