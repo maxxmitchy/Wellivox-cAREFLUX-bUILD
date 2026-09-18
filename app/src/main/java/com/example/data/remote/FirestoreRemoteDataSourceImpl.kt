@@ -656,28 +656,66 @@ class FirestoreRemoteDataSourceImpl(
         awaitClose { listener?.remove() }
     }
 
-    override suspend fun claimRescueListing(listingId: String, deviceId: String, deviceModel: String): Result<Boolean> {
+    override suspend fun claimRescueListing(
+        listingId: String,
+        claimantUid: String,
+        claimantBranchId: String,
+        deviceId: String,
+        deviceModel: String
+    ): Result<Boolean> {
+        if (listingId.isBlank() || claimantUid.isBlank() || claimantBranchId.isBlank() || deviceId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Complete rescue claim identity is required."))
+        }
         return try {
             val docRef = firestore.collection("expiry_rescue_listings").document(listingId)
             val success = firestore.runTransaction { transaction ->
                 val snapshot = transaction.get(docRef)
-                val currentStatus = snapshot.getString("status") ?: "Available"
-                if (currentStatus == "Available") {
+                if (!snapshot.exists()) return@runTransaction false
+
+                val currentStatus = snapshot.getString("status") ?: "Unavailable"
+                val ownerUid = snapshot.getString("ownerUid") ?: ""
+                val ownerBranchId = snapshot.getString("branchId") ?: ""
+                val expiryDate = snapshot.getLong("expiryDate") ?: 0L
+                val quantity = snapshot.getLong("quantity") ?: 0L
+                val listedAt = snapshot.getLong("listedAt") ?: 0L
+                val durationDays = snapshot.getLong("rescueDurationDays") ?: 0L
+                val now = System.currentTimeMillis()
+
+                val listingExpired = expiryDate <= now ||
+                    quantity <= 0L ||
+                    durationDays <= 0L ||
+                    (listedAt > 0L && now >= listedAt + durationDays * MILLIS_PER_DAY)
+
+                if (
+                    currentStatus != "Available" ||
+                    ownerUid.isBlank() ||
+                    ownerBranchId.isBlank() ||
+                    ownerUid == claimantUid ||
+                    claimantBranchId == ownerBranchId ||
+                    listingExpired
+                ) {
+                    false
+                } else {
                     transaction.update(docRef, mapOf(
                         "status" to "Accepted",
+                        "claimantUid" to claimantUid,
+                        "claimantBranchId" to claimantBranchId,
                         "acceptedByDeviceId" to deviceId,
                         "acceptedByDeviceModel" to deviceModel,
-                        "acceptedAt" to System.currentTimeMillis()
+                        "acceptedAt" to now,
+                        "claimedAt" to now
                     ))
                     true
-                } else {
-                    false
                 }
             }.await()
             Result.success(success)
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private companion object {
+        const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
     }
 
     override suspend fun updateStaffCredentials(
