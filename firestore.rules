@@ -806,6 +806,61 @@ service cloud.firestore {
     }
 
 
+    // Immutable Rescue settlement events. One settlement consumes exactly one
+    // immutable sale event; the sale event ID is also the allocation document ID,
+    // preventing the same sale from being settled twice.
+    match /rescue_settlement_events/{settlementId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (resource.data.sourceBranchId == getBranchId()) ||
+        (resource.data.ownerUid == request.auth.uid)
+      );
+      allow create: if isAuth() && isApprovedStaff() &&
+        getBranchId() != null &&
+        request.resource.data.settlementId == settlementId &&
+        request.resource.data.listingId != null &&
+        request.resource.data.saleEventId != null &&
+        request.resource.data.ownerUid != null &&
+        request.resource.data.sourceBranchId == getBranchId() &&
+        request.resource.data.actorUid == request.auth.uid &&
+        request.resource.data.status == 'COMMITTED' &&
+        request.resource.data.settlementAmount >= 0 &&
+        request.resource.data.rescuerShare >= 0 &&
+        request.resource.data.settlementAmount == request.resource.data.rescuerShare &&
+        existsAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)) &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.ownerUid == request.resource.data.ownerUid &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.branchId == request.resource.data.sourceBranchId &&
+        existsAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)) &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.listingId == request.resource.data.listingId &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.saleRevenue == request.resource.data.grossSaleRevenue &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.rescuerShare == request.resource.data.rescuerShare;
+      allow update, delete: if false;
+    }
+
+    // A sale-event keyed allocation is write-once. Because saleEventId is the
+    // document ID, Firestore rejects a second settlement allocation for it.
+    match /rescue_settlement_allocations/{saleEventId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        resource.data.ownerUid == request.auth.uid ||
+        resource.data.sourceBranchId == getBranchId()
+      );
+      allow create: if isAuth() && isApprovedStaff() &&
+        getBranchId() != null &&
+        request.resource.data.saleEventId == saleEventId &&
+        request.resource.data.settlementId != null &&
+        request.resource.data.listingId != null &&
+        request.resource.data.ownerUid != null &&
+        request.resource.data.amount >= 0 &&
+        existsAfter(/databases/$(database)/documents/rescue_settlement_events/$(request.resource.data.settlementId)) &&
+        getAfter(/databases/$(database)/documents/rescue_settlement_events/$(request.resource.data.settlementId)).data.saleEventId == saleEventId &&
+        getAfter(/databases/$(database)/documents/rescue_settlement_events/$(request.resource.data.settlementId)).data.listingId == request.resource.data.listingId &&
+        getAfter(/databases/$(database)/documents/rescue_settlement_events/$(request.resource.data.settlementId)).data.ownerUid == request.resource.data.ownerUid &&
+        getAfter(/databases/$(database)/documents/rescue_settlement_events/$(request.resource.data.settlementId)).data.settlementAmount == request.resource.data.amount;
+      allow update, delete: if false;
+    }
+
+
     // Immutable physical rescue handoff events. The claimant branch creates
     // the event; the document ID is the client transfer ID for idempotency.
     match /rescue_transfer_events/{transferId} {
