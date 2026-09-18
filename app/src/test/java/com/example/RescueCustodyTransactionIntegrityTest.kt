@@ -244,14 +244,18 @@ class RescueCustodyTransactionIntegrityTest {
         val sourceOutbox = SyncOutboxRecord(
             branchId = sourceBranch, entityType = "RESCUE_HANDOFF",
             entityId = listingId, operationType = "RESCUE_HANDOFF_SOURCE",
-            payloadJson = "{\"listingId\":\"$listingId\",\"transferId\":\"transfer-rescue-602\",\"sourceBatchGlobalId\":\"$physicalBatchGlobalId\",\"quantity\":$qty}",
+            // Deliberately stale aggregate: the DAO must overwrite it with the
+            // post-transaction authoritative source stock.
+            payloadJson = "{\"listingId\":\"$listingId\",\"transferId\":\"transfer-rescue-602\",\"sourceBatchGlobalId\":\"$physicalBatchGlobalId\",\"quantity\":$qty,\"stockQuantity\":999}",
             clientTransactionId = "handoff-rescue-602:SOURCE",
             originatingUserUid = ownerUid
         )
         val recipientOutbox = SyncOutboxRecord(
             branchId = recipientBranch, entityType = "RESCUE_HANDOFF",
             entityId = listingId, operationType = "RESCUE_HANDOFF_DESTINATION",
-            payloadJson = "{\"listingId\":\"$listingId\",\"transferId\":\"transfer-rescue-602\",\"sourceBatchGlobalId\":\"$physicalBatchGlobalId\",\"quantity\":$qty}",
+            // Deliberately stale aggregate: the DAO must overwrite it with the
+            // post-transaction authoritative destination stock.
+            payloadJson = "{\"listingId\":\"$listingId\",\"transferId\":\"transfer-rescue-602\",\"sourceBatchGlobalId\":\"$physicalBatchGlobalId\",\"quantity\":$qty,\"stockQuantity\":999}",
             clientTransactionId = "handoff-rescue-602:DESTINATION",
             originatingUserUid = claimantUid
         )
@@ -288,6 +292,12 @@ class RescueCustodyTransactionIntegrityTest {
         val outbox = dao.getPendingOutboxForBranchDirect(sourceBranch) +
             dao.getPendingOutboxForBranchDirect(recipientBranch)
         assertEquals(2, outbox.count { it.entityType == "RESCUE_HANDOFF" })
+
+        val syncedSource = outbox.single { it.branchId == sourceBranch }
+        val syncedDestination = outbox.single { it.branchId == recipientBranch }
+        assertEquals(4, org.json.JSONObject(syncedSource.payloadJson).getInt("stockQuantity"))
+        assertEquals(qty, org.json.JSONObject(syncedDestination.payloadJson).getInt("stockQuantity"))
+        assertEquals(persistedRecipientItem.id, org.json.JSONObject(syncedDestination.payloadJson).getInt("id"))
     }
 
 }
