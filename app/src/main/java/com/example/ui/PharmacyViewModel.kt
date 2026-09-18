@@ -7607,8 +7607,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 require(batch.globalId == custody.inventoryBatchGlobalId) { "Rescued batch identity mismatch" }
                 require(batch.stockQuantity >= qtyToSell && batch.expiryDate > System.currentTimeMillis()) { "Rescued stock is unavailable or expired" }
                 val now = System.currentTimeMillis()
-                val unitPrice = item.price
-                require(unitPrice > 0.0) { "Rescued stock has no valid sale price" }
+                val unitPrice = custody.rescueSaleUnitPrice
+                require(unitPrice > 0.0) { "Rescue custody has no valid agreed sale price" }
                 val revenue = unitPrice * qtyToSell
                 val txId = "RESCUE_SALE_"+branchId+"_"+now+"_"+UUID.randomUUID().toString().take(8)
                 val sale = MedicationSale(
