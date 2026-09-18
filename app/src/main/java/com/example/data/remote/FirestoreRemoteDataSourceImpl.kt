@@ -753,7 +753,7 @@ class FirestoreRemoteDataSourceImpl(
                 val now = System.currentTimeMillis()
 
                 if (
-                    (status != "Accepted" && status != "In custody") ||
+                    status != "In custody" ||
                     storedClaimantUid != claimantUid ||
                     storedClaimantBranchId != claimantBranchId ||
                     currentQuantity < quantity.toLong() ||
