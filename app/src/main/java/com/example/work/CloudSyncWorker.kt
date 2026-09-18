@@ -171,12 +171,27 @@ class CloudSyncWorker(
                         }
                     }
 
-                    // Mark status as IN_PROGRESS before attempting network operation
+                    // Atomically claim the record before attempting network I/O.
+                    // This closes the double-worker race where two overlapping
+                    // CloudSyncWorker executions both read the same PENDING/FAILED
+                    // row and independently replay the same remote mutation.
+                    val attemptAt = System.currentTimeMillis()
+                    val claimed = dao.tryClaimOutboxRecord(
+                        id = record.id,
+                        attemptAt = attemptAt,
+                        stuckThresholdMs = stuckThreshold
+                    )
+                    if (claimed != 1) {
+                        // Another worker owns the record, or it changed state while
+                        // this worker was preparing the request.
+                        continue
+                    }
+
                     val inProgressRecord = record.copy(
                         status = "IN_PROGRESS",
-                        lastAttemptAt = System.currentTimeMillis()
+                        lastAttemptAt = attemptAt,
+                        errorMessage = null
                     )
-                    dao.updateOutboxRecord(inProgressRecord)
 
                     // Process Outbox Record based on entityType and operationType
                     try {
