@@ -121,14 +121,14 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (activeSubTab == "promo") "Promo Studio" else "AI Content Engine",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = CarefluxTheme.typography.screenTitle,
                     fontWeight = FontWeight.Bold,
-                    color = TealPrimary
+                    color = CarefluxTheme.colors.primary
                 )
                 Text(
                     text = if (activeSubTab == "promo") "Design high-converting multi-product grid layouts" else "Generate daily educational carousels automatically",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SlateTextMedium
+                    style = CarefluxTheme.typography.bodySecondary,
+                    color = CarefluxTheme.colors.onSurfaceVariant
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -136,7 +136,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                 if (uiState !is ContentEngineState.Idle && uiState !is ContentEngineState.Error) {
                     TextButton(
                         onClick = { viewModel.setIdle() },
-                        colors = ButtonDefaults.textButtonColors(contentColor = TealPrimary)
+                        colors = ButtonDefaults.textButtonColors(contentColor = CarefluxTheme.colors.primary)
                     ) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -146,8 +146,8 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                     Button(
                         onClick = { viewModel.startSelection() },
                         enabled = uiState !is ContentEngineState.Generating && uiState !is ContentEngineState.SelectStrategy && uiState !is ContentEngineState.SelectSpecificProducts,
-                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
-                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = CarefluxTheme.colors.onPrimary),
+                        shape = CarefluxTheme.shapes.button,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.height(38.dp)
                     ) {
@@ -160,7 +160,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                 if (promoState.uiMode != PromoUiMode.Selection) {
                     TextButton(
                         onClick = { viewModel.clearPromoStudioState() },
-                        colors = ButtonDefaults.textButtonColors(contentColor = TealPrimary)
+                        colors = ButtonDefaults.textButtonColors(contentColor = CarefluxTheme.colors.primary)
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -174,8 +174,8 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(SlateBackgroundLight)
+                .clip(CarefluxTheme.shapes.chipPill)
+                .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f))
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -187,8 +187,8 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSelected) TealPrimary else Color.Transparent)
+                        .clip(CarefluxTheme.shapes.chip)
+                        .background(if (isSelected) CarefluxTheme.colors.primary else Color.Transparent)
                         .clickable { activeSubTab = tabId }
                         .padding(vertical = 6.dp),
                     contentAlignment = Alignment.Center
@@ -197,7 +197,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                         text = label,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
-                        color = if (isSelected) Color.Black else SlateTextMedium
+                        color = if (isSelected) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
             }
@@ -216,9 +216,9 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                         contentAlignment = Alignment.Center
                     ) {
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = TealSurface),
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.4f)),
+                            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                            shape = CarefluxTheme.shapes.card,
+                            border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                         ) {
                             Column(
@@ -228,36 +228,36 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .clip(CircleShape)
-                                        .background(TealPrimary.copy(alpha = 0.12f)),
+                                        .clip(CarefluxTheme.shapes.circle)
+                                        .background(CarefluxTheme.colors.primary.copy(alpha = 0.12f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.AutoAwesome,
                                         contentDescription = "AI",
-                                        tint = TealPrimary,
+                                        tint = CarefluxTheme.colors.primary,
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
                                     text = "No content generated yet.",
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = CarefluxTheme.typography.cardTitle,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = CarefluxTheme.colors.onSurface
                                 )
                                 Text(
                                     text = "Generate and queue high-conversions educational topics for your customers.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = SlateTextMedium,
+                                    style = CarefluxTheme.typography.bodySecondary,
+                                    color = CarefluxTheme.colors.onSurfaceVariant,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Button(
                                     onClick = { viewModel.startSelection() },
-                                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
-                                    shape = RoundedCornerShape(10.dp)
+                                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = CarefluxTheme.colors.onPrimary),
+                                    shape = CarefluxTheme.shapes.button
                                 ) {
                                     Text("Generate Fresh Content", fontWeight = FontWeight.Bold)
                                 }
@@ -290,14 +290,14 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Surface(
-                                color = TealPrimary.copy(alpha = 0.12f),
-                                shape = RoundedCornerShape(8.dp)
+                                color = CarefluxTheme.colors.primary.copy(alpha = 0.12f),
+                                shape = CarefluxTheme.shapes.chip
                             ) {
                                 Text(
                                     text = "${filteredHistory.size} Carousels",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = TealPrimary,
+                                    color = CarefluxTheme.colors.primary,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
@@ -307,21 +307,21 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                             value = historySearchQuery,
                             onValueChange = { historySearchQuery = it },
                             placeholder = { Text("Search generated carousels by topic or caption...", fontSize = 13.sp) },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(18.dp)) },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = CarefluxTheme.colors.primary, modifier = Modifier.size(18.dp)) },
                             modifier = Modifier.fillMaxWidth().height(52.dp),
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            textStyle = CarefluxTheme.typography.body.copy(fontSize = 13.sp),
                             singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = CarefluxTheme.shapes.inputField,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f),
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f),
-                                focusedBorderColor = TealPrimary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                                focusedContainerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.12f),
+                                unfocusedContainerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.12f),
+                                focusedBorderColor = CarefluxTheme.colors.primary,
+                                unfocusedBorderColor = CarefluxTheme.colors.outlineVariant
                             ),
                             trailingIcon = {
                                 if (historySearchQuery.isNotEmpty()) {
                                     IconButton(onClick = { historySearchQuery = "" }, modifier = Modifier.size(24.dp)) {
-                                        Icon(Icons.Filled.Clear, contentDescription = "Clear", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Filled.Clear, contentDescription = "Clear", tint = CarefluxTheme.colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
@@ -331,8 +331,8 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                             Box(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
                                 Text(
                                     text = "No carousels match '$historySearchQuery'",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = CarefluxTheme.typography.bodySecondary,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
                                 )
                             }
                         } else {
@@ -344,9 +344,9 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                                     Card(
                                         onClick = { viewModel.viewHistoryItem(carousel) },
                                         modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = TealSurface),
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.4f))
+                                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                                        shape = CarefluxTheme.shapes.card,
+                                        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth(),
@@ -360,14 +360,14 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                                                 Box(
                                                     modifier = Modifier
                                                         .size(38.dp)
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .background(TealPrimary.copy(alpha = 0.12f)),
+                                                        .clip(CarefluxTheme.shapes.sm)
+                                                        .background(CarefluxTheme.colors.primary.copy(alpha = 0.12f)),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Filled.Dashboard,
                                                         contentDescription = null,
-                                                        tint = TealPrimary,
+                                                        tint = CarefluxTheme.colors.primary,
                                                         modifier = Modifier.size(20.dp)
                                                     )
                                                 }
@@ -375,9 +375,9 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
                                                         text = carousel.topicTitle,
-                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        style = CarefluxTheme.typography.cardTitle,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        color = CarefluxTheme.colors.onSurface,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -389,23 +389,23 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                                                         val date = SimpleDateFormat("MMM dd, yyyy • HH:mm", Locale.getDefault()).format(Date(carousel.createdAt))
                                                         Text(
                                                             text = date,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = SlateTextMedium
+                                                            style = CarefluxTheme.typography.metadata,
+                                                            color = CarefluxTheme.colors.onSurfaceVariant
                                                         )
                                                         Text(
                                                             text = "•",
                                                             fontSize = 10.sp,
-                                                            color = SlateTextMedium
+                                                            color = CarefluxTheme.colors.onSurfaceVariant
                                                         )
                                                         Surface(
-                                                            color = TealPrimary.copy(alpha = 0.08f),
-                                                            shape = RoundedCornerShape(4.dp)
+                                                            color = CarefluxTheme.colors.primary.copy(alpha = 0.08f),
+                                                            shape = CarefluxTheme.shapes.badge
                                                         ) {
                                                             Text(
                                                                 text = carousel.visualTheme.ifBlank { "Educational" },
                                                                 fontSize = 9.sp,
                                                                 fontWeight = FontWeight.SemiBold,
-                                                                color = TealPrimary,
+                                                                color = CarefluxTheme.colors.primary,
                                                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                                             )
                                                         }
@@ -419,7 +419,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                                                 Icon(
                                                     imageVector = Icons.Filled.Delete,
                                                     contentDescription = "Delete",
-                                                    tint = WarningRed.copy(alpha = 0.8f),
+                                                    tint = CarefluxTheme.colors.error.copy(alpha = 0.8f),
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             }
@@ -508,8 +508,8 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                     ) {
                         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Surface(
-                                color = TealPrimary.copy(alpha = 0.15f),
-                                shape = RoundedCornerShape(10.dp),
+                                color = CarefluxTheme.colors.primary.copy(alpha = 0.15f),
+                                shape = CarefluxTheme.shapes.card,
                                 modifier = Modifier.size(44.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -635,9 +635,9 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                     contentAlignment = Alignment.Center
                 ) {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.3f)),
-                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.primary.copy(alpha = 0.3f)),
+                        shape = CarefluxTheme.shapes.dialog,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                     ) {
                         Column(
@@ -645,7 +645,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                             modifier = Modifier.padding(24.dp).fillMaxWidth()
                         ) {
                             CircularProgressIndicator(
-                                color = TealPrimary,
+                                color = CarefluxTheme.colors.primary,
                                 strokeWidth = 3.dp,
                                 modifier = Modifier.size(48.dp)
                             )
@@ -1867,12 +1867,12 @@ fun PromoSelectionScreen(
         androidx.compose.foundation.text.BasicTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                color = MaterialTheme.colorScheme.onSurface,
+            textStyle = CarefluxTheme.typography.body.copy(
+                color = CarefluxTheme.colors.onSurface,
                 fontSize = 13.sp
             ),
             singleLine = true,
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(TealPrimary),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(CarefluxTheme.colors.primary),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(40.dp),
@@ -1881,13 +1881,13 @@ fun PromoSelectionScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
-                            color = TealSurface,
-                            shape = RoundedCornerShape(10.dp)
+                            color = CarefluxTheme.colors.surface,
+                            shape = CarefluxTheme.shapes.inputField
                         )
                         .border(
                             width = 1.dp,
-                            color = SlateBorderLight.copy(alpha = 0.4f),
-                            shape = RoundedCornerShape(10.dp)
+                            color = CarefluxTheme.colors.outlineVariant,
+                            shape = CarefluxTheme.shapes.inputField
                         )
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1895,7 +1895,7 @@ fun PromoSelectionScreen(
                     Icon(
                         imageVector = Icons.Filled.Search,
                         contentDescription = "SearchIcon",
-                        tint = SlateTextMedium,
+                        tint = CarefluxTheme.colors.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -1906,8 +1906,8 @@ fun PromoSelectionScreen(
                         if (searchQuery.isEmpty()) {
                             Text(
                                 text = "Search inventory...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = SlateTextMedium,
+                                style = CarefluxTheme.typography.body,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
                                 fontSize = 13.sp
                             )
                         }
@@ -1921,7 +1921,7 @@ fun PromoSelectionScreen(
                             Icon(
                                 imageVector = Icons.Filled.Close,
                                 contentDescription = "ClearSearch",
-                                tint = SlateTextMedium,
+                                tint = CarefluxTheme.colors.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -2616,8 +2616,8 @@ fun CarefluxLiveStudioEditor(
                         }
                     }
                 },
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                shape = CarefluxTheme.shapes.button,
+                colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = CarefluxTheme.colors.onPrimary),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -2628,8 +2628,8 @@ fun CarefluxLiveStudioEditor(
 
         // Live Canvas Interactive Preview
         Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = CarefluxTheme.shapes.cardHighlighted,
+            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -2677,10 +2677,10 @@ fun CarefluxLiveStudioEditor(
                     onClick = { viewModel.updateActiveEditSection(secKey) },
                     label = { Text(secLabel, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = TealPrimary,
-                        selectedLabelColor = Color.White
+                        selectedContainerColor = CarefluxTheme.colors.primary,
+                        selectedLabelColor = CarefluxTheme.colors.onPrimary
                     ),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = CarefluxTheme.shapes.chip
                 )
             }
         }

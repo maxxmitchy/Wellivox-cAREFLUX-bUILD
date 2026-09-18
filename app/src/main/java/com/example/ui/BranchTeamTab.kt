@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,18 +30,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.ui.theme.AppThemeManager
-import com.example.ui.theme.TealPrimary
-import com.example.ui.theme.TealSecondary
-import com.example.ui.theme.TealTertiary
+import com.example.ui.theme.CarefluxTheme
 
 /**
  * Branch & Team Management:
  * Pure staff roster, terminal credentials, node profile, and role authorization.
- * (Operational task queues, cold-chain checks, and compliance audits have been
- * extracted to the dedicated first-class Operations Workspace).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -85,20 +78,20 @@ fun BranchTeamTab(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 CircularProgressIndicator(
-                    color = TealPrimary,
+                    color = CarefluxTheme.colors.primary,
                     modifier = Modifier.size(42.dp),
                     strokeWidth = 3.dp
                 )
                 Text(
                     text = "Verifying Terminal Node Credentials...",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = CarefluxTheme.typography.body,
+                    color = CarefluxTheme.colors.onSurface
                 )
                 Text(
                     text = "Synchronizing branch profile state with Careflux network",
-                    fontSize = 11.sp,
-                    color = AppThemeManager.slateTextMedium,
+                    style = CarefluxTheme.typography.metadata,
+                    color = CarefluxTheme.colors.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
             }
@@ -115,42 +108,42 @@ fun BranchTeamTab(
                         Column {
                             Text(
                                 text = "Branch Enrollment Protocol",
+                                style = CarefluxTheme.typography.cardTitle,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = CarefluxTheme.colors.onSurface
                             )
                             Text(
                                 text = "Initialize or enroll into an authorized Careflux terminal node",
-                                fontSize = 11.sp,
-                                color = AppThemeManager.slateTextMedium
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant
                             )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = AppThemeManager.slateBackgroundLight
+                        containerColor = CarefluxTheme.colors.surface
                     )
                 )
             },
-            containerColor = AppThemeManager.background
+            containerColor = CarefluxTheme.colors.background
         ) { innerPadding ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(top = 16.dp, bottom = 16.dp)
+                    .padding(16.dp)
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Modern Choice segment selector
+                // Choice segment selector
                 TabRow(
                     selectedTabIndex = enrollmentTab,
-                    containerColor = AppThemeManager.secondary,
-                    contentColor = TealPrimary,
+                    containerColor = CarefluxTheme.colors.surfaceVariant,
+                    contentColor = CarefluxTheme.colors.primary,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, AppThemeManager.slateBorderLight, RoundedCornerShape(12.dp))
+                        .clip(CarefluxTheme.shapes.card)
+                        .border(1.dp, CarefluxTheme.colors.outlineVariant, CarefluxTheme.shapes.card)
                 ) {
                     Tab(
                         selected = enrollmentTab == 0,
@@ -158,9 +151,9 @@ fun BranchTeamTab(
                         text = {
                             Text(
                                 text = "Join Existing Branch",
-                                fontSize = 12.sp,
+                                style = CarefluxTheme.typography.metadata,
                                 fontWeight = FontWeight.Bold,
-                                color = if (enrollmentTab == 0) TealPrimary else AppThemeManager.slateTextMedium
+                                color = if (enrollmentTab == 0) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                             )
                         }
                     )
@@ -170,9 +163,9 @@ fun BranchTeamTab(
                         text = {
                             Text(
                                 text = "Register New Branch Node",
-                                fontSize = 12.sp,
+                                style = CarefluxTheme.typography.metadata,
                                 fontWeight = FontWeight.Bold,
-                                color = if (enrollmentTab == 1) TealPrimary else AppThemeManager.slateTextMedium
+                                color = if (enrollmentTab == 1) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                             )
                         }
                     )
@@ -181,10 +174,10 @@ fun BranchTeamTab(
                 if (enrollmentTab == 0) {
                     // Option A: Join Existing Store
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = AppThemeManager.surface),
-                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                        shape = CarefluxTheme.shapes.card,
                         modifier = Modifier.fillMaxWidth(),
-                        border = BorderStroke(1.dp, AppThemeManager.slateBorderLight)
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
                     ) {
                         Column(
                             modifier = Modifier.padding(18.dp),
@@ -192,9 +185,9 @@ fun BranchTeamTab(
                         ) {
                             Text(
                                 text = "Connect Terminal with Branch Code",
-                                fontSize = 13.sp,
+                                style = CarefluxTheme.typography.body,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = CarefluxTheme.colors.onSurface
                             )
 
                             var inputBranchCode by remember { mutableStateOf("") }
@@ -204,25 +197,26 @@ fun BranchTeamTab(
                             OutlinedTextField(
                                 value = inputBranchCode,
                                 onValueChange = { inputBranchCode = it.uppercase() },
-                                label = { Text("6-Character Branch Code") },
+                                label = { Text("6-Character Branch Code", style = CarefluxTheme.typography.metadata) },
                                 placeholder = { Text("e.g. BR-8821") },
-                                leadingIcon = { Icon(Icons.Default.Pin, contentDescription = null, tint = TealPrimary) },
+                                leadingIcon = { Icon(Icons.Default.Pin, contentDescription = null, tint = CarefluxTheme.colors.primary) },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
+                                shape = CarefluxTheme.shapes.inputField,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = TealPrimary,
-                                    unfocusedBorderColor = AppThemeManager.unfocusedTextFieldBorder,
-                                    focusedLabelColor = TealPrimary,
-                                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+                                    focusedBorderColor = CarefluxTheme.colors.primary,
+                                    unfocusedBorderColor = CarefluxTheme.colors.outlineVariant,
+                                    focusedLabelColor = CarefluxTheme.colors.primary,
+                                    focusedTextColor = CarefluxTheme.colors.onSurface,
+                                    unfocusedTextColor = CarefluxTheme.colors.onSurface
                                 )
                             )
 
                             Text(
                                 text = "Select Operating Role Profile",
-                                fontSize = 11.sp,
+                                style = CarefluxTheme.typography.metadata,
                                 fontWeight = FontWeight.Bold,
-                                color = AppThemeManager.slateTextMedium
+                                color = CarefluxTheme.colors.onSurfaceVariant
                             )
 
                             Row(
@@ -234,12 +228,12 @@ fun BranchTeamTab(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (isSelected) TealPrimary.copy(alpha = 0.15f) else Color.Transparent)
+                                            .clip(CarefluxTheme.shapes.button)
+                                            .background(if (isSelected) CarefluxTheme.colors.primary.copy(alpha = 0.15f) else Color.Transparent)
                                             .border(
                                                 width = 1.dp,
-                                                color = if (isSelected) TealPrimary else AppThemeManager.unfocusedTextFieldBorder.copy(alpha = 0.4f),
-                                                shape = RoundedCornerShape(8.dp)
+                                                color = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant,
+                                                shape = CarefluxTheme.shapes.button
                                             )
                                             .clickable { selectedRole = role }
                                             .padding(vertical = 10.dp),
@@ -247,15 +241,14 @@ fun BranchTeamTab(
                                     ) {
                                         Text(
                                             text = role,
-                                            fontSize = 12.sp,
+                                            style = CarefluxTheme.typography.metadata,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isSelected) TealPrimary else AppThemeManager.slateTextMedium
+                                            color = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                                         )
                                     }
                                 }
                             }
 
-                            val btnTextColor = if (AppThemeManager.isDark) Color(0xFF0B0F19) else Color.White
                             Button(
                                 onClick = {
                                     if (inputBranchCode.trim().length < 3) {
@@ -272,17 +265,18 @@ fun BranchTeamTab(
                                     .fillMaxWidth()
                                     .height(48.dp),
                                 enabled = !isJoining,
+                                shape = CarefluxTheme.shapes.button,
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = TealPrimary,
-                                    contentColor = btnTextColor
+                                    containerColor = CarefluxTheme.colors.primary,
+                                    contentColor = Color.White
                                 )
                             ) {
                                 if (isJoining) {
-                                    CircularProgressIndicator(color = btnTextColor, modifier = Modifier.size(24.dp))
+                                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
                                 } else {
-                                    Icon(Icons.Default.Link, contentDescription = null, tint = btnTextColor)
+                                    Icon(Icons.Default.Link, contentDescription = null, tint = Color.White)
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Pair Terminal to Node", color = btnTextColor, fontWeight = FontWeight.Bold)
+                                    Text("Pair Terminal to Node", color = Color.White, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -290,10 +284,10 @@ fun BranchTeamTab(
                 } else {
                     // Option B: Register New Branch
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = AppThemeManager.surface),
-                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                        shape = CarefluxTheme.shapes.card,
                         modifier = Modifier.fillMaxWidth(),
-                        border = BorderStroke(1.dp, AppThemeManager.slateBorderLight)
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
                     ) {
                         Column(
                             modifier = Modifier.padding(18.dp),
@@ -301,9 +295,9 @@ fun BranchTeamTab(
                         ) {
                             Text(
                                 text = "Establish New Regional Pharmacy Node",
-                                fontSize = 13.sp,
+                                style = CarefluxTheme.typography.body,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = CarefluxTheme.colors.onSurface
                             )
 
                             var storeName by remember { mutableStateOf("") }
@@ -314,16 +308,17 @@ fun BranchTeamTab(
                             OutlinedTextField(
                                 value = storeName,
                                 onValueChange = { storeName = it },
-                                label = { Text("Pharmacy / Store Name") },
-                                leadingIcon = { Icon(Icons.Default.Storefront, contentDescription = null, tint = TealPrimary) },
+                                label = { Text("Pharmacy / Store Name", style = CarefluxTheme.typography.metadata) },
+                                leadingIcon = { Icon(Icons.Default.Storefront, contentDescription = null, tint = CarefluxTheme.colors.primary) },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
+                                shape = CarefluxTheme.shapes.inputField,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = TealPrimary,
-                                    unfocusedBorderColor = AppThemeManager.unfocusedTextFieldBorder,
-                                    focusedLabelColor = TealPrimary,
-                                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+                                    focusedBorderColor = CarefluxTheme.colors.primary,
+                                    unfocusedBorderColor = CarefluxTheme.colors.outlineVariant,
+                                    focusedLabelColor = CarefluxTheme.colors.primary,
+                                    focusedTextColor = CarefluxTheme.colors.onSurface,
+                                    unfocusedTextColor = CarefluxTheme.colors.onSurface
                                 )
                             )
 
@@ -331,41 +326,42 @@ fun BranchTeamTab(
                                 OutlinedTextField(
                                     value = storeLga,
                                     onValueChange = { storeLga = it },
-                                    label = { Text("Local Gov Area (LGA)") },
+                                    label = { Text("Local Gov Area (LGA)", style = CarefluxTheme.typography.metadata) },
                                     modifier = Modifier.weight(1f),
                                     singleLine = true,
+                                    shape = CarefluxTheme.shapes.inputField,
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = TealPrimary,
-                                        unfocusedBorderColor = AppThemeManager.unfocusedTextFieldBorder,
-                                        focusedLabelColor = TealPrimary,
-                                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+                                        focusedBorderColor = CarefluxTheme.colors.primary,
+                                        unfocusedBorderColor = CarefluxTheme.colors.outlineVariant,
+                                        focusedLabelColor = CarefluxTheme.colors.primary,
+                                        focusedTextColor = CarefluxTheme.colors.onSurface,
+                                        unfocusedTextColor = CarefluxTheme.colors.onSurface
                                     )
                                 )
 
                                 OutlinedTextField(
                                     value = storeState,
                                     onValueChange = { storeState = it },
-                                    label = { Text("State") },
+                                    label = { Text("State", style = CarefluxTheme.typography.metadata) },
                                     modifier = Modifier.weight(1f),
                                     singleLine = true,
+                                    shape = CarefluxTheme.shapes.inputField,
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = TealPrimary,
-                                        unfocusedBorderColor = AppThemeManager.unfocusedTextFieldBorder,
-                                        focusedLabelColor = TealPrimary,
-                                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+                                        focusedBorderColor = CarefluxTheme.colors.primary,
+                                        unfocusedBorderColor = CarefluxTheme.colors.outlineVariant,
+                                        focusedLabelColor = CarefluxTheme.colors.primary,
+                                        focusedTextColor = CarefluxTheme.colors.onSurface,
+                                        unfocusedTextColor = CarefluxTheme.colors.onSurface
                                     )
                                 )
                             }
 
                             Text(
                                 text = "By initializing this terminal, you'll be assigned automatically as the designated Branch Manager for this node, allowing you to configure local member accounts, security levels, and manage staff operations.",
-                                fontSize = 10.sp,
-                                color = AppThemeManager.slateTextMedium
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant
                             )
 
-                            val btnTextColor = if (AppThemeManager.isDark) Color(0xFF0B0F19) else Color.White
                             Button(
                                 onClick = {
                                     if (storeName.trim().isBlank()) {
@@ -382,17 +378,18 @@ fun BranchTeamTab(
                                     .fillMaxWidth()
                                     .height(48.dp),
                                 enabled = !isRegistering,
+                                shape = CarefluxTheme.shapes.button,
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = TealPrimary,
-                                    contentColor = btnTextColor
+                                    containerColor = CarefluxTheme.colors.primary,
+                                    contentColor = Color.White
                                 )
                             ) {
                                 if (isRegistering) {
-                                    CircularProgressIndicator(color = btnTextColor, modifier = Modifier.size(24.dp))
+                                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
                                 } else {
-                                    Icon(Icons.Default.AddHome, contentDescription = null, tint = btnTextColor)
+                                    Icon(Icons.Default.AddHome, contentDescription = null, tint = Color.White)
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Register & Activate Node", color = btnTextColor, fontWeight = FontWeight.Bold)
+                                    Text("Register & Activate Node", color = Color.White, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -410,42 +407,42 @@ fun BranchTeamTab(
                         Column {
                             Text(
                                 text = "Branch Control Deck",
+                                style = CarefluxTheme.typography.cardTitle,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = CarefluxTheme.colors.onSurface
                             )
                             Text(
                                 text = "Manage staff synchronization, role configurations, and terminal authorizations",
-                                fontSize = 10.sp,
-                                color = AppThemeManager.slateTextMedium
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant
                             )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = AppThemeManager.slateBackgroundLight
+                        containerColor = CarefluxTheme.colors.surface
                     )
                 )
             },
-            containerColor = AppThemeManager.background
+            containerColor = CarefluxTheme.colors.background
         ) { innerPadding ->
             LazyColumn(
                 state = listState,
                 modifier = modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .padding(horizontal = 16.dp)
                     .testTag("branch_team_roster_view"),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Space for Top Bar offset
                 item { Spacer(modifier = Modifier.height(4.dp)) }
 
                 // --- 1. Branch Details Hero Card ---
                 item {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = AppThemeManager.surface),
-                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                        shape = CarefluxTheme.shapes.card,
                         modifier = Modifier.fillMaxWidth(),
-                        border = BorderStroke(1.dp, AppThemeManager.slateBorderLight)
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -466,21 +463,21 @@ fun BranchTeamTab(
                                         modifier = Modifier
                                             .size(28.dp)
                                             .clip(CircleShape)
-                                            .background(TealPrimary.copy(alpha = 0.15f)),
+                                            .background(CarefluxTheme.colors.primary.copy(alpha = 0.15f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             Icons.Default.Storefront,
                                             contentDescription = "Branch",
-                                            tint = TealPrimary,
+                                            tint = CarefluxTheme.colors.primary,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
                                     Text(
                                         text = branchName ?: "Standard Pharmacy Branch",
+                                        style = CarefluxTheme.typography.body,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = CarefluxTheme.colors.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -489,8 +486,8 @@ fun BranchTeamTab(
                                 // Compact Tap-to-Copy Code Pill
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(AppThemeManager.secondary)
+                                        .clip(CarefluxTheme.shapes.chip)
+                                        .background(CarefluxTheme.colors.surfaceVariant)
                                         .clickable {
                                             branchId?.let { code ->
                                                 clipboardManager.setPrimaryClip(
@@ -505,15 +502,14 @@ fun BranchTeamTab(
                                 ) {
                                     Text(
                                         text = branchId ?: "N/A",
-                                        fontSize = 11.sp,
+                                        style = CarefluxTheme.typography.metadata,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        letterSpacing = 0.5.sp
+                                        color = CarefluxTheme.colors.onSurface
                                     )
                                     Icon(
                                         Icons.Default.ContentCopy,
                                         contentDescription = "Copy code",
-                                        tint = TealPrimary,
+                                        tint = CarefluxTheme.colors.primary,
                                         modifier = Modifier.size(13.dp)
                                     )
                                 }
@@ -529,36 +525,36 @@ fun BranchTeamTab(
                                     modifier = Modifier
                                         .size(26.dp)
                                         .clip(CircleShape)
-                                        .background(TealPrimary.copy(alpha = 0.12f)),
+                                        .background(CarefluxTheme.colors.primary.copy(alpha = 0.12f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.AccountCircle,
                                         contentDescription = null,
-                                        tint = TealPrimary,
+                                        tint = CarefluxTheme.colors.primary,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
                                 Text(
                                     text = currentName ?: "Active Staff",
-                                    fontSize = 13.sp,
+                                    style = CarefluxTheme.typography.bodySecondary,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = CarefluxTheme.colors.onSurface,
                                     modifier = Modifier.weight(1f, fill = false),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(TealPrimary.copy(alpha = 0.15f))
+                                        .clip(CarefluxTheme.shapes.badge)
+                                        .background(CarefluxTheme.colors.primary.copy(alpha = 0.15f))
                                         .padding(horizontal = 7.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         text = currentRole ?: "Pharmacist",
-                                        fontSize = 10.sp,
+                                        style = CarefluxTheme.typography.metadata,
                                         fontWeight = FontWeight.Bold,
-                                        color = TealPrimary,
+                                        color = CarefluxTheme.colors.primary,
                                         maxLines = 1
                                     )
                                 }
@@ -572,14 +568,14 @@ fun BranchTeamTab(
                             ) {
                                 OutlinedButton(
                                     onClick = { showSwitchBranchDialog = true },
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.5f)),
+                                    shape = CarefluxTheme.shapes.button,
+                                    border = BorderStroke(1.dp, CarefluxTheme.colors.primary.copy(alpha = 0.5f)),
                                     colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = TealPrimary.copy(alpha = 0.08f),
-                                        contentColor = TealPrimary
+                                        containerColor = CarefluxTheme.colors.primary.copy(alpha = 0.08f),
+                                        contentColor = CarefluxTheme.colors.primary
                                     ),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    modifier = Modifier.weight(1f).height(32.dp)
+                                    modifier = Modifier.weight(1f).height(36.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.SwapHoriz,
@@ -589,7 +585,7 @@ fun BranchTeamTab(
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = "Switch Branch",
-                                        fontSize = 11.sp,
+                                        style = CarefluxTheme.typography.metadata,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1
                                     )
@@ -597,13 +593,13 @@ fun BranchTeamTab(
 
                                 OutlinedButton(
                                     onClick = { showEditProfileDialog = true },
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.4f)),
+                                    shape = CarefluxTheme.shapes.button,
+                                    border = BorderStroke(1.dp, CarefluxTheme.colors.primary.copy(alpha = 0.4f)),
                                     colors = ButtonDefaults.outlinedButtonColors(
-                                        contentColor = TealPrimary
+                                        contentColor = CarefluxTheme.colors.primary
                                     ),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    modifier = Modifier.weight(1f).height(32.dp)
+                                    modifier = Modifier.weight(1f).height(36.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Edit,
@@ -613,7 +609,7 @@ fun BranchTeamTab(
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = "Edit Profile",
-                                        fontSize = 11.sp,
+                                        style = CarefluxTheme.typography.metadata,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1
                                     )
@@ -632,29 +628,29 @@ fun BranchTeamTab(
                     ) {
                         Text(
                             text = "Synchronized Colleagues (${staffList.size})",
+                            style = CarefluxTheme.typography.body,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = CarefluxTheme.colors.onSurface
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(TealPrimary.copy(alpha = 0.12f))
+                                .clip(CarefluxTheme.shapes.badge)
+                                .background(CarefluxTheme.colors.primary.copy(alpha = 0.12f))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(6.dp)
                                     .clip(CircleShape)
-                                    .background(TealPrimary)
+                                    .background(CarefluxTheme.colors.primary)
                             )
                             Text(
                                 text = "Live",
-                                fontSize = 10.sp,
+                                style = CarefluxTheme.typography.metadata,
                                 fontWeight = FontWeight.Bold,
-                                color = TealPrimary
+                                color = CarefluxTheme.colors.primary
                             )
                         }
                     }
@@ -663,16 +659,17 @@ fun BranchTeamTab(
                 if (staffList.isEmpty()) {
                     item {
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = AppThemeManager.secondary.copy(alpha = 0.3f)),
+                            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f)),
+                            shape = CarefluxTheme.shapes.card,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(32.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Icon(Icons.Default.PeopleOutline, contentDescription = null, tint = AppThemeManager.slateTextMedium, modifier = Modifier.size(40.dp))
+                                Icon(Icons.Default.PeopleOutline, contentDescription = null, tint = CarefluxTheme.colors.onSurfaceVariant, modifier = Modifier.size(40.dp))
                                 Spacer(modifier = Modifier.height(12.dp))
-                                Text("Polling registered colleagues...", fontSize = 12.sp, color = AppThemeManager.slateTextMedium)
+                                Text("Polling registered colleagues...", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
                             }
                         }
                     }
@@ -687,13 +684,13 @@ fun BranchTeamTab(
 
                         Card(
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isApproved) AppThemeManager.surface else AppThemeManager.warningRedContainerSoft
+                                containerColor = if (isApproved) CarefluxTheme.colors.surface else CarefluxTheme.colors.errorContainer
                             ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = CarefluxTheme.shapes.card,
                             modifier = Modifier.fillMaxWidth(),
                             border = BorderStroke(
                                 width = 1.dp,
-                                color = if (isApproved) AppThemeManager.slateBorderLight else AppThemeManager.warningRed.copy(alpha = 0.4f)
+                                color = if (isApproved) CarefluxTheme.colors.outlineVariant else CarefluxTheme.colors.error.copy(alpha = 0.4f)
                             )
                         ) {
                             Row(
@@ -706,15 +703,15 @@ fun BranchTeamTab(
                                         .size(36.dp)
                                         .clip(CircleShape)
                                         .background(
-                                            if (isApproved) MaterialTheme.colorScheme.primaryContainer
-                                            else AppThemeManager.warningRedContainer
+                                            if (isApproved) CarefluxTheme.colors.primary.copy(alpha = 0.12f)
+                                            else CarefluxTheme.colors.error.copy(alpha = 0.15f)
                                         ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = if (role == "Branch Manager") Icons.Default.Shield else Icons.Default.Person,
                                         contentDescription = null,
-                                        tint = if (isApproved) MaterialTheme.colorScheme.onPrimaryContainer else AppThemeManager.warningRed,
+                                        tint = if (isApproved) CarefluxTheme.colors.primary else CarefluxTheme.colors.error,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -724,28 +721,28 @@ fun BranchTeamTab(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text(dispName, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                                        Text(dispName, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(TealSecondary)
-                                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                .clip(CarefluxTheme.shapes.badge)
+                                                .background(CarefluxTheme.colors.surfaceVariant)
+                                                .padding(horizontal = 5.dp, vertical = 1.dp)
                                         ) {
-                                            Text(role, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = TealTertiary)
+                                            Text(role, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
                                         }
                                         if (!isApproved) {
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(4.dp))
-                                                    .background(AppThemeManager.warningRedContainer)
+                                                    .clip(CarefluxTheme.shapes.badge)
+                                                    .background(CarefluxTheme.colors.error.copy(alpha = 0.15f))
                                                     .padding(horizontal = 4.dp, vertical = 1.dp)
                                             ) {
-                                                Text("DEACTIVATED", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = AppThemeManager.warningRed)
+                                                Text("DEACTIVATED", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.error)
                                             }
                                         }
                                     }
-                                    Text(email, fontSize = 11.sp, color = AppThemeManager.slateTextMedium)
-                                    Text("Terminal: $deviceModel", fontSize = 9.sp, color = AppThemeManager.slateTextMedium.copy(alpha = 0.8f))
+                                    Text(email, style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
+                                    Text("Terminal: $deviceModel", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.8f))
                                 }
 
                                 // Manager / Admin exclusive configuration
@@ -761,7 +758,7 @@ fun BranchTeamTab(
                                         onClick = { showRoleDialogForStaff = staff },
                                         modifier = Modifier.testTag("edit_staff_button_$uid")
                                     ) {
-                                        Icon(Icons.Default.Settings, contentDescription = "Edit permissions", tint = TealPrimary, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Settings, contentDescription = "Edit permissions", tint = CarefluxTheme.colors.primary, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -769,7 +766,6 @@ fun BranchTeamTab(
                     }
                 }
 
-                // Spacing at end
                 item { Spacer(modifier = Modifier.height(24.dp)) }
             }
         }
@@ -790,8 +786,9 @@ fun BranchTeamTab(
             title = {
                 Text(
                     text = "Configure Staff: $dispName",
+                    style = CarefluxTheme.typography.cardTitle,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    color = CarefluxTheme.colors.onSurface
                 )
             },
             text = {
@@ -800,17 +797,17 @@ fun BranchTeamTab(
                 ) {
                     Text(
                         text = "Fine-tune local workspace authorizations and functional permissions below:",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.onSurfaceVariant
                     )
 
                     // Role selection options
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = "DESIGNATED ROLE",
-                            fontSize = 10.sp,
+                            style = CarefluxTheme.typography.metadata,
                             fontWeight = FontWeight.Bold,
-                            color = TealPrimary
+                            color = CarefluxTheme.colors.primary
                         )
                         val roles = if (viewModel.isCurrentUserSystemAdmin()) {
                             listOf("Branch Manager", "Pharmacist", "Intern Pharmacist", "Technician", "Cashier")
@@ -821,10 +818,10 @@ fun BranchTeamTab(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(CarefluxTheme.shapes.button)
                                     .background(
-                                        if (selectedRoleState == r) TealPrimary.copy(alpha = 0.15f)
-                                        else MaterialTheme.colorScheme.surfaceVariant
+                                        if (selectedRoleState == r) CarefluxTheme.colors.primary.copy(alpha = 0.15f)
+                                        else CarefluxTheme.colors.surfaceVariant
                                     )
                                     .clickable { selectedRoleState = r }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -834,13 +831,13 @@ fun BranchTeamTab(
                                 RadioButton(
                                     selected = selectedRoleState == r,
                                     onClick = { selectedRoleState = r },
-                                    colors = RadioButtonDefaults.colors(selectedColor = TealPrimary)
+                                    colors = RadioButtonDefaults.colors(selectedColor = CarefluxTheme.colors.primary)
                                 )
                                 Text(
                                     text = r,
-                                    fontSize = 13.sp,
+                                    style = CarefluxTheme.typography.bodySecondary,
                                     fontWeight = if (selectedRoleState == r) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selectedRoleState == r) TealPrimary else MaterialTheme.colorScheme.onSurface
+                                    color = if (selectedRoleState == r) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurface
                                 )
                             }
                         }
@@ -850,8 +847,8 @@ fun BranchTeamTab(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clip(CarefluxTheme.shapes.button)
+                            .background(CarefluxTheme.colors.surfaceVariant)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -859,14 +856,14 @@ fun BranchTeamTab(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Authorize Terminal Access",
+                                style = CarefluxTheme.typography.bodySecondary,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = CarefluxTheme.colors.onSurface
                             )
                             Text(
                                 text = "Allows operator to authenticate and process transactions",
-                                fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant
                             )
                         }
                         Switch(
@@ -874,7 +871,7 @@ fun BranchTeamTab(
                             onCheckedChange = { isApprovedState = it },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
-                                checkedTrackColor = TealPrimary
+                                checkedTrackColor = CarefluxTheme.colors.primary
                             )
                         )
                     }
@@ -882,18 +879,19 @@ fun BranchTeamTab(
                     // Staff removal from branch
                     if (showConfirmDelete) {
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = AppThemeManager.warningRedContainerSoft),
-                            shape = RoundedCornerShape(8.dp),
+                            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.errorContainer),
+                            shape = CarefluxTheme.shapes.card,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Remove $dispName from branch $branchName?", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AppThemeManager.warningRed)
+                                Text("Remove $dispName from branch $branchName?", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.error)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
                                         onClick = { showConfirmDelete = false },
+                                        shape = CarefluxTheme.shapes.button,
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text("Cancel", fontSize = 11.sp)
+                                        Text("Cancel", style = CarefluxTheme.typography.metadata)
                                     }
                                     Button(
                                         onClick = {
@@ -903,10 +901,11 @@ fun BranchTeamTab(
                                                 }
                                             }
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = AppThemeManager.warningRed),
+                                        colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.error),
+                                        shape = CarefluxTheme.shapes.button,
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text("Confirm Remove", fontSize = 11.sp, color = Color.White)
+                                        Text("Confirm Remove", style = CarefluxTheme.typography.metadata, color = Color.White)
                                     }
                                 }
                             }
@@ -914,14 +913,14 @@ fun BranchTeamTab(
                     } else {
                         OutlinedButton(
                             onClick = { showConfirmDelete = true },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AppThemeManager.warningRed),
-                            border = BorderStroke(1.dp, AppThemeManager.warningRed.copy(alpha = 0.5f)),
-                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CarefluxTheme.colors.error),
+                            border = BorderStroke(1.dp, CarefluxTheme.colors.error.copy(alpha = 0.5f)),
+                            shape = CarefluxTheme.shapes.button,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Remove From Branch", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Remove From Branch", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -932,14 +931,18 @@ fun BranchTeamTab(
                         viewModel.updateStaffRoleOrApproval(uid, selectedRoleState, isApprovedState, email)
                         showRoleDialogForStaff = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
+                    shape = CarefluxTheme.shapes.button,
+                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary)
                 ) {
-                    Text("Apply Parameters", color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text("Apply Parameters", color = Color.White, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showRoleDialogForStaff = null }) {
-                    Text("Cancel")
+                TextButton(
+                    onClick = { showRoleDialogForStaff = null },
+                    shape = CarefluxTheme.shapes.button
+                ) {
+                    Text("Cancel", style = CarefluxTheme.typography.bodySecondary)
                 }
             }
         )
@@ -960,14 +963,14 @@ fun BranchTeamTab(
                     Icon(
                         imageVector = Icons.Default.Person,
                         contentDescription = null,
-                        tint = TealPrimary,
+                        tint = CarefluxTheme.colors.primary,
                         modifier = Modifier.size(24.dp)
                     )
                     Text(
                         text = "Edit Pharmacist Profile",
+                        style = CarefluxTheme.typography.cardTitle,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = CarefluxTheme.colors.onSurface
                     )
                 }
             },
@@ -978,21 +981,22 @@ fun BranchTeamTab(
                 ) {
                     Text(
                         text = "Modify your system registration details. Changes will synchronize in real-time across high-security nodes and audit trails.",
-                        fontSize = 11.sp,
-                        color = AppThemeManager.slateTextMedium
+                        style = CarefluxTheme.typography.metadata,
+                        color = CarefluxTheme.colors.onSurfaceVariant
                     )
 
                     // Full Name Input
                     OutlinedTextField(
                         value = tempName,
                         onValueChange = { tempName = it },
-                        label = { Text("Full Name", fontSize = 12.sp) },
+                        label = { Text("Full Name", style = CarefluxTheme.typography.metadata) },
                         placeholder = { Text("e.g. John Doe") },
                         singleLine = true,
+                        shape = CarefluxTheme.shapes.inputField,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = TealPrimary,
-                            focusedLabelColor = TealPrimary,
-                            unfocusedBorderColor = AppThemeManager.unfocusedTextFieldBorder
+                            focusedBorderColor = CarefluxTheme.colors.primary,
+                            focusedLabelColor = CarefluxTheme.colors.primary,
+                            unfocusedBorderColor = CarefluxTheme.colors.outlineVariant
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1001,14 +1005,15 @@ fun BranchTeamTab(
                     OutlinedTextField(
                         value = tempPhone,
                         onValueChange = { tempPhone = it },
-                        label = { Text("Phone Number", fontSize = 12.sp) },
+                        label = { Text("Phone Number", style = CarefluxTheme.typography.metadata) },
                         placeholder = { Text("e.g. +2348000000000") },
                         singleLine = true,
+                        shape = CarefluxTheme.shapes.inputField,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = TealPrimary,
-                            focusedLabelColor = TealPrimary,
-                            unfocusedBorderColor = AppThemeManager.unfocusedTextFieldBorder
+                            focusedBorderColor = CarefluxTheme.colors.primary,
+                            focusedLabelColor = CarefluxTheme.colors.primary,
+                            unfocusedBorderColor = CarefluxTheme.colors.outlineVariant
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1026,14 +1031,18 @@ fun BranchTeamTab(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
+                    shape = CarefluxTheme.shapes.button,
+                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary)
                 ) {
-                    Text("Save Changes", color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text("Save Changes", color = Color.White, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showEditProfileDialog = false }) {
-                    Text("Cancel")
+                TextButton(
+                    onClick = { showEditProfileDialog = false },
+                    shape = CarefluxTheme.shapes.button
+                ) {
+                    Text("Cancel", style = CarefluxTheme.typography.bodySecondary)
                 }
             }
         )
@@ -1050,17 +1059,17 @@ fun BranchTeamTab(
                     Icon(
                         imageVector = Icons.Default.Storefront,
                         contentDescription = null,
-                        tint = TealPrimary
+                        tint = CarefluxTheme.colors.primary
                     )
-                    Text("Switch Pharmacy Branch Node", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Switch Pharmacy Branch Node", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
                 }
             },
             text = {
                 Column(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
                     Text(
                         text = "Select an active branch. Real-time inventory, sales, delegation task boards, and audit logs will instantly adapt to your selected store node.",
-                        fontSize = 12.sp,
-                        color = AppThemeManager.slateTextMedium
+                        style = CarefluxTheme.typography.metadata,
+                        color = CarefluxTheme.colors.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -1071,8 +1080,8 @@ fun BranchTeamTab(
                         ) {
                             Text(
                                 text = "No authorized branches found for this account.",
-                                fontSize = 12.sp,
-                                color = AppThemeManager.slateTextMedium,
+                                style = CarefluxTheme.typography.bodySecondary,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -1094,11 +1103,11 @@ fun BranchTeamTab(
                                             }
                                             showSwitchBranchDialog = false
                                         },
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = CarefluxTheme.shapes.card,
                                     colors = CardDefaults.cardColors(
-                                        containerColor = if (isCurrent) TealPrimary.copy(alpha = 0.12f) else AppThemeManager.secondary
+                                        containerColor = if (isCurrent) CarefluxTheme.colors.primary.copy(alpha = 0.12f) else CarefluxTheme.colors.surfaceVariant
                                     ),
-                                    border = BorderStroke(1.dp, if (isCurrent) TealPrimary else AppThemeManager.slateBorderLight)
+                                    border = BorderStroke(1.dp, if (isCurrent) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -1106,25 +1115,25 @@ fun BranchTeamTab(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(bName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                            Text(bName, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
                                             if (lga.isNotBlank() || state.isNotBlank()) {
-                                                Text("$lga, $state", fontSize = 10.sp, color = AppThemeManager.slateTextMedium)
+                                                Text("$lga, $state", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                                             }
-                                            Text("Store Code: $bId", fontSize = 10.sp, color = TealPrimary, fontWeight = FontWeight.SemiBold)
+                                            Text("Store Code: $bId", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.primary, fontWeight = FontWeight.SemiBold)
                                         }
                                         if (isCurrent) {
                                             Box(
                                                 modifier = Modifier
-                                                    .background(TealPrimary, RoundedCornerShape(6.dp))
+                                                    .background(CarefluxTheme.colors.primary, CarefluxTheme.shapes.badge)
                                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                                             ) {
-                                                Text("Active Node", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                Text("Active Node", color = Color.White, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
                                             }
                                         } else {
                                             Icon(
                                                 imageVector = Icons.Default.ChevronRight,
                                                 contentDescription = null,
-                                                tint = AppThemeManager.slateTextMedium
+                                                tint = CarefluxTheme.colors.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -1135,8 +1144,11 @@ fun BranchTeamTab(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showSwitchBranchDialog = false }) {
-                    Text("Close", fontWeight = FontWeight.Bold)
+                TextButton(
+                    onClick = { showSwitchBranchDialog = false },
+                    shape = CarefluxTheme.shapes.button
+                ) {
+                    Text("Close", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
                 }
             }
         )

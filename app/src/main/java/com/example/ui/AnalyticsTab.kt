@@ -100,7 +100,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
         }
         else -> "No prior-period comparison"
     }
-    val revenueTrendColor = if ((dashboardMetrics.revenueChangePercent ?: 0.0) >= 0.0) OKGreenText else WarningRed
+    val revenueTrendColor = if ((dashboardMetrics.revenueChangePercent ?: 0.0) >= 0.0) CarefluxTheme.colors.success else CarefluxTheme.colors.error
 
     // --- Customer Acquisition ---
     val newCustomers = dashboardMetrics.newCustomers
@@ -115,7 +115,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
     } else {
         "${if (customerDiff >= 0) "+" else ""}$customerDiff vs prior 30 days"
     }
-    val customerTrendColor = if (customerDiff >= 0) OKGreenText else WarningRed
+    val customerTrendColor = if (customerDiff >= 0) CarefluxTheme.colors.success else CarefluxTheme.colors.error
 
     // --- Inventory & Product Insights ---
     val topSellers = inventory.filter { it.totalSoldQuantity > 0 }.sortedByDescending { it.totalSoldQuantity }.take(5)
@@ -261,8 +261,8 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 "✨ Content saved here is immediately synced to all staff members in your branch.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TealTertiary,
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
                                 fontWeight = FontWeight.Medium
                             )
                         }
@@ -278,14 +278,14 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                             )
 
                             Spacer(modifier = Modifier.height(16.dp))
-                            HorizontalDivider(color = SlateBorderLight)
+                            HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
                             Spacer(modifier = Modifier.height(12.dp))
 
                             Text(
                                 "FEFO Action Center (Rescue & Campaigns)",
                                 fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = TealTertiary,
+                                style = CarefluxTheme.typography.cardTitle,
+                                color = CarefluxTheme.colors.onSurface,
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
 
@@ -300,8 +300,9 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
 
                             // Waste Runway Analysis Card
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = if (wasteRunway > 0) WarningRedContainerSoft else TealSurface),
-                                border = BorderStroke(1.dp, if (wasteRunway > 0) WarningRed.copy(alpha = 0.5f) else TealPrimary.copy(alpha = 0.3f)),
+                                shape = CarefluxTheme.shapes.card,
+                                colors = CardDefaults.cardColors(containerColor = if (wasteRunway > 0) CarefluxTheme.colors.errorContainer else CarefluxTheme.colors.surface),
+                                border = BorderStroke(1.dp, if (wasteRunway > 0) CarefluxTheme.colors.error.copy(alpha = 0.5f) else CarefluxTheme.colors.outlineVariant),
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
@@ -309,48 +310,48 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                         Icon(
                                             imageVector = if (wasteRunway > 0) Icons.Filled.TrendingDown else Icons.Filled.CheckCircle,
                                             contentDescription = null,
-                                            tint = if (wasteRunway > 0) WarningRed else OKGreen,
+                                            tint = if (wasteRunway > 0) CarefluxTheme.colors.error else CarefluxTheme.colors.success,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = "Waste Runway Analysis",
                                             fontWeight = FontWeight.Bold,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (wasteRunway > 0) WarningRedTitle else TealTertiary
+                                            style = CarefluxTheme.typography.cardTitle,
+                                            color = if (wasteRunway > 0) CarefluxTheme.colors.onErrorContainer else CarefluxTheme.colors.onSurface
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
                                         text = "Shelf Velocity: ${"%.2f".format(velocityPerDay * 30.0)} units/month",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SlateTextMedium
+                                        style = CarefluxTheme.typography.bodySecondary,
+                                        color = CarefluxTheme.colors.onSurfaceVariant
                                     )
                                     Text(
                                         text = "Predicted Sales: ${predictedSalesBeforeExpiry.toInt()} units before expiry",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SlateTextMedium
+                                        style = CarefluxTheme.typography.bodySecondary,
+                                        color = CarefluxTheme.colors.onSurfaceVariant
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     if (wasteRunway > 0) {
                                         Text(
                                             text = "⚠️ Projected Unsold Expired Stock: ${wasteRunway.toInt()} units",
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = CarefluxTheme.typography.bodySecondary,
                                             fontWeight = FontWeight.Bold,
-                                            color = WarningRed
+                                            color = CarefluxTheme.colors.error
                                         )
                                         Text(
                                             text = "Projected Financial Loss: ₦${"%,.2f".format(wasteValue)}",
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = CarefluxTheme.typography.bodySecondary,
                                             fontWeight = FontWeight.Bold,
-                                            color = WarningRed
+                                            color = CarefluxTheme.colors.error
                                         )
                                     } else {
                                         Text(
                                             text = "✅ Current velocity is sufficient to clear all stock before expiry.",
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = CarefluxTheme.typography.bodySecondary,
                                             fontWeight = FontWeight.Bold,
-                                            color = OKGreen
+                                            color = CarefluxTheme.colors.success
                                         )
                                     }
                                 }
@@ -366,22 +367,23 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                             val campaignMsg = "Hello! This is Careflux Pharmacy. To thank you for being a valued customer, we are offering an exclusive compliance promotion! Refill your prescription for ${item.name} today and receive an immediate ${discountPercent}% discount! Reply to lock in your discount."
 
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = TealSurface),
-                                border = BorderStroke(1.dp, SlateBorderLight),
+                                shape = CarefluxTheme.shapes.card,
+                                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(
                                         "Tier 1: Internal Patient Refill Drive",
                                         fontWeight = FontWeight.Bold,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TealTertiary
+                                        style = CarefluxTheme.typography.cardTitle,
+                                        color = CarefluxTheme.colors.onSurface
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         "Found ${chronicPatients.size} registered chronic patient(s) on this medication.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SlateTextMedium
+                                        style = CarefluxTheme.typography.bodySecondary,
+                                        color = CarefluxTheme.colors.onSurfaceVariant
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Button(
@@ -408,7 +410,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                             }
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = CarefluxTheme.shapes.button,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Icon(Icons.Filled.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
@@ -427,28 +429,29 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                             val suggestedPrice = item.price * priceMultiplier
 
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = TealSurface),
-                                border = BorderStroke(1.dp, SlateBorderLight),
+                                shape = CarefluxTheme.shapes.card,
+                                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(
                                         "Tier 2: Public Rescue Marketplace Pool",
                                         fontWeight = FontWeight.Bold,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TealTertiary
+                                        style = CarefluxTheme.typography.cardTitle,
+                                        color = CarefluxTheme.colors.onSurface
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         "List surplus stock instantly on the Rescue Marketplace to sell to other branches or hospitals.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SlateTextMedium
+                                        style = CarefluxTheme.typography.bodySecondary,
+                                        color = CarefluxTheme.colors.onSurfaceVariant
                                     )
                                     Text(
                                         "Suggested Price: ₦${"%,.2f".format(suggestedPrice)} (based on shelf life)",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = CarefluxTheme.typography.bodySecondary,
                                         fontWeight = FontWeight.Bold,
-                                        color = TealPrimary
+                                        color = CarefluxTheme.colors.primary
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Button(
@@ -467,8 +470,8 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                             ).show()
                                             selectedExpiringItem = null
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
-                                        shape = RoundedCornerShape(8.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = CarefluxTheme.colors.onPrimary),
+                                        shape = CarefluxTheme.shapes.button,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Icon(Icons.Filled.Store, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -573,7 +576,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Analytics Dashboard", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+            Text("Analytics Dashboard", style = CarefluxTheme.typography.screenTitle, fontWeight = FontWeight.ExtraBold)
             
             if (activeAnalyticsSubTab == 1 && isUserAdmin) {
                 IconButton(
@@ -594,7 +597,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                         com.example.ui.shareCsvFile(context, csv.toString(), "Demographics_Report_${System.currentTimeMillis()}.csv")
                     }
                 ) {
-                    Icon(Icons.Filled.Download, contentDescription = "Export Demographics Report", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Filled.Download, contentDescription = "Export Demographics Report", tint = CarefluxTheme.colors.primary)
                 }
             }
         }
@@ -606,9 +609,10 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
         ) {
             Button(
                 onClick = { activeAnalyticsSubTab = 0 },
+                shape = CarefluxTheme.shapes.button,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (activeAnalyticsSubTab == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = if (activeAnalyticsSubTab == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                    containerColor = if (activeAnalyticsSubTab == 0) CarefluxTheme.colors.primary else CarefluxTheme.colors.surfaceVariant,
+                    contentColor = if (activeAnalyticsSubTab == 0) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                 ),
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
@@ -620,9 +624,10 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
 
             Button(
                 onClick = { activeAnalyticsSubTab = 1 },
+                shape = CarefluxTheme.shapes.button,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (activeAnalyticsSubTab == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = if (activeAnalyticsSubTab == 1) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                    containerColor = if (activeAnalyticsSubTab == 1) CarefluxTheme.colors.primary else CarefluxTheme.colors.surfaceVariant,
+                    contentColor = if (activeAnalyticsSubTab == 1) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                 ),
                 modifier = Modifier.weight(1.2f),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
@@ -635,9 +640,10 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
             if (isUserAdmin) {
                 Button(
                     onClick = { activeAnalyticsSubTab = 2 },
+                    shape = CarefluxTheme.shapes.button,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (activeAnalyticsSubTab == 2) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (activeAnalyticsSubTab == 2) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        containerColor = if (activeAnalyticsSubTab == 2) CarefluxTheme.colors.primary else CarefluxTheme.colors.surfaceVariant,
+                        contentColor = if (activeAnalyticsSubTab == 2) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                     ),
                     modifier = Modifier.weight(1.1f),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
@@ -656,7 +662,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                     title = "Last 30 Days Revenue",
                     value = formatPrice(monthlyRevenue),
                     icon = Icons.Filled.Payments,
-                    iconColor = OKGreenText,
+                    iconColor = CarefluxTheme.colors.success,
                     modifier = Modifier.weight(1f),
                     trendLabel = revenueTrendLabel,
                     trendColor = revenueTrendColor
@@ -665,10 +671,10 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                     title = "Average Order",
                     value = formatPrice(avgOrderValue),
                     icon = Icons.Filled.Receipt,
-                    iconColor = TealPrimary,
+                    iconColor = CarefluxTheme.colors.primary,
                     modifier = Modifier.weight(1f),
                     trendLabel = "${dashboardMetrics.currentTransactions} transactions (30d)",
-                    trendColor = SlateTextMedium
+                    trendColor = CarefluxTheme.colors.onSurfaceVariant
                 )
             }
 
@@ -677,7 +683,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                     title = "New Customers",
                     value = "$newCustomers",
                     icon = Icons.Filled.PersonAdd,
-                    iconColor = TealPrimary,
+                    iconColor = CarefluxTheme.colors.primary,
                     modifier = Modifier.weight(1f),
                     trendLabel = customerTrendLabel,
                     trendColor = customerTrendColor
@@ -686,10 +692,10 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                     title = "Refills Due",
                     value = "${dashboardMetrics.refillsDue}",
                     icon = Icons.Filled.Autorenew,
-                    iconColor = if (dashboardMetrics.refillsDue > 0) PendingOrange else OKGreenText,
+                    iconColor = if (dashboardMetrics.refillsDue > 0) CarefluxTheme.colors.warning else CarefluxTheme.colors.success,
                     modifier = Modifier.weight(1f),
                     trendLabel = if (dashboardMetrics.refillsDue > 0) "Scheduled refills due" else "No pending refills",
-                    trendColor = if (dashboardMetrics.refillsDue > 0) PendingOrange else OKGreenText
+                    trendColor = if (dashboardMetrics.refillsDue > 0) CarefluxTheme.colors.warning else CarefluxTheme.colors.success
                 )
             }
 
@@ -698,19 +704,19 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                     title = "Recent Interventions",
                     value = "$recentInterventions",
                     icon = Icons.Filled.HealthAndSafety,
-                    iconColor = PendingOrange,
+                    iconColor = CarefluxTheme.colors.warning,
                     modifier = Modifier.weight(1f),
                     trendLabel = "Safety clinical reviews",
-                    trendColor = SlateTextMedium
+                    trendColor = CarefluxTheme.colors.onSurfaceVariant
                 )
                 CompactMetricCard(
                     title = "Stockouts",
                     value = "${dashboardMetrics.stockoutCount} Items",
                     icon = Icons.Filled.Inventory2,
-                    iconColor = if (dashboardMetrics.stockoutCount > 0) WarningRed else OKGreenText,
+                    iconColor = if (dashboardMetrics.stockoutCount > 0) CarefluxTheme.colors.error else CarefluxTheme.colors.success,
                     modifier = Modifier.weight(1f),
                     trendLabel = "${dashboardMetrics.lowStockCount} low stock items",
-                    trendColor = if (dashboardMetrics.lowStockCount > 0) PendingOrange else OKGreenText
+                    trendColor = if (dashboardMetrics.lowStockCount > 0) CarefluxTheme.colors.warning else CarefluxTheme.colors.success
                 )
             }
 
@@ -724,9 +730,9 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
             // Alert for Stockouts (Missed Opportunity) - Beautified & Compact
             if (potentialLostSales > 0) {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = WarningRedContainerSoft),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, WarningRed.copy(alpha = 0.2f)),
+                    colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.errorContainer),
+                    shape = CarefluxTheme.shapes.card,
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.error.copy(alpha = 0.2f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -738,23 +744,23 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(CircleShape)
-                                .background(WarningRed.copy(alpha = 0.15f)),
+                                .background(CarefluxTheme.colors.error.copy(alpha = 0.15f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Filled.Warning, contentDescription = null, tint = WarningRed, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Filled.Warning, contentDescription = null, tint = CarefluxTheme.colors.error, modifier = Modifier.size(14.dp))
                         }
                         Column(modifier = Modifier.weight(1.5f)) {
                             Text(
                                 "Estimated Stockout Exposure",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = WarningRedTitle
+                                color = CarefluxTheme.colors.onErrorContainer
                             )
                             Text(
                                 formatPrice(potentialLostSales),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = WarningRed
+                                color = CarefluxTheme.colors.error
                             )
                         }
                         Column(modifier = Modifier.weight(2f)) {
@@ -762,7 +768,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                 "Estimate based on zero-stock items and configured minimum stock levels. Replenishing products is vital to capturing offline demand.",
                                 fontSize = 8.5.sp,
                                 lineHeight = 11.sp,
-                                color = WarningRedTitle.copy(alpha = 0.8f)
+                                color = CarefluxTheme.colors.onErrorContainer.copy(alpha = 0.8f)
                             )
                         }
                     }
@@ -775,8 +781,8 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
             TabRow(
                 selectedTabIndex = inventorySegmentTab,
                 containerColor = Color.Transparent,
-                contentColor = TealPrimary,
-                divider = { HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.25f)) },
+                contentColor = CarefluxTheme.colors.primary,
+                divider = { HorizontalDivider(color = CarefluxTheme.colors.outlineVariant) },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Tab(
@@ -800,15 +806,15 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                 0 -> {
                     // Top Sellers compact deck
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = TealSurface),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.4f)),
+                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                        shape = CarefluxTheme.shapes.card,
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (topSellers.isEmpty()) {
                                 Box(modifier = Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                                    Text("No sales recorded yet.", fontSize = 11.sp, color = SlateTextMedium)
+                                    Text("No sales recorded yet.", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                             } else {
                                 topSellers.forEachIndexed { idx, item ->
@@ -828,46 +834,45 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                 modifier = Modifier
                                                     .size(22.dp)
                                                     .clip(RoundedCornerShape(6.dp))
-                                                    .background(TealPrimary.copy(alpha = 0.12f)),
+                                                    .background(CarefluxTheme.colors.primary.copy(alpha = 0.12f)),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
                                                     text = "#${idx + 1}",
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = TealPrimary
+                                                    color = CarefluxTheme.colors.primary
                                                 )
                                             }
                                             Column {
                                                 Text(
                                                     text = item.name,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onSurface
+                                                    style = CarefluxTheme.typography.cardTitle,
+                                                    color = CarefluxTheme.colors.onSurface
                                                 )
                                                 Text(
                                                     text = "${item.brand.ifEmpty { "Generic" }} • ${item.dosage}",
-                                                    fontSize = 9.5.sp,
-                                                    color = SlateTextMedium
+                                                    style = CarefluxTheme.typography.metadata,
+                                                    color = CarefluxTheme.colors.onSurfaceVariant
                                                 )
                                             }
                                         }
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(OKGreenContainer.copy(alpha = 0.15f))
+                                                .clip(CarefluxTheme.shapes.badge)
+                                                .background(CarefluxTheme.colors.successContainer.copy(alpha = 0.5f))
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
                                             Text(
                                                 text = "${item.totalSoldQuantity} sold",
-                                                fontSize = 10.sp,
+                                                style = CarefluxTheme.typography.metadata,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = OKGreenText
+                                                color = CarefluxTheme.colors.onSuccessContainer
                                             )
                                         }
                                     }
                                     if (idx < topSellers.size - 1) {
-                                        HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.25f), thickness = 0.5.dp)
+                                        HorizontalDivider(color = CarefluxTheme.colors.outlineVariant, thickness = 0.5.dp)
                                     }
                                 }
                             }
@@ -882,8 +887,8 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                     ) {
                         Text(
                             text = "💡 5-Tier Expiry Digest & Multi-Staff Action Hub. Claim tasks to coordinate actions and prevent duplicate work across branch colleagues.",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.primary,
+                            style = CarefluxTheme.typography.bodySecondary,
+                            color = CarefluxTheme.colors.primary,
                             fontWeight = FontWeight.Medium
                         )
                         
@@ -895,36 +900,36 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                 .horizontalScroll(rememberScrollState())
                         ) {
                             val capsuleColors = listOf(
-                                Triple("Tier 1 (<30d)", "${expiring30List.size} Critical", WarningRed),
-                                Triple("Tier 2 (31-60d)", "${expiring60List.size} High", PendingOrange),
-                                Triple("Tier 3 (61-90d)", "${expiring90List.size} Mod", TealPrimary),
-                                Triple("Tier 4 (91-180d)", "${expiring180List.size} Monitor", SlateTextMedium),
-                                Triple("Tier 5 (>180d)", "${safeShelfList.size} Safe", Color(0xFF2E7D32))
+                                Triple("Tier 1 (<30d)", "${expiring30List.size} Critical", CarefluxTheme.colors.error),
+                                Triple("Tier 2 (31-60d)", "${expiring60List.size} High", CarefluxTheme.colors.warning),
+                                Triple("Tier 3 (61-90d)", "${expiring90List.size} Mod", CarefluxTheme.colors.primary),
+                                Triple("Tier 4 (91-180d)", "${expiring180List.size} Monitor", CarefluxTheme.colors.onSurfaceVariant),
+                                Triple("Tier 5 (>180d)", "${safeShelfList.size} Safe", CarefluxTheme.colors.success)
                             )
                             capsuleColors.forEachIndexed { index, (label, count, color) ->
                                 val isSelected = nearExpiryFilterTab == index
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(CarefluxTheme.shapes.chip)
                                         .background(if (isSelected) color.copy(alpha = 0.22f) else color.copy(alpha = 0.08f))
                                         .border(
                                             width = if (isSelected) 2.dp else 1.dp,
                                             color = if (isSelected) color else color.copy(alpha = 0.15f),
-                                            shape = RoundedCornerShape(8.dp)
+                                            shape = CarefluxTheme.shapes.chip
                                         )
                                         .clickable { nearExpiryFilterTab = index }
                                         .padding(vertical = 8.dp, horizontal = 8.dp)
-                                ) {
+                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(
                                             text = label,
-                                            fontSize = 9.5.sp,
+                                            style = CarefluxTheme.typography.metadata,
                                             fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
-                                            color = if (isSelected) color else SlateTextMedium
+                                            color = if (isSelected) color else CarefluxTheme.colors.onSurfaceVariant
                                         )
                                         Text(
                                             text = count,
-                                            fontSize = 11.sp,
+                                            style = CarefluxTheme.typography.metadata,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = color
                                         )
@@ -946,20 +951,20 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
 
                         if (displayedExpiringList.isNotEmpty()) {
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = TealSurface),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.4f)),
+                                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                                shape = CarefluxTheme.shapes.card,
+                                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     displayedExpiringList.forEachIndexed { index, item ->
                                         val daysUntil = ((item.expiryDate - timeNow) / dayMs).toInt()
                                         val pillColor = when {
-                                            daysUntil <= 30 -> WarningRed
-                                            daysUntil <= 60 -> PendingOrange
-                                            daysUntil <= 90 -> TealPrimary
-                                            daysUntil <= 180 -> SlateTextMedium
-                                            else -> Color(0xFF2E7D32)
+                                            daysUntil <= 30 -> CarefluxTheme.colors.error
+                                            daysUntil <= 60 -> CarefluxTheme.colors.warning
+                                            daysUntil <= 90 -> CarefluxTheme.colors.primary
+                                            daysUntil <= 180 -> CarefluxTheme.colors.onSurfaceVariant
+                                            else -> CarefluxTheme.colors.success
                                         }
 
                                         val claim = expiryAlertClaims.find { it.inventoryItemId == item.id }
@@ -967,8 +972,8 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
-                                                .border(1.dp, SlateBorderLight.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                                                .background(CarefluxTheme.colors.surface, CarefluxTheme.shapes.card)
+                                                .border(1.dp, CarefluxTheme.colors.outlineVariant, CarefluxTheme.shapes.card)
                                                 .padding(10.dp),
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
@@ -980,26 +985,25 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
                                                         text = item.name,
-                                                        fontSize = 12.5.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.onSurface
+                                                        style = CarefluxTheme.typography.cardTitle,
+                                                        color = CarefluxTheme.colors.onSurface
                                                     )
                                                     Text(
                                                         text = "Batch: ${item.batchNumber.ifBlank { "N/A" }} • Stock: ${item.stockQuantity} • Expiry: ${java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(java.util.Date(item.expiryDate))}",
-                                                        fontSize = 10.sp,
-                                                        color = SlateTextMedium
+                                                        style = CarefluxTheme.typography.metadata,
+                                                        color = CarefluxTheme.colors.onSurfaceVariant
                                                     )
                                                 }
                                                 
                                                 Box(
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .clip(CarefluxTheme.shapes.badge)
                                                         .background(pillColor.copy(alpha = 0.12f))
                                                         .padding(horizontal = 6.dp, vertical = 3.dp)
                                                 ) {
                                                     Text(
                                                         text = if (daysUntil < 0) "Expired" else "in $daysUntil d",
-                                                        fontSize = 10.sp,
+                                                        style = CarefluxTheme.typography.metadata,
                                                         fontWeight = FontWeight.Bold,
                                                         color = pillColor
                                                     )
@@ -1010,7 +1014,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+                                                    .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
                                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1021,14 +1025,14 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                     else -> "⚪ Unclaimed"
                                                 }
                                                 val statusColor = when (claim?.status) {
-                                                    "CLAIMED" -> PendingOrange
-                                                    "RESOLVED" -> Color(0xFF2E7D32)
-                                                    else -> SlateTextMedium
+                                                    "CLAIMED" -> CarefluxTheme.colors.warning
+                                                    "RESOLVED" -> CarefluxTheme.colors.success
+                                                    else -> CarefluxTheme.colors.onSurfaceVariant
                                                 }
 
                                                 Text(
                                                     text = statusText,
-                                                    fontSize = 10.sp,
+                                                    style = CarefluxTheme.typography.metadata,
                                                     fontWeight = FontWeight.Bold,
                                                     color = statusColor,
                                                     maxLines = 1,
@@ -1042,15 +1046,16 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                     "RESOLVED" -> {
                                                         Text(
                                                             text = "Done",
-                                                            fontSize = 10.sp,
+                                                            style = CarefluxTheme.typography.metadata,
                                                             fontWeight = FontWeight.SemiBold,
-                                                            color = Color(0xFF2E7D32)
+                                                            color = CarefluxTheme.colors.success
                                                         )
                                                     }
                                                     "CLAIMED" -> {
                                                         Button(
                                                             onClick = { actionTargetItem = item },
-                                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                                            shape = CarefluxTheme.shapes.button,
+                                                            colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
                                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                                             modifier = Modifier.height(28.dp)
                                                         ) {
@@ -1062,20 +1067,21 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                         OutlinedButton(
                                                             onClick = { viewModel.claimExpiryAlert(item, activeStaffName) },
                                                             enabled = !isItemBeingClaimed,
-                                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                                                            shape = CarefluxTheme.shapes.button,
+                                                            border = BorderStroke(1.dp, CarefluxTheme.colors.primary),
                                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                                             modifier = Modifier.height(28.dp)
                                                         ) {
                                                             if (isItemBeingClaimed) {
                                                                 CircularProgressIndicator(
                                                                     modifier = Modifier.size(12.dp),
-                                                                    color = MaterialTheme.colorScheme.primary,
+                                                                    color = CarefluxTheme.colors.primary,
                                                                     strokeWidth = 1.5.dp
                                                                 )
                                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                                Text("Claiming...", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                                                Text("Claiming...", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
                                                             } else {
-                                                                Text("Claim Task", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                                                Text("Claim Task", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
                                                             }
                                                         }
                                                     }
@@ -1087,9 +1093,9 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                             }
                         } else {
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = TealSurface),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.4f)),
+                                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                                shape = CarefluxTheme.shapes.card,
+                                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Box(
@@ -1098,8 +1104,8 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                 ) {
                                     Text(
                                         text = "No medications found in this expiry tier.",
-                                        fontSize = 12.sp,
-                                        color = SlateTextMedium,
+                                        style = CarefluxTheme.typography.bodySecondary,
+                                        color = CarefluxTheme.colors.onSurfaceVariant,
                                         fontWeight = FontWeight.Medium
                                     )
                                 }
@@ -1111,18 +1117,19 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                             val activeItem = actionTargetItem!!
                             AlertDialog(
                                 onDismissRequest = { actionTargetItem = null },
-                                title = { Text("Resolve Expiry Action: ${activeItem.name}", fontSize = 14.sp, fontWeight = FontWeight.Bold) },
+                                title = { Text("Resolve Expiry Action: ${activeItem.name}", style = CarefluxTheme.typography.screenTitle) },
                                 text = {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("Select the action taken on this expiring batch to notify your team and resolve the alert:", fontSize = 11.5.sp)
+                                        Text("Select the action taken on this expiring batch to notify your team and resolve the alert:", style = CarefluxTheme.typography.bodySecondary)
                                         
                                         Button(
                                             onClick = {
                                                 viewModel.resolveExpiryAlert(activeItem, activeStaffName, "PRICE_DISCOUNT", "Applied 20% discount markdown")
                                                 actionTargetItem = null
                                             },
+                                            shape = CarefluxTheme.shapes.button,
                                             modifier = Modifier.fillMaxWidth(),
-                                            colors = ButtonDefaults.buttonColors(containerColor = PendingOrange)
+                                            colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.warning)
                                         ) {
                                             Text("🏷️ Apply 20% Discount Markdown", fontSize = 11.sp)
                                         }
@@ -1132,8 +1139,9 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                 viewModel.resolveExpiryAlert(activeItem, activeStaffName, "RESCUE_MARKETPLACE", "Listed on Rescue Marketplace")
                                                 actionTargetItem = null
                                             },
+                                            shape = CarefluxTheme.shapes.button,
                                             modifier = Modifier.fillMaxWidth(),
-                                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
+                                            colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary)
                                         ) {
                                             Text("🛒 List on Rescue Marketplace", fontSize = 11.sp)
                                         }
@@ -1143,8 +1151,9 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                 viewModel.resolveExpiryAlert(activeItem, activeStaffName, "BRANCH_TRANSFER", "Transferred to high-turnover branch")
                                                 actionTargetItem = null
                                             },
+                                            shape = CarefluxTheme.shapes.button,
                                             modifier = Modifier.fillMaxWidth(),
-                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
+                                            colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.secondary)
                                         ) {
                                             Text("🚚 Transfer to High-Volume Branch", fontSize = 11.sp)
                                         }
@@ -1155,8 +1164,9 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                 viewModel.resolveExpiryAlert(activeItem, activeStaffName, "WRITE_OFF", "Wrote-off ${activeItem.stockQuantity} units as expired")
                                                 actionTargetItem = null
                                             },
+                                            shape = CarefluxTheme.shapes.button,
                                             modifier = Modifier.fillMaxWidth(),
-                                            colors = ButtonDefaults.buttonColors(containerColor = WarningRed)
+                                            colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.error)
                                         ) {
                                             Text("🗑️ Perform Spoilage Write-Off", fontSize = 11.sp)
                                         }
@@ -1176,20 +1186,20 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                     // Dead Stock List
                     if (deadStock.isEmpty()) {
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = TealSurface),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.4f)),
+                            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                            shape = CarefluxTheme.shapes.card,
+                            border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Box(modifier = Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                                Text("No stagnant inventory detected.", fontSize = 11.sp, color = SlateTextMedium)
+                                Text("No stagnant inventory detected.", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
                             }
                         }
                     } else {
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = TealSurface),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.4f)),
+                            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                            shape = CarefluxTheme.shapes.card,
+                            border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1204,32 +1214,31 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = item.name,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                style = CarefluxTheme.typography.cardTitle,
+                                                color = CarefluxTheme.colors.onSurface
                                             )
                                             Text(
                                                 text = "Qty: ${item.stockQuantity} in storage",
-                                                fontSize = 9.5.sp,
-                                                color = SlateTextMedium
+                                                style = CarefluxTheme.typography.metadata,
+                                                color = CarefluxTheme.colors.onSurfaceVariant
                                             )
                                         }
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.15f))
+                                                .clip(CarefluxTheme.shapes.badge)
+                                                .background(CarefluxTheme.colors.errorContainer.copy(alpha = 0.5f))
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
                                             Text(
                                                 text = formatPrice(item.price * item.stockQuantity),
-                                                fontSize = 10.sp,
+                                                style = CarefluxTheme.typography.metadata,
                                                 fontWeight = FontWeight.Bold,
-                                                color = WarningRed
+                                                color = CarefluxTheme.colors.error
                                             )
                                         }
                                     }
                                     if (idx < deadStock.take(deadStockLimit).size - 1) {
-                                        HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.25f), thickness = 0.5.dp)
+                                        HorizontalDivider(color = CarefluxTheme.colors.outlineVariant, thickness = 0.5.dp)
                                     }
                                 }
                                 
@@ -1239,7 +1248,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                         modifier = Modifier.fillMaxWidth(),
                                         contentPadding = PaddingValues(0.dp)
                                     ) {
-                                        Text("Load More Dead Stock (${deadStock.size - deadStockLimit} left)", fontSize = 11.sp, color = TealPrimary)
+                                        Text("Load More Dead Stock (${deadStock.size - deadStockLimit} left)", fontSize = 11.sp, color = CarefluxTheme.colors.primary)
                                     }
                                 }
                             }
@@ -1257,13 +1266,13 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
         } else if (activeAnalyticsSubTab == 2 && isUserAdmin) {
             // Demographics Cockpit
             Card(
-                colors = CardDefaults.cardColors(containerColor = TealSurface),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.5f)),
+                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                shape = CarefluxTheme.shapes.card,
+                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Demographics Filter Engine", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("Demographics Filter Engine", style = CarefluxTheme.typography.cardTitle, color = CarefluxTheme.colors.onSurface)
                     
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1272,23 +1281,23 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                         OutlinedTextField(
                             value = searchProductQuery,
                             onValueChange = { searchProductQuery = it },
-                            placeholder = { Text("Filter Medicine") },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            placeholder = { Text("Filter Medicine", style = CarefluxTheme.typography.bodySecondary) },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp), tint = CarefluxTheme.colors.onSurfaceVariant) },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
-                            textStyle = MaterialTheme.typography.bodySmall,
-                            shape = RoundedCornerShape(8.dp)
+                            textStyle = CarefluxTheme.typography.bodySecondary,
+                            shape = CarefluxTheme.shapes.inputField
                         )
 
                         OutlinedTextField(
                             value = searchBrandQuery,
                             onValueChange = { searchBrandQuery = it },
-                            placeholder = { Text("Filter Manufacturer") },
-                            leadingIcon = { Icon(Icons.Filled.Business, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            placeholder = { Text("Filter Manufacturer", style = CarefluxTheme.typography.bodySecondary) },
+                            leadingIcon = { Icon(Icons.Filled.Business, contentDescription = null, modifier = Modifier.size(16.dp), tint = CarefluxTheme.colors.onSurfaceVariant) },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
-                            textStyle = MaterialTheme.typography.bodySmall,
-                            shape = RoundedCornerShape(8.dp)
+                            textStyle = CarefluxTheme.typography.bodySecondary,
+                            shape = CarefluxTheme.shapes.inputField
                         )
                     }
 
@@ -1300,16 +1309,16 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                         listOf("All Time", "Last 7 Days", "Last 30 Days").forEachIndexed { idx, label ->
                             OutlinedButton(
                                 onClick = { dateRangeFilter = idx },
-                                border = BorderStroke(1.dp, if (dateRangeFilter == idx) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                                border = BorderStroke(1.dp, if (dateRangeFilter == idx) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant),
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp),
-                                shape = RoundedCornerShape(6.dp)
+                                shape = CarefluxTheme.shapes.button
                             ) {
                                 Text(
                                     text = label, 
-                                    fontSize = 10.sp, 
+                                    style = CarefluxTheme.typography.metadata, 
                                     fontWeight = FontWeight.Bold,
-                                    color = if (dateRangeFilter == idx) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    color = if (dateRangeFilter == idx) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurface
                                 )
                             }
                         }
@@ -1323,14 +1332,14 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                     title = "Sales Volume",
                     value = "${filteredSales.sumOf { it.quantitySold }} Units",
                     icon = Icons.Filled.ShoppingBag,
-                    iconColor = TealPrimary,
+                    iconColor = CarefluxTheme.colors.primary,
                     modifier = Modifier.weight(1f)
                 )
                 CompactMetricCard(
                     title = "Total Gross Value",
                     value = formatPrice(filteredSales.sumOf { it.salePrice }),
                     icon = Icons.Filled.MonetizationOn,
-                    iconColor = OKGreenText,
+                    iconColor = CarefluxTheme.colors.success,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -1341,29 +1350,29 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
             TabRow(
                 selectedTabIndex = demographicsSegmentTab,
                 containerColor = Color.Transparent,
-                contentColor = TealPrimary,
-                divider = { HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.25f)) },
+                contentColor = CarefluxTheme.colors.primary,
+                divider = { HorizontalDivider(color = CarefluxTheme.colors.outlineVariant) },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Tab(
                     selected = demographicsSegmentTab == 0,
                     onClick = { demographicsSegmentTab = 0 },
-                    text = { Text("Patients", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    text = { Text("Patients", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold) }
                 )
                 Tab(
                     selected = demographicsSegmentTab == 1,
                     onClick = { demographicsSegmentTab = 1 },
-                    text = { Text("Meds/Brands", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    text = { Text("Meds/Brands", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold) }
                 )
                 Tab(
                     selected = demographicsSegmentTab == 2,
                     onClick = { demographicsSegmentTab = 2 },
-                    text = { Text("Geography", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    text = { Text("Geography", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold) }
                 )
                 Tab(
                     selected = demographicsSegmentTab == 3,
                     onClick = { demographicsSegmentTab = 3 },
-                    text = { Text("Nodes", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    text = { Text("Nodes", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold) }
                 )
             }
 
@@ -1371,9 +1380,9 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                 0 -> {
                     // Age Group distribution metrics with Custom Gradient Track Bars
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = TealSurface),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.4f)),
+                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                        shape = CarefluxTheme.shapes.card,
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1394,8 +1403,8 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                 val pct = if (maxAgeCount > 0) count.toFloat() / maxAgeCount else 0.0f
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                        Text("$count Sales", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                                        Text(label, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                        Text("$count Sales", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
                                     }
                                     Spacer(modifier = Modifier.height(3.dp))
                                     // Glowing Progress Bar
@@ -1404,13 +1413,13 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                             .fillMaxWidth()
                                             .height(8.dp)
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                                            .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.4f))
                                     ) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxHeight()
                                                 .fillMaxWidth(pct)
-                                                .background(Brush.horizontalGradient(listOf(TealPrimary, OKGreen)))
+                                                .background(Brush.horizontalGradient(listOf(CarefluxTheme.colors.primary, CarefluxTheme.colors.success)))
                                         )
                                     }
                                 }
@@ -1425,11 +1434,11 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         // Medications list
-                        Text("Top Performing Products", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                        Text("Top Performing Products", style = CarefluxTheme.typography.cardTitle, color = CarefluxTheme.colors.onSurfaceVariant)
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = TealSurface),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.4f)),
+                            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                            shape = CarefluxTheme.shapes.card,
+                            border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1440,7 +1449,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                     .take(5)
 
                                 if (groupedMeds.isEmpty()) {
-                                    Text("No sale records match filters.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(8.dp))
+                                    Text("No sale records match filters.", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant, modifier = Modifier.padding(8.dp))
                                 } else {
                                     groupedMeds.forEachIndexed { idx, (name, total) ->
                                         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1449,24 +1458,24 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                     modifier = Modifier
                                                         .size(18.dp)
                                                         .clip(CircleShape)
-                                                        .background(TealPrimary.copy(alpha = 0.1f)),
+                                                        .background(CarefluxTheme.colors.primary.copy(alpha = 0.1f)),
                                                     contentAlignment = Alignment.Center
                                                 ) {
-                                                    Text("#${idx + 1}", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                                                    Text("#${idx + 1}", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
                                                 }
-                                                Text(name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                                Text(name, style = CarefluxTheme.typography.cardTitle, color = CarefluxTheme.colors.onSurface)
                                             }
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(4.dp))
-                                                    .background(OKGreenContainer.copy(alpha = 0.15f))
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    .clip(CarefluxTheme.shapes.badge)
+                                                    .background(CarefluxTheme.colors.successContainer.copy(alpha = 0.5f))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
-                                                Text("$total Units", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = OKGreenText)
+                                                Text("$total Units", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSuccessContainer)
                                             }
                                         }
                                         if (idx < groupedMeds.size - 1) {
-                                            HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.25f), thickness = 0.5.dp)
+                                            HorizontalDivider(color = CarefluxTheme.colors.outlineVariant, thickness = 0.5.dp)
                                         }
                                     }
                                 }
@@ -1474,11 +1483,11 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                         }
 
                         // Brands list
-                        Text("Top Rated Brands", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                        Text("Top Rated Brands", style = CarefluxTheme.typography.cardTitle, color = CarefluxTheme.colors.onSurfaceVariant)
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = TealSurface),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.4f)),
+                            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                            shape = CarefluxTheme.shapes.card,
+                            border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1488,15 +1497,15 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                     .sortedByDescending { it.second }
                                     .take(5)
                                 if (groupedBrands.isEmpty()) {
-                                    Text("No branded medications registered in sales.", style = MaterialTheme.typography.bodyMedium)
+                                    Text("No branded medications registered in sales.", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
                                 } else {
                                     groupedBrands.forEachIndexed { idx, (brandName, total) ->
                                         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                            Text(brandName.ifEmpty { "Generic/Unassigned" }, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                                            Text("$total Sold", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                                            Text(brandName.ifEmpty { "Generic/Unassigned" }, style = CarefluxTheme.typography.bodySecondary, modifier = Modifier.weight(1f))
+                                            Text("$total Sold", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
                                         }
                                         if (idx < groupedBrands.size - 1) {
-                                            HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.25f), thickness = 0.5.dp)
+                                            HorizontalDivider(color = CarefluxTheme.colors.outlineVariant, thickness = 0.5.dp)
                                         }
                                     }
                                 }
@@ -1507,39 +1516,39 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                 2 -> {
                     // Geographic analysis lists
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = TealSurface),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.4f)),
+                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                        shape = CarefluxTheme.shapes.card,
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("State Distribution Heat Map", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                            Text("State Distribution Heat Map", style = CarefluxTheme.typography.cardTitle, color = CarefluxTheme.colors.onSurfaceVariant)
                             val groupedState = filteredSales.groupBy { it.patientState.ifBlank { "Unspecified State" } }
                                 .mapValues { entry -> entry.value.sumOf { it.quantitySold } }
                                 .toList()
                                 .sortedByDescending { it.second }
                             if (groupedState.isEmpty()) {
-                                Text("No location demographics recorded yet.", style = MaterialTheme.typography.bodySmall)
+                                Text("No location demographics recorded yet.", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
                             } else {
                                 val maxS = groupedState.maxOfOrNull { it.second } ?: 1
                                 groupedState.take(3).forEach { (state, total) ->
                                     Column {
                                         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                            Text(state, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                            Text("$total Units", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                                            Text(state, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
+                                            Text("$total Units", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
                                         }
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(4.dp)
                                                 .clip(RoundedCornerShape(2.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                                                .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.4f))
                                         ) {
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxHeight()
                                                     .fillMaxWidth(total.toFloat() / maxS)
-                                                    .background(TealPrimary)
+                                                    .background(CarefluxTheme.colors.primary)
                                             )
                                         }
                                     }
@@ -1547,7 +1556,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                             }
 
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text("City Level Distribution", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                            Text("City Level Distribution", style = CarefluxTheme.typography.cardTitle, color = CarefluxTheme.colors.onSurfaceVariant)
                             val groupedCity = filteredSales.groupBy { it.patientCity.ifBlank { "Unspecified City" } }
                                 .mapValues { entry -> entry.value.sumOf { it.quantitySold } }
                                 .toList()
@@ -1555,11 +1564,11 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                 .take(3)
                             groupedCity.forEachIndexed { i, (city, total) ->
                                 Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                    Text(city, fontSize = 11.sp)
-                                    Text("$total Units", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                                    Text(city, style = CarefluxTheme.typography.bodySecondary)
+                                    Text("$total Units", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 if (i < groupedCity.size - 1) {
-                                    HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.25f), thickness = 0.5.dp)
+                                    HorizontalDivider(color = CarefluxTheme.colors.outlineVariant, thickness = 0.5.dp)
                                 }
                             }
                         }
@@ -1568,9 +1577,9 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                 3 -> {
                     // Performance by Node (Pharmacy)
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = TealSurface),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.4f)),
+                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                        shape = CarefluxTheme.shapes.card,
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1579,12 +1588,12 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                 .toList()
                                 .sortedByDescending { it.second }
                             if (groupedNodes.isEmpty()) {
-                                Text("No multi-node sales synchronized yet.", style = MaterialTheme.typography.bodyMedium)
+                                Text("No multi-node sales synchronized yet.", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
                             } else {
                                 groupedNodes.forEach { (nodeName, total) ->
                                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                        Text(nodeName, fontSize = 11.sp, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                                        Text("$total Units Sold", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                        Text(nodeName, style = CarefluxTheme.typography.bodySecondary, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                                        Text("$total Units Sold", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.secondary)
                                     }
                                 }
                             }
@@ -1604,15 +1613,15 @@ fun CompactMetricCard(
     iconColor: Color,
     modifier: Modifier = Modifier,
     trendLabel: String? = null,
-    trendColor: Color = OKGreenText
+    trendColor: Color = CarefluxTheme.colors.success
 ) {
     Card(
         modifier = modifier,
         colors = CardDefaults.cardColors(
-            containerColor = TealSurface
+            containerColor = CarefluxTheme.colors.surface
         ),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.4f))
+        shape = CarefluxTheme.shapes.card,
+        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
             Row(
@@ -1622,11 +1631,10 @@ fun CompactMetricCard(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = CarefluxTheme.typography.metadata,
                     fontWeight = FontWeight.Bold,
-                    color = SlateTextMedium,
+                    color = CarefluxTheme.colors.onSurfaceVariant,
                     maxLines = 1,
-                    fontSize = 11.sp,
                     modifier = Modifier.weight(1f)
                 )
                 
@@ -1652,14 +1660,14 @@ fun CompactMetricCard(
                 text = value,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = CarefluxTheme.colors.onSurface
             )
 
             if (trendLabel != null) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = trendLabel,
-                    fontSize = 8.5.sp,
+                    style = CarefluxTheme.typography.metadata,
                     fontWeight = FontWeight.Bold,
                     color = trendColor,
                     maxLines = 1
@@ -1738,10 +1746,11 @@ fun MonthlyRevenueComparisonChart(
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = TealSurface
+            containerColor = CarefluxTheme.colors.surface
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.5f))
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+        shape = CarefluxTheme.shapes.card
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             // Header with toggle & growth pill
@@ -1754,21 +1763,20 @@ fun MonthlyRevenueComparisonChart(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = if (isMonthlyView) "Monthly Sales Revenue" else "15-Day Daily Revenue",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            style = CarefluxTheme.typography.cardTitle,
+                            color = CarefluxTheme.colors.onSurface
                         )
                         if (isMonthlyView && monthGrowth != 0.0) {
                             val isPos = monthGrowth >= 0
                             Surface(
-                                color = if (isPos) OKGreenContainer.copy(alpha = 0.3f) else WarningRedContainerSoft,
-                                shape = RoundedCornerShape(4.dp)
+                                color = if (isPos) CarefluxTheme.colors.successContainer else CarefluxTheme.colors.errorContainer,
+                                shape = CarefluxTheme.shapes.badge
                             ) {
                                 Text(
                                     text = "${if (isPos) "+" else ""}${"%.1f".format(monthGrowth)}% MoM",
-                                    fontSize = 9.5.sp,
+                                    style = CarefluxTheme.typography.metadata,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isPos) OKGreenText else WarningRed,
+                                    color = if (isPos) CarefluxTheme.colors.onSuccessContainer else CarefluxTheme.colors.onErrorContainer,
                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                 )
                             }
@@ -1776,8 +1784,8 @@ fun MonthlyRevenueComparisonChart(
                     }
                     Text(
                         text = if (isMonthlyView) "Compare monthly sales revenue across last 6 months" else "Tap or drag along chart to inspect daily totals",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SlateTextMedium,
+                        style = CarefluxTheme.typography.metadata,
+                        color = CarefluxTheme.colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1788,36 +1796,36 @@ fun MonthlyRevenueComparisonChart(
                 // Toggle Pills
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        .clip(CarefluxTheme.shapes.chipPill)
+                        .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.6f))
                         .padding(2.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (isMonthlyView) TealPrimary else Color.Transparent)
+                            .clip(CarefluxTheme.shapes.chipPill)
+                            .background(if (isMonthlyView) CarefluxTheme.colors.primary else Color.Transparent)
                             .clickable { isMonthlyView = true }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
                             "Monthly",
-                            fontSize = 10.sp,
+                            style = CarefluxTheme.typography.metadata,
                             fontWeight = FontWeight.Bold,
-                            color = if (isMonthlyView) Color.White else SlateTextMedium
+                            color = if (isMonthlyView) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (!isMonthlyView) TealPrimary else Color.Transparent)
+                            .clip(CarefluxTheme.shapes.chipPill)
+                            .background(if (!isMonthlyView) CarefluxTheme.colors.primary else Color.Transparent)
                             .clickable { isMonthlyView = false }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
                             "Daily",
-                            fontSize = 10.sp,
+                            style = CarefluxTheme.typography.metadata,
                             fontWeight = FontWeight.Bold,
-                            color = if (!isMonthlyView) Color.White else SlateTextMedium
+                            color = if (!isMonthlyView) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
                 }
@@ -1830,9 +1838,9 @@ fun MonthlyRevenueComparisonChart(
                 val idx = selectedIndex!!
                 val selectedPair = activeData[idx]
                 Surface(
-                    color = TealPrimary.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
+                    color = CarefluxTheme.colors.primary.copy(alpha = 0.12f),
+                    shape = CarefluxTheme.shapes.card,
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.primary.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                 ) {
                     Row(
@@ -1846,28 +1854,28 @@ fun MonthlyRevenueComparisonChart(
                             Icon(
                                 imageVector = Icons.Default.TouchApp,
                                 contentDescription = null,
-                                tint = TealPrimary,
+                                tint = CarefluxTheme.colors.primary,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "${selectedPair.first}:",
-                                fontSize = 11.5.sp,
+                                style = CarefluxTheme.typography.bodySecondary,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = CarefluxTheme.colors.onSurface
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = formatPrice(selectedPair.second),
-                                fontSize = 12.5.sp,
+                                style = CarefluxTheme.typography.bodySecondary,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = TealPrimary
+                                color = CarefluxTheme.colors.primary
                             )
                         }
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Clear selection",
-                            tint = SlateTextMedium,
+                            tint = CarefluxTheme.colors.onSurfaceVariant,
                             modifier = Modifier
                                 .size(16.dp)
                                 .clickable { selectedIndex = null }
@@ -1877,6 +1885,11 @@ fun MonthlyRevenueComparisonChart(
             }
 
             // Canvas drawing with gestures (Bar chart for Monthly, Line area chart for Daily)
+            val primaryColor = CarefluxTheme.colors.primary
+            val successColor = CarefluxTheme.colors.success
+            val surfaceColor = CarefluxTheme.colors.surface
+            val outlineVariantColor = CarefluxTheme.colors.outlineVariant
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1926,7 +1939,7 @@ fun MonthlyRevenueComparisonChart(
                     for (i in 0 until gridLines) {
                         val y = paddingTop + (chartHeight / (gridLines - 1)) * i
                         drawLine(
-                            color = SlateBorderLight.copy(alpha = 0.2f),
+                            color = outlineVariantColor.copy(alpha = 0.5f),
                             start = androidx.compose.ui.geometry.Offset(paddingLeft, y),
                             end = androidx.compose.ui.geometry.Offset(width - paddingRight, y),
                             strokeWidth = 1.dp.toPx(),
@@ -1948,11 +1961,11 @@ fun MonthlyRevenueComparisonChart(
                             val isLatest = index == count - 1
 
                             val barBrush = if (isSelected) {
-                                Brush.verticalGradient(listOf(OKGreen, TealPrimary))
+                                Brush.verticalGradient(listOf(successColor, primaryColor))
                             } else if (isLatest) {
-                                Brush.verticalGradient(listOf(TealPrimary, TealPrimary.copy(alpha = 0.75f)))
+                                Brush.verticalGradient(listOf(primaryColor, primaryColor.copy(alpha = 0.75f)))
                             } else {
-                                Brush.verticalGradient(listOf(TealPrimary.copy(alpha = 0.6f), TealPrimary.copy(alpha = 0.35f)))
+                                Brush.verticalGradient(listOf(primaryColor.copy(alpha = 0.6f), primaryColor.copy(alpha = 0.35f)))
                             }
 
                             // Draw rounded bar
@@ -1967,7 +1980,7 @@ fun MonthlyRevenueComparisonChart(
                             if (isSelected) {
                                 // Draw glowing border around selected bar
                                 drawRoundRect(
-                                    color = OKGreen,
+                                    color = successColor,
                                     topLeft = androidx.compose.ui.geometry.Offset(centerX - barWidth / 2f - 1.dp.toPx(), topY - 1.dp.toPx()),
                                     size = androidx.compose.ui.geometry.Size(barWidth + 2.dp.toPx(), barHeight + 2.dp.toPx()),
                                     cornerRadius = cornerRadius,
@@ -2015,7 +2028,7 @@ fun MonthlyRevenueComparisonChart(
                                 path = fillPath,
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        TealPrimary.copy(alpha = 0.25f),
+                                        primaryColor.copy(alpha = 0.25f),
                                         Color.Transparent
                                     ),
                                     startY = paddingTop,
@@ -2027,7 +2040,7 @@ fun MonthlyRevenueComparisonChart(
                             drawPath(
                                 path = linePath,
                                 brush = Brush.horizontalGradient(
-                                    colors = listOf(TealPrimary, OKGreen)
+                                    colors = listOf(primaryColor, successColor)
                                 ),
                                 style = Stroke(
                                     width = 2.5.dp.toPx(),
@@ -2040,17 +2053,17 @@ fun MonthlyRevenueComparisonChart(
                             points.forEachIndexed { idx, pt ->
                                 if (idx == 0 || idx == points.size - 1 || idx == maxIdx) {
                                     drawCircle(
-                                        color = TealPrimary.copy(alpha = 0.3f),
+                                        color = primaryColor.copy(alpha = 0.3f),
                                         radius = 6.dp.toPx(),
                                         center = pt
                                     )
                                     drawCircle(
-                                        color = TealPrimary,
+                                        color = primaryColor,
                                         radius = 3.dp.toPx(),
                                         center = pt
                                     )
                                     drawCircle(
-                                        color = TealSurface,
+                                        color = surfaceColor,
                                         radius = 1.dp.toPx(),
                                         center = pt
                                     )
@@ -2061,7 +2074,7 @@ fun MonthlyRevenueComparisonChart(
                             if (selectedIndex != null && selectedIndex!! in points.indices) {
                                 val selPt = points[selectedIndex!!]
                                 drawLine(
-                                    color = TealPrimary.copy(alpha = 0.65f),
+                                    color = primaryColor.copy(alpha = 0.65f),
                                     start = androidx.compose.ui.geometry.Offset(selPt.x, paddingTop),
                                     end = androidx.compose.ui.geometry.Offset(selPt.x, chartHeight + paddingTop),
                                     strokeWidth = 1.5.dp.toPx(),
@@ -2069,12 +2082,12 @@ fun MonthlyRevenueComparisonChart(
                                 )
 
                                 drawCircle(
-                                    color = OKGreen.copy(alpha = 0.35f),
+                                    color = successColor.copy(alpha = 0.35f),
                                     radius = 10.dp.toPx(),
                                     center = selPt
                                 )
                                 drawCircle(
-                                    color = OKGreen,
+                                    color = successColor,
                                     radius = 5.5.dp.toPx(),
                                     center = selPt
                                 )
@@ -2104,28 +2117,28 @@ fun MonthlyRevenueComparisonChart(
                             text = item.first,
                             fontSize = 9.5.sp,
                             fontWeight = if (isSelected || idx == monthlyData.size - 1) FontWeight.ExtraBold else FontWeight.Medium,
-                            color = if (isSelected) OKGreenText else if (idx == monthlyData.size - 1) TealPrimary else SlateTextMedium
+                            color = if (isSelected) CarefluxTheme.colors.success else if (idx == monthlyData.size - 1) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
                 } else {
                     if (dailyData.isNotEmpty()) {
                         Text(
                             text = dailyData.first().first,
-                            fontSize = 9.sp,
+                            style = CarefluxTheme.typography.metadata,
                             fontWeight = if (selectedIndex == 0) FontWeight.ExtraBold else FontWeight.Bold,
-                            color = if (selectedIndex == 0) TealPrimary else SlateTextMedium
+                            color = if (selectedIndex == 0) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                         )
                         Text(
                             text = dailyData[dailyData.size / 2].first,
-                            fontSize = 9.sp,
+                            style = CarefluxTheme.typography.metadata,
                             fontWeight = if (selectedIndex == dailyData.size / 2) FontWeight.ExtraBold else FontWeight.Bold,
-                            color = if (selectedIndex == dailyData.size / 2) TealPrimary else SlateTextMedium
+                            color = if (selectedIndex == dailyData.size / 2) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                         )
                         Text(
                             text = dailyData.last().first,
-                            fontSize = 9.sp,
+                            style = CarefluxTheme.typography.metadata,
                             fontWeight = if (selectedIndex == dailyData.size - 1) FontWeight.ExtraBold else FontWeight.Bold,
-                            color = if (selectedIndex == dailyData.size - 1) TealPrimary else SlateTextMedium
+                            color = if (selectedIndex == dailyData.size - 1) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
                 }
@@ -2156,21 +2169,20 @@ fun AnalyticsSectionTitle(title: String, icon: androidx.compose.ui.graphics.vect
             modifier = Modifier
                 .size(24.dp)
                 .clip(CircleShape)
-                .background(TealPrimary.copy(alpha = 0.1f)),
+                .background(CarefluxTheme.colors.primary.copy(alpha = 0.1f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = TealPrimary,
+                tint = CarefluxTheme.colors.primary,
                 modifier = Modifier.size(12.dp)
             )
         }
         Text(
             text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+            style = CarefluxTheme.typography.screenTitle,
+            color = CarefluxTheme.colors.onSurface
         )
     }
 }
@@ -2191,10 +2203,8 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
                 if (isHeader) {
                     Text(
                         text = annotatedString,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        ),
+                        style = CarefluxTheme.typography.cardTitle,
+                        color = CarefluxTheme.colors.primary,
                         modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
                     )
                 } else if (trimmed.startsWith("-") || trimmed.startsWith("*")) {
@@ -2206,23 +2216,22 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
                     ) {
                         Text(
                             "•", 
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            ),
+                            style = CarefluxTheme.typography.body,
+                            fontWeight = FontWeight.Bold,
+                            color = CarefluxTheme.colors.primary,
                             modifier = Modifier.padding(end = 6.dp)
                         )
                         Text(
                             text = bulletAnnotated,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            style = CarefluxTheme.typography.body,
+                            color = CarefluxTheme.colors.onSurface
                         )
                     }
                 } else {
                     Text(
                         text = annotatedString,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = CarefluxTheme.typography.body,
+                        color = CarefluxTheme.colors.onSurface,
                         modifier = Modifier.padding(start = if (trimmed.firstOrNull()?.isDigit() == true) 4.dp else 0.dp)
                     )
                 }
@@ -2302,19 +2311,19 @@ fun OrderHistorySection(
     if (receiptToDelete != null) {
         AlertDialog(
             onDismissRequest = { receiptToDelete = null },
-            title = { Text("Delete Receipt Record", fontWeight = FontWeight.Bold) },
-            text = { Text("Are you sure you want to remove this transaction record? This action cannot be undone.") },
+            title = { Text("Delete Receipt Record", style = CarefluxTheme.typography.cardTitle) },
+            text = { Text("Are you sure you want to remove this transaction record? This action cannot be undone.", style = CarefluxTheme.typography.body) },
             confirmButton = {
                 TextButton(onClick = {
                     receiptToDelete?.let { viewModel.deleteReceipt(it) }
                     receiptToDelete = null
                 }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    Text("Delete", color = CarefluxTheme.colors.error, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { receiptToDelete = null }) {
-                    Text("Cancel")
+                    Text("Cancel", color = CarefluxTheme.colors.onSurfaceVariant)
                 }
             }
         )
@@ -2350,21 +2359,21 @@ fun OrderHistorySection(
                 title = "Total Orders",
                 value = "${receipts.size}",
                 icon = Icons.Filled.ReceiptLong,
-                iconColor = TealPrimary,
+                iconColor = CarefluxTheme.colors.primary,
                 modifier = Modifier.weight(1f)
             )
             CompactMetricCard(
                 title = "Total Revenue",
                 value = "₦%,.2f".format(totalRevenue),
                 icon = Icons.Filled.Payments,
-                iconColor = OKGreenText,
+                iconColor = CarefluxTheme.colors.success,
                 modifier = Modifier.weight(1f)
             )
             CompactMetricCard(
                 title = "Paid / Pending",
                 value = "$paidCount / $pendingCount",
                 icon = Icons.Filled.AssignmentTurnedIn,
-                iconColor = PendingOrange,
+                iconColor = CarefluxTheme.colors.warning,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -2374,9 +2383,9 @@ fun OrderHistorySection(
 
         // 3. Search & Filter Bar
         Card(
-            colors = CardDefaults.cardColors(containerColor = TealSurface),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.5f)),
+            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+            shape = CarefluxTheme.shapes.card,
+            border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2388,19 +2397,19 @@ fun OrderHistorySection(
                             text = "Search by customer name or order ID...",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            fontSize = 12.sp
+                            style = CarefluxTheme.typography.bodySecondary
                         )
                     },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = CarefluxTheme.colors.onSurfaceVariant) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                                Icon(Icons.Filled.Clear, contentDescription = "Clear search", tint = CarefluxTheme.colors.onSurfaceVariant)
                             }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = CarefluxTheme.shapes.inputField,
                     singleLine = true,
                     maxLines = 1
                 )
@@ -2410,22 +2419,22 @@ fun OrderHistorySection(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                 ) {
-                    Text("Type:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                    Text("Type:", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
                     listOf("All", "Receipts", "Invoices").forEach { docType ->
                         FilterChip(
                             selected = selectedDocTypeFilter == docType,
                             onClick = { selectedDocTypeFilter = docType },
-                            label = { Text(docType, fontSize = 11.sp) }
+                            label = { Text(docType, style = CarefluxTheme.typography.metadata) }
                         )
                     }
 
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Status:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                    Text("Status:", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
                     listOf("All", "Paid", "Pending", "Cancelled").forEach { st ->
                         FilterChip(
                             selected = selectedStatusFilter == st,
                             onClick = { selectedStatusFilter = st },
-                            label = { Text(st, fontSize = 11.sp) }
+                            label = { Text(st, style = CarefluxTheme.typography.metadata) }
                         )
                     }
                 }
@@ -2440,15 +2449,15 @@ fun OrderHistorySection(
         ) {
             Text(
                 text = "Order History & Receipts (${filteredReceipts.size})",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                style = CarefluxTheme.typography.cardTitle,
+                color = CarefluxTheme.colors.onSurface
             )
         }
 
         if (filteredReceipts.isEmpty()) {
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
-                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),
+                shape = CarefluxTheme.shapes.card,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
             ) {
                 Column(
@@ -2459,20 +2468,20 @@ fun OrderHistorySection(
                         imageVector = Icons.Filled.ReceiptLong,
                         contentDescription = null,
                         modifier = Modifier.size(48.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                        tint = CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.5f)
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         "No transactions found",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleSmall
+                        style = CarefluxTheme.typography.cardTitle,
+                        color = CarefluxTheme.colors.onSurface
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         if (receipts.isEmpty()) "Completed checkout orders in the Shopping Cart automatically appear here as digital receipts."
                         else "No orders match your current search and filter criteria.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.onSurfaceVariant,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                 }
@@ -2524,9 +2533,9 @@ fun CalculatedDispensingVolumeChart(receipts: List<Receipt>) {
     }
 
     Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = TealSurface),
-        border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.5f)),
+        shape = CarefluxTheme.shapes.card,
+        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -2534,13 +2543,12 @@ fun CalculatedDispensingVolumeChart(receipts: List<Receipt>) {
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.BarChart, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.BarChart, contentDescription = null, tint = CarefluxTheme.colors.primary, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "Dispensing & Order Volume Trend (Last 7 Days)",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    color = TealTertiary,
+                    style = CarefluxTheme.typography.cardTitle,
+                    color = CarefluxTheme.colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -2566,9 +2574,9 @@ fun CalculatedDispensingVolumeChart(receipts: List<Receipt>) {
                     ) {
                         Text(
                             text = "$count",
-                            fontSize = 9.sp,
+                            style = CarefluxTheme.typography.metadata,
                             fontWeight = FontWeight.Bold,
-                            color = TealTertiary
+                            color = CarefluxTheme.colors.primary
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Box(
@@ -2576,13 +2584,13 @@ fun CalculatedDispensingVolumeChart(receipts: List<Receipt>) {
                                 .width(14.dp)
                                 .height(barHeight)
                                 .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                .background(if (count > 0) TealPrimary else SlateBorderLight)
+                                .background(if (count > 0) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant)
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = label,
-                            fontSize = 8.sp,
-                            color = SlateTextMedium,
+                            style = CarefluxTheme.typography.metadata,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
                             maxLines = 1
                         )
                     }
@@ -2604,9 +2612,9 @@ fun OrderTableRowCard(
     val statuses = listOf("Paid", "Pending", "Rejected", "Cancelled")
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.5f)),
+        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+        shape = CarefluxTheme.shapes.card,
+        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2618,42 +2626,42 @@ fun OrderTableRowCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = receipt.customerName,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        style = CarefluxTheme.typography.cardTitle,
+                        color = CarefluxTheme.colors.onSurface
                     )
                     Text(
                         text = "${if (receipt.isInvoice) "Invoice" else "Receipt"} • ${receipt.orderId.ifBlank { "#REC-${receipt.id}" }}",
-                        fontSize = 11.sp,
-                        color = SlateTextMedium
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.onSurfaceVariant
                     )
                     Text(
                         text = sdf.format(java.util.Date(receipt.timestamp)),
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        style = CarefluxTheme.typography.metadata,
+                        color = CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.7f)
                     )
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = "₦%,.2f".format(receipt.totalAmount),
+                        style = CarefluxTheme.typography.cardTitle,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.primary
+                        color = CarefluxTheme.colors.primary
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Box {
                         val (bgColor, textColor) = when (receipt.paymentStatus) {
-                            "Paid" -> Pair(Color(0xFFE8F5E9), Color(0xFF2E7D32))
-                            "Pending" -> Pair(Color(0xFFFFF3E0), Color(0xFFE65100))
-                            "Cancelled" -> Pair(Color(0xFFFFEBEE), Color(0xFFC62828))
-                            else -> Pair(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface)
+                            "Paid" -> Pair(CarefluxTheme.colors.successContainer, CarefluxTheme.colors.onSuccessContainer)
+                            "Pending" -> Pair(CarefluxTheme.colors.warningContainer, CarefluxTheme.colors.onWarningContainer)
+                            "Cancelled", "Rejected" -> Pair(CarefluxTheme.colors.errorContainer, CarefluxTheme.colors.onErrorContainer)
+                            else -> Pair(CarefluxTheme.colors.surfaceVariant, CarefluxTheme.colors.onSurfaceVariant)
                         }
 
                         SuggestionChip(
                             onClick = { statusMenuExpanded = true },
-                            label = { Text(receipt.paymentStatus, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = textColor) },
+                            label = { Text(receipt.paymentStatus, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = textColor) },
                             colors = SuggestionChipDefaults.suggestionChipColors(containerColor = bgColor)
                         )
 
@@ -2663,7 +2671,7 @@ fun OrderTableRowCard(
                         ) {
                             statuses.forEach { st ->
                                 DropdownMenuItem(
-                                    text = { Text(st, fontSize = 12.sp) },
+                                    text = { Text(st, style = CarefluxTheme.typography.bodySecondary) },
                                     onClick = {
                                         onUpdateStatus(st)
                                         statusMenuExpanded = false
@@ -2675,7 +2683,7 @@ fun OrderTableRowCard(
                 }
             }
 
-            HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.25f), thickness = 0.5.dp)
+            HorizontalDivider(color = CarefluxTheme.colors.outlineVariant, thickness = 0.5.dp)
 
             // Action Row: View Receipt, Share/Export, Delete
             Row(
@@ -2687,25 +2695,25 @@ fun OrderTableRowCard(
                     onClick = { showReceiptImage(context, receipt.imageFileName) },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                 ) {
-                    Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(14.dp), tint = CarefluxTheme.colors.primary)
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("View Details", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("View Details", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
                 }
 
                 TextButton(
                     onClick = { shareReceiptDetails(context, receipt) },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                 ) {
-                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(14.dp), tint = CarefluxTheme.colors.primary)
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Share", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Share", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
                 }
 
                 IconButton(
                     onClick = onDelete,
                     modifier = Modifier.size(28.dp)
                 ) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = CarefluxTheme.colors.error, modifier = Modifier.size(16.dp))
                 }
             }
         }

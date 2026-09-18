@@ -158,22 +158,21 @@ fun CustomersTabContent(
             ) {
                 Text(
                     text = "Patient & Clinical Care Workspace",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    style = CarefluxTheme.typography.screenTitle,
+                    color = CarefluxTheme.colors.onSurface
                 )
                 Text(
                     text = "FIND → UNDERSTAND → ACT → DOCUMENT → FOLLOW UP",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SlateTextMedium,
-                    fontSize = 11.sp,
+                    style = CarefluxTheme.typography.metadata,
+                    color = CarefluxTheme.colors.onSurfaceVariant,
                     fontWeight = FontWeight.Medium
                 )
             }
 
             Button(
                 onClick = onAddNewCustomerClick,
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                shape = CarefluxTheme.shapes.button,
+                colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 modifier = Modifier
                     .align(Alignment.CenterVertically)
@@ -181,7 +180,7 @@ fun CustomersTabContent(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Add Patient", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Add Patient", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -197,45 +196,48 @@ fun CustomersTabContent(
         ) {
             AssistChip(
                 onClick = { activeSubTab = 0 },
-                label = { Text("Patient Roster (${customers.size})", fontSize = 12.sp) },
+                label = { Text("Patient Roster (${customers.size})", style = CarefluxTheme.typography.metadata) },
                 colors = AssistChipDefaults.assistChipColors(
-                    containerColor = if (activeSubTab == 0) TealSurface else Color.Transparent,
-                    labelColor = if (activeSubTab == 0) TealPrimary else SlateTextMedium
+                    containerColor = if (activeSubTab == 0) CarefluxTheme.colors.surfaceVariant else Color.Transparent,
+                    labelColor = if (activeSubTab == 0) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                 ),
                 border = BorderStroke(
                     width = 1.dp,
-                    color = if (activeSubTab == 0) TealPrimary else SlateBorderLight.copy(alpha = 0.5f)
-                )
+                    color = if (activeSubTab == 0) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant
+                ),
+                shape = CarefluxTheme.shapes.chip
             )
             AssistChip(
                 onClick = { activeSubTab = 1 },
                 label = {
                     val pendingCount = customerMeds.count { it.cycleDays > 0 && it.nextRefillDate <= System.currentTimeMillis() + 7 * 24 * 60 * 60 * 1000L }
-                    Text("Refill Command Center ($pendingCount)", fontSize = 12.sp)
+                    Text("Refill Command Center ($pendingCount)", style = CarefluxTheme.typography.metadata)
                 },
                 colors = AssistChipDefaults.assistChipColors(
-                    containerColor = if (activeSubTab == 1) TealSurface else Color.Transparent,
-                    labelColor = if (activeSubTab == 1) TealPrimary else SlateTextMedium
+                    containerColor = if (activeSubTab == 1) CarefluxTheme.colors.surfaceVariant else Color.Transparent,
+                    labelColor = if (activeSubTab == 1) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                 ),
                 border = BorderStroke(
                     width = 1.dp,
-                    color = if (activeSubTab == 1) TealPrimary else SlateBorderLight.copy(alpha = 0.5f)
-                )
+                    color = if (activeSubTab == 1) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant
+                ),
+                shape = CarefluxTheme.shapes.chip
             )
             AssistChip(
                 onClick = { activeSubTab = 2 },
                 label = {
                     val followUpsCount = clinicalInterventions.count { it.currentStatus == "Pending" }
-                    Text("Clinical Follow-ups ($followUpsCount)", fontSize = 12.sp)
+                    Text("Clinical Follow-ups ($followUpsCount)", style = CarefluxTheme.typography.metadata)
                 },
                 colors = AssistChipDefaults.assistChipColors(
-                    containerColor = if (activeSubTab == 2) TealSurface else Color.Transparent,
-                    labelColor = if (activeSubTab == 2) TealPrimary else SlateTextMedium
+                    containerColor = if (activeSubTab == 2) CarefluxTheme.colors.surfaceVariant else Color.Transparent,
+                    labelColor = if (activeSubTab == 2) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                 ),
                 border = BorderStroke(
                     width = 1.dp,
-                    color = if (activeSubTab == 2) TealPrimary else SlateBorderLight.copy(alpha = 0.5f)
-                )
+                    color = if (activeSubTab == 2) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant
+                ),
+                shape = CarefluxTheme.shapes.chip
             )
         }
 
@@ -257,24 +259,24 @@ fun CustomersTabContent(
                         .weight(1f)
                         .height(52.dp)
                         .testTag("patient_search_field"),
-                    placeholder = { Text("Search patients by name, phone, notes, or medications...", color = SlateTextMedium, fontSize = 13.sp) },
+                    placeholder = { Text("Search patients by name, phone, notes, or medications...", color = CarefluxTheme.colors.onSurfaceVariant, style = CarefluxTheme.typography.bodySecondary) },
                     leadingIcon = {
-                        Icon(Icons.Filled.Search, contentDescription = "Search", tint = SlateTextMedium, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Filled.Search, contentDescription = "Search", tint = CarefluxTheme.colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = SlateTextMedium, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = CarefluxTheme.colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             }
                         }
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = CarefluxTheme.shapes.inputField,
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedBorderColor = UnfocusedTextFieldBorder,
-                        focusedBorderColor = TealPrimary,
-                        unfocusedContainerColor = SlateBackgroundLight,
-                        focusedContainerColor = TealSurface
+                        unfocusedBorderColor = CarefluxTheme.colors.outlineVariant,
+                        focusedBorderColor = CarefluxTheme.colors.primary,
+                        unfocusedContainerColor = CarefluxTheme.colors.surface,
+                        focusedContainerColor = CarefluxTheme.colors.surface
                     )
                 )
 
@@ -283,14 +285,14 @@ fun CustomersTabContent(
                         onClick = {
                             viewModel.checkAndAutoSyncExternalPatientByPhone(searchQuery)
                         },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                        shape = CarefluxTheme.shapes.button,
+                        colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.height(52.dp).testTag("explicit_external_lookup_button")
                     ) {
                         Icon(Icons.Filled.CloudDownload, contentDescription = "External Lookup", modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Lookup", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Lookup", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -363,9 +365,9 @@ fun PatientMutationLifecycleBanner(
     when (state) {
         is PharmacyViewModel.PatientMutationState.InProgress -> {
             Card(
-                shape = RoundedCornerShape(10.dp),
-                colors = CardDefaults.cardColors(containerColor = TealSurface),
-                border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.5f)),
+                shape = CarefluxTheme.shapes.card,
+                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant),
+                border = BorderStroke(1.dp, CarefluxTheme.colors.primary.copy(alpha = 0.5f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
@@ -378,12 +380,12 @@ fun PatientMutationLifecycleBanner(
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
                         strokeWidth = 2.dp,
-                        color = TealPrimary
+                        color = CarefluxTheme.colors.primary
                     )
                     Text(
                         text = state.action,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TealTertiary,
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.primary,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -391,9 +393,9 @@ fun PatientMutationLifecycleBanner(
         }
         is PharmacyViewModel.PatientMutationState.Success -> {
             Card(
-                shape = RoundedCornerShape(10.dp),
-                colors = CardDefaults.cardColors(containerColor = OKGreen.copy(alpha = 0.08f)),
-                border = BorderStroke(1.dp, OKGreen.copy(alpha = 0.4f)),
+                shape = CarefluxTheme.shapes.card,
+                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.successContainer),
+                border = BorderStroke(1.dp, CarefluxTheme.colors.success.copy(alpha = 0.4f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
@@ -405,14 +407,14 @@ fun PatientMutationLifecycleBanner(
                     Icon(
                         imageVector = Icons.Filled.CheckCircle,
                         contentDescription = null,
-                        tint = OKGreen,
+                        tint = CarefluxTheme.colors.success,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = state.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OKGreen,
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.onSuccessContainer,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
@@ -420,7 +422,7 @@ fun PatientMutationLifecycleBanner(
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "Dismiss",
-                            tint = OKGreen,
+                            tint = CarefluxTheme.colors.success,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -429,9 +431,9 @@ fun PatientMutationLifecycleBanner(
         }
         is PharmacyViewModel.PatientMutationState.Failure -> {
             Card(
-                shape = RoundedCornerShape(10.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                shape = CarefluxTheme.shapes.card,
+                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.errorContainer),
+                border = BorderStroke(1.dp, CarefluxTheme.colors.error.copy(alpha = 0.5f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
@@ -443,14 +445,14 @@ fun PatientMutationLifecycleBanner(
                     Icon(
                         imageVector = Icons.Filled.Error,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = CarefluxTheme.colors.error,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = state.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.onErrorContainer,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
@@ -458,7 +460,7 @@ fun PatientMutationLifecycleBanner(
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "Dismiss",
-                            tint = MaterialTheme.colorScheme.error,
+                            tint = CarefluxTheme.colors.error,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -477,9 +479,9 @@ fun ExternalLookupStatusBanner(
     when (status) {
         is PharmacyViewModel.ExternalLookupStatus.InProgress -> {
             Card(
-                shape = RoundedCornerShape(10.dp),
-                colors = CardDefaults.cardColors(containerColor = TealSurface),
-                border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.35f)),
+                shape = CarefluxTheme.shapes.card,
+                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant),
+                border = BorderStroke(1.dp, CarefluxTheme.colors.primary.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
@@ -492,22 +494,21 @@ fun ExternalLookupStatusBanner(
                     CircularProgressIndicator(
                         modifier = Modifier.size(14.dp),
                         strokeWidth = 2.dp,
-                        color = TealPrimary
+                        color = CarefluxTheme.colors.primary
                     )
                     Text(
                         text = "Searching external patient registry for ${status.phone}...",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TealPrimary,
-                        fontSize = 12.sp
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.primary
                     )
                 }
             }
         }
         is PharmacyViewModel.ExternalLookupStatus.Found -> {
             Card(
-                shape = RoundedCornerShape(10.dp),
-                colors = CardDefaults.cardColors(containerColor = OKGreen.copy(alpha = 0.08f)),
-                border = BorderStroke(1.dp, OKGreen.copy(alpha = 0.35f)),
+                shape = CarefluxTheme.shapes.card,
+                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.successContainer),
+                border = BorderStroke(1.dp, CarefluxTheme.colors.success.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
@@ -519,22 +520,21 @@ fun ExternalLookupStatusBanner(
                     Icon(
                         imageVector = Icons.Filled.CloudDownload,
                         contentDescription = null,
-                        tint = OKGreen,
+                        tint = CarefluxTheme.colors.success,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Found & imported ${status.patientName} (${status.count} record${if (status.count > 1) "s" else ""}) from external network.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OKGreen,
-                        fontSize = 12.sp,
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.onSuccessContainer,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = onDismiss, modifier = Modifier.size(20.dp)) {
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "Dismiss",
-                            tint = OKGreen,
+                            tint = CarefluxTheme.colors.success,
                             modifier = Modifier.size(12.dp)
                         )
                     }
@@ -543,9 +543,9 @@ fun ExternalLookupStatusBanner(
         }
         is PharmacyViewModel.ExternalLookupStatus.Unavailable -> {
             Card(
-                shape = RoundedCornerShape(10.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                border = BorderStroke(1.dp, SlateBorderLight),
+                shape = CarefluxTheme.shapes.card,
+                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f)),
+                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
@@ -557,22 +557,21 @@ fun ExternalLookupStatusBanner(
                     Icon(
                         imageVector = Icons.Filled.CloudOff,
                         contentDescription = null,
-                        tint = SlateTextMedium,
+                        tint = CarefluxTheme.colors.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "External registry unavailable (${status.reason}). Operating in offline mode.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SlateTextMedium,
-                        fontSize = 12.sp,
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = onDismiss, modifier = Modifier.size(20.dp)) {
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "Dismiss",
-                            tint = SlateTextMedium,
+                            tint = CarefluxTheme.colors.onSurfaceVariant,
                             modifier = Modifier.size(12.dp)
                         )
                     }
@@ -581,9 +580,9 @@ fun ExternalLookupStatusBanner(
         }
         is PharmacyViewModel.ExternalLookupStatus.NotFound -> {
             Card(
-                shape = RoundedCornerShape(10.dp),
-                colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight),
-                border = BorderStroke(1.dp, SlateBorderLight),
+                shape = CarefluxTheme.shapes.card,
+                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),
+                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
@@ -595,22 +594,21 @@ fun ExternalLookupStatusBanner(
                     Icon(
                         imageVector = Icons.Filled.Info,
                         contentDescription = null,
-                        tint = SlateTextMedium,
+                        tint = CarefluxTheme.colors.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "No remote record found for ${status.phone}. Patient can be registered locally.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SlateTextMedium,
-                        fontSize = 12.sp,
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = onDismiss, modifier = Modifier.size(20.dp)) {
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "Dismiss",
-                            tint = SlateTextMedium,
+                            tint = CarefluxTheme.colors.onSurfaceVariant,
                             modifier = Modifier.size(12.dp)
                         )
                     }
@@ -726,15 +724,15 @@ fun CustomerCard(
     }
 
     Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = TealSurface),
+        shape = CarefluxTheme.shapes.card,
+        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("patient_card_${customer.id}")
             .border(
                 width = 1.dp,
-                color = SlateBorderLight,
-                shape = RoundedCornerShape(16.dp)
+                color = CarefluxTheme.colors.outlineVariant,
+                shape = CarefluxTheme.shapes.card
             )
             .clickable { 
                 keyboardController?.hide()
@@ -750,14 +748,14 @@ fun CustomerCard(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(TealSecondary),
+                        .clip(CarefluxTheme.shapes.circle)
+                        .background(CarefluxTheme.colors.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Person,
                         contentDescription = "Patient",
-                        tint = TealPrimary,
+                        tint = CarefluxTheme.colors.primary,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -771,20 +769,20 @@ fun CustomerCard(
                     ) {
                         Text(
                             text = customer.name,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = CarefluxTheme.typography.cardTitle,
                             fontWeight = FontWeight.Bold,
-                            color = TealTertiary,
+                            color = CarefluxTheme.colors.onSurface,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         if (customerDdiAlerts.isNotEmpty()) {
                             Badge(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError,
+                                containerColor = CarefluxTheme.colors.error,
+                                contentColor = CarefluxTheme.colors.onError,
                                 modifier = Modifier.padding(start = 4.dp)
                             ) {
                                 Text(
                                     "🚨 CLASH",
-                                    fontSize = 10.sp,
+                                    style = CarefluxTheme.typography.metadata,
                                     fontWeight = FontWeight.ExtraBold,
                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                                 )
@@ -797,14 +795,14 @@ fun CustomerCard(
                     ) {
                         if (customer.phoneNumber.isNotEmpty()) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Filled.Phone, contentDescription = "Phone", modifier = Modifier.size(12.dp), tint = SlateTextMedium)
-                                Text(customer.phoneNumber, style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+                                Icon(Icons.Filled.Phone, contentDescription = "Phone", modifier = Modifier.size(12.dp), tint = CarefluxTheme.colors.onSurfaceVariant)
+                                Text(customer.phoneNumber, style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                             }
                         }
                         if (customer.email.isNotEmpty()) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Filled.Email, contentDescription = "Email", modifier = Modifier.size(12.dp), tint = SlateTextMedium)
-                                Text(customer.email, style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+                                Icon(Icons.Filled.Email, contentDescription = "Email", modifier = Modifier.size(12.dp), tint = CarefluxTheme.colors.onSurfaceVariant)
+                                Text(customer.email, style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                             }
                         }
                     }
@@ -823,8 +821,8 @@ fun CustomerCard(
                         }
                         Text(
                             text = displayText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SlateTextMedium,
+                            style = CarefluxTheme.typography.bodySecondary,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 2.dp)
@@ -840,9 +838,9 @@ fun CustomerCard(
                         // NDPA Shield Badge (Positioned cleanly among status chips to avoid squeezing patient name)
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
-                                .border(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+                                .clip(CarefluxTheme.shapes.badge)
+                                .background(CarefluxTheme.colors.primaryContainer.copy(alpha = 0.45f))
+                                .border(0.5.dp, CarefluxTheme.colors.primary.copy(alpha = 0.4f), CarefluxTheme.shapes.badge)
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Row(
@@ -852,14 +850,14 @@ fun CustomerCard(
                                 Icon(
                                     imageVector = Icons.Filled.Security,
                                     contentDescription = "NDPA Compliant",
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = CarefluxTheme.colors.primary,
                                     modifier = Modifier.size(11.dp)
                                 )
                                 Text(
                                     text = "NDPA Compliant",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = CarefluxTheme.typography.metadata,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = CarefluxTheme.colors.primary,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -869,17 +867,17 @@ fun CustomerCard(
                         // Loyalty badge
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFFFFD700).copy(alpha = 0.15f))
+                                .clip(CarefluxTheme.shapes.badge)
+                                .background(CarefluxTheme.colors.warningContainer.copy(alpha = 0.5f))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Icon(Icons.Filled.Stars, contentDescription = "Loyalty", tint = Color(0xffff8c00), modifier = Modifier.size(12.dp))
+                                Icon(Icons.Filled.Stars, contentDescription = "Loyalty", tint = CarefluxTheme.colors.warning, modifier = Modifier.size(12.dp))
                                 Text(
                                     text = "${customer.loyaltyPoints} Pts", 
-                                    style = MaterialTheme.typography.labelSmall, 
+                                    style = CarefluxTheme.typography.metadata, 
                                     fontWeight = FontWeight.Bold, 
-                                    color = Color(0xffb26a00),
+                                    color = CarefluxTheme.colors.onWarningContainer,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -888,17 +886,17 @@ fun CustomerCard(
                         // Streak badge
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color.Red.copy(alpha = 0.08f))
+                                .clip(CarefluxTheme.shapes.badge)
+                                .background(CarefluxTheme.colors.errorContainer.copy(alpha = 0.5f))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Icon(Icons.Filled.LocalFireDepartment, contentDescription = "Streak", tint = Color.Red, modifier = Modifier.size(12.dp))
+                                Icon(Icons.Filled.LocalFireDepartment, contentDescription = "Streak", tint = CarefluxTheme.colors.error, modifier = Modifier.size(12.dp))
                                 Text(
                                     text = "${customer.refillStreak} Streak", 
-                                    style = MaterialTheme.typography.labelSmall, 
+                                    style = CarefluxTheme.typography.metadata, 
                                     fontWeight = FontWeight.Bold, 
-                                    color = Color.Red,
+                                    color = CarefluxTheme.colors.onErrorContainer,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -908,17 +906,17 @@ fun CustomerCard(
                         if (hasStockAlert) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .clip(CarefluxTheme.shapes.badge)
+                                .background(CarefluxTheme.colors.errorContainer.copy(alpha = 0.5f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Icon(Icons.Filled.Error, contentDescription = "Stock Alert", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(12.dp))
+                                    Icon(Icons.Filled.Error, contentDescription = "Stock Alert", tint = CarefluxTheme.colors.error, modifier = Modifier.size(12.dp))
                                     Text(
                                         text = "Stock Low", 
-                                        style = MaterialTheme.typography.labelSmall, 
+                                        style = CarefluxTheme.typography.metadata, 
                                         fontWeight = FontWeight.Bold, 
-                                        color = MaterialTheme.colorScheme.error,
+                                        color = CarefluxTheme.colors.onErrorContainer,
                                         maxLines = 1,
                                         softWrap = false
                                     )
@@ -932,18 +930,18 @@ fun CustomerCard(
                         if (hasPendingFollowUp) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFFFF3E0))
-                                    .border(BorderStroke(0.5.dp, Color(0xFFFF9800)), RoundedCornerShape(6.dp))
+                                    .clip(CarefluxTheme.shapes.badge)
+                                    .background(CarefluxTheme.colors.warningContainer)
+                                    .border(BorderStroke(0.5.dp, CarefluxTheme.colors.warning), CarefluxTheme.shapes.badge)
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Icon(Icons.Filled.NotificationsActive, contentDescription = "Follow-up", tint = Color(0xFFE65100), modifier = Modifier.size(11.dp))
+                                    Icon(Icons.Filled.NotificationsActive, contentDescription = "Follow-up", tint = CarefluxTheme.colors.warning, modifier = Modifier.size(11.dp))
                                     Text(
                                         text = "Follow-up Due", 
-                                        style = MaterialTheme.typography.labelSmall, 
+                                        style = CarefluxTheme.typography.metadata, 
                                         fontWeight = FontWeight.Bold, 
-                                        color = Color(0xFFE65100),
+                                        color = CarefluxTheme.colors.onWarningContainer,
                                         maxLines = 1,
                                         softWrap = false
                                     )
@@ -954,11 +952,11 @@ fun CustomerCard(
                         if (hasRadarAlert) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.04f))
+                                    .clip(CarefluxTheme.shapes.badge)
+                                    .background(CarefluxTheme.colors.infoContainer.copy(alpha = 0.5f))
                                     .border(
-                                        BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
-                                        RoundedCornerShape(4.dp)
+                                        BorderStroke(1.dp, CarefluxTheme.colors.info.copy(alpha = 0.35f)),
+                                        CarefluxTheme.shapes.badge
                                     )
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
@@ -966,14 +964,14 @@ fun CustomerCard(
                                     Icon(
                                         imageVector = Icons.Filled.Info, 
                                         contentDescription = "Radar Alert", 
-                                        tint = MaterialTheme.colorScheme.tertiary, 
+                                        tint = CarefluxTheme.colors.info, 
                                         modifier = Modifier.size(11.dp)
                                     )
                                     Text(
                                         text = "Clinical Recheck Flag", 
-                                        style = MaterialTheme.typography.labelSmall, 
+                                        style = CarefluxTheme.typography.metadata, 
                                         fontWeight = FontWeight.Bold, 
-                                        color = MaterialTheme.colorScheme.tertiary,
+                                        color = CarefluxTheme.colors.onInfoContainer,
                                         maxLines = 1,
                                         softWrap = false
                                     )
@@ -991,7 +989,7 @@ fun CustomerCard(
                         Icon(
                             imageVector = Icons.Filled.PictureAsPdf,
                             contentDescription = "Export Treatment History PDF",
-                            tint = TealPrimary,
+                            tint = CarefluxTheme.colors.primary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -1002,7 +1000,7 @@ fun CustomerCard(
                         Icon(
                             imageVector = Icons.Filled.Message,
                             contentDescription = "WhatsApp Patient",
-                            tint = OKGreen,
+                            tint = CarefluxTheme.colors.success,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1326,16 +1324,16 @@ fun CustomerCard(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = med.medicationName,
-                                                style = MaterialTheme.typography.bodyMedium,
+                                                style = CarefluxTheme.typography.body,
                                                 fontWeight = FontWeight.Bold,
-                                                color = TealTertiary,
+                                                color = CarefluxTheme.colors.onSurface,
                                                 lineHeight = 18.sp
                                             )
                                             if (med.customDosage.isNotEmpty()) {
                                                 Text(
                                                     text = med.customDosage,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = SlateTextMedium,
+                                                    style = CarefluxTheme.typography.bodySecondary,
+                                                    color = CarefluxTheme.colors.onSurfaceVariant,
                                                     fontWeight = FontWeight.Medium
                                                 )
                                             }
@@ -1347,7 +1345,7 @@ fun CustomerCard(
                                             Icon(
                                                 imageVector = Icons.Filled.Close,
                                                 contentDescription = "Remove Medication",
-                                                tint = SlateTextMedium.copy(alpha = 0.7f),
+                                                tint = CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.7f),
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -1364,22 +1362,22 @@ fun CustomerCard(
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(
                                                 text = "Cost: ",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = SlateTextMedium
+                                                style = CarefluxTheme.typography.metadata,
+                                                color = CarefluxTheme.colors.onSurfaceVariant
                                             )
                                             Text(
                                                 text = "₦%,.2f".format(med.cost),
-                                                style = MaterialTheme.typography.labelSmall,
+                                                style = CarefluxTheme.typography.metadata,
                                                 fontWeight = FontWeight.Bold,
-                                                color = TealPrimary
+                                                color = CarefluxTheme.colors.primary
                                             )
                                         }
 
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(TealPrimary.copy(alpha = 0.08f))
-                                                .border(0.5.dp, TealPrimary.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
+                                                .clip(CarefluxTheme.shapes.badge)
+                                                .background(CarefluxTheme.colors.primary.copy(alpha = 0.08f))
+                                                .border(0.5.dp, CarefluxTheme.colors.primary.copy(alpha = 0.25f), CarefluxTheme.shapes.badge)
                                                 .clickable {
                                                     val cal = Calendar.getInstance().apply {
                                                         timeInMillis = if (med.nextRefillDate > 0L) med.nextRefillDate else System.currentTimeMillis()
@@ -1411,14 +1409,14 @@ fun CustomerCard(
                                                 Icon(
                                                     imageVector = Icons.Filled.Event,
                                                     contentDescription = "Select Next Refill Date",
-                                                    tint = TealPrimary,
+                                                    tint = CarefluxTheme.colors.primary,
                                                     modifier = Modifier.size(12.dp)
                                                 )
                                                 Text(
                                                     text = "Due: ${sdf.format(Date(med.nextRefillDate))}",
-                                                    style = MaterialTheme.typography.labelSmall,
+                                                    style = CarefluxTheme.typography.metadata,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = TealPrimary
+                                                    color = CarefluxTheme.colors.primary
                                                 )
                                             }
                                         }
@@ -1429,29 +1427,29 @@ fun CustomerCard(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(WarningRed.copy(alpha = 0.08f))
+                                                .clip(CarefluxTheme.shapes.badge)
+                                                .background(CarefluxTheme.colors.error.copy(alpha = 0.08f))
                                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Warning,
                                                 contentDescription = "Alert",
-                                                tint = WarningRed,
+                                                tint = CarefluxTheme.colors.error,
                                                 modifier = Modifier.size(12.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = "Insufficient pharmacy inventory stock!",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = WarningRed,
+                                                style = CarefluxTheme.typography.metadata,
+                                                color = CarefluxTheme.colors.error,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
                                     }
 
                                     Spacer(modifier = Modifier.height(12.dp))
-                                    HorizontalDivider(color = SlateBorderLight)
+                                    HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
                                     Spacer(modifier = Modifier.height(8.dp))
 
                                     // Actions Layout
@@ -1464,11 +1462,11 @@ fun CustomerCard(
                                         Box(modifier = Modifier.weight(1f)) {
                                             OutlinedButton(
                                                 onClick = { showWhatsAppTemplatesFor = med },
-                                                shape = RoundedCornerShape(8.dp),
+                                                shape = CarefluxTheme.shapes.button,
                                                 colors = ButtonDefaults.outlinedButtonColors(
-                                                    contentColor = OKGreen
+                                                    contentColor = CarefluxTheme.colors.success
                                                 ),
-                                                border = BorderStroke(1.dp, OKGreen.copy(alpha = 0.3f)),
+                                                border = BorderStroke(1.dp, CarefluxTheme.colors.success.copy(alpha = 0.3f)),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .height(34.dp),
@@ -1477,13 +1475,13 @@ fun CustomerCard(
                                                 Icon(
                                                     imageVector = Icons.Filled.Message,
                                                     contentDescription = "Send Reminder",
-                                                    tint = OKGreen,
+                                                    tint = CarefluxTheme.colors.success,
                                                     modifier = Modifier.size(14.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Text(
                                                     text = "Send Reminder",
-                                                    fontSize = 11.sp,
+                                                    style = CarefluxTheme.typography.metadata,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                             }
@@ -1599,7 +1597,7 @@ fun CustomerCard(
                                                     }
                                                 )
                                                 if (customTemplates.isNotEmpty()) {
-                                                    HorizontalDivider(color = SlateBorderLight)
+                                                    HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
                                                     customTemplates.forEach { template ->
                                                         DropdownMenuItem(
                                                             text = { Text(template.title) },
@@ -1619,14 +1617,14 @@ fun CustomerCard(
                                         IconButton(
                                             onClick = { sendEmailWalletReminder(context, customer, med, sdf.format(Date(med.nextRefillDate))) },
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(TealPrimary.copy(alpha = 0.05f))
+                                                .clip(CarefluxTheme.shapes.button)
+                                                .background(CarefluxTheme.colors.primary.copy(alpha = 0.05f))
                                                 .size(34.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Email,
                                                 contentDescription = "Email",
-                                                tint = TealPrimary,
+                                                tint = CarefluxTheme.colors.primary,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -1637,14 +1635,14 @@ fun CustomerCard(
                                                 medToPushRefill = med
                                             },
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(TealPrimary.copy(alpha = 0.05f))
+                                                .clip(CarefluxTheme.shapes.button)
+                                                .background(CarefluxTheme.colors.primary.copy(alpha = 0.05f))
                                                 .size(34.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.EventRepeat,
                                                 contentDescription = "Push Refill",
-                                                tint = TealPrimary,
+                                                tint = CarefluxTheme.colors.primary,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -1657,14 +1655,14 @@ fun CustomerCard(
 
                 if (expanded) {
                     Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = SlateBorderLight)
+                    HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
                     Spacer(modifier = Modifier.height(12.dp))
 
                     // Clinical Care Records & Documentation Section
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, SlateBorderLight),
+                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f)),
+                        shape = CarefluxTheme.shapes.card,
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
@@ -1677,28 +1675,28 @@ fun CustomerCard(
                                     Icon(
                                         imageVector = Icons.Filled.Assignment,
                                         contentDescription = null,
-                                        tint = TealTertiary,
+                                        tint = CarefluxTheme.colors.primary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "Clinical Care & Consults (${interventions.size})",
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = CarefluxTheme.typography.cardTitle,
                                         fontWeight = FontWeight.Bold,
-                                        color = TealTertiary
+                                        color = CarefluxTheme.colors.onSurface
                                     )
                                 }
                                 AssistChip(
                                     onClick = onAddInterventionClick,
-                                    label = { Text("Document Care", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) },
+                                    label = { Text("Document Care", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold) },
                                     leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp)) },
                                     colors = AssistChipDefaults.assistChipColors(
-                                        containerColor = TealPrimary.copy(alpha = 0.08f),
-                                        labelColor = TealPrimary,
-                                        leadingIconContentColor = TealPrimary
+                                        containerColor = CarefluxTheme.colors.primary.copy(alpha = 0.08f),
+                                        labelColor = CarefluxTheme.colors.primary,
+                                        leadingIconContentColor = CarefluxTheme.colors.primary
                                     ),
-                                    border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.2f)),
-                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, CarefluxTheme.colors.primary.copy(alpha = 0.2f)),
+                                    shape = CarefluxTheme.shapes.chip,
                                     modifier = Modifier
                                         .height(32.dp)
                                         .testTag("add_intervention_button")
@@ -1711,16 +1709,16 @@ fun CustomerCard(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(SlateBackgroundLight, RoundedCornerShape(8.dp))
+                                        .background(CarefluxTheme.colors.surface, CarefluxTheme.shapes.card)
                                         .padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Filled.Info, contentDescription = null, tint = SlateTextMedium, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Filled.Info, contentDescription = null, tint = CarefluxTheme.colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = "No clinical interventions logged. Document patient consultations, lab tests, or therapy changes.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SlateTextMedium
+                                        style = CarefluxTheme.typography.bodySecondary,
+                                        color = CarefluxTheme.colors.onSurfaceVariant
                                     )
                                 }
                             } else {
@@ -1728,9 +1726,9 @@ fun CustomerCard(
                                     interventions.forEach { intervention ->
                                         Card(
                                             modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp),
-                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                            border = BorderStroke(0.5.dp, SlateBorderLight)
+                                            shape = CarefluxTheme.shapes.card,
+                                            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                                            border = BorderStroke(0.5.dp, CarefluxTheme.colors.outlineVariant)
                                         ) {
                                             Column(modifier = Modifier.padding(10.dp)) {
                                                 Row(
@@ -1740,25 +1738,25 @@ fun CustomerCard(
                                                 ) {
                                                     Text(
                                                         text = intervention.presentation.ifBlank { "Clinical Consultation" },
-                                                        style = MaterialTheme.typography.bodySmall,
+                                                        style = CarefluxTheme.typography.body,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = TealTertiary,
+                                                        color = CarefluxTheme.colors.onSurface,
                                                         modifier = Modifier.weight(1f)
                                                     )
                                                     val statusColor = when (intervention.currentStatus) {
-                                                        "Resolved" -> OKGreen
-                                                        "In-Progress", "Feeling Better" -> TealPrimary
-                                                        else -> Color(0xFFE65100)
+                                                        "Resolved" -> CarefluxTheme.colors.success
+                                                        "In-Progress", "Feeling Better" -> CarefluxTheme.colors.primary
+                                                        else -> CarefluxTheme.colors.warning
                                                     }
                                                     Box(
                                                         modifier = Modifier
-                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .clip(CarefluxTheme.shapes.badge)
                                                             .background(statusColor.copy(alpha = 0.12f))
                                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                                     ) {
                                                         Text(
                                                             text = intervention.currentStatus,
-                                                            fontSize = 10.sp,
+                                                            style = CarefluxTheme.typography.metadata,
                                                             fontWeight = FontWeight.Bold,
                                                             color = statusColor
                                                         )
@@ -1769,8 +1767,8 @@ fun CustomerCard(
                                                     Spacer(modifier = Modifier.height(4.dp))
                                                     Text(
                                                         text = "Lab / Diagnostic: ${intervention.testResults}",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = SlateTextMedium
+                                                        style = CarefluxTheme.typography.metadata,
+                                                        color = CarefluxTheme.colors.onSurfaceVariant
                                                     )
                                                 }
 
@@ -1778,8 +1776,8 @@ fun CustomerCard(
                                                     Spacer(modifier = Modifier.height(4.dp))
                                                     Text(
                                                         text = "Action / Plan: ${intervention.recommendation}",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = TealTertiary
+                                                        style = CarefluxTheme.typography.bodySecondary,
+                                                        color = CarefluxTheme.colors.onSurface
                                                     )
                                                 }
 
@@ -1792,8 +1790,8 @@ fun CustomerCard(
                                                     val sdf = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
                                                     Text(
                                                         text = "Logged: ${sdf.format(Date(intervention.dateAdded))}",
-                                                        fontSize = 10.sp,
-                                                        color = SlateTextMedium
+                                                        style = CarefluxTheme.typography.metadata,
+                                                        color = CarefluxTheme.colors.onSurfaceVariant
                                                     )
 
                                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1803,7 +1801,7 @@ fun CustomerCard(
                                                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                                                                 modifier = Modifier.height(26.dp)
                                                             ) {
-                                                                Text("Set In-Progress", fontSize = 10.sp, color = TealPrimary, fontWeight = FontWeight.SemiBold)
+                                                                Text("Set In-Progress", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.primary, fontWeight = FontWeight.SemiBold)
                                                             }
                                                         }
                                                         if (intervention.currentStatus != "Resolved") {
@@ -1812,7 +1810,7 @@ fun CustomerCard(
                                                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                                                                 modifier = Modifier.height(26.dp)
                                                             ) {
-                                                                Text("Resolve", fontSize = 10.sp, color = OKGreen, fontWeight = FontWeight.Bold)
+                                                                Text("Resolve", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.success, fontWeight = FontWeight.Bold)
                                                             }
                                                         }
                                                     }
@@ -1833,9 +1831,9 @@ fun CustomerCard(
                     val pendingInterventions = interventions.filter { it.currentStatus != "Resolved" }
 
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, SlateBorderLight),
+                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f)),
+                        shape = CarefluxTheme.shapes.card,
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
@@ -1846,15 +1844,15 @@ fun CustomerCard(
                                 Icon(
                                     imageVector = Icons.Filled.AccessTime,
                                     contentDescription = null,
-                                    tint = TealTertiary,
+                                    tint = CarefluxTheme.colors.primary,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Care Timeline & Follow-ups",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = CarefluxTheme.typography.cardTitle,
                                     fontWeight = FontWeight.Bold,
-                                    color = TealTertiary
+                                    color = CarefluxTheme.colors.onSurface
                                 )
                             }
 
@@ -1865,17 +1863,17 @@ fun CustomerCard(
                                 val now = System.currentTimeMillis()
                                 val diffDays = ((earliestRefill.nextRefillDate - now) / (1000L * 60 * 60 * 24)).toInt()
                                 val (statusText, statusBg, statusColor) = when {
-                                    diffDays < 0 -> Triple("Overdue by ${-diffDays} day(s)", WarningRed.copy(alpha = 0.1f), WarningRed)
-                                    diffDays == 0 -> Triple("Due today", Color(0xFFFF9800).copy(alpha = 0.15f), Color(0xFFE65100))
-                                    diffDays <= 7 -> Triple("Due in $diffDays day(s)", TealSurface, TealPrimary)
-                                    else -> Triple("Due in $diffDays days", SlateBackgroundLight, SlateTextMedium)
+                                    diffDays < 0 -> Triple("Overdue by ${-diffDays} day(s)", CarefluxTheme.colors.error.copy(alpha = 0.1f), CarefluxTheme.colors.error)
+                                    diffDays == 0 -> Triple("Due today", CarefluxTheme.colors.warning.copy(alpha = 0.15f), CarefluxTheme.colors.warning)
+                                    diffDays <= 7 -> Triple("Due in $diffDays day(s)", CarefluxTheme.colors.primary.copy(alpha = 0.08f), CarefluxTheme.colors.primary)
+                                    else -> Triple("Due in $diffDays days", CarefluxTheme.colors.surface, CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 val sdfDate = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
 
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(statusBg, RoundedCornerShape(8.dp))
+                                        .background(statusBg, CarefluxTheme.shapes.card)
                                         .padding(horizontal = 10.dp, vertical = 6.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
@@ -1883,19 +1881,19 @@ fun CustomerCard(
                                     Column {
                                         Text(
                                             text = "Next Refill: ${earliestRefill.medicationName}",
-                                            fontSize = 11.sp,
+                                            style = CarefluxTheme.typography.bodySecondary,
                                             fontWeight = FontWeight.Bold,
-                                            color = TealTertiary
+                                            color = CarefluxTheme.colors.onSurface
                                         )
                                         Text(
                                             text = "Due: ${sdfDate.format(Date(earliestRefill.nextRefillDate))}",
-                                            fontSize = 10.sp,
-                                            color = SlateTextMedium
+                                            style = CarefluxTheme.typography.metadata,
+                                            color = CarefluxTheme.colors.onSurfaceVariant
                                         )
                                     }
                                     Text(
                                         text = statusText,
-                                        fontSize = 11.sp,
+                                        style = CarefluxTheme.typography.metadata,
                                         fontWeight = FontWeight.Bold,
                                         color = statusColor
                                     )
@@ -1903,8 +1901,8 @@ fun CustomerCard(
                             } else {
                                 Text(
                                     text = "No scheduled refills.",
-                                    fontSize = 10.sp,
-                                    color = SlateTextMedium
+                                    style = CarefluxTheme.typography.metadata,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
                                 )
                             }
 
@@ -1912,9 +1910,9 @@ fun CustomerCard(
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = "Active Clinical Follow-up Protocol (Day 3/7/14)",
-                                    fontSize = 11.sp,
+                                    style = CarefluxTheme.typography.bodySecondary,
                                     fontWeight = FontWeight.Bold,
-                                    color = TealTertiary
+                                    color = CarefluxTheme.colors.onSurface
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 pendingInterventions.forEach { pi ->
@@ -1927,36 +1925,36 @@ fun CustomerCard(
                                     ) {
                                         Text(
                                             text = pi.presentation.take(24),
-                                            fontSize = 10.sp,
-                                            color = SlateTextMedium,
+                                            style = CarefluxTheme.typography.metadata,
+                                            color = CarefluxTheme.colors.onSurfaceVariant,
                                             modifier = Modifier.weight(1f)
                                         )
                                         // Day 3 pill
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(if (pi.followUpDay3Sent) OKGreen.copy(alpha = 0.15f) else Color(0xFFFF9800).copy(alpha = 0.15f))
+                                                .clip(CarefluxTheme.shapes.badge)
+                                                .background(if (pi.followUpDay3Sent) CarefluxTheme.colors.success.copy(alpha = 0.15f) else CarefluxTheme.colors.warning.copy(alpha = 0.15f))
                                                 .padding(horizontal = 5.dp, vertical = 2.dp)
                                         ) {
                                             Text(
                                                 text = if (pi.followUpDay3Sent) "Day 3 ✓" else "Day 3 Pending",
-                                                fontSize = 9.sp,
+                                                style = CarefluxTheme.typography.metadata,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (pi.followUpDay3Sent) OKGreen else Color(0xFFE65100)
+                                                color = if (pi.followUpDay3Sent) CarefluxTheme.colors.success else CarefluxTheme.colors.warning
                                             )
                                         }
                                         // Day 7 pill
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(if (pi.followUpDay7Sent) OKGreen.copy(alpha = 0.15f) else Color(0xFFFF9800).copy(alpha = 0.15f))
+                                                .clip(CarefluxTheme.shapes.badge)
+                                                .background(if (pi.followUpDay7Sent) CarefluxTheme.colors.success.copy(alpha = 0.15f) else CarefluxTheme.colors.warning.copy(alpha = 0.15f))
                                                 .padding(horizontal = 5.dp, vertical = 2.dp)
                                         ) {
                                             Text(
                                                 text = if (pi.followUpDay7Sent) "Day 7 ✓" else "Day 7 Pending",
-                                                fontSize = 9.sp,
+                                                style = CarefluxTheme.typography.metadata,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (pi.followUpDay7Sent) OKGreen else Color(0xFFE65100)
+                                                color = if (pi.followUpDay7Sent) CarefluxTheme.colors.success else CarefluxTheme.colors.warning
                                             )
                                         }
                                     }
@@ -1987,7 +1985,7 @@ fun CustomerCard(
 
                     // Profile Management Actions
                     Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = SlateBorderLight)
+                    HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
                     Spacer(modifier = Modifier.height(12.dp))
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -1996,12 +1994,12 @@ fun CustomerCard(
                     ) {
                         TextButton(
                             onClick = { showSendMessageDialog = true },
-                            colors = ButtonDefaults.textButtonColors(contentColor = TealPrimary),
+                            colors = ButtonDefaults.textButtonColors(contentColor = CarefluxTheme.colors.primary),
                             modifier = Modifier.height(36.dp)
                         ) {
                             Icon(Icons.Filled.Chat, contentDescription = "Send Message", modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Send Message", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                            Text("Send Message", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
                         }
                         TextButton(
                             onClick = onEditClick,
@@ -2009,16 +2007,16 @@ fun CustomerCard(
                         ) {
                             Icon(Icons.Filled.Edit, contentDescription = "Edit Profile", modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Edit Profile", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                            Text("Edit Profile", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
                         }
                         TextButton(
                             onClick = onDeleteClick,
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            colors = ButtonDefaults.textButtonColors(contentColor = CarefluxTheme.colors.error),
                             modifier = Modifier.height(36.dp)
                         ) {
                             Icon(Icons.Filled.Delete, contentDescription = "Delete Profile", modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Delete Profile", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                            Text("Delete Profile", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -2067,8 +2065,8 @@ fun SendCustomerMessageDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Filled.Chat, contentDescription = null, tint = TealPrimary)
-                Text("Send Message to ${customer.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Icon(Icons.Filled.Chat, contentDescription = null, tint = CarefluxTheme.colors.primary)
+                Text("Send Message to ${customer.name}", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
             }
         },
         text = {
@@ -2078,7 +2076,7 @@ fun SendCustomerMessageDialog(
             ) {
                 // Medication Picker (if they want to substitute {MED})
                 if (medOptions.isNotEmpty()) {
-                    Text("Select Medication for Context (Optional)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                    Text("Select Medication for Context (Optional)", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.horizontalScroll(rememberScrollState())
@@ -2087,14 +2085,14 @@ fun SendCustomerMessageDialog(
                             FilterChip(
                                 selected = selectedMedication == med,
                                 onClick = { selectedMedication = if (selectedMedication == med) "" else med },
-                                label = { Text(med, fontSize = 11.sp) }
+                                label = { Text(med, style = CarefluxTheme.typography.metadata) }
                             )
                         }
                     }
                 }
 
                 // Choose a template
-                Text("Choose Template", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                Text("Choose Template", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
                 
                 // Template list
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2111,6 +2109,7 @@ fun SendCustomerMessageDialog(
                     Box(modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
                             onClick = { showTemplateDropdown = true },
+                            shape = CarefluxTheme.shapes.button,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -2118,7 +2117,7 @@ fun SendCustomerMessageDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(currentLabel, maxLines = 1)
+                                Text(currentLabel, maxLines = 1, style = CarefluxTheme.typography.bodySecondary)
                                 Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
                             }
                         }
@@ -2155,7 +2154,7 @@ fun SendCustomerMessageDialog(
                                                     },
                                                     modifier = Modifier.size(24.dp)
                                                 ) {
-                                                    Icon(Icons.Filled.Delete, contentDescription = "Delete Template", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.Filled.Delete, contentDescription = "Delete Template", tint = CarefluxTheme.colors.error, modifier = Modifier.size(16.dp))
                                                 }
                                             }
                                         }
@@ -2178,27 +2177,27 @@ fun SendCustomerMessageDialog(
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Create New Template", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Create New Template", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
                     }
                 } else {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f)),
+                        shape = CarefluxTheme.shapes.card,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Create New Template", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = TealTertiary)
-                            Text("Use {NAME} and {MED} as placeholders. Example: Hello {NAME}, your {MED} is ready.", fontSize = 9.sp, lineHeight = 11.sp, color = SlateTextMedium)
+                            Text("Create New Template", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                            Text("Use {NAME} and {MED} as placeholders. Example: Hello {NAME}, your {MED} is ready.", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                             OutlinedTextField(
                                 value = newTemplateTitle,
                                 onValueChange = { newTemplateTitle = it },
-                                label = { Text("Template Title", fontSize = 11.sp) },
+                                label = { Text("Template Title") },
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
                                 value = newTemplateMessage,
                                 onValueChange = { newTemplateMessage = it },
-                                label = { Text("Template Message", fontSize = 11.sp) },
+                                label = { Text("Template Message") },
                                 modifier = Modifier.fillMaxWidth(),
                                 minLines = 2
                             )
@@ -2208,7 +2207,7 @@ fun SendCustomerMessageDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 TextButton(onClick = { showAddTemplateForm = false }) {
-                                    Text("Cancel", fontSize = 12.sp)
+                                    Text("Cancel", style = CarefluxTheme.typography.metadata)
                                 }
                                 Button(
                                     onClick = {
@@ -2219,9 +2218,10 @@ fun SendCustomerMessageDialog(
                                             showAddTemplateForm = false
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
+                                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
+                                    shape = CarefluxTheme.shapes.button
                                 ) {
-                                    Text("Save Template", fontSize = 12.sp, color = Color.Black)
+                                    Text("Save Template", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onPrimary)
                                 }
                             }
                         }
@@ -2229,7 +2229,7 @@ fun SendCustomerMessageDialog(
                 }
 
                 // Preview & Edit
-                Text("Message Preview & Customization", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                Text("Message Preview & Customization", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
                 OutlinedTextField(
                     value = messageText,
                     onValueChange = { messageText = it },
@@ -2245,11 +2245,12 @@ fun SendCustomerMessageDialog(
                     sendWhatsAppTemplate(context, customer, "", "WhatsApp Message", messageText)
                     onDismiss()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
+                shape = CarefluxTheme.shapes.button
             ) {
                 Icon(Icons.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Send (WhatsApp)")
+                Text("Send (WhatsApp)", color = CarefluxTheme.colors.onPrimary)
             }
         },
         dismissButton = {
@@ -2314,29 +2315,29 @@ fun EmptyCustomerPlaceholder() {
         modifier = Modifier
             .fillMaxWidth()
             .padding(24.dp)
-            .background(color = TealSecondary.copy(alpha = 0.3f), shape = RoundedCornerShape(16.dp))
-            .border(width = 1.dp, color = SlateBorderLight, shape = RoundedCornerShape(16.dp))
+            .background(color = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f), shape = CarefluxTheme.shapes.card)
+            .border(width = 1.dp, color = CarefluxTheme.colors.outlineVariant, shape = CarefluxTheme.shapes.card)
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
             imageVector = Icons.Filled.PeopleAlt,
             contentDescription = null,
-            tint = TealPrimary.copy(alpha = 0.5f),
+            tint = CarefluxTheme.colors.primary.copy(alpha = 0.5f),
             modifier = Modifier.size(48.dp)
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = "Patient list is empty.",
-            style = MaterialTheme.typography.titleMedium,
-            color = TealTertiary,
+            style = CarefluxTheme.typography.cardTitle,
+            color = CarefluxTheme.colors.onSurface,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = "Tap 'Add Patient' to start managing your patients.",
-            style = MaterialTheme.typography.bodySmall,
-            color = SlateTextMedium,
+            style = CarefluxTheme.typography.bodySecondary,
+            color = CarefluxTheme.colors.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
@@ -2400,7 +2401,7 @@ fun EditCustomerDialog(
     AlertDialog(
         onDismissRequest = { if (isFormDirty) showDiscardConfirm = true else onDismiss() },
         title = {
-            Text("Edit Patient", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Edit Patient", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
         },
         text = {
             Column(
@@ -2408,7 +2409,7 @@ fun EditCustomerDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (isError) {
-                    Text("Name and phone are required.", color = Color.Red, style = MaterialTheme.typography.bodySmall)
+                    Text("Name and phone are required.", color = CarefluxTheme.colors.error, style = CarefluxTheme.typography.metadata)
                 }
                 OutlinedTextField(
                     value = name, onValueChange = { name = it; isError = false },
@@ -2432,30 +2433,30 @@ fun EditCustomerDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f))
-                            .border(1.dp, TealPrimary.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                            .clip(CarefluxTheme.shapes.card)
+                            .background(CarefluxTheme.colors.primary.copy(alpha = 0.08f))
+                            .border(1.dp, CarefluxTheme.colors.primary.copy(alpha = 0.3f), CarefluxTheme.shapes.card)
                             .padding(12.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Filled.Hub,
                                 contentDescription = "Intelligence Active",
-                                tint = TealPrimary,
+                                tint = CarefluxTheme.colors.primary,
                                 modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
                                     text = "Clinical Intelligence Profile Active",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = CarefluxTheme.typography.bodySecondary,
                                     fontWeight = FontWeight.Bold,
-                                    color = TealPrimary
+                                    color = CarefluxTheme.colors.primary
                                 )
                                 Text(
                                     text = "Clinical notes and summaries are managed inside the Clinical Workspace dashboard.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SlateTextMedium
+                                    style = CarefluxTheme.typography.metadata,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
                                 )
                             }
                         }
@@ -2471,10 +2472,10 @@ fun EditCustomerDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                        .clip(CarefluxTheme.shapes.card)
+                        .border(1.dp, CarefluxTheme.colors.outlineVariant, CarefluxTheme.shapes.card)
                         .clickable { isExpanded = !isExpanded }
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f))
+                        .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f))
                         .padding(12.dp)
                 ) {
                     Row(
@@ -2486,21 +2487,21 @@ fun EditCustomerDialog(
                             Icon(
                                 imageVector = Icons.Filled.Analytics,
                                 contentDescription = null,
-                                tint = TealPrimary,
+                                tint = CarefluxTheme.colors.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Demographics & Location",
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = CarefluxTheme.typography.bodySecondary,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = CarefluxTheme.colors.onSurface
                             )
                         }
                         Icon(
                             imageVector = if (isExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
                             contentDescription = if (isExpanded) "Collapse" else "Expand",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
                     if (isExpanded) {
@@ -2523,9 +2524,9 @@ fun EditCustomerDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Gender",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = CarefluxTheme.typography.metadata,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = CarefluxTheme.colors.onSurfaceVariant
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Row(
@@ -2535,17 +2536,17 @@ fun EditCustomerDialog(
                                             val isSelected = gender == gName
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(if (isSelected) TealPrimary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                                                    .clip(CarefluxTheme.shapes.badge)
+                                                    .background(if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f))
                                                     .clickable { gender = gName }
                                                     .padding(horizontal = 6.dp, vertical = 6.dp),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
                                                     text = gName,
-                                                    fontSize = 10.sp,
+                                                    style = CarefluxTheme.typography.metadata,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (isSelected) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
+                                                    color = if (isSelected) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                                                 )
                                             }
                                         }
@@ -2587,10 +2588,10 @@ fun EditCustomerDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                        .clip(CarefluxTheme.shapes.card)
+                        .border(1.dp, CarefluxTheme.colors.outlineVariant, CarefluxTheme.shapes.card)
                         .clickable { isNdpaExpanded = !isNdpaExpanded }
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f))
+                        .background(CarefluxTheme.colors.primary.copy(alpha = 0.08f))
                         .padding(12.dp)
                 ) {
                     Row(
@@ -2602,36 +2603,37 @@ fun EditCustomerDialog(
                             Icon(
                                 imageVector = Icons.Filled.Security,
                                 contentDescription = null,
-                                tint = TealPrimary,
+                                tint = CarefluxTheme.colors.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "NDPA Data Protection & Consent",
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = CarefluxTheme.typography.bodySecondary,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = CarefluxTheme.colors.onSurface
                             )
                         }
                         Icon(
                             imageVector = if (isNdpaExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
                             contentDescription = if (isNdpaExpanded) "Collapse" else "Expand",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
                     if (isNdpaExpanded) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
+                                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                                shape = CarefluxTheme.shapes.card,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     text = "Under the Nigeria Data Protection Act (NDPA) 2023, the patient must authorize clinical record-keeping, messaging, and multi-node cloud syncing.",
-                                    fontSize = 10.sp,
+                                    style = CarefluxTheme.typography.metadata,
                                     lineHeight = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = CarefluxTheme.colors.onSurfaceVariant,
                                     modifier = Modifier.padding(8.dp)
                                 )
                             }
@@ -2643,8 +2645,8 @@ fun EditCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("Local Clinical Processing", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                                    Text("Permits logging medications & running clinical drug interaction checks locally.", fontSize = 9.sp, lineHeight = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Local Clinical Processing", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("Permits logging medications & running clinical drug interaction checks locally.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
                                     checked = consentPrescriptionTracking,
@@ -2659,8 +2661,8 @@ fun EditCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("WhatsApp & SMS Refill Alerts", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                                    Text("Permits sending automatic SMS notifications for drug refills and dose reminders.", fontSize = 9.sp, lineHeight = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("WhatsApp & SMS Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("Permits sending automatic SMS notifications for drug refills and dose reminders.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
                                     checked = consentSmsRefills,
@@ -2675,8 +2677,8 @@ fun EditCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("Global Care-Node Syncing", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                                    Text("Permits secure, encrypted syncing with global clinical nodes.", fontSize = 9.sp, lineHeight = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Global Care-Node Syncing", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("Permits secure, encrypted syncing with global clinical nodes.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
                                     checked = consentCloudSync,
@@ -2688,9 +2690,9 @@ fun EditCustomerDialog(
                             Column {
                                 Text(
                                     text = "Consent Collection Channel",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = CarefluxTheme.typography.metadata,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = CarefluxTheme.colors.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Row(
@@ -2702,17 +2704,17 @@ fun EditCustomerDialog(
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(if (isSel) TealPrimary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                                                .clip(CarefluxTheme.shapes.badge)
+                                                .background(if (isSel) CarefluxTheme.colors.primary else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f))
                                                 .clickable { consentChannel = ch }
                                                 .padding(vertical = 6.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
                                                 text = ch,
-                                                fontSize = 9.sp,
+                                                style = CarefluxTheme.typography.metadata,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (isSel) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = if (isSel) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -2724,7 +2726,10 @@ fun EditCustomerDialog(
             }
         },
         confirmButton = {
-            Button(onClick = {
+            Button(
+                shape = CarefluxTheme.shapes.button,
+                colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
+                onClick = {
                 if (name.isBlank() || phone.isBlank()) {
                     isError = true
                 } else {
@@ -2748,7 +2753,7 @@ fun EditCustomerDialog(
                         )
                     )
                 }
-            }) { Text("Save Changes") }
+            }) { Text("Save Changes", color = CarefluxTheme.colors.onPrimary) }
         },
         dismissButton = { TextButton(onClick = { if (isFormDirty) showDiscardConfirm = true else onDismiss() }) { Text("Cancel") } }
     )
@@ -2808,7 +2813,7 @@ fun AddCustomerDialog(
     AlertDialog(
         onDismissRequest = { if (isFormDirty) showDiscardConfirm = true else onDismiss() },
         title = {
-            Text("Add Patient", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Add Patient", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
         },
         text = {
             Column(
@@ -2816,7 +2821,7 @@ fun AddCustomerDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (isError) {
-                    Text("Name and phone are required.", color = Color.Red, style = MaterialTheme.typography.bodySmall)
+                    Text("Name and phone are required.", color = CarefluxTheme.colors.error, style = CarefluxTheme.typography.metadata)
                 }
                 OutlinedTextField(
                     value = name, onValueChange = { name = it; isError = false },
@@ -2841,10 +2846,10 @@ fun AddCustomerDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                        .clip(CarefluxTheme.shapes.card)
+                        .border(1.dp, CarefluxTheme.colors.outlineVariant, CarefluxTheme.shapes.card)
                         .clickable { isExpanded = !isExpanded }
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f))
+                        .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f))
                         .padding(12.dp)
                 ) {
                     Row(
@@ -2856,21 +2861,21 @@ fun AddCustomerDialog(
                             Icon(
                                 imageVector = Icons.Filled.Analytics,
                                 contentDescription = null,
-                                tint = TealPrimary,
+                                tint = CarefluxTheme.colors.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Demographics & Location",
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = CarefluxTheme.typography.bodySecondary,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = CarefluxTheme.colors.onSurface
                             )
                         }
                         Icon(
                             imageVector = if (isExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
                             contentDescription = if (isExpanded) "Collapse" else "Expand",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
                     if (isExpanded) {
@@ -2893,9 +2898,9 @@ fun AddCustomerDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Gender",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = CarefluxTheme.typography.metadata,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = CarefluxTheme.colors.onSurfaceVariant
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Row(
@@ -2905,17 +2910,17 @@ fun AddCustomerDialog(
                                             val isSelected = gender == gName
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(if (isSelected) TealPrimary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                                                    .clip(CarefluxTheme.shapes.badge)
+                                                    .background(if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f))
                                                     .clickable { gender = gName }
                                                     .padding(horizontal = 6.dp, vertical = 6.dp),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
                                                     text = gName,
-                                                    fontSize = 10.sp,
+                                                    style = CarefluxTheme.typography.metadata,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (isSelected) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
+                                                    color = if (isSelected) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                                                 )
                                             }
                                         }
@@ -2957,10 +2962,10 @@ fun AddCustomerDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                        .clip(CarefluxTheme.shapes.card)
+                        .border(1.dp, CarefluxTheme.colors.outlineVariant, CarefluxTheme.shapes.card)
                         .clickable { isNdpaExpanded = !isNdpaExpanded }
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f))
+                        .background(CarefluxTheme.colors.primary.copy(alpha = 0.08f))
                         .padding(12.dp)
                 ) {
                     Row(
@@ -2972,36 +2977,37 @@ fun AddCustomerDialog(
                             Icon(
                                 imageVector = Icons.Filled.Security,
                                 contentDescription = null,
-                                tint = TealPrimary,
+                                tint = CarefluxTheme.colors.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "NDPA Data Protection & Consent",
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = CarefluxTheme.typography.bodySecondary,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = CarefluxTheme.colors.onSurface
                             )
                         }
                         Icon(
                             imageVector = if (isNdpaExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
                             contentDescription = if (isNdpaExpanded) "Collapse" else "Expand",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
                     if (isNdpaExpanded) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
+                                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                                shape = CarefluxTheme.shapes.card,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     text = "Under the Nigeria Data Protection Act (NDPA) 2023, the patient must authorize clinical record-keeping, messaging, and multi-node cloud syncing.",
-                                    fontSize = 10.sp,
+                                    style = CarefluxTheme.typography.metadata,
                                     lineHeight = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = CarefluxTheme.colors.onSurfaceVariant,
                                     modifier = Modifier.padding(8.dp)
                                 )
                             }
@@ -3013,8 +3019,8 @@ fun AddCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("Local Clinical Processing", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                                    Text("Permits logging medications & running clinical drug interaction checks locally.", fontSize = 9.sp, lineHeight = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Local Clinical Processing", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("Permits logging medications & running clinical drug interaction checks locally.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
                                     checked = consentPrescriptionTracking,
@@ -3029,8 +3035,8 @@ fun AddCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("WhatsApp & SMS Refill Alerts", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                                    Text("Permits sending automatic SMS notifications for drug refills and dose reminders.", fontSize = 9.sp, lineHeight = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("WhatsApp & SMS Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("Permits sending automatic SMS notifications for drug refills and dose reminders.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
                                     checked = consentSmsRefills,
@@ -3045,8 +3051,8 @@ fun AddCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("Global Care-Node Syncing", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                                    Text("Permits secure, encrypted syncing with global clinical nodes.", fontSize = 9.sp, lineHeight = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Global Care-Node Syncing", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("Permits secure, encrypted syncing with global clinical nodes.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
                                     checked = consentCloudSync,
@@ -3058,9 +3064,9 @@ fun AddCustomerDialog(
                             Column {
                                 Text(
                                     text = "Consent Collection Channel",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = CarefluxTheme.typography.metadata,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = CarefluxTheme.colors.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Row(
@@ -3072,17 +3078,17 @@ fun AddCustomerDialog(
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(if (isSel) TealPrimary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                                                .clip(CarefluxTheme.shapes.badge)
+                                                .background(if (isSel) CarefluxTheme.colors.primary else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f))
                                                 .clickable { consentChannel = ch }
                                                 .padding(vertical = 6.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
                                                 text = ch,
-                                                fontSize = 9.sp,
+                                                style = CarefluxTheme.typography.metadata,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (isSel) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = if (isSel) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -3094,7 +3100,10 @@ fun AddCustomerDialog(
             }
         },
         confirmButton = {
-            Button(onClick = {
+            Button(
+                shape = CarefluxTheme.shapes.button,
+                colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
+                onClick = {
                 if (name.isBlank() || phone.isBlank()) {
                     isError = true
                 } else {
@@ -3104,7 +3113,7 @@ fun AddCustomerDialog(
                         consentPrescriptionTracking, consentSmsRefills, consentCloudSync, consentChannel
                     )
                 }
-            }) { Text("Save Patient") }
+            }) { Text("Save Patient", color = CarefluxTheme.colors.onPrimary) }
         },
         dismissButton = { TextButton(onClick = { if (isFormDirty) showDiscardConfirm = true else onDismiss() }) { Text("Cancel") } }
     )
@@ -3169,35 +3178,35 @@ fun AddPrescriptionDialog(
 
     AlertDialog(
         onDismissRequest = { if (isFormDirty) showDiscardConfirm = true else onDismiss() },
-        title = { Text("Add Med to ${customer.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
+        title = { Text("Add Med to ${customer.name}", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (errorMsg.isNotEmpty()) Text(errorMsg, color = Color.Red, style = MaterialTheme.typography.bodySmall)
+                if (errorMsg.isNotEmpty()) Text(errorMsg, color = CarefluxTheme.colors.error, style = CarefluxTheme.typography.metadata)
 
                 if (interactionWarnings.isNotEmpty()) {
                     Card(
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
+                            containerColor = CarefluxTheme.colors.errorContainer
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = CarefluxTheme.shapes.card,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
-                            .border(1.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(12.dp))
+                            .border(1.dp, CarefluxTheme.colors.error, CarefluxTheme.shapes.card)
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = Icons.Filled.Warning,
                                     contentDescription = "Interaction Risk Warning",
-                                    tint = MaterialTheme.colorScheme.error,
+                                    tint = CarefluxTheme.colors.error,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "Critical Clinical Hazard!",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    style = CarefluxTheme.typography.bodySecondary,
+                                    color = CarefluxTheme.colors.onErrorContainer,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -3205,9 +3214,8 @@ fun AddPrescriptionDialog(
                             interactionWarnings.forEach { warning ->
                                 Text(
                                     text = warning,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    fontSize = 11.sp,
+                                    style = CarefluxTheme.typography.metadata,
+                                    color = CarefluxTheme.colors.onErrorContainer,
                                     lineHeight = 14.sp
                                 )
                             }
@@ -3222,9 +3230,9 @@ fun AddPrescriptionDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { showMedPickerModal = true },
-                    shape = RoundedCornerShape(14.dp),
-                    color = TealPrimary.copy(alpha = 0.05f),
-                    border = BorderStroke(1.5.dp, TealPrimary.copy(alpha = 0.4f))
+                    shape = CarefluxTheme.shapes.card,
+                    color = CarefluxTheme.colors.primary.copy(alpha = 0.05f),
+                    border = BorderStroke(1.5.dp, CarefluxTheme.colors.primary.copy(alpha = 0.4f))
                 ) {
                     Row(
                         modifier = Modifier
@@ -3235,13 +3243,13 @@ fun AddPrescriptionDialog(
                         Box(
                             modifier = Modifier
                                 .size(42.dp)
-                                .background(TealPrimary.copy(alpha = 0.12f), CircleShape),
+                                .background(CarefluxTheme.colors.primary.copy(alpha = 0.12f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Medication,
                                 contentDescription = null,
-                                tint = TealPrimary,
+                                tint = CarefluxTheme.colors.primary,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -3251,17 +3259,17 @@ fun AddPrescriptionDialog(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "INVENTORY LINKED MEDICATION",
-                                fontSize = 9.5.sp,
+                                style = CarefluxTheme.typography.metadata,
                                 fontWeight = FontWeight.Bold,
-                                color = TealPrimary,
+                                color = CarefluxTheme.colors.primary,
                                 letterSpacing = 0.5.sp
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = selectedMed?.let { "${it.name} (${it.dosage})" } ?: "Select Medication from Inventory...",
-                                fontSize = 13.5.sp,
+                                style = CarefluxTheme.typography.body,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = CarefluxTheme.colors.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -3269,8 +3277,8 @@ fun AddPrescriptionDialog(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "${selectedMed.brand} • Stock: ${selectedMed.stockQuantity} • ₦${String.format(Locale.getDefault(), "%,.0f", selectedMed.price)}",
-                                    fontSize = 11.sp,
-                                    color = AppThemeManager.slateTextMedium,
+                                    style = CarefluxTheme.typography.metadata,
+                                    color = CarefluxTheme.colors.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -3280,8 +3288,8 @@ fun AddPrescriptionDialog(
                         Spacer(modifier = Modifier.width(8.dp))
 
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = TealPrimary
+                            shape = CarefluxTheme.shapes.chipPill,
+                            color = CarefluxTheme.colors.primary
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -3290,15 +3298,15 @@ fun AddPrescriptionDialog(
                                 Icon(
                                     imageVector = Icons.Filled.Search,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = CarefluxTheme.colors.onPrimary,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = if (selectedMed != null) "Change" else "Select",
-                                    fontSize = 11.5.sp,
+                                    style = CarefluxTheme.typography.metadata,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = CarefluxTheme.colors.onPrimary
                                 )
                             }
                         }
@@ -3309,7 +3317,7 @@ fun AddPrescriptionDialog(
                 if (showMedPickerModal) {
                     androidx.compose.ui.window.Dialog(
                         onDismissRequest = { 
-                            showMedPickerModal = false
+                            showMedPickerModal = false 
                             medSearchQuery = ""
                         },
                         properties = androidx.compose.ui.window.DialogProperties(
@@ -3322,11 +3330,11 @@ fun AddPrescriptionDialog(
                             modifier = Modifier
                                 .fillMaxWidth(0.92f)
                                 .heightIn(max = 560.dp),
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surface,
+                            shape = CarefluxTheme.shapes.card,
+                            color = CarefluxTheme.colors.surface,
                             tonalElevation = 8.dp,
                             shadowElevation = 24.dp,
-                            border = BorderStroke(1.5.dp, TealPrimary.copy(alpha = 0.35f))
+                            border = BorderStroke(1.5.dp, CarefluxTheme.colors.primary.copy(alpha = 0.35f))
                         ) {
                             Column(
                                 modifier = Modifier
@@ -3338,7 +3346,7 @@ fun AddPrescriptionDialog(
                                         .fillMaxWidth()
                                         .background(
                                             androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                                colors = listOf(TealPrimary, TealPrimary.copy(alpha = 0.85f))
+                                                colors = listOf(CarefluxTheme.colors.primary, CarefluxTheme.colors.primary.copy(alpha = 0.85f))
                                             )
                                         )
                                         .padding(horizontal = 16.dp, vertical = 14.dp)
@@ -3355,27 +3363,27 @@ fun AddPrescriptionDialog(
                                             Box(
                                                 modifier = Modifier
                                                     .size(36.dp)
-                                                    .background(Color.White.copy(alpha = 0.2f), CircleShape),
+                                                    .background(CarefluxTheme.colors.onPrimary.copy(alpha = 0.2f), CircleShape),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Filled.Medication,
                                                     contentDescription = null,
-                                                    tint = Color.White,
+                                                    tint = CarefluxTheme.colors.onPrimary,
                                                     modifier = Modifier.size(20.dp)
                                                 )
                                             }
                                             Column {
                                                 Text(
                                                     text = "Select Inventory Item",
-                                                    fontSize = 16.sp,
+                                                    style = CarefluxTheme.typography.cardTitle,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Color.White
+                                                    color = CarefluxTheme.colors.onPrimary
                                                 )
                                                 Text(
                                                     text = "${inventoryMeds.size} items in stock • Tap item to link",
-                                                    fontSize = 11.sp,
-                                                    color = Color.White.copy(alpha = 0.85f)
+                                                    style = CarefluxTheme.typography.metadata,
+                                                    color = CarefluxTheme.colors.onPrimary.copy(alpha = 0.85f)
                                                 )
                                             }
                                         }
@@ -3387,12 +3395,12 @@ fun AddPrescriptionDialog(
                                             },
                                             modifier = Modifier
                                                 .size(30.dp)
-                                                .background(Color.White.copy(alpha = 0.2f), CircleShape)
+                                                .background(CarefluxTheme.colors.onPrimary.copy(alpha = 0.2f), CircleShape)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Close,
                                                 contentDescription = "Close Modal",
-                                                tint = Color.White,
+                                                tint = CarefluxTheme.colors.onPrimary,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -3411,8 +3419,8 @@ fun AddPrescriptionDialog(
                                         placeholder = { 
                                             Text(
                                                 text = "Type to filter by name, brand, dosage...", 
-                                                fontSize = 12.5.sp, 
-                                                color = AppThemeManager.slateTextMedium,
+                                                style = CarefluxTheme.typography.bodySecondary, 
+                                                color = CarefluxTheme.colors.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             ) 
@@ -3421,7 +3429,7 @@ fun AddPrescriptionDialog(
                                             Icon(
                                                 imageVector = Icons.Filled.Search, 
                                                 contentDescription = "Search", 
-                                                tint = TealPrimary, 
+                                                tint = CarefluxTheme.colors.primary, 
                                                 modifier = Modifier.size(20.dp)
                                             ) 
                                         },
@@ -3434,24 +3442,24 @@ fun AddPrescriptionDialog(
                                                     Icon(
                                                         imageVector = Icons.Filled.Close, 
                                                         contentDescription = "Clear Search", 
-                                                        tint = AppThemeManager.slateTextMedium,
+                                                        tint = CarefluxTheme.colors.onSurfaceVariant,
                                                         modifier = Modifier.size(14.dp)
                                                     )
                                                 }
                                             }
                                         },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = CarefluxTheme.shapes.inputField,
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = TealPrimary,
-                                            unfocusedBorderColor = TealPrimary.copy(alpha = 0.4f),
-                                            focusedContainerColor = TealPrimary.copy(alpha = 0.03f)
+                                            focusedBorderColor = CarefluxTheme.colors.primary,
+                                            unfocusedBorderColor = CarefluxTheme.colors.primary.copy(alpha = 0.4f),
+                                            focusedContainerColor = CarefluxTheme.colors.primary.copy(alpha = 0.03f)
                                         ),
                                         modifier = Modifier.fillMaxWidth()
                                     )
 
                                     Spacer(modifier = Modifier.height(10.dp))
-                                    HorizontalDivider(color = AppThemeManager.slateBorderLight.copy(alpha = 0.5f))
+                                    HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
                                     Spacer(modifier = Modifier.height(6.dp))
 
                                     // Scrollable Medication List
@@ -3467,15 +3475,15 @@ fun AddPrescriptionDialog(
                                                 Icon(
                                                     imageVector = Icons.Filled.SearchOff,
                                                     contentDescription = null,
-                                                    tint = AppThemeManager.slateTextMedium,
+                                                    tint = CarefluxTheme.colors.onSurfaceVariant,
                                                     modifier = Modifier.size(36.dp)
                                                 )
                                                 Spacer(modifier = Modifier.height(8.dp))
                                                 Text(
                                                     text = "No medication found matching \"$medSearchQuery\"",
-                                                    fontSize = 13.sp,
+                                                    style = CarefluxTheme.typography.bodySecondary,
                                                     fontWeight = FontWeight.Medium,
-                                                    color = AppThemeManager.slateTextMedium,
+                                                    color = CarefluxTheme.colors.onSurfaceVariant,
                                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                                 )
                                             }
@@ -3501,11 +3509,11 @@ fun AddPrescriptionDialog(
                                                             showMedPickerModal = false
                                                             medSearchQuery = ""
                                                         },
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    color = if (isSelected) TealPrimary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface,
+                                                    shape = CarefluxTheme.shapes.card,
+                                                    color = if (isSelected) CarefluxTheme.colors.surfaceVariant else CarefluxTheme.colors.surface,
                                                     border = BorderStroke(
                                                         width = if (isSelected) 1.5.dp else 1.dp,
-                                                        color = if (isSelected) TealPrimary else AppThemeManager.slateBorderLight.copy(alpha = 0.6f)
+                                                        color = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant
                                                     )
                                                 ) {
                                                     Row(
@@ -3519,8 +3527,8 @@ fun AddPrescriptionDialog(
                                                             modifier = Modifier
                                                                 .size(40.dp)
                                                                 .background(
-                                                                    color = if (isSelected) TealPrimary.copy(alpha = 0.15f) else AppThemeManager.slateBackgroundLight,
-                                                                    shape = RoundedCornerShape(10.dp)
+                                                                    color = if (isSelected) CarefluxTheme.colors.primary.copy(alpha = 0.15f) else CarefluxTheme.colors.surfaceVariant,
+                                                                    shape = CarefluxTheme.shapes.button
                                                                 ),
                                                             contentAlignment = Alignment.Center
                                                         ) {
@@ -3528,7 +3536,7 @@ fun AddPrescriptionDialog(
                                                                 Box(
                                                                     modifier = Modifier
                                                                         .size(22.dp)
-                                                                        .background(TealPrimary, CircleShape),
+                                                                        .background(CarefluxTheme.colors.primary, CircleShape),
                                                                     contentAlignment = Alignment.Center
                                                                 ) {
                                                                     Icon(
@@ -3542,7 +3550,7 @@ fun AddPrescriptionDialog(
                                                                 Icon(
                                                                     imageVector = Icons.Filled.Medication,
                                                                     contentDescription = null,
-                                                                    tint = AppThemeManager.tertiary.copy(alpha = 0.75f),
+                                                                    tint = CarefluxTheme.colors.primary,
                                                                     modifier = Modifier.size(20.dp)
                                                                 )
                                                             }
@@ -3562,8 +3570,8 @@ fun AddPrescriptionDialog(
                                                                 Text(
                                                                     text = item.name,
                                                                     fontWeight = FontWeight.Bold,
-                                                                    color = if (isSelected) TealPrimary else MaterialTheme.colorScheme.onSurface,
-                                                                    fontSize = 13.5.sp,
+                                                                    color = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurface,
+                                                                    style = CarefluxTheme.typography.body,
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis,
                                                                     modifier = Modifier.weight(1f, fill = false)
@@ -3571,12 +3579,12 @@ fun AddPrescriptionDialog(
 
                                                                 if (isSelected) {
                                                                     Surface(
-                                                                        shape = RoundedCornerShape(4.dp),
-                                                                        color = TealPrimary
+                                                                        shape = CarefluxTheme.shapes.badge,
+                                                                        color = CarefluxTheme.colors.primary
                                                                     ) {
                                                                         Text(
                                                                             text = "SELECTED",
-                                                                            fontSize = 8.5.sp,
+                                                                            style = CarefluxTheme.typography.metadata,
                                                                             fontWeight = FontWeight.ExtraBold,
                                                                             color = Color.White,
                                                                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
@@ -3590,9 +3598,9 @@ fun AddPrescriptionDialog(
                                                                 Spacer(modifier = Modifier.height(1.dp))
                                                                 Text(
                                                                     text = item.brand.uppercase(),
-                                                                    fontSize = 10.sp,
+                                                                    style = CarefluxTheme.typography.metadata,
                                                                     fontWeight = FontWeight.Medium,
-                                                                    color = AppThemeManager.slateTextMedium,
+                                                                    color = CarefluxTheme.colors.onSurfaceVariant,
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis,
                                                                     modifier = Modifier.fillMaxWidth()
@@ -3608,15 +3616,15 @@ fun AddPrescriptionDialog(
                                                             ) {
                                                                 if (item.dosage.isNotBlank()) {
                                                                     Surface(
-                                                                        shape = RoundedCornerShape(6.dp),
-                                                                        color = AppThemeManager.slateBackgroundLight,
+                                                                        shape = CarefluxTheme.shapes.badge,
+                                                                        color = CarefluxTheme.colors.surfaceVariant,
                                                                         modifier = Modifier.weight(1f, fill = false)
                                                                     ) {
                                                                         Text(
                                                                             text = item.dosage,
-                                                                            fontSize = 10.sp,
+                                                                            style = CarefluxTheme.typography.metadata,
                                                                             fontWeight = FontWeight.Medium,
-                                                                            color = AppThemeManager.tertiary,
+                                                                            color = CarefluxTheme.colors.onSurfaceVariant,
                                                                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                                                             maxLines = 1,
                                                                             overflow = TextOverflow.Ellipsis
@@ -3625,16 +3633,16 @@ fun AddPrescriptionDialog(
 
                                                                     Text(
                                                                         text = "•",
-                                                                        fontSize = 10.sp,
-                                                                        color = AppThemeManager.slateTextMedium.copy(alpha = 0.4f)
+                                                                        style = CarefluxTheme.typography.metadata,
+                                                                        color = CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.4f)
                                                                     )
                                                                 }
 
                                                                 Text(
                                                                     text = "Stock: ${item.stockQuantity}",
-                                                                    fontSize = 10.5.sp,
+                                                                    style = CarefluxTheme.typography.metadata,
                                                                     fontWeight = FontWeight.SemiBold,
-                                                                    color = if (item.stockQuantity <= 5) WarningRed else AppThemeManager.slateTextMedium,
+                                                                    color = if (item.stockQuantity <= 5) CarefluxTheme.colors.error else CarefluxTheme.colors.onSurfaceVariant,
                                                                     maxLines = 1
                                                                 )
                                                             }
@@ -3649,15 +3657,15 @@ fun AddPrescriptionDialog(
                                                         ) {
                                                             Text(
                                                                 text = "₦${String.format(Locale.getDefault(), "%,.0f", item.price)}",
-                                                                fontSize = 13.5.sp,
+                                                                style = CarefluxTheme.typography.cardTitle,
                                                                 fontWeight = FontWeight.Bold,
-                                                                color = TealPrimary,
+                                                                color = CarefluxTheme.colors.primary,
                                                                 maxLines = 1
                                                             )
                                                             Icon(
                                                                 imageVector = Icons.Filled.ChevronRight,
                                                                 contentDescription = null,
-                                                                tint = TealPrimary,
+                                                                tint = CarefluxTheme.colors.primary,
                                                                 modifier = Modifier.size(18.dp)
                                                             )
                                                         }
@@ -3678,8 +3686,8 @@ fun AddPrescriptionDialog(
                                         ) {
                                             Text(
                                                 text = "Showing ${filteredMeds.size} items",
-                                                fontSize = 10.5.sp,
-                                                color = AppThemeManager.slateTextMedium,
+                                                style = CarefluxTheme.typography.metadata,
+                                                color = CarefluxTheme.colors.onSurfaceVariant,
                                                 fontWeight = FontWeight.Medium
                                             )
                                             TextButton(
@@ -3692,9 +3700,9 @@ fun AddPrescriptionDialog(
                                             ) {
                                                 Text(
                                                     text = "Cancel",
-                                                    fontSize = 11.5.sp,
+                                                    style = CarefluxTheme.typography.metadata,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = AppThemeManager.slateTextMedium
+                                                    color = CarefluxTheme.colors.onSurfaceVariant
                                                 )
                                             }
                                         }
@@ -3722,7 +3730,10 @@ fun AddPrescriptionDialog(
             }
         },
         confirmButton = {
-            Button(onClick = {
+            Button(
+                shape = CarefluxTheme.shapes.button,
+                colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
+                onClick = {
                 val c = costStr.toDoubleOrNull()
                 val d = daysStr.toIntOrNull()
                 if (c == null || d == null || selectedMedId == 0) {
@@ -3739,7 +3750,7 @@ fun AddPrescriptionDialog(
                     val nextRefill = System.currentTimeMillis() + (d.toLong() * 24L * 60L * 60L * 1000L)
                     onConfirm(customer.id, selectedMedId, mName, dose, c, d, nextRefill)
                 }
-            }) { Text("Save Rx") }
+            }) { Text("Save Rx", color = CarefluxTheme.colors.onPrimary) }
         },
         dismissButton = { TextButton(onClick = { if (isFormDirty) showDiscardConfirm = true else onDismiss() }) { Text("Cancel") } }
     )
@@ -3778,12 +3789,12 @@ fun AddInterventionDialog(
     AlertDialog(
         onDismissRequest = { if (isFormDirty) showDiscardConfirm = true else onDismiss() },
         title = {
-            Text("Clinical Consult - ${customer.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Clinical Consult - ${customer.name}", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (isError) {
-                    Text("Please fill out the presentation and recommendation.", color = Color.Red, style = MaterialTheme.typography.bodySmall)
+                    Text("Please fill out the presentation and recommendation.", color = CarefluxTheme.colors.error, style = CarefluxTheme.typography.metadata)
                 }
                 OutlinedTextField(
                     value = presentation, onValueChange = { presentation = it; isError = false },
@@ -3800,9 +3811,12 @@ fun AddInterventionDialog(
             }
         },
         confirmButton = {
-            Button(onClick = {
+            Button(
+                shape = CarefluxTheme.shapes.button,
+                colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
+                onClick = {
                 if (presentation.isBlank() || recommendation.isBlank()) isError = true else onConfirm(presentation, testResults, recommendation)
-            }) { Text("Save Intervention") }
+            }) { Text("Save Intervention", color = CarefluxTheme.colors.onPrimary) }
         },
         dismissButton = { TextButton(onClick = { if (isFormDirty) showDiscardConfirm = true else onDismiss() }) { Text("Cancel") } }
     )
@@ -3819,28 +3833,31 @@ fun DiscardChangesConfirmationDialog(
             Icon(
                 imageVector = Icons.Filled.Warning,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.error
+                tint = CarefluxTheme.colors.error
             )
         },
         title = {
             Text(
                 text = "Unsaved Changes",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                style = CarefluxTheme.typography.cardTitle,
+                fontWeight = FontWeight.Bold,
+                color = CarefluxTheme.colors.onSurface
             )
         },
         text = {
             Text(
                 text = "You have unsaved details in this form. Are you sure you want to discard your progress?",
-                style = MaterialTheme.typography.bodyMedium
+                style = CarefluxTheme.typography.bodySecondary,
+                color = CarefluxTheme.colors.onSurfaceVariant
             )
         },
         confirmButton = {
             Button(
                 onClick = onConfirmDiscard,
+                shape = CarefluxTheme.shapes.button,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError
+                    containerColor = CarefluxTheme.colors.error,
+                    contentColor = CarefluxTheme.colors.onError
                 )
             ) {
                 Text("Discard Details")
@@ -3901,32 +3918,32 @@ fun RefillCommandCenter(
 
             AlertDialog(
                 onDismissRequest = { showWhatsAppSequencer = false },
-                icon = { Icon(Icons.Filled.Chat, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(36.dp)) },
-                title = { Text("WhatsApp Refill Sequencer", fontWeight = FontWeight.Bold) },
+                icon = { Icon(Icons.Filled.Chat, contentDescription = null, tint = CarefluxTheme.colors.primary, modifier = Modifier.size(36.dp)) },
+                title = { Text("WhatsApp Refill Sequencer", fontWeight = FontWeight.Bold, style = CarefluxTheme.typography.cardTitle) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         LinearProgressIndicator(
                             progress = { (currentSequencerStep + 1).toFloat() / sequencerIndicesBySelection.size },
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
-                            color = TealPrimary,
-                            trackColor = SlateBorderLight
+                            modifier = Modifier.fillMaxWidth().clip(CarefluxTheme.shapes.badge),
+                            color = CarefluxTheme.colors.primary,
+                            trackColor = CarefluxTheme.colors.outlineVariant
                         )
                         Text(
                             text = "Patient ${currentSequencerStep + 1} of ${sequencerIndicesBySelection.size}",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = CarefluxTheme.typography.metadata,
                             fontWeight = FontWeight.Bold,
-                            color = TealPrimary
+                            color = CarefluxTheme.colors.primary
                         )
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight),
-                            shape = RoundedCornerShape(8.dp),
+                            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant),
+                            shape = CarefluxTheme.shapes.card,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
-                                Text("To: ${currentCustomer.name}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                Text("Phone: ${currentCustomer.phoneNumber}", fontSize = 12.sp, color = SlateTextMedium)
+                                Text("To: ${currentCustomer.name}", fontWeight = FontWeight.Bold, style = CarefluxTheme.typography.body)
+                                Text("Phone: ${currentCustomer.phoneNumber}", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Text(messageText, fontSize = 12.sp, lineHeight = 16.sp)
+                                Text(messageText, style = CarefluxTheme.typography.bodySecondary, lineHeight = 16.sp)
                             }
                         }
                     }
@@ -3946,7 +3963,8 @@ fun RefillCommandCenter(
                                 Toast.makeText(context, "Completed WhatsApp Refill Reminder sequence!", Toast.LENGTH_LONG).show()
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black)
+                        colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = Color.White),
+                        shape = CarefluxTheme.shapes.button
                     ) {
                         Text(if (currentSequencerStep < sequencerIndicesBySelection.size - 1) "Launch Chat & Next" else "Launch Chat & Finish", fontWeight = FontWeight.Bold)
                     }
@@ -3972,10 +3990,10 @@ fun RefillCommandCenter(
         val selectedIds = chronicMedsDue.filter { selectedRefills[it.id] == true }
         AlertDialog(
             onDismissRequest = { showBulkSmsConfirmDialog = false },
-            icon = { Icon(Icons.Filled.FlashOn, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(36.dp)) },
-            title = { Text("Confirm Bulk Multi-Channel Dispatch", fontWeight = FontWeight.Bold) },
+            icon = { Icon(Icons.Filled.FlashOn, contentDescription = null, tint = CarefluxTheme.colors.primary, modifier = Modifier.size(36.dp)) },
+            title = { Text("Confirm Bulk Multi-Channel Dispatch", fontWeight = FontWeight.Bold, style = CarefluxTheme.typography.cardTitle) },
             text = {
-                Text("Are you sure you want to send refill reminders to the ${selectedIds.size} selected patient(s) via Twilio (WhatsApp/SMS)?")
+                Text("Are you sure you want to send refill reminders to the ${selectedIds.size} selected patient(s) via Twilio (WhatsApp/SMS)?", style = CarefluxTheme.typography.body)
             },
             confirmButton = {
                 Button(
@@ -4010,7 +4028,8 @@ fun RefillCommandCenter(
                             selectedRefills.clear()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black)
+                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = Color.White),
+                    shape = CarefluxTheme.shapes.button
                 ) {
                     Text("Proceed", fontWeight = FontWeight.Bold)
                 }
@@ -4038,9 +4057,9 @@ fun RefillCommandCenter(
         // Bulk Control Panel
         val selectedIds = chronicMedsDue.filter { selectedRefills[it.id] == true }
         Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = TealSurface.copy(alpha = 0.3f)),
-            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.3f)),
+            shape = CarefluxTheme.shapes.card,
+            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f)),
+            border = BorderStroke(1.dp, CarefluxTheme.colors.primary.copy(alpha = 0.3f)),
             modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -4052,26 +4071,26 @@ fun RefillCommandCenter(
                     Column {
                         Text(
                             text = "${selectedIds.size} Refills Selected",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = CarefluxTheme.typography.cardTitle,
                             fontWeight = FontWeight.Bold,
-                            color = TealPrimary
+                            color = CarefluxTheme.colors.primary
                         )
                         Text(
                             text = "Across ${selectedIds.distinctBy { it.customerId }.size} unique patients",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SlateTextMedium
+                            style = CarefluxTheme.typography.metadata,
+                            color = CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
                             onClick = { chronicMedsDue.forEach { selectedRefills[it.id] = true } }
                         ) {
-                            Text("Select All", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Select All", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
                         }
                         TextButton(
                             onClick = { selectedRefills.clear() }
                         ) {
-                            Text("Deselect All", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Deselect All", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
                         }
                     }
                 }
@@ -4082,13 +4101,13 @@ fun RefillCommandCenter(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         LinearProgressIndicator(
                             progress = { bulkSentCount.toFloat() / bulkTotalCount },
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
-                            color = TealPrimary,
-                            trackColor = SlateBorderLight
+                            modifier = Modifier.fillMaxWidth().clip(CarefluxTheme.shapes.badge),
+                            color = CarefluxTheme.colors.primary,
+                            trackColor = CarefluxTheme.colors.outlineVariant
                         )
                         Text(
                             text = "Dispatching Twilio Multi-Channel: $bulkSentCount / $bulkTotalCount completed...",
-                            fontSize = 12.sp,
+                            style = CarefluxTheme.typography.bodySecondary,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -4103,14 +4122,14 @@ fun RefillCommandCenter(
                                 showBulkSmsConfirmDialog = true
                             },
                             enabled = selectedIds.isNotEmpty(),
-                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
-                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = Color.White),
+                            shape = CarefluxTheme.shapes.button,
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.FlashOn, contentDescription = null, modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(3.dp))
-                            Text("Bulk SMS", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("Bulk SMS", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
 
                         Button(
@@ -4121,14 +4140,14 @@ fun RefillCommandCenter(
                                 showWhatsAppSequencer = true
                             },
                             enabled = selectedIds.isNotEmpty(),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer),
-                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.surfaceVariant, contentColor = CarefluxTheme.colors.onSurface),
+                            shape = CarefluxTheme.shapes.button,
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(3.dp))
-                            Text("WhatsApp", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("WhatsApp", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                 }
@@ -4149,13 +4168,13 @@ fun RefillCommandCenter(
                     val daysDiff = ((med.nextRefillDate - now) / (1000 * 60 * 60 * 24)).toInt()
 
                     Card(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = CarefluxTheme.shapes.card,
                         colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.05f)
+                            containerColor = if (isSelected) CarefluxTheme.colors.surfaceVariant else CarefluxTheme.colors.surface
                         ),
                         border = BorderStroke(
                             width = 1.dp,
-                            color = if (isSelected) TealPrimary.copy(alpha = 0.4f) else SlateBorderLight.copy(alpha = 0.1f)
+                            color = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant
                         ),
                         modifier = Modifier.fillMaxWidth().clickable {
                             selectedRefills[med.id] = !isSelected
@@ -4168,7 +4187,7 @@ fun RefillCommandCenter(
                             Checkbox(
                                 checked = isSelected,
                                 onCheckedChange = { selectedRefills[med.id] = it },
-                                colors = CheckboxDefaults.colors(checkedColor = TealPrimary),
+                                colors = CheckboxDefaults.colors(checkedColor = CarefluxTheme.colors.primary),
                                 modifier = Modifier.size(24.dp).padding(top = 2.dp)
                             )
 
@@ -4182,32 +4201,32 @@ fun RefillCommandCenter(
                                 ) {
                                     Text(
                                         text = customer.name,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = CarefluxTheme.typography.body,
                                         fontWeight = FontWeight.Bold
                                     )
                                     // Status Badge
                                     if (isOverdue) {
-                                        Card(
-                                            shape = RoundedCornerShape(4.dp),
-                                            colors = CardDefaults.cardColors(containerColor = Color.Red.copy(alpha = 0.15f))
+                                        Surface(
+                                            shape = CarefluxTheme.shapes.badge,
+                                            color = CarefluxTheme.colors.error.copy(alpha = 0.15f)
                                         ) {
                                             Text(
                                                 text = "OVERDUE",
-                                                color = Color.Red,
-                                                fontSize = 9.sp,
+                                                color = CarefluxTheme.colors.error,
+                                                style = CarefluxTheme.typography.metadata,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
                                     } else {
-                                        Card(
-                                            shape = RoundedCornerShape(4.dp),
-                                            colors = CardDefaults.cardColors(containerColor = Color.Yellow.copy(alpha = 0.15f))
+                                        Surface(
+                                            shape = CarefluxTheme.shapes.badge,
+                                            color = CarefluxTheme.colors.warningContainer
                                         ) {
                                             Text(
                                                 text = "DUE IN $daysDiff DAYS",
-                                                color = Color(0xFFD4AF37),
-                                                fontSize = 9.sp,
+                                                color = CarefluxTheme.colors.onSurface,
+                                                style = CarefluxTheme.typography.metadata,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
@@ -4219,9 +4238,9 @@ fun RefillCommandCenter(
 
                                 Text(
                                     text = med.medicationName,
-                                    fontSize = 12.sp,
+                                    style = CarefluxTheme.typography.bodySecondary,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = TealPrimary,
+                                    color = CarefluxTheme.colors.primary,
                                     modifier = Modifier.fillMaxWidth()
                                 )
 
@@ -4234,14 +4253,14 @@ fun RefillCommandCenter(
                                 ) {
                                     Text(
                                         text = "${med.customDosage} • ₦${String.format("%,.0f", med.cost)}",
-                                        fontSize = 11.sp,
-                                        color = SlateTextMedium
+                                        style = CarefluxTheme.typography.metadata,
+                                        color = CarefluxTheme.colors.onSurfaceVariant
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(TealPrimary.copy(alpha = 0.08f))
-                                            .border(0.5.dp, TealPrimary.copy(alpha = 0.25f), RoundedCornerShape(4.dp))
+                                            .clip(CarefluxTheme.shapes.badge)
+                                            .background(CarefluxTheme.colors.primary.copy(alpha = 0.08f))
+                                            .border(0.5.dp, CarefluxTheme.colors.primary.copy(alpha = 0.25f), CarefluxTheme.shapes.badge)
                                             .clickable {
                                                 val cal = Calendar.getInstance().apply {
                                                     timeInMillis = if (med.nextRefillDate > 0L) med.nextRefillDate else System.currentTimeMillis()
@@ -4273,13 +4292,13 @@ fun RefillCommandCenter(
                                             Icon(
                                                 imageVector = Icons.Filled.Event,
                                                 contentDescription = "Select Next Refill Date",
-                                                tint = TealPrimary,
+                                                tint = CarefluxTheme.colors.primary,
                                                 modifier = Modifier.size(11.dp)
                                             )
                                             Text(
                                                 text = "Due: ${SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(med.nextRefillDate))}",
-                                                fontSize = 10.sp,
-                                                color = TealPrimary,
+                                                style = CarefluxTheme.typography.metadata,
+                                                color = CarefluxTheme.colors.primary,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
@@ -4309,19 +4328,19 @@ fun EmptyStatePlaceholder(message: String, tip: String) {
             Icon(
                 imageVector = Icons.Filled.Notifications,
                 contentDescription = null,
-                tint = SlateTextMedium,
+                tint = CarefluxTheme.colors.onSurfaceVariant,
                 modifier = Modifier.size(48.dp)
             )
             Text(
                 text = message,
-                style = MaterialTheme.typography.titleMedium,
+                style = CarefluxTheme.typography.cardTitle,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = CarefluxTheme.colors.onSurface
             )
             Text(
                 text = tip,
-                style = MaterialTheme.typography.bodySmall,
-                color = SlateTextMedium,
+                style = CarefluxTheme.typography.bodySecondary,
+                color = CarefluxTheme.colors.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 24.dp)
             )
@@ -4347,14 +4366,14 @@ fun ClinicalFollowUpsQueue(
     ) {
         Text(
             text = "Clinical Follow-ups Queue",
-            style = MaterialTheme.typography.titleMedium,
+            style = CarefluxTheme.typography.cardTitle,
             fontWeight = FontWeight.Bold,
-            color = TealTertiary
+            color = CarefluxTheme.colors.onSurface
         )
         Text(
             text = "Track patient recovery progress, answer inquiries, or trigger doctor escalations",
-            style = MaterialTheme.typography.bodySmall,
-            color = SlateTextMedium,
+            style = CarefluxTheme.typography.bodySecondary,
+            color = CarefluxTheme.colors.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 12.dp)
         )
 
@@ -4366,9 +4385,9 @@ fun ClinicalFollowUpsQueue(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(48.dp))
+                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = CarefluxTheme.colors.primary, modifier = Modifier.size(48.dp))
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("No clinical follow-ups currently scheduled", style = MaterialTheme.typography.bodyMedium, color = SlateTextMedium)
+                    Text("No clinical follow-ups currently scheduled", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
                 }
             }
         } else {
@@ -4384,12 +4403,13 @@ fun ClinicalFollowUpsQueue(
                     if (customer != null) {
                         Card(
                             colors = CardDefaults.cardColors(
-                                containerColor = if (interv.currentStatus == "Pending") TealSurface.copy(alpha = 0.3f) else SlateBackgroundLight.copy(alpha = 0.5f)
+                                containerColor = if (interv.currentStatus == "Pending") CarefluxTheme.colors.surfaceVariant else CarefluxTheme.colors.surface
                             ),
                             border = BorderStroke(
                                 width = 1.dp,
-                                color = if (interv.currentStatus == "Pending") TealPrimary.copy(alpha = 0.3f) else SlateBorderLight.copy(alpha = 0.5f)
+                                color = if (interv.currentStatus == "Pending") CarefluxTheme.colors.primary.copy(alpha = 0.3f) else CarefluxTheme.colors.outlineVariant
                             ),
+                            shape = CarefluxTheme.shapes.card,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
@@ -4401,14 +4421,14 @@ fun ClinicalFollowUpsQueue(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = customer.name,
-                                            style = MaterialTheme.typography.titleSmall,
+                                            style = CarefluxTheme.typography.cardTitle,
                                             fontWeight = FontWeight.Bold,
-                                            color = TealTertiary
+                                            color = CarefluxTheme.colors.onSurface
                                         )
                                         Text(
                                             text = "Phone: ${customer.phoneNumber}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = SlateTextMedium
+                                            style = CarefluxTheme.typography.metadata,
+                                            color = CarefluxTheme.colors.onSurfaceVariant
                                         )
                                     }
 
@@ -4416,14 +4436,14 @@ fun ClinicalFollowUpsQueue(
                                     SuggestionChip(
                                         onClick = {},
                                         colors = SuggestionChipDefaults.suggestionChipColors(
-                                            containerColor = if (isPending) WarningRedContainerSoft else TealSurface,
-                                            labelColor = if (isPending) WarningRed else OKGreen
+                                            containerColor = if (isPending) CarefluxTheme.colors.warningContainer else CarefluxTheme.colors.successContainer,
+                                            labelColor = if (isPending) CarefluxTheme.colors.onSurface else CarefluxTheme.colors.success
                                         ),
                                         label = {
                                             Text(
                                                 text = if (isPending) "Pending Follow-up" else "Resolved",
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 11.sp
+                                                style = CarefluxTheme.typography.metadata
                                             )
                                         }
                                     )
@@ -4434,16 +4454,16 @@ fun ClinicalFollowUpsQueue(
                                 Text(
                                     text = interv.presentation,
                                     fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TealTertiary
+                                    style = CarefluxTheme.typography.bodySecondary,
+                                    color = CarefluxTheme.colors.onSurface
                                 )
 
                                 if (interv.testResults.isNotBlank()) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = "Symptoms Checked: ${interv.testResults}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SlateTextMedium
+                                        style = CarefluxTheme.typography.metadata,
+                                        color = CarefluxTheme.colors.onSurfaceVariant
                                     )
                                 }
 
@@ -4451,14 +4471,14 @@ fun ClinicalFollowUpsQueue(
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = interv.recommendation,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SlateTextMedium,
+                                        style = CarefluxTheme.typography.bodySecondary,
+                                        color = CarefluxTheme.colors.onSurfaceVariant,
                                         fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
                                     )
                                 }
 
                                 Spacer(modifier = Modifier.height(8.dp))
-                                HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.5f))
+                                HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
                                 Spacer(modifier = Modifier.height(8.dp))
 
                                 Row(
@@ -4468,8 +4488,8 @@ fun ClinicalFollowUpsQueue(
                                 ) {
                                     Text(
                                         text = "Scheduled: $dateStr",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SlateTextMedium
+                                        style = CarefluxTheme.typography.metadata,
+                                        color = CarefluxTheme.colors.onSurfaceVariant
                                     )
 
                                     if (interv.currentStatus == "Pending") {
@@ -4482,7 +4502,7 @@ fun ClinicalFollowUpsQueue(
                                             ) {
                                                 Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                Text("Mark Resolved", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text("Mark Resolved", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
                                             }
 
                                             Button(
@@ -4498,21 +4518,21 @@ fun ClinicalFollowUpsQueue(
                                                         android.widget.Toast.makeText(context, "WhatsApp is not installed.", android.widget.Toast.LENGTH_SHORT).show()
                                                     }
                                                 },
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
+                                                colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.success),
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                                shape = RoundedCornerShape(8.dp)
+                                                shape = CarefluxTheme.shapes.button
                                             ) {
                                                 Icon(Icons.Filled.Chat, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                Text("WhatsApp Triage Follow-up", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text("WhatsApp Triage Follow-up", color = Color.White, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     } else {
                                         Text(
                                             text = "Closed Protocol",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = CarefluxTheme.typography.metadata,
                                             fontWeight = FontWeight.Bold,
-                                            color = OKGreen
+                                            color = CarefluxTheme.colors.success
                                         )
                                     }
                                 }
@@ -4586,15 +4606,15 @@ fun PatientTreatmentHistoryDialog(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(TealSecondary),
+                        .clip(CarefluxTheme.shapes.button)
+                        .background(CarefluxTheme.colors.primary.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = CarefluxTheme.colors.primary, modifier = Modifier.size(20.dp))
                 }
                 Column {
-                    Text("Treatment & Medication History PDF", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = TealTertiary, fontSize = 14.sp)
-                    Text("Patient: ${customer.name}", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium, fontSize = 11.sp)
+                    Text("Treatment & Medication History PDF", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                    Text("Patient: ${customer.name}", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                 }
             }
         },
@@ -4602,8 +4622,8 @@ fun PatientTreatmentHistoryDialog(
             Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 Text(
                     text = "Select date scope to generate the historical treatment dataset PDF report:",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SlateTextMedium
+                    style = CarefluxTheme.typography.bodySecondary,
+                    color = CarefluxTheme.colors.onSurfaceVariant
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -4619,10 +4639,10 @@ fun PatientTreatmentHistoryDialog(
                         FilterChip(
                             selected = selectedOption == index,
                             onClick = { selectedOption = index },
-                            label = { Text(label, fontSize = 11.sp) },
+                            label = { Text(label, style = CarefluxTheme.typography.metadata) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = TealPrimary,
-                                selectedLabelColor = Color.White
+                                selectedContainerColor = CarefluxTheme.colors.primary,
+                                selectedLabelColor = CarefluxTheme.colors.onPrimary
                             )
                         )
                     }
@@ -4637,15 +4657,17 @@ fun PatientTreatmentHistoryDialog(
                         OutlinedTextField(
                             value = startDateStr,
                             onValueChange = { startDateStr = it },
-                            label = { Text("Start (YYYY-MM-DD)", fontSize = 10.sp) },
+                            label = { Text("Start (YYYY-MM-DD)", style = CarefluxTheme.typography.metadata) },
                             singleLine = true,
+                            shape = CarefluxTheme.shapes.inputField,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
                             value = endDateStr,
                             onValueChange = { endDateStr = it },
-                            label = { Text("End (YYYY-MM-DD)", fontSize = 10.sp) },
+                            label = { Text("End (YYYY-MM-DD)", style = CarefluxTheme.typography.metadata) },
                             singleLine = true,
+                            shape = CarefluxTheme.shapes.inputField,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -4654,9 +4676,9 @@ fun PatientTreatmentHistoryDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = TealSurface),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, SlateBorderLight),
+                    colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant),
+                    shape = CarefluxTheme.shapes.card,
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
@@ -4665,8 +4687,8 @@ fun PatientTreatmentHistoryDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Records Found:", fontSize = 12.sp, color = SlateTextMedium)
-                            Text("${filteredMeds.size} Medications", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TealTertiary)
+                            Text("Records Found:", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
+                            Text("${filteredMeds.size} Medications", style = CarefluxTheme.typography.body, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Row(
@@ -4674,8 +4696,8 @@ fun PatientTreatmentHistoryDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Total Cumulative Spend:", fontSize = 12.sp, color = SlateTextMedium)
-                            Text(String.format("₦%,.2f", totalCost), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = OKGreen)
+                            Text("Total Cumulative Spend:", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
+                            Text(String.format("₦%,.2f", totalCost), style = CarefluxTheme.typography.body, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.success)
                         }
                     }
                 }
@@ -4683,7 +4705,7 @@ fun PatientTreatmentHistoryDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 if (filteredMeds.isNotEmpty()) {
-                    Text("Recent Items in Dataset:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                    Text("Recent Items in Dataset:", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
                     Spacer(modifier = Modifier.height(4.dp))
                     filteredMeds.take(3).forEach { med ->
                         val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(if (med.dateAdded > 0) med.dateAdded else med.nextRefillDate))
@@ -4691,12 +4713,12 @@ fun PatientTreatmentHistoryDialog(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("• ${med.medicationName}", fontSize = 11.sp, color = TealTertiary, maxLines = 1, modifier = Modifier.weight(1f))
-                            Text("$dateStr (₦${med.cost})", fontSize = 11.sp, color = SlateTextMedium)
+                            Text("• ${med.medicationName}", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurface, maxLines = 1, modifier = Modifier.weight(1f))
+                            Text("$dateStr (₦${med.cost})", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                         }
                     }
                     if (filteredMeds.size > 3) {
-                        Text("+ ${filteredMeds.size - 3} more items included in full PDF...", fontSize = 10.sp, color = SlateTextMedium)
+                        Text("+ ${filteredMeds.size - 3} more items included in full PDF...", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                     }
                 }
             }
@@ -4733,12 +4755,12 @@ fun PatientTreatmentHistoryDialog(
                         }
                     },
                     modifier = Modifier.fillMaxWidth().testTag("generate_open_pdf_btn"),
-                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-                    shape = RoundedCornerShape(8.dp)
+                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = Color.White),
+                    shape = CarefluxTheme.shapes.button
                 ) {
                     Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Generate & Open PDF Document", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Generate & Open PDF Document", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
                 }
 
                 Row(
@@ -4769,11 +4791,11 @@ fun PatientTreatmentHistoryDialog(
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = CarefluxTheme.shapes.button
                     ) {
                         Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Share PDF", fontSize = 11.sp)
+                        Text("Share PDF", style = CarefluxTheme.typography.metadata)
                     }
 
                     OutlinedButton(
@@ -4782,11 +4804,11 @@ fun PatientTreatmentHistoryDialog(
                             showInAppViewer = true
                         },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = CarefluxTheme.shapes.button
                     ) {
                         Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("In-App View", fontSize = 11.sp)
+                        Text("In-App View", style = CarefluxTheme.typography.metadata)
                     }
                 }
 
@@ -4795,9 +4817,9 @@ fun PatientTreatmentHistoryDialog(
                 TextButton(
                     onClick = onDismiss,
                     modifier = Modifier.align(Alignment.End),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = CarefluxTheme.shapes.button
                 ) {
-                    Text("Close", color = SlateTextMedium, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Close", color = CarefluxTheme.colors.onSurfaceVariant, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.SemiBold)
                 }
             }
         },
@@ -4833,7 +4855,7 @@ fun InAppPdfPreviewDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Patient Report: $customerName", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = TealTertiary, fontSize = 14.sp)
+                Text("Patient Report: $customerName", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
                 IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
                     Icon(Icons.Filled.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
                 }
@@ -4843,8 +4865,8 @@ fun InAppPdfPreviewDialog(
             Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 Text(
                     text = "Scope: ${result.dateFilterLabel} • ${result.totalRecords} Medications logged",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SlateTextMedium
+                    style = CarefluxTheme.typography.metadata,
+                    color = CarefluxTheme.colors.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -4852,10 +4874,10 @@ fun InAppPdfPreviewDialog(
                     androidx.compose.foundation.Image(
                         bitmap = bitmap.asImageBitmap(),
                         contentDescription = "PDF Document Preview",
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, SlateBorderLight, RoundedCornerShape(8.dp))
+                        modifier = Modifier.fillMaxWidth().clip(CarefluxTheme.shapes.card).border(1.dp, CarefluxTheme.colors.outlineVariant, CarefluxTheme.shapes.card)
                     )
                 } else {
-                    Text("PDF Document Ready (${result.pdfFile?.name})")
+                    Text("PDF Document Ready (${result.pdfFile?.name})", style = CarefluxTheme.typography.body)
                 }
             }
         },
@@ -4873,11 +4895,12 @@ fun InAppPdfPreviewDialog(
                         context.startActivity(Intent.createChooser(shareIntent, "Share PDF Document"))
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = Color.White),
+                shape = CarefluxTheme.shapes.button
             ) {
                 Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Share PDF File", fontSize = 12.sp)
+                Text("Share PDF File", style = CarefluxTheme.typography.bodySecondary)
             }
         },
         dismissButton = {
