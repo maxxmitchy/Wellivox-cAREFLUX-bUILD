@@ -39,6 +39,7 @@ interface RemoteDataSource {
     suspend fun getAllDocuments(collection: String): Result<List<Map<String, Any>>>
     suspend fun upsertDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit>
     suspend fun upsertBatchWithVersionCheck(collection: String, documentId: String, data: Map<String, Any?>, localVersion: Long): Result<Unit>
+    suspend fun upsertInventoryWithTimestampCheck(collection: String, documentId: String, data: Map<String, Any?>, localLastUpdated: Long): Result<Unit>
     suspend fun addDocument(collection: String, data: Map<String, Any?>): Result<String>
     suspend fun deleteDocument(collection: String, documentId: String): Result<Unit>
 
