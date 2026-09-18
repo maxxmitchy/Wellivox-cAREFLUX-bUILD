@@ -753,7 +753,7 @@ class FirestoreRemoteDataSourceImpl(
                 val now = System.currentTimeMillis()
 
                 if (
-                    status != "Accepted" ||
+                    (status != "Accepted" && status != "In custody") ||
                     storedClaimantUid != claimantUid ||
                     storedClaimantBranchId != claimantBranchId ||
                     currentQuantity < quantity.toLong() ||
@@ -772,7 +772,7 @@ class FirestoreRemoteDataSourceImpl(
                         listingRef,
                         mapOf(
                             "quantity" to remaining,
-                            "status" to if (remaining == 0L) "Sold" else "Accepted",
+                            "status" to if (remaining == 0L) "Sold" else "In custody",
                             "soldAt" to now,
                             "profitShareAmount" to (existingShare + rescuerShare)
                         )
