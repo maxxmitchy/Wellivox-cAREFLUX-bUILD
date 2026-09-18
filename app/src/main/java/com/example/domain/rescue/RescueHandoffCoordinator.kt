@@ -114,6 +114,7 @@ class RescueHandoffCoordinator(
             expiryDate = sourceBatch.expiryDate,
             acquisitionUnitPrice = sourceBatch.costPrice,
             rescueSaleUnitPrice = listing.sellingPrice,
+            rescueCommissionPercentage = listing.commissionPercentage,
             receivedAt = now,
             status = "IN_CUSTODY",
             clientTransactionId = transferId,
