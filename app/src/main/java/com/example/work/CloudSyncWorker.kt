@@ -77,6 +77,16 @@ class CloudSyncWorker(
                 val stuckThreshold = System.currentTimeMillis() - (5 * 60 * 1000L)
                 val pendingOutbox = dao.getPendingOutboxRecords(stuckThreshold)
                 for (record in pendingOutbox) {
+                    val isRescueSourceInventoryOutbox = record.entityType == "INVENTORY" &&
+                        record.operationType == "UPSERT" &&
+                        try {
+                            val rescuePayload = org.json.JSONObject(record.payloadJson)
+                            rescuePayload.optString("rescueHandoffTransferId").isNotBlank() &&
+                                rescuePayload.optString("rescueHandoffListingId").isNotBlank() &&
+                                rescuePayload.optString("rescueHandoffSourceBatchGlobalId").isNotBlank()
+                        } catch (_: Exception) {
+                            false
+                        }
                     if (record.branchId.isBlank()) {
                         dao.updateOutboxRecord(
                             record.copy(
@@ -113,7 +123,7 @@ class CloudSyncWorker(
                             )
                             continue
                         }
-                        if (branchId != record.branchId) {
+                        if (branchId != record.branchId && !isRescueSourceInventoryOutbox) {
                             android.util.Log.w(
                                 "CloudSyncWorker",
                                 "Outbox record ${record.id} branch (${record.branchId}) differs from active user branch ($branchId). Marking BLOCKED."
@@ -129,7 +139,7 @@ class CloudSyncWorker(
                     }
 
                     // Terminal pin enforcement: if physical terminal is pinned, reject cross-branch outbox operations
-                    if (isPinned && !pinnedBranch.isNullOrBlank() && pinnedBranch != record.branchId && !isSystemAdmin) {
+                    if (isPinned && !pinnedBranch.isNullOrBlank() && pinnedBranch != record.branchId && !isSystemAdmin && !isRescueSourceInventoryOutbox) {
                         android.util.Log.w(
                             "CloudSyncWorker",
                             "Outbox record ${record.id} branch (${record.branchId}) differs from terminal pinned branch ($pinnedBranch). Marking BLOCKED."
