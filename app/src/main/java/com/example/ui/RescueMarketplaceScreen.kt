@@ -1207,6 +1207,8 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
 
 
     }
+    }
+
     // Checkout / Sell rescued stock dialog
     if (listingToSell != null) {
         val activeListing = listingToSell!!
