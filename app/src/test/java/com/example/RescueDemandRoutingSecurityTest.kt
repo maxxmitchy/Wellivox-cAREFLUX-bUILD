@@ -165,3 +165,103 @@ class RescueDemandRoutingSecurityTest {
         )
     }
 }
+    @Test
+    fun security_rejectsZeroAndNegativeRescueQuantities() {
+        val inventory = InventoryItem(
+            name = "Amoxicillin 500mg",
+            dosage = "500 mg",
+            stockQuantity = 20,
+            minRequiredStock = 2,
+            category = "Antibiotic",
+            price = 1000.0,
+            expiryDate = now + 30L * day,
+            batchNumber = "B-1"
+        )
+
+        assertEquals(
+            RescueSecurityValidator.Failure.INVALID_QUANTITY,
+            RescueSecurityValidator.validateCreate(
+                inventory = inventory,
+                actorUid = "uid-1",
+                ownerDeviceId = "origin-node",
+                quantity = 0,
+                price = 700.0,
+                commissionPercentage = 15.0,
+                durationDays = 10,
+                now = now
+            ).failure
+        )
+        assertEquals(
+            RescueSecurityValidator.Failure.INVALID_QUANTITY,
+            RescueSecurityValidator.validateCreate(
+                inventory = inventory,
+                actorUid = "uid-1",
+                ownerDeviceId = "origin-node",
+                quantity = -1,
+                price = 700.0,
+                commissionPercentage = 15.0,
+                durationDays = 10,
+                now = now
+            ).failure
+        )
+    }
+
+    @Test
+    fun security_rejectsTamperedSettlementTerms() {
+        val inventory = InventoryItem(
+            name = "Amoxicillin 500mg",
+            dosage = "500 mg",
+            stockQuantity = 20,
+            minRequiredStock = 2,
+            category = "Antibiotic",
+            price = 1000.0,
+            expiryDate = now + 30L * day,
+            batchNumber = "B-1"
+        )
+
+        assertEquals(
+            RescueSecurityValidator.Failure.INVALID_COMMISSION,
+            RescueSecurityValidator.validateCreate(
+                inventory = inventory,
+                actorUid = "uid-1",
+                ownerDeviceId = "origin-node",
+                quantity = 10,
+                price = 700.0,
+                commissionPercentage = 101.0,
+                durationDays = 10,
+                now = now
+            ).failure
+        )
+        assertEquals(
+            RescueSecurityValidator.Failure.INVALID_PRICE,
+            RescueSecurityValidator.validateCreate(
+                inventory = inventory,
+                actorUid = "uid-1",
+                ownerDeviceId = "origin-node",
+                quantity = 10,
+                price = Double.NaN,
+                commissionPercentage = 15.0,
+                durationDays = 10,
+                now = now
+            ).failure
+        )
+    }
+
+    @Test
+    fun security_rejectsClaimAfterListingLeavesAvailableState() {
+        val accepted = listing().copy(status = "Accepted", claimantUid = "claimant-1", claimantBranchId = "branch-2")
+        val result = RescueSecurityValidator.validateAccept(
+            listing = accepted,
+            actorUid = "claimant-2",
+            actorDeviceId = "recipient-device",
+            now = now
+        )
+
+        assertFalse(result.valid)
+        assertEquals(
+            RescueSecurityValidator.Failure.INVALID_STATUS,
+            result.failure
+        )
+    }
+
+
