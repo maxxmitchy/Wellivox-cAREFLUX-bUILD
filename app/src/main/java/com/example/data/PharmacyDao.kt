@@ -4676,6 +4676,38 @@ interface PharmacyDao {
         val accessRecords = getUserBranchAccessDirect(actor.id)
         return accessRecords.any { it.branchId == branchId }
     }
+    // =========================================================================
+    // Rescue custody
+    // =========================================================================
+
+    @Query("SELECT * FROM rescue_custody WHERE recipientBranchId = :branchId ORDER BY receivedAt DESC")
+    fun observeRescueCustody(branchId: String): Flow<List<RescueCustody>>
+
+    @Query("SELECT * FROM rescue_custody WHERE recipientBranchId = :branchId AND status = 'IN_CUSTODY' ORDER BY receivedAt DESC")
+    fun observeActiveRescueCustody(branchId: String): Flow<List<RescueCustody>>
+
+    @Query("SELECT * FROM rescue_custody WHERE id = :id LIMIT 1")
+    suspend fun getRescueCustodyById(id: Int): RescueCustody?
+
+    @Query("SELECT * FROM rescue_custody WHERE globalId = :globalId LIMIT 1")
+    suspend fun getRescueCustodyByGlobalId(globalId: String): RescueCustody?
+
+    @Query("SELECT * FROM rescue_custody WHERE firestoreListingId = :listingId LIMIT 1")
+    suspend fun getRescueCustodyByListingId(listingId: String): RescueCustody?
+
+    @Query("SELECT * FROM rescue_custody WHERE inventoryBatchGlobalId = :batchGlobalId LIMIT 1")
+    suspend fun getRescueCustodyByBatchGlobalId(batchGlobalId: String): RescueCustody?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertRescueCustody(custody: RescueCustody): Long
+
+    @Update
+    suspend fun updateRescueCustody(custody: RescueCustody)
+
+    @Delete
+    suspend fun deleteRescueCustody(custody: RescueCustody)
+
+
 }
 
 data class AuthoritativeInventoryIntakeResult(
