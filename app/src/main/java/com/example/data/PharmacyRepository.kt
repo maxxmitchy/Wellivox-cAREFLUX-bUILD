@@ -248,6 +248,9 @@ class PharmacyRepository(
     suspend fun claimRescueListing(listingId: String, claimantUid: String, claimantBranchId: String, deviceId: String, deviceModel: String): Result<Boolean> =
         remoteDataSource.claimRescueListing(listingId, claimantUid, claimantBranchId, deviceId, deviceModel)
 
+    suspend fun recordRescueSale(listingId: String, saleTransactionId: String, claimantUid: String, claimantBranchId: String, quantity: Int): Result<Boolean> =
+        remoteDataSource.recordRescueSale(listingId, saleTransactionId, claimantUid, claimantBranchId, quantity)
+
     suspend fun updateStaffCredentials(
         staffUid: String,
         staffEmail: String?,
