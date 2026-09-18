@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.Customer
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.serialization.Serializable
@@ -167,19 +168,16 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
             modifier = Modifier.fillMaxWidth()
         ) {
             val sections = listOf(
-                Triple("Feed", Icons.Filled.Group, 0),
-                Triple("My Stock", Icons.Filled.VerifiedUser, 1),
-                Triple("List Stock", Icons.Filled.PostAdd, 2),
-                Triple("Network", Icons.Filled.Hub, 3)
+                "Feed" to 0,
+                "My Stock" to 1,
+                "List Stock" to 2,
+                "Network" to 3
             )
-            sections.forEachIndexed { index, (label, icon, section) ->
+            sections.forEachIndexed { index, (label, section) ->
                 SegmentedButton(
                     selected = selectedSection == section,
                     onClick = { selectedSection = section },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = sections.size),
-                    icon = {
-                        Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
-                    },
                     label = {
                         Text(label, style = CarefluxTheme.typography.buttonLabel, maxLines = 1)
                     },
@@ -243,7 +241,10 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { isSimControlExpanded = !isSimControlExpanded },
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClickLabel = if (isSimControlExpanded) "Collapse routing preview" else "Expand routing preview"
+                                    ) { isSimControlExpanded = !isSimControlExpanded },
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -1815,7 +1816,7 @@ private fun RescueSectionHeader(
         if (actionLabel != null && onAction != null) {
             OutlinedButton(
                 onClick = onAction,
-                modifier = Modifier.heightIn(min = 40.dp).then(
+                modifier = Modifier.heightIn(min = 48.dp).then(
                     if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier
                 ),
                 shape = RoundedCornerShape(9.dp),
@@ -1861,7 +1862,7 @@ private fun RescueEmptyState(
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
                     onClick = onAction,
-                    modifier = Modifier.heightIn(min = 44.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     shape = RoundedCornerShape(9.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black)
                 ) {
@@ -2178,10 +2179,10 @@ private fun RescueNetworkRow(
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(pharmacy.phone, style = MaterialTheme.typography.labelMedium, color = TealPrimary, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    IconButton(onClick = ::dial, modifier = Modifier.size(44.dp).testTag("call_node_" + pharmacy.phone)) {
+                    IconButton(onClick = ::dial, modifier = Modifier.size(48.dp).testTag("call_node_" + pharmacy.phone)) {
                         Icon(Icons.Filled.Phone, contentDescription = "Call " + pharmacy.name, tint = TealPrimary)
                     }
-                    IconButton(onClick = ::whatsapp, modifier = Modifier.size(44.dp).testTag("whatsapp_node_" + pharmacy.phone)) {
+                    IconButton(onClick = ::whatsapp, modifier = Modifier.size(48.dp).testTag("whatsapp_node_" + pharmacy.phone)) {
                         Icon(Icons.Filled.Chat, contentDescription = "WhatsApp " + pharmacy.name, tint = TealPrimary)
                     }
                 }
