@@ -223,4 +223,17 @@ class RescueDomainEngineTest {
         assertEquals(null, RescueLifecycleRules.fromPersistedStatus("some future state"))
     }
 
+    @Test
+    fun persistedTransitionValidation_rejectsBackwardAndUnknownMoves() {
+        assertTrue(
+            RescueLifecycleRules.requireValidTransition("Accepted", "In custody")
+        )
+        assertFalse(
+            RescueLifecycleRules.requireValidTransition("Settled", "Available")
+        )
+        assertFalse(
+            RescueLifecycleRules.requireValidTransition("unknown", "Available")
+        )
+    }
+
 }
