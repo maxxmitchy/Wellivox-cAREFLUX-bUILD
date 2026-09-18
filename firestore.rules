@@ -894,7 +894,18 @@ service cloud.firestore {
         request.resource.data.destinationBranchId == getBranchId() &&
         request.resource.data.listingId != null &&
         request.resource.data.sourceBatchGlobalId != null &&
-        request.resource.data.quantity > 0;
+        request.resource.data.quantity > 0 &&
+        existsAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)) &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.status == 'In custody' &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.handoffTransferId == request.resource.data.transferId &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.handoffSourceBranchId == request.resource.data.sourceBranchId &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.handoffDestinationBranchId == request.resource.data.destinationBranchId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_' + request.resource.data.sourceInventoryItemId)).data.rescueHandoffTransferId == request.resource.data.transferId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.rescueHandoffTransferId == request.resource.data.transferId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_' + request.resource.data.destinationInventoryItemId)).data.rescueHandoffTransferId == request.resource.data.transferId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.rescueHandoffTransferId == request.resource.data.transferId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.stockQuantity == request.resource.data.quantity &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.globalId == request.resource.data.sourceBatchGlobalId;
       allow update, delete: if false;
     }
 
