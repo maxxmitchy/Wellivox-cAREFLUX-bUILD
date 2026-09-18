@@ -836,7 +836,9 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.branchId == request.resource.data.branchId &&
         getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.originatingUserUid == request.resource.data.claimantUid &&
         getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.quantitySold == request.resource.data.quantity &&
-        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.salePrice == request.resource.data.saleRevenue;
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.salePrice == request.resource.data.saleRevenue &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.batchNumber ==
+          getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.batchNumber;
       allow update, delete: if false;
     }
 
