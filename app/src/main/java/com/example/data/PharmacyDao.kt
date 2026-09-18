@@ -4748,11 +4748,30 @@ interface PharmacyDao {
         val sourceTotal = getBatchesForItemAndBranchDirect(sourceItem.id, listing.branchId).filter { it.status == BatchStatus.ACTIVE }.sumOf { it.stockQuantity }
         updateInventoryItem(existingSourceItem.copy(stockQuantity = sourceTotal, lastUpdated = now))
 
-        val recipientExisting = getInventoryItemById(recipientItem.id)
-        if (recipientExisting == null) insertInventoryItem(recipientItem) else if (recipientExisting.branchId != recipientItem.branchId) throw IllegalArgumentException("Recipient inventory item belongs to another branch")
-        val newBatchId = insertInventoryBatch(recipientBatch.copy(id = 0, stockQuantity = qty, status = BatchStatus.ACTIVE, version = 1L, updatedAt = now)).toInt()
-        val recipientTotal = getBatchesForItemAndBranchDirect(recipientItem.id, recipientItem.branchId).filter { it.status == BatchStatus.ACTIVE }.sumOf { it.stockQuantity }
-        updateInventoryItem(recipientItem.copy(stockQuantity = recipientTotal, lastUpdated = now))
+        // InventoryItem IDs are local Room identifiers and may collide across branches.
+        // Resolve the destination by stable global identity, never by the source/local ID.
+        val recipientExisting = getInventoryItemByGlobalIdAndBranch(recipientItem.globalId, recipientItem.branchId)
+        if (recipientExisting == null) {
+            insertInventoryItem(recipientItem.copy(id = 0))
+        } else if (recipientExisting.id != recipientItem.id) {
+            throw IllegalStateException("Recipient product identity resolved to a different local inventory ID")
+        }
+        val effectiveRecipientItem = getInventoryItemByGlobalIdAndBranch(recipientItem.globalId, recipientItem.branchId)
+            ?: throw IllegalStateException("Recipient inventory item could not be persisted")
+        val newBatchId = insertInventoryBatch(
+            recipientBatch.copy(
+                id = 0,
+                inventoryItemId = effectiveRecipientItem.id,
+                stockQuantity = qty,
+                status = BatchStatus.ACTIVE,
+                version = 1L,
+                updatedAt = now
+            )
+        ).toInt()
+        val recipientTotal = getBatchesForItemAndBranchDirect(effectiveRecipientItem.id, effectiveRecipientItem.branchId)
+            .filter { it.status == BatchStatus.ACTIVE }
+            .sumOf { it.stockQuantity }
+        updateInventoryItem(effectiveRecipientItem.copy(stockQuantity = recipientTotal, lastUpdated = now))
 
         insertInventoryLedgerEntry(sourceLedger.copy(inventoryItemId = sourceItem.id, batchNumber = sourceBatch.batchNumber, branchId = listing.branchId, quantity = qty, timestamp = now))
         insertInventoryLedgerEntry(recipientLedger.copy(inventoryItemId = recipientItem.id, batchNumber = recipientBatch.batchNumber, branchId = recipientItem.branchId, quantity = qty, timestamp = now))
