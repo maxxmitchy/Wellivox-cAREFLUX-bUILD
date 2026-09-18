@@ -879,6 +879,7 @@ class FirestoreRemoteDataSourceImpl(
                         saleRef,
                         mapOf(
                             "listingId" to listingId,
+                            "inventoryBatchGlobalId" to (listing.getString("inventoryBatchGlobalId") ?: ""),
                             "claimantUid" to claimantUid,
                             "branchId" to claimantBranchId,
                             "quantity" to quantity,
