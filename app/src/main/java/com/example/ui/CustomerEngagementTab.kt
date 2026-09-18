@@ -213,9 +213,9 @@ fun CustomerEngagementTab(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 val subTabLabels = listOf(
-                    "Needs Action (${opportunities.size})",
-                    "Staged / Scheduled (${stagedDrafts.size})",
-                    "History / Outcomes (${smsLogs.size})"
+                    "Needs Action",
+                    "Staged",
+                    "History"
                 )
                 subTabLabels.forEachIndexed { index, title ->
                     SegmentedButton(
