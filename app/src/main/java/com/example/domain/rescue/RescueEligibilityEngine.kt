@@ -1,5 +1,6 @@
 package com.example.domain.rescue
 
+import com.example.data.InventoryItem
 import com.example.data.RescueListing
 
 /**
