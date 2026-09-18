@@ -1587,4 +1587,18 @@ class PharmacyRepository(
         sourceLedger, recipientLedger, sourceOutbox, recipientOutbox
     )
 
+    suspend fun recordRescueCustodySaleTransaction(
+        custody: RescueCustody,
+        updatedCustody: RescueCustody,
+        batch: InventoryBatch,
+        updatedBatch: InventoryBatch,
+        item: InventoryItem,
+        updatedItem: InventoryItem,
+        sale: MedicationSale,
+        outbox: com.example.data.sync.SyncOutboxRecord
+    ) = pharmacyDao.recordRescueCustodySaleTransaction(
+        custody, updatedCustody, batch, updatedBatch, item, updatedItem, sale, outbox
+    )
+
+
 }
