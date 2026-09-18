@@ -375,6 +375,9 @@ class CloudSyncWorker(
                                                 // redundant once this transaction succeeds.
                                                 dao.acknowledgeRescueSaleCanonicalOutbox(
                                                     saleTransactionId = saleTransactionId,
+                                                    listingId = listingId,
+                                                    claimantUid = claimantUid,
+                                                    claimantBranchId = claimantBranchId,
                                                     syncedAt = System.currentTimeMillis()
                                                 )
                                                 kotlin.Result.success(Unit)
