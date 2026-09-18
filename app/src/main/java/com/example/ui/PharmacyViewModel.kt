@@ -7630,7 +7630,22 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     payloadJson = org.json.JSONObject(mapOf("productName" to sale.productName, "quantitySold" to sale.quantitySold, "dateSold" to sale.dateSold, "salePrice" to sale.salePrice, "batchNumber" to sale.batchNumber, "clientTransactionId" to txId, "branchId" to branchId, "originatingUserUid" to actorUid)).toString(),
                     clientTransactionId = txId, originatingUserUid = actorUid
                 )
-                repository.recordRescueCustodySaleTransaction(custody, updatedCustody, batch, updatedBatch, item, updatedItem, sale, outbox)
+                val rescueConfirmationOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "RESCUE_SALE",
+                    entityId = custody.firestoreListingId,
+                    operationType = "RESCUE_SALE_CONFIRM",
+                    payloadJson = org.json.JSONObject(mapOf(
+                        "listingId" to custody.firestoreListingId,
+                        "saleTransactionId" to txId,
+                        "claimantUid" to actorUid,
+                        "claimantBranchId" to branchId,
+                        "quantity" to qtyToSell
+                    )).toString(),
+                    clientTransactionId = "$txId:RESCUE",
+                    originatingUserUid = actorUid
+                )
+                repository.recordRescueCustodySaleTransaction(custody, updatedCustody, batch, updatedBatch, item, updatedItem, sale, outbox, rescueConfirmationOutbox)
                 val remote = repository.recordRescueSale(custody.firestoreListingId, txId, actorUid, branchId, qtyToSell)
                 onFinished(true, if (remote.isSuccess && remote.getOrNull() == true) "Rescue sale recorded." else "Sale recorded locally; Rescue settlement confirmation is pending.")
             } catch (e: Exception) {
