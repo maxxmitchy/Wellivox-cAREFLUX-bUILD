@@ -126,10 +126,12 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
 
     val currentDeviceId = viewModel.deviceId
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .widthIn(max = 960.dp)
+                .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -156,22 +158,6 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     text = "Recover value from near-expiry stock through the Careflux pharmacy network.",
                     style = CarefluxTheme.typography.bodySecondary,
                     color = CarefluxTheme.colors.onSurfaceVariant
-                )
-            }
-            // Quick count badge
-            val activeDealsCount = listings.count { it.status == "Available" }
-            Surface(
-                color = TealPrimary.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text(
-                    text = "$activeDealsCount Active",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = TealPrimary,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
         }
