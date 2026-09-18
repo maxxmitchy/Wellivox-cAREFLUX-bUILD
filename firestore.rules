@@ -849,6 +849,9 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.remainingQuantity >= 0 &&
         getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.remainingQuantity <= getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.quantity &&
         getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.claimantUid != request.resource.data.ownerUid &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.claimantUid == getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.claimantUid &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.claimantUid != null &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.claimantBranchId != null &&
         getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.branchId == getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.claimantBranchId &&
         existsAfter(/databases/$(database)/documents/medication_sales/$(request.resource.data.saleEventId)) &&
         getAfter(/databases/$(database)/documents/medication_sales/$(request.resource.data.saleEventId)).data.clientTransactionId == request.resource.data.saleEventId &&
