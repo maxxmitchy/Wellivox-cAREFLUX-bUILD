@@ -309,7 +309,7 @@ class RescueCustodyTransactionIntegrityTest {
         val first = dao.executeRescueHandoffTransaction(
             listing, sourceItem, persistedSourceBatch, persistedRecipientItem,
             recipientBatch, custody, sourceLedger, recipientLedger,
-            sourceOutbox, recipientOutbox
+            sourceOutbox, recipientOutbox, confirmationOutbox
         )
         val second = dao.executeRescueHandoffTransaction(
             listing, sourceItem, persistedSourceBatch, persistedRecipientItem,
