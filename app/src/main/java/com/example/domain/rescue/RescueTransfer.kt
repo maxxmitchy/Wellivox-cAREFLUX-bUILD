@@ -71,3 +71,36 @@ object RescueHandoffReplayRules {
             state.destinationBatchTransferId == transferId &&
             state.destinationBatchGlobalId == sourceBatchGlobalId
 }
+
+data class RescueSaleReplayState(
+    val listingExists: Boolean,
+    val listingClaimantUid: String?,
+    val listingClaimantBranchId: String?,
+    val listingStatus: String?,
+    val listingQuantity: Long?,
+    val saleEventExists: Boolean,
+    val saleEventListingId: String?,
+    val saleEventClaimantUid: String?,
+    val saleEventBranchId: String?,
+    val saleEventQuantity: Long?
+)
+
+object RescueSaleReplayRules {
+    fun isComplete(
+        state: RescueSaleReplayState,
+        listingId: String,
+        claimantUid: String,
+        claimantBranchId: String,
+        quantity: Int
+    ): Boolean =
+        state.saleEventExists &&
+            state.saleEventListingId == listingId &&
+            state.saleEventClaimantUid == claimantUid &&
+            state.saleEventBranchId == claimantBranchId &&
+            state.saleEventQuantity == quantity.toLong() &&
+            state.listingExists &&
+            state.listingClaimantUid == claimantUid &&
+            state.listingClaimantBranchId == claimantBranchId &&
+            state.listingStatus in setOf("In custody", "Sold") &&
+            (state.listingQuantity ?: -1L) >= 0L
+}
