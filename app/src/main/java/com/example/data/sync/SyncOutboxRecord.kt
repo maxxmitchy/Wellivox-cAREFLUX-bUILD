@@ -27,5 +27,7 @@ data class SyncOutboxRecord(
     val status: String = "PENDING",// PENDING, IN_PROGRESS, SYNCED, FAILED, BLOCKED
     val clientTransactionId: String = "",
     val originatingUserUid: String = "",
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    /** Unique ownership token for the current sync attempt. */
+    val processingToken: String = ""
 )
