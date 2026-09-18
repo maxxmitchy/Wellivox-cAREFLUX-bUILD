@@ -260,17 +260,9 @@ fun ProcurementWorkspace(
             }
 
             // LAYER 3: Primary Navigation Tabs
-            Text(
-                text = "SUPPLY OPERATIONS",
-                style = CarefluxTheme.typography.taskStatus,
-                color = CarefluxTheme.colors.onSurfaceVariant,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-            Spacer(modifier = Modifier.height(2.dp))
             ScrollableTabRow(
                 selectedTabIndex = activeSubTab.ordinal,
-                edgePadding = 4.dp,
+                edgePadding = 12.dp,
                 containerColor = CarefluxTheme.colors.surface,
                 contentColor = CarefluxTheme.colors.primary,
                 indicator = { tabPositions ->
@@ -302,7 +294,7 @@ fun ProcurementWorkspace(
                                 Icon(
                                     imageVector = tab.icon,
                                     contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(18.dp),
                                     tint = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
