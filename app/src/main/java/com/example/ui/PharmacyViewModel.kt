@@ -289,6 +289,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val triageConditions: StateFlow<List<TriageCondition>>
     val medicationSales: StateFlow<List<MedicationSale>>
     val rescueListings: StateFlow<List<RescueListing>>
+    val rescueCustody: StateFlow<List<com.example.data.RescueCustody>>
     val adminAuditLogs: StateFlow<List<AdminAuditLog>>
     val inventoryBatches: StateFlow<List<com.example.data.InventoryBatch>>
     val smsLogs: StateFlow<List<com.example.data.OutboundSmsLog>>
@@ -1334,6 +1335,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         )
 
         rescueListings = repository.allRescueListings.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+        rescueCustody = @OptIn(ExperimentalCoroutinesApi::class) _currentPharmacistBranchId.flatMapLatest { branch ->
+            val b = branch ?: ""
+            if (b.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.observeRescueCustody(b)
+        }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
