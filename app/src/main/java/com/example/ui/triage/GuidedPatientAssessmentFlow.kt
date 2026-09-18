@@ -485,6 +485,7 @@ private fun PatientAndProtocolSelectionStep(
                             Text(
                                 text = "PATIENT CONTEXT",
                                 style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.semantics { heading() },
                                 color = SlateTextMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -653,6 +654,7 @@ private fun PatientAndProtocolSelectionStep(
                         Text(
                             text = "CLINICAL INPUT",
                             style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.semantics { heading() },
                             color = SlateTextMedium,
                             fontWeight = FontWeight.Bold
                         )
