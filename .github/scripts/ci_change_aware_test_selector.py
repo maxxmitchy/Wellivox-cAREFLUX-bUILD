@@ -52,6 +52,9 @@ DOMAIN_SUITES = {
         "com.example.Phase27_21NearExpiryBriefingTest",
         "com.example.Phase27_20AAIArchitectureTest",
     ],
+    "RESCUE_MARKETPLACE": [
+        "com.example.RescueMatchingEngineTest",
+    ],
     "PHASE_27_22": [
         "com.example.Phase27_22ExternalMessagingIntegrationTest",
         "com.example.Phase27_22BCredentialBoundaryTest",
@@ -68,6 +71,9 @@ PATTERNS = {
     "UI": ["app/src/main/java/com/example/ui/*", "app/src/main/java/com/example/ui/theme/*", "app/src/main/java/com/example/MainActivity.kt", "app/src/test/java/com/example/*ScreenshotTest.kt", "app/src/main/java/com/example/ui/components/status/*", "app/src/test/java/com/example/ConnectivityStatusTest.kt"],
     "PHASE_27_19A": ["*Phase27_19*", "*Phase27_18*", "*transport*", "*Transport*", "*communication*", "*Communication*", "app/src/main/java/com/example/communication/*", "app/src/main/java/com/example/ui/communication/*"],
     "PHASE_27_21": ["*Phase27_21*", "*Phase27_20*", "*expiry*", "*Expiry*", "*briefing*", "*Briefing*", "app/src/main/java/com/example/ai/*"],
+    "RESCUE_MARKETPLACE": [
+        "*Rescue*"
+    ],
     "PHASE_27_22": ["*Phase27_22*", "*ExternalMessaging*", "*external*", "*Twilio*", "*Infobip*", "*AfricasTalking*", "*sms*", "*Sms*"],
 }
 
