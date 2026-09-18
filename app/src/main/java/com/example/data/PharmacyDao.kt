@@ -4870,7 +4870,9 @@ interface PharmacyDao {
 
         val remainingSource = existingSourceBatch.stockQuantity - qty
         updateInventoryBatch(existingSourceBatch.copy(stockQuantity = remainingSource, status = if (remainingSource == 0) BatchStatus.DEPLETED else existingSourceBatch.status, version = existingSourceBatch.version + 1L, updatedAt = now))
-        val sourceTotal = getBatchesForItemAndBranchDirect(sourceItem.id, listing.branchId).filter { it.status == BatchStatus.ACTIVE }.sumOf { it.stockQuantity }
+        val sourceTotal = getBatchesForItemAndBranchDirect(sourceItem.id, listing.branchId)
+            .filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
+            .sumOf { it.stockQuantity }
         updateInventoryItem(existingSourceItem.copy(stockQuantity = sourceTotal, lastUpdated = now))
 
         // InventoryItem IDs are local Room identifiers and may collide across branches.
@@ -4898,7 +4900,7 @@ interface PharmacyDao {
             )
         ).toInt()
         val recipientTotal = getBatchesForItemAndBranchDirect(effectiveRecipientItem.id, effectiveRecipientItem.branchId)
-            .filter { it.status == BatchStatus.ACTIVE }
+            .filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
             .sumOf { it.stockQuantity }
         updateInventoryItem(effectiveRecipientItem.copy(stockQuantity = recipientTotal, lastUpdated = now))
 
