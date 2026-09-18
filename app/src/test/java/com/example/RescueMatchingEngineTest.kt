@@ -3,6 +3,7 @@ package com.example
 import com.example.data.MedicationSale
 import com.example.data.RescueListing
 import com.example.ui.RescueMatchingEngine
+import com.example.domain.rescue.RescueMatchingEngine as DomainRescueMatchingEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,6 +35,8 @@ class RescueMatchingEngineTest {
 
         assertEquals(RescueMatchingEngine.RoutingTier.IMMEDIATE, result.tier)
         assertEquals(70, result.score)
+        assertTrue(DomainRescueMatchingEngine.MatchReason.SAME_LGA in result.reasons)
+        assertTrue(DomainRescueMatchingEngine.MatchReason.LOCAL_PRODUCT_DEMAND in result.reasons)
     }
 
     @Test
