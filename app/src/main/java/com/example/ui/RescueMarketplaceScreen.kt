@@ -1243,7 +1243,8 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
     // Checkout / Sell rescued stock dialog
     if (listingToSell != null) {
         val activeListing = listingToSell!!
-        val maxAvailable = activeListing.quantity
+        val activeCustody = rescueCustody.firstOrNull { it.firestoreListingId == activeListing.firestoreId }
+        val maxAvailable = activeCustody?.quantityRemaining ?: 0
 
         AlertDialog(
             onDismissRequest = { listingToSell = null },
@@ -1329,11 +1330,13 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             Toast.makeText(context, "Invalid quantity value input.", Toast.LENGTH_LONG).show()
                             return@Button
                         }
-                        viewModel.sellRescueListing(
-                            listing = activeListing,
-                            qtyToSell = qtySold,
-                            customer = selectedCustomerForRescueSale
-                        )
+                        activeCustody?.let { custody ->
+                            viewModel.sellRescueCustody(
+                                custody = custody,
+                                qtyToSell = qtySold,
+                                customer = selectedCustomerForRescueSale
+                            ) { _, msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+                        } ?: Toast.makeText(context, "Rescue custody is no longer available.", Toast.LENGTH_LONG).show()
                         Toast.makeText(context, "Liquidated transaction logged!", Toast.LENGTH_SHORT).show()
                         listingToSell = null
                     },
