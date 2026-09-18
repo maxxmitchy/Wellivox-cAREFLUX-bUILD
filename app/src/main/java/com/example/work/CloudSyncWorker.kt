@@ -274,6 +274,24 @@ class CloudSyncWorker(
                                         uploadResult = repository.upsertRemoteDocument("medication_sales", saleDocId, payloadMap)
                                     }
                                 }
+                                "RESCUE_SALE" -> {
+                                    val listingId = payloadMap["listingId"] as? String ?: ""
+                                    val saleTransactionId = payloadMap["saleTransactionId"] as? String
+                                        ?: inProgressRecord.clientTransactionId.removeSuffix(":RESCUE")
+                                    val claimantUid = payloadMap["claimantUid"] as? String ?: inProgressRecord.originatingUserUid
+                                    val claimantBranchId = payloadMap["claimantBranchId"] as? String ?: inProgressRecord.branchId
+                                    val quantity = (payloadMap["quantity"] as? Number)?.toInt() ?: 0
+                                    uploadResult = repository.recordRescueSale(
+                                        listingId = listingId,
+                                        saleTransactionId = saleTransactionId,
+                                        claimantUid = claimantUid,
+                                        claimantBranchId = claimantBranchId,
+                                        quantity = quantity
+                                    ).fold(
+                                        onSuccess = { ok -> if (ok) kotlin.Result.success(Unit) else kotlin.Result.failure(Exception("Remote Rescue sale was rejected")) },
+                                        onFailure = { error -> kotlin.Result.failure(error) }
+                                    )
+                                }
                                 "CUSTOMER" -> {
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
                                     if (payloadMap.isNotEmpty()) {
