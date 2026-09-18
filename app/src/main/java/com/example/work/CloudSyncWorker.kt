@@ -459,13 +459,38 @@ class CloudSyncWorker(
 
                         uploadResult.fold(
                             onSuccess = {
+                                val syncedAt = System.currentTimeMillis()
                                 dao.updateOutboxRecord(
                                     inProgressRecord.copy(
                                         status = "SYNCED",
-                                        lastAttemptAt = System.currentTimeMillis(),
+                                        lastAttemptAt = syncedAt,
                                         errorMessage = null
                                     )
                                 )
+
+                                // RESCUE_HANDOFF_CONFIRM is an atomic remote transaction:
+                                // it already applies the source/destination inventory and
+                                // batch mutations. A successful confirmation therefore
+                                // acknowledges the physical inventory outboxes that were
+                                // created alongside the local Room transaction. This is
+                                // essential when the source-branch outbox was blocked on
+                                // this terminal because the active user belongs to the
+                                // destination branch.
+                                if (
+                                    inProgressRecord.entityType == "RESCUE_HANDOFF" &&
+                                    inProgressRecord.operationType == "RESCUE_HANDOFF_CONFIRM"
+                                ) {
+                                    val transferId = (
+                                        payloadMap["transferId"] as? String
+                                    )?.takeIf { it.isNotBlank() }
+                                        ?: inProgressRecord.clientTransactionId
+                                    if (transferId.isNotBlank()) {
+                                        dao.acknowledgeRescueHandoffInventoryOutboxes(
+                                            transferId = transferId,
+                                            syncedAt = syncedAt
+                                        )
+                                    }
+                                }
                             },
                             onFailure = { err ->
                                 dao.updateOutboxRecord(
