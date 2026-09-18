@@ -1836,6 +1836,42 @@ class FirestoreRemoteDataSourceImpl(
         }
     }
 
+    override suspend fun upsertInventoryWithTimestampCheck(
+        collection: String,
+        documentId: String,
+        data: Map<String, Any?>,
+        localLastUpdated: Long
+    ): Result<Unit> {
+        if (localLastUpdated <= 0L) {
+            return Result.failure(IllegalArgumentException("Inventory sync requires a positive lastUpdated timestamp"))
+        }
+        return try {
+            val docRef = firestore.collection(collection).document(documentId)
+            firestore.runTransaction { transaction ->
+                val snapshot = transaction.get(docRef)
+                if (!snapshot.exists()) {
+                    transaction.set(docRef, data)
+                } else {
+                    val remoteLastUpdated = snapshot.getLong("lastUpdated") ?: 0L
+                    if (localLastUpdated < remoteLastUpdated) {
+                        throw com.google.firebase.firestore.FirebaseFirestoreException(
+                            "Inventory timestamp conflict: local lastUpdated ($localLastUpdated) is older than remote ($remoteLastUpdated)",
+                            com.google.firebase.firestore.FirebaseFirestoreException.Code.ABORTED
+                        )
+                    }
+                    if (localLastUpdated == remoteLastUpdated) {
+                        transaction.set(docRef, data, com.google.firebase.firestore.SetOptions.merge())
+                    } else {
+                        transaction.set(docRef, data)
+                    }
+                }
+            }.await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun upsertBatchWithVersionCheck(
         collection: String,
         documentId: String,
