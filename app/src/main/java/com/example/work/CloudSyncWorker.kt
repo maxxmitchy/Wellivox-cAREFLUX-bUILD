@@ -274,6 +274,32 @@ class CloudSyncWorker(
                                         uploadResult = repository.upsertRemoteDocument("medication_sales", saleDocId, payloadMap)
                                     }
                                 }
+                                "RESCUE_HANDOFF" -> {
+                                    val listingId = payloadMap["listingId"] as? String ?: ""
+                                    val transferId = payloadMap["transferId"] as? String
+                                        ?: inProgressRecord.clientTransactionId
+                                    val claimantUid = payloadMap["claimantUid"] as? String ?: inProgressRecord.originatingUserUid
+                                    val claimantBranchId = payloadMap["claimantBranchId"] as? String ?: inProgressRecord.branchId
+                                    val sourceBatchGlobalId = payloadMap["sourceBatchGlobalId"] as? String ?: ""
+                                    val destinationBranchId = payloadMap["destinationBranchId"] as? String ?: claimantBranchId
+                                    val quantity = (payloadMap["quantity"] as? Number)?.toInt() ?: 0
+                                    if (inProgressRecord.operationType != "RESCUE_HANDOFF_CONFIRM") {
+                                        uploadResult = kotlin.Result.failure(Exception("Unsupported Rescue handoff operation"))
+                                    } else {
+                                        uploadResult = repository.recordRescueHandoff(
+                                            listingId = listingId,
+                                            transferId = transferId,
+                                            claimantUid = claimantUid,
+                                            claimantBranchId = claimantBranchId,
+                                            sourceBatchGlobalId = sourceBatchGlobalId,
+                                            destinationBranchId = destinationBranchId,
+                                            quantity = quantity
+                                        ).fold(
+                                            onSuccess = { ok -> if (ok) kotlin.Result.success(Unit) else kotlin.Result.failure(Exception("Remote Rescue handoff was rejected")) },
+                                            onFailure = { error -> kotlin.Result.failure(error) }
+                                        )
+                                    }
+                                }
                                 "RESCUE_SALE" -> {
                                     val listingId = payloadMap["listingId"] as? String ?: ""
                                     val saleTransactionId = payloadMap["saleTransactionId"] as? String
