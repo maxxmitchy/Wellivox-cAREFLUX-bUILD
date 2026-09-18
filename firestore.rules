@@ -655,9 +655,14 @@ service cloud.firestore {
         getBranchId() != null &&
         request.resource.data.branchId == getBranchId() &&
         request.resource.data.clientTransactionId == saleId;
-      // Non-admins cannot modify existing sales after creation (append-only ledger)
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      // Rescue canonical sales are immutable: their identity/economics are
+      // referenced by immutable rescue_sale_events and settlement records.
+      // Even admins must not mutate/delete the canonical Rescue ledger after
+      // creation, otherwise an already-committed Rescue settlement could be
+      // made inconsistent with its source sale.
+      // Ordinary medication sales retain the existing admin correction path.
+      allow update: if isAdmin() && resource.data.rescueSale != true;
+      allow delete: if isAdmin() && resource.data.rescueSale != true;
     }
 
     // System Administrative Audit Logs
