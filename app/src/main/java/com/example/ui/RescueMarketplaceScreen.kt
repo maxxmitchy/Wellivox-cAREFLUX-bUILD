@@ -102,12 +102,12 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
     var contactToEdit by remember { mutableStateOf<VerifiedPharmacy?>(null) }
     var contactToDelete by remember { mutableStateOf<VerifiedPharmacy?>(null) }
 
-    // Stock Query Broadcaster states (Pre-populated for the customer scenario: Maxi Vision eye supplements in Ikeja)
+    // Stock Query Broadcaster state. Fields remain blank until the pharmacist supplies real request data.
     var showBroadcasterDialog by remember { mutableStateOf(false) }
-    var broadcastProduct by remember { mutableStateOf("Maxi Vision Eye Supplements") }
-    var broadcastAddress by remember { mutableStateOf("Road 1 Ikeja") }
-    var broadcastState by remember { mutableStateOf("Lagos") }
-    var broadcastLga by remember { mutableStateOf("Ikeja") }
+    var broadcastProduct by remember { mutableStateOf("") }
+    var broadcastAddress by remember { mutableStateOf("") }
+    var broadcastState by remember { mutableStateOf("") }
+    var broadcastLga by remember { mutableStateOf("") }
     var broadcastResponses by remember { mutableStateOf(mapOf<String, String>()) } // Key: phone, Value: "Pending" | "Yes" | "No"
     
     // Posting form states
@@ -130,8 +130,8 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
         // Highly polished, space-efficient executive Header Row
         Row(
@@ -148,14 +148,14 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
             ) {
                 Text(
                     text = "Rescue Marketplace",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = CarefluxTheme.typography.screenTitle,
                     fontWeight = FontWeight.Bold,
-                    color = TealPrimary
+                    color = CarefluxTheme.colors.primary
                 )
                 Text(
                     text = "Cooperative zero-waste near-expiry medical pool routing.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SlateTextMedium
+                    style = CarefluxTheme.typography.bodySecondary,
+                    color = CarefluxTheme.colors.onSurfaceVariant
                 )
             }
             // Quick count badge
@@ -176,50 +176,29 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
             }
         }
 
-        // Standardized Pill Segmented Tab Control with small icons & text labels
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(SlateBackgroundLight)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        // Marketplace mode selector
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier.fillMaxWidth()
         ) {
-            listOf(
+            val sections = listOf(
                 Triple("Feed", Icons.Filled.Group, 0),
                 Triple("Stock", Icons.Filled.VerifiedUser, 1),
                 Triple("Post", Icons.Filled.PostAdd, 2),
                 Triple("Network", Icons.Filled.Hub, 3)
-            ).forEach { (label, icon, index) ->
-                val isSelected = selectedSection == index
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSelected) TealPrimary else Color.Transparent)
-                        .clickable { selectedSection = index }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = label,
-                            tint = if (isSelected) Color.Black else SlateTextMedium,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = label,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
-                            color = if (isSelected) Color.Black else SlateTextMedium
-                        )
-                    }
-                }
+            )
+            sections.forEachIndexed { index, (label, icon, section) ->
+                SegmentedButton(
+                    selected = selectedSection == section,
+                    onClick = { selectedSection = section },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = sections.size),
+                    icon = {
+                        Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
+                    },
+                    label = {
+                        Text(label, style = CarefluxTheme.typography.buttonLabel, maxLines = 1)
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                )
             }
         }
 
@@ -521,12 +500,12 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         ) {
                             Icon(Icons.Filled.Inbox, contentDescription = null, modifier = Modifier.size(54.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
                             Text(
-                                text = "Cooperative pool is quiet here.",
+                                text = "No active community deals",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Select Hour 24 or 48 above to allow listings to escalate into wider geographic tiers, or click 'Populate Live Seed List' to fill the community feed.",
+                                text = "There are no verified near-expiry listings available to your pharmacy right now.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -2542,7 +2521,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
         onClick = { showBroadcasterDialog = true },
         modifier = Modifier
             .align(Alignment.BottomEnd)
-            .padding(bottom = 24.dp, end = 16.dp)
+            .padding(bottom = 88.dp, end = 16.dp)
             .testTag("proximity_broadcaster_fab"),
         containerColor = TealPrimary,
         contentColor = Color.Black,
