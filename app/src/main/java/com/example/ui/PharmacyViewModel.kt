@@ -7708,7 +7708,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     clientTransactionId = settlementId,
                     originatingUserUid = actorUid
                 )
-                repository.insertOutboxRecord(outbox)
+                if (repository.getOutboxRecordByClientTxId(settlementId) == null) {
+                    repository.insertOutboxRecord(outbox)
+                }
 
                 val remote = repository.recordRescueSettlementAtomic(
                     settlementId = settlementId,
