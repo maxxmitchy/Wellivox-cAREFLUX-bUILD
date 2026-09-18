@@ -7429,59 +7429,52 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun createRescueListing(inv: InventoryItem, qty: Int, price: Double, commPercentage: Double, durationDays: Int) {
         viewModelScope.launch {
+            val actorUid = getCurrentUserUid()
+            val branchId = getActiveBranchId()
+            val ownerDeviceId = deviceId
             val deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+            val now = System.currentTimeMillis()
             try {
-                val firestoreId = "rescue_" + System.currentTimeMillis() + "_" + (1000..9999).random()
-
-                val lgaVal = getPharmacyLga()
-                val stateVal = getPharmacyState()
-
-                // 1. Insert local copy to Room immediately for instant responsiveness
-                repository.insertRescueListing(
-                    RescueListing(
-                        id = 0,
-                        firestoreId = firestoreId,
-                        productName = inv.name,
-                        batchNumber = inv.batchNumber,
-                        quantity = qty,
-                        expiryDate = inv.expiryDate,
-                        sellingPrice = price,
-                        commissionPercentage = commPercentage,
-                        rescueDurationDays = durationDays,
-                        ownerDeviceId = deviceId,
-                        ownerDeviceModel = deviceModel,
-                        listedAt = System.currentTimeMillis(),
-                        status = "Available",
-                        ownerLga = lgaVal,
-                        ownerState = stateVal
-                    )
+                val validation = com.example.domain.rescue.RescueSecurityValidator.validateCreate(
+                    inventory = inv, actorUid = actorUid, ownerDeviceId = ownerDeviceId,
+                    quantity = qty, price = price, commissionPercentage = commPercentage,
+                    durationDays = durationDays, now = now
                 )
-
-                // 2. Synchronize to Firestore
-                val listingData = mapOf(
-                    "firestoreId" to firestoreId,
-                    "productName" to inv.name,
-                    "batchNumber" to inv.batchNumber,
-                    "quantity" to qty,
-                    "expiryDate" to inv.expiryDate,
-                    "sellingPrice" to price,
-                    "commissionPercentage" to commPercentage,
-                    "rescueDurationDays" to durationDays,
-                    "ownerDeviceId" to deviceId,
-                    "ownerDeviceModel" to deviceModel,
-                    "listedAt" to System.currentTimeMillis(),
-                    "status" to "Available",
-                    "acceptedByDeviceId" to "",
-                    "acceptedByDeviceModel" to "",
-                    "acceptedAt" to 0L,
-                    "soldAt" to 0L,
-                    "profitShareAmount" to 0.0,
-                    "ownerLga" to lgaVal,
-                    "ownerState" to stateVal
+                require(validation.valid) { "Rescue listing rejected: ${validation.failure}" }
+                require(branchId.isNotBlank() && isUserAuthorizedForBranch(branchId)) { "Unauthorized Rescue branch" }
+                val sourceBatch = repository.getBatchesForItemAndBranchDirect(inv.id, branchId).firstOrNull {
+                    it.batchNumber.trim() == inv.batchNumber.trim() &&
+                        it.status == com.example.data.BatchStatus.ACTIVE &&
+                        it.stockQuantity >= qty && it.expiryDate == inv.expiryDate && it.globalId.isNotBlank()
+                } ?: throw IllegalStateException("Eligible physical batch not found")
+                val firestoreId = "rescue_" + java.util.UUID.randomUUID().toString()
+                val data = mapOf<String, Any?>(
+                    "firestoreId" to firestoreId, "productName" to inv.name.trim(),
+                    "batchNumber" to sourceBatch.batchNumber.trim(), "inventoryItemId" to inv.id,
+                    "inventoryItemGlobalId" to inv.globalId, "inventoryBatchId" to sourceBatch.id,
+                    "inventoryBatchGlobalId" to sourceBatch.globalId, "quantity" to qty,
+                    "expiryDate" to sourceBatch.expiryDate, "sellingPrice" to price,
+                    "commissionPercentage" to commPercentage, "rescueDurationDays" to durationDays,
+                    "ownerDeviceId" to ownerDeviceId, "ownerDeviceModel" to deviceModel,
+                    "ownerUid" to actorUid, "branchId" to branchId, "listedAt" to now, "createdAt" to now,
+                    "status" to "Available", "acceptedByDeviceId" to "", "acceptedByDeviceModel" to "",
+                    "acceptedAt" to 0L, "claimantUid" to "", "claimantBranchId" to "", "claimedAt" to 0L,
+                    "soldAt" to 0L, "profitShareAmount" to 0.0,
+                    "ownerLga" to getPharmacyLga(), "ownerState" to getPharmacyState()
                 )
-                repository.upsertRemoteDocument("expiry_rescue_listings", firestoreId, listingData)
+                val remote = repository.upsertRemoteDocument("expiry_rescue_listings", firestoreId, data)
+                require(remote.isSuccess) { "Rescue listing publication failed" }
+                repository.insertRescueListing(RescueListing(
+                    firestoreId = firestoreId, productName = inv.name.trim(), batchNumber = sourceBatch.batchNumber.trim(),
+                    inventoryItemId = inv.id, inventoryItemGlobalId = inv.globalId, inventoryBatchId = sourceBatch.id,
+                    inventoryBatchGlobalId = sourceBatch.globalId, quantity = qty, expiryDate = sourceBatch.expiryDate,
+                    sellingPrice = price, commissionPercentage = commPercentage, rescueDurationDays = durationDays,
+                    ownerDeviceId = ownerDeviceId, ownerDeviceModel = deviceModel, ownerUid = actorUid,
+                    branchId = branchId, listedAt = now, status = "Available",
+                    ownerLga = getPharmacyLga(), ownerState = getPharmacyState()
+                ))
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.w("PharmacyViewModel", "Rescue listing failed", e)
             }
         }
     }
