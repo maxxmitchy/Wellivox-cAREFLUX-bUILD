@@ -2,12 +2,13 @@ package com.example.ui
 
 import com.example.data.MedicationSale
 import com.example.data.RescueListing
+import com.example.domain.rescue.RescueMatchingEngine as DomainRescueMatchingEngine
 
 /**
- * Pure matching/routing rules for Rescue Marketplace.
+ * Presentation compatibility facade.
  *
- * Keeping this outside the Composable makes the UI responsible for presentation
- * rather than business decisions, while preserving the existing scoring model.
+ * Rescue matching belongs to the domain layer. This facade keeps existing
+ * Composable/test call sites stable while the migration happens incrementally.
  */
 object RescueMatchingEngine {
 
@@ -19,7 +20,9 @@ object RescueMatchingEngine {
 
     data class MatchResult(
         val score: Int,
-        val tier: RoutingTier
+        val tier: RoutingTier,
+        val reasons: List<DomainRescueMatchingEngine.MatchReason>,
+        val historicalUnitsSold: Int
     )
 
     fun evaluate(
@@ -28,30 +31,23 @@ object RescueMatchingEngine {
         currentState: String,
         medicationSales: List<MedicationSale>
     ): MatchResult {
-        var score = 0
+        val result = DomainRescueMatchingEngine.evaluate(
+            listing,
+            currentLga,
+            currentState,
+            medicationSales
+        )
 
-        if (listing.ownerLga.isBlank() || listing.ownerLga.equals(currentLga, ignoreCase = true)) {
-            score += 40
-        } else if (listing.ownerState.isBlank() || listing.ownerState.equals(currentState, ignoreCase = true)) {
-            score += 15
-        }
-
-        val salesQty = medicationSales
-            .asSequence()
-            .filter { it.productName.equals(listing.productName, ignoreCase = true) }
-            .sumOf { it.quantitySold }
-
-        if (salesQty > 0) {
-            score += 30
-        }
-
-        val tier = when {
-            score >= 60 -> RoutingTier.IMMEDIATE
-            score >= 35 -> RoutingTier.REGIONAL
-            else -> RoutingTier.OPEN_POOL
-        }
-
-        return MatchResult(score = score, tier = tier)
+        return MatchResult(
+            score = result.score,
+            tier = when (result.tier) {
+                DomainRescueMatchingEngine.RoutingTier.IMMEDIATE -> RoutingTier.IMMEDIATE
+                DomainRescueMatchingEngine.RoutingTier.REGIONAL -> RoutingTier.REGIONAL
+                DomainRescueMatchingEngine.RoutingTier.OPEN_POOL -> RoutingTier.OPEN_POOL
+            },
+            reasons = result.reasons,
+            historicalUnitsSold = result.historicalUnitsSold
+        )
     }
 
     fun isVisible(
@@ -60,11 +56,12 @@ object RescueMatchingEngine {
         currentState: String,
         medicationSales: List<MedicationSale>,
         simulatedTimelineHour: Int
-    ): Boolean {
-        return when (evaluate(listing, currentLga, currentState, medicationSales).tier) {
-            RoutingTier.IMMEDIATE -> true
-            RoutingTier.REGIONAL -> simulatedTimelineHour >= 24
-            RoutingTier.OPEN_POOL -> simulatedTimelineHour >= 48
-        }
-    }
+    ): Boolean =
+        DomainRescueMatchingEngine.isVisible(
+            listing,
+            currentLga,
+            currentState,
+            medicationSales,
+            simulatedTimelineHour
+        )
 }
