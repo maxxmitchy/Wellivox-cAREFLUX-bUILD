@@ -77,6 +77,12 @@ object RescueLifecycleRules {
             else -> null
         }
 
+    fun requireValidTransition(fromPersisted: String, toPersisted: String): Boolean {
+        val from = fromPersistedStatus(fromPersisted) ?: return false
+        val to = fromPersistedStatus(toPersisted) ?: return false
+        return canTransition(from, to)
+    }
+
     fun toPersistedStatus(lifecycle: RescueLifecycle): String =
         when (lifecycle) {
             LISTED -> "Available"
