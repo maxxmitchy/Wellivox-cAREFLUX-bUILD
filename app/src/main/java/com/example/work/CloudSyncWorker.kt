@@ -536,6 +536,7 @@ class CloudSyncWorker(
                                 // this terminal because the active user belongs to the
                                 // destination branch.
                                 if (
+                                    completed == 1 &&
                                     inProgressRecord.entityType == "RESCUE_HANDOFF" &&
                                     inProgressRecord.operationType == "RESCUE_HANDOFF_CONFIRM"
                                 ) {
