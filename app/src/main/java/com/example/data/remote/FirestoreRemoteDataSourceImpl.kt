@@ -1149,6 +1149,9 @@ class FirestoreRemoteDataSourceImpl(
                     val currentSourceBatch = transaction.get(sourceBatchRef)
                     val currentDestinationBatch = transaction.get(destinationBatchRef)
 
+                    // The immutable transfer event is the idempotency anchor.
+                    // Later legitimate inventory activity must not make a
+                    // previously committed handoff look uncommitted.
                     val replayState = RescueHandoffReplayState(
                         listingStatus = currentListing.getString("status"),
                         listingTransferId = currentListing.getString("handoffTransferId"),
@@ -1159,22 +1162,35 @@ class FirestoreRemoteDataSourceImpl(
                         destinationBatchTransferId = currentDestinationBatch.getString("rescueHandoffTransferId"),
                         destinationBatchGlobalId = currentDestinationBatch.getString("globalId")
                     )
-                    val replayInventoryIsConsistent =
+                    val replayIdentityIsConsistent =
                         currentListing.exists() &&
                         currentSourceItem.exists() &&
                         currentSourceBatch.exists() &&
                         currentDestinationItem.exists() &&
                         currentDestinationBatch.exists() &&
-                        (currentSourceItem.getLong("stockQuantity") ?: -1L) >= 0L &&
-                        (currentSourceBatch.getLong("stockQuantity") ?: -1L) >= 0L &&
-                        (currentDestinationItem.getLong("stockQuantity") ?: -1L) >= quantity.toLong() &&
+                        currentListing.getString("handoffTransferId") == transferId &&
+                        currentListing.getString("inventoryBatchGlobalId") == sourceBatchGlobalId &&
+                        currentListing.getString("handoffSourceBranchId") == sourceBranchId &&
+                        currentListing.getString("handoffDestinationBranchId") == destinationBranchId &&
+                        currentListing.getString("claimantUid") == claimantUid &&
+                        currentListing.getString("claimantBranchId") == claimantBranchId &&
+                        currentSourceItem.getString("branchId") == sourceBranchId &&
+                        currentSourceItem.getLong("id") == sourceInventoryItemId.toLong() &&
+                        currentSourceItem.getString("rescueHandoffTransferId") == transferId &&
+                        currentSourceBatch.getString("branchId") == sourceBranchId &&
+                        currentSourceBatch.getString("globalId") == sourceBatchGlobalId &&
+                        currentSourceBatch.getString("rescueHandoffTransferId") == transferId &&
+                        currentDestinationItem.getString("branchId") == destinationBranchId &&
+                        currentDestinationItem.getLong("id") == destinationInventoryItemId.toLong() &&
+                        currentDestinationItem.getString("rescueHandoffTransferId") == transferId &&
+                        currentDestinationBatch.getString("branchId") == destinationBranchId &&
                         currentDestinationBatch.getString("globalId") == sourceBatchGlobalId &&
                         currentDestinationBatch.getLong("inventoryItemId") == destinationInventoryItemId.toLong() &&
-                        currentDestinationBatch.getLong("stockQuantity") == quantity.toLong() &&
-                        currentDestinationBatch.getString("status") == "ACTIVE" &&
+                        currentDestinationBatch.getString("rescueHandoffTransferId") == transferId &&
+                        currentDestinationBatch.getString("rescueHandoffListingId") == listingId &&
                         currentDestinationBatch.getString("batchNumber") == currentSourceBatch.getString("batchNumber") &&
                         currentDestinationBatch.getLong("expiryDate") == currentSourceBatch.getLong("expiryDate")
-                    return@runTransaction replayInventoryIsConsistent &&
+                    return@runTransaction replayIdentityIsConsistent &&
                         RescueHandoffReplayRules.isComplete(
                             replayState, transferId, sourceBatchGlobalId
                         )
