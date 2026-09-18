@@ -1025,13 +1025,13 @@ class FirestoreRemoteDataSourceImpl(
                 if (!RescueSettlementRules.canCommit(settlement) ||
                     saleListingId != listingId ||
                     listingBranchId != sourceBranchId ||
-                    saleEventBranchId != claimantBranchId ||
+                    saleEventBranchId != (listing.getString("claimantBranchId") ?: "") ||
                     saleEventClaimantUid.isBlank() ||
-                    claimantUid != saleEventClaimantUid ||
+                    saleEventClaimantUid != (listing.getString("claimantUid") ?: "") ||
                     saleRemainingQuantity < 0L ||
                     ledgerClientTransactionId != saleEventId ||
-                    ledgerBranchId != claimantBranchId ||
-                    ledgerOriginatingUid != claimantUid ||
+                    ledgerBranchId != saleEventBranchId ||
+                    ledgerOriginatingUid != saleEventClaimantUid ||
                     ledgerQuantity != saleQuantity ||
                     ledgerSalePrice != saleRevenue ||
                     ownerUid.isBlank() ||
