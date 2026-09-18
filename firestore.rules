@@ -806,7 +806,13 @@ service cloud.firestore {
           getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.sellingPrice * request.resource.data.quantity &&
         request.resource.data.rescuerShare ==
           request.resource.data.saleRevenue *
-          (getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.commissionPercentage / 100);
+          (getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.commissionPercentage / 100) &&
+        existsAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)) &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.clientTransactionId == saleEventId &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.branchId == request.resource.data.branchId &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.originatingUserUid == request.resource.data.claimantUid &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.quantitySold == request.resource.data.quantity &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.salePrice == request.resource.data.saleRevenue;
       allow update, delete: if false;
     }
 
