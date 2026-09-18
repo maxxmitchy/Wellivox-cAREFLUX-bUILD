@@ -1518,4 +1518,33 @@ class PharmacyRepository(
     suspend fun clearAllData() {
         pharmacyDao.clearAllData()
     }
+    // --- Rescue Custody ---
+    fun observeRescueCustody(branchId: String): Flow<List<RescueCustody>> =
+        pharmacyDao.observeRescueCustody(branchId)
+
+    fun observeActiveRescueCustody(branchId: String): Flow<List<RescueCustody>> =
+        pharmacyDao.observeActiveRescueCustody(branchId)
+
+    suspend fun getRescueCustodyById(id: Int): RescueCustody? =
+        pharmacyDao.getRescueCustodyById(id)
+
+    suspend fun getRescueCustodyByGlobalId(globalId: String): RescueCustody? =
+        pharmacyDao.getRescueCustodyByGlobalId(globalId)
+
+    suspend fun getRescueCustodyByListingId(listingId: String): RescueCustody? =
+        pharmacyDao.getRescueCustodyByListingId(listingId)
+
+    suspend fun getRescueCustodyByBatchGlobalId(batchGlobalId: String): RescueCustody? =
+        pharmacyDao.getRescueCustodyByBatchGlobalId(batchGlobalId)
+
+    suspend fun insertRescueCustody(custody: RescueCustody): Long =
+        pharmacyDao.insertRescueCustody(custody)
+
+    suspend fun updateRescueCustody(custody: RescueCustody) =
+        pharmacyDao.updateRescueCustody(custody)
+
+    suspend fun deleteRescueCustody(custody: RescueCustody) =
+        pharmacyDao.deleteRescueCustody(custody)
+
+
 }
