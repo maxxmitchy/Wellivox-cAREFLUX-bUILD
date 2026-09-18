@@ -82,7 +82,8 @@ data class RescueSaleReplayState(
     val saleEventListingId: String?,
     val saleEventClaimantUid: String?,
     val saleEventBranchId: String?,
-    val saleEventQuantity: Long?
+    val saleEventQuantity: Long?,
+    val saleEventRemainingQuantity: Long?
 )
 
 object RescueSaleReplayRules {
@@ -102,5 +103,6 @@ object RescueSaleReplayRules {
             state.listingClaimantUid == claimantUid &&
             state.listingClaimantBranchId == claimantBranchId &&
             state.listingStatus in setOf("In custody", "Sold") &&
+            state.listingQuantity == state.saleEventRemainingQuantity &&
             (state.listingQuantity ?: -1L) >= 0L
 }
