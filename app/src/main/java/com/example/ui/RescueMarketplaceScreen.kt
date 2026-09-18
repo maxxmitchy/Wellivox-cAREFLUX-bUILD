@@ -1247,7 +1247,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
 
         AlertDialog(
             onDismissRequest = { custodyToSell = null },
-            title = { Text("Log Liquidated Transction", fontWeight = FontWeight.Bold) },
+            title = { Text("Record Rescue Sale", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text("Liquidation Product: ${activeCustody.productName}")
@@ -1315,7 +1315,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Total Revenue: ${formatRescuePrice(rev)}", fontWeight = FontWeight.Bold)
-                            Text("Your Commission: ${formatRescuePrice(resCo)} (${activeListing.commissionPercentage}%)")
+                            Text("Your Commission: ${formatRescuePrice(resCo)} (${activeCustody.rescueCommissionPercentage}%)")
                             Text("Owner Remittance Split: ${formatRescuePrice(ownRe)}")
                         }
                     }
@@ -1336,7 +1336,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 customer = selectedCustomerForRescueSale
                             ) { _, msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
                         } ?: Toast.makeText(context, "Rescue custody is no longer available.", Toast.LENGTH_LONG).show()
-                        Toast.makeText(context, "Liquidated transaction logged!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Rescue sale recorded.", Toast.LENGTH_SHORT).show()
                         listingToSell = null
                     },
                     shape = RoundedCornerShape(8.dp),
