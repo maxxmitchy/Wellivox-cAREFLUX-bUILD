@@ -97,4 +97,46 @@ class RescueHandoffStateTest {
             )
         )
     )
+
+    @Test
+    fun lostResponseSaleReplay_converges_with_matching_event_and_listing() {
+        val state = RescueSaleReplayState(
+            listingExists = true,
+            listingClaimantUid = "claimant",
+            listingClaimantBranchId = "branch-destination",
+            listingStatus = "In custody",
+            listingQuantity = 4L,
+            saleEventExists = true,
+            saleEventListingId = "listing-sale",
+            saleEventClaimantUid = "claimant",
+            saleEventBranchId = "branch-destination",
+            saleEventQuantity = 2L
+        )
+        assertTrue(
+            RescueSaleReplayRules.isComplete(
+                state, "listing-sale", "claimant", "branch-destination", 2
+            )
+        )
+    }
+
+    @Test
+    fun saleReplay_does_not_converge_from_mismatched_event() {
+        val state = RescueSaleReplayState(
+            listingExists = true,
+            listingClaimantUid = "claimant",
+            listingClaimantBranchId = "branch-destination",
+            listingStatus = "In custody",
+            listingQuantity = 4L,
+            saleEventExists = true,
+            saleEventListingId = "different-listing",
+            saleEventClaimantUid = "claimant",
+            saleEventBranchId = "branch-destination",
+            saleEventQuantity = 2L
+        )
+        assertFalse(
+            RescueSaleReplayRules.isComplete(
+                state, "listing-sale", "claimant", "branch-destination", 2
+            )
+        )
+    )
 }
