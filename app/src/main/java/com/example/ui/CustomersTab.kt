@@ -1177,7 +1177,21 @@ fun CustomerCard(
                                     )
                                     Text("SMS Alerts", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealTertiary)
                                 }
-                                Text("WhatsApp/SMS refill reminders", fontSize = 8.sp, color = SlateTextMedium, lineHeight = 10.sp)
+                                Text("SMS refill reminders", fontSize = 8.sp, color = SlateTextMedium, lineHeight = 10.sp)
+                            }
+
+                            // WhatsApp Alerts
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(
+                                        imageVector = if (customer.consentWhatsApp) Icons.Filled.CheckCircle else Icons.Filled.Cancel,
+                                        contentDescription = null,
+                                        tint = if (customer.consentWhatsApp) OKGreen else Color.Red,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text("WhatsApp", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealTertiary)
+                                }
+                                Text("Approved WhatsApp care messages", fontSize = 8.sp, color = SlateTextMedium, lineHeight = 10.sp)
                             }
                             
                             // Multi-node sync
@@ -2368,6 +2382,7 @@ fun EditCustomerDialog(
     // NDPA States
     var consentPrescriptionTracking by remember { mutableStateOf(customer.consentPrescriptionTracking) }
     var consentSmsRefills by remember { mutableStateOf(customer.consentSmsRefills) }
+    var consentWhatsApp by remember { mutableStateOf(customer.consentWhatsApp) }
     var consentCloudSync by remember { mutableStateOf(customer.consentCloudSync) }
     var consentChannel by remember { mutableStateOf(customer.consentChannel) }
 
@@ -2385,6 +2400,7 @@ fun EditCustomerDialog(
                       cityField != customer.city ||
                       consentPrescriptionTracking != customer.consentPrescriptionTracking ||
                       consentSmsRefills != customer.consentSmsRefills ||
+                      consentWhatsApp != customer.consentWhatsApp ||
                       consentCloudSync != customer.consentCloudSync ||
                       consentChannel != customer.consentChannel
 
@@ -2661,16 +2677,32 @@ fun EditCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("WhatsApp & SMS Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
-                                    Text("Permits sending automatic SMS notifications for drug refills and dose reminders.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
+                                    Text("SMS Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("Permits sending SMS notifications for refills and dose reminders.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
                                     checked = consentSmsRefills,
                                     onCheckedChange = { consentSmsRefills = it }
                                 )
                             }
+
+                            // Switch 3: WhatsApp Refill Alerts
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(0.8f)) {
+                                    Text("WhatsApp Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("Permits sending approved WhatsApp refill and care notifications to this number.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
+                                }
+                                Switch(
+                                    checked = consentWhatsApp,
+                                    onCheckedChange = { consentWhatsApp = it }
+                                )
+                            }
                             
-                            // Switch 3: Multi-Branch Cloud Sync
+                            // Switch 4: Multi-Branch Cloud Sync
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2747,6 +2779,7 @@ fun EditCustomerDialog(
                             city = cityField,
                             consentPrescriptionTracking = consentPrescriptionTracking,
                             consentSmsRefills = consentSmsRefills,
+                            consentWhatsApp = consentWhatsApp,
                             consentCloudSync = consentCloudSync,
                             consentChannel = consentChannel,
                             consentLastUpdated = System.currentTimeMillis()
@@ -2762,7 +2795,7 @@ fun EditCustomerDialog(
 @Composable
 fun AddCustomerDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String, String, Int, String, String, String, String, Boolean, Boolean, Boolean, String) -> Unit
+    onConfirm: (String, String, String, String, Int, String, String, String, String, Boolean, Boolean, Boolean, Boolean, String) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -2780,6 +2813,7 @@ fun AddCustomerDialog(
     // NDPA States
     var consentPrescriptionTracking by remember { mutableStateOf(true) }
     var consentSmsRefills by remember { mutableStateOf(false) }
+    var consentWhatsApp by remember { mutableStateOf(false) }
     var consentCloudSync by remember { mutableStateOf(false) }
     var consentChannel by remember { mutableStateOf("Verbal Consent") }
 
@@ -2797,6 +2831,7 @@ fun AddCustomerDialog(
                       cityField.isNotBlank() ||
                       !consentPrescriptionTracking ||
                       consentSmsRefills ||
+                      consentWhatsApp ||
                       consentCloudSync ||
                       consentChannel != "Verbal Consent"
 
@@ -3035,16 +3070,32 @@ fun AddCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("WhatsApp & SMS Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
-                                    Text("Permits sending automatic SMS notifications for drug refills and dose reminders.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
+                                    Text("SMS Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("Permits sending SMS notifications for refills and dose reminders.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
                                     checked = consentSmsRefills,
                                     onCheckedChange = { consentSmsRefills = it }
                                 )
                             }
+
+                            // Switch 3: WhatsApp Refill Alerts
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(0.8f)) {
+                                    Text("WhatsApp Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("Permits sending approved WhatsApp refill and care notifications to this number.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
+                                }
+                                Switch(
+                                    checked = consentWhatsApp,
+                                    onCheckedChange = { consentWhatsApp = it }
+                                )
+                            }
                             
-                            // Switch 3: Multi-Branch Cloud Sync
+                            // Switch 4: Multi-Branch Cloud Sync
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -3110,7 +3161,7 @@ fun AddCustomerDialog(
                     val ageNum = ageStr.toIntOrNull() ?: 0
                     onConfirm(
                         name, phone, email, notes, ageNum, gender, stateField, lgaField, cityField,
-                        consentPrescriptionTracking, consentSmsRefills, consentCloudSync, consentChannel
+                        consentPrescriptionTracking, consentSmsRefills, consentWhatsApp, consentCloudSync, consentChannel
                     )
                 }
             }) { Text("Save Patient", color = CarefluxTheme.colors.onPrimary) }
