@@ -654,7 +654,20 @@ service cloud.firestore {
       allow create: if isAuth() &&
         getBranchId() != null &&
         request.resource.data.branchId == getBranchId() &&
-        request.resource.data.clientTransactionId == saleId;
+        request.resource.data.clientTransactionId == saleId &&
+        (
+          request.resource.data.rescueSale != true ||
+          (
+            request.resource.data.rescueSaleEventId == saleId &&
+            existsAfter(/databases/$(database)/documents/rescue_sale_events/$(saleId)) &&
+            getAfter(/databases/$(database)/documents/rescue_sale_events/$(saleId)).data.listingId == request.resource.data.rescueListingId &&
+            getAfter(/databases/$(database)/documents/rescue_sale_events/$(saleId)).data.claimantUid == request.resource.data.originatingUserUid &&
+            getAfter(/databases/$(database)/documents/rescue_sale_events/$(saleId)).data.branchId == request.resource.data.branchId &&
+            getAfter(/databases/$(database)/documents/rescue_sale_events/$(saleId)).data.quantity == request.resource.data.quantitySold &&
+            getAfter(/databases/$(database)/documents/rescue_sale_events/$(saleId)).data.saleRevenue == request.resource.data.salePrice &&
+            getAfter(/databases/$(database)/documents/rescue_sale_events/$(saleId)).data.listingId != null
+          )
+        );
       // Rescue canonical sales are immutable: their identity/economics are
       // referenced by immutable rescue_sale_events and settlement records.
       // Even admins must not mutate/delete the canonical Rescue ledger after
