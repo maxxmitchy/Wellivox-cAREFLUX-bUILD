@@ -540,7 +540,7 @@ fun BulkTransferTabContent(
                         colors = CardDefaults.cardColors(containerColor = if (isSelected) TealPrimary.copy(alpha = 0.08f) else TealSurface),
                         border = BorderStroke(1.dp, if (isSelected) TealPrimary else SlateBorderLight)
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
+                        Column(modifier = Modifier.padding(16.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(
                                     checked = isSelected,
@@ -736,71 +736,61 @@ fun TransferLedgerContent(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Mode Selector: Double-Entry Ledger vs Audit Trail Logs
-        Row(
+        // Mode + context controls: keep navigation and branch context distinct.
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .background(SlateBackgroundLight, RoundedCornerShape(8.dp))
-                    .padding(2.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (ledgerMode == 0) TealPrimary else Color.Transparent)
-                        .clickable { ledgerMode = 0 }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = ledgerMode == 0,
+                    onClick = { ledgerMode = 0 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
+                    icon = {}
                 ) {
-                    Text(
-                        text = "Double-Entry Ledger",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (ledgerMode == 0) Color.Black else SlateTextMedium
-                    )
+                    Text("Double-Entry Ledger", fontWeight = if (ledgerMode == 0) FontWeight.Bold else FontWeight.Medium)
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (ledgerMode == 1) TealPrimary else Color.Transparent)
-                        .clickable { ledgerMode = 1 }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                SegmentedButton(
+                    selected = ledgerMode == 1,
+                    onClick = { ledgerMode = 1 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
+                    icon = {}
                 ) {
-                    Text(
-                        text = "Audit Logs",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (ledgerMode == 1) Color.Black else SlateTextMedium
-                    )
+                    Text("Audit Logs", fontWeight = if (ledgerMode == 1) FontWeight.Bold else FontWeight.Medium)
                 }
             }
 
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         Icons.Filled.LocationOn,
-                        contentDescription = "Branch",
-                        modifier = Modifier.size(12.dp),
+                        contentDescription = "Current branch",
+                        modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = currentBranchName.ifBlank { "Current Branch" },
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1
-                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("CURRENT BRANCH", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            currentBranchName.ifBlank { "Current Branch" },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -1556,33 +1546,35 @@ fun UniversalCatalogTabContent(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
                         onClick = onOpenCatalogPicker,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
-                        contentPadding = PaddingValues(vertical = 8.dp, horizontal = 10.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black)
                     ) {
-                        Icon(Icons.Filled.LibraryAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.LibraryAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Select from Universal List", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Select from Universal List", fontWeight = FontWeight.Bold)
                     }
 
                     OutlinedButton(
                         onClick = onOpenAddCustomModal,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
+                        shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, TealPrimary),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TealPrimary),
-                        contentPadding = PaddingValues(vertical = 8.dp, horizontal = 10.dp)
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TealPrimary)
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("+ Add Custom Product", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Add Custom Product", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1617,21 +1609,25 @@ fun UniversalCatalogTabContent(
         ) {
             items(categories) { category ->
                 val isSelected = category == selectedCategory
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (isSelected) TealPrimary else SlateBackgroundLight)
-                        .border(0.5.dp, if (isSelected) TealPrimary else SlateBorderLight, RoundedCornerShape(16.dp))
-                        .clickable { selectedCategory = category }
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = category,
-                        fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) Color.Black else SlateTextMedium
-                    )
-                }
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { selectedCategory = category },
+                    label = {
+                        Text(
+                            text = category,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = TealPrimary,
+                        selectedLabelColor = Color.Black,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        labelColor = SlateTextMedium
+                    ),
+                    modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+                )
             }
         }
 
