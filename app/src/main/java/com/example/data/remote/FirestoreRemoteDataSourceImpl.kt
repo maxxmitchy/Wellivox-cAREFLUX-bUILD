@@ -923,13 +923,13 @@ class FirestoreRemoteDataSourceImpl(
                 "managerEmail" to email,
                 "createdAt" to System.currentTimeMillis(),
                 "isActive" to true,
-                "aiContentEnabled" to false,
-                "carefluxAiEnabled" to false,
-                "clinicalEnabled" to false,
-                "messagingEnabled" to false,
-                "triageEnabled" to false,
-                "marketplaceEnabled" to false,
-                "procurementEnabled" to false
+                "aiContentEnabled" to true,
+                "carefluxAiEnabled" to true,
+                "clinicalEnabled" to true,
+                "messagingEnabled" to true,
+                "triageEnabled" to true,
+                "marketplaceEnabled" to true,
+                "procurementEnabled" to true
             )
 
             val pharmacistDoc = firestore.collection("registered_pharmacists").document(uid).get().await()

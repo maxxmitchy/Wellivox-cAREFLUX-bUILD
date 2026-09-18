@@ -50,7 +50,7 @@ class BranchSecurityAndSequencingTest {
         assertTrue(content.contains("isSystemAdmin"))
         assertTrue(content.contains("isBranchCreator"))
         assertTrue(content.contains("isBranchManager"))
-        assertTrue(content.contains("maduemeziachinedu6@gmail.com"))
+        assertFalse(content.contains("maduemeziachinedu6@gmail.com"))
         assertTrue(content.contains("allow list: if false;"))
         assertTrue(content.contains("'Cashier'"))
         assertTrue(content.contains("resource.data.role != 'Branch Manager'"))

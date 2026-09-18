@@ -116,6 +116,7 @@ class Phase27_NodeStatusSecurityTest {
 
         val viewModel = PharmacyViewModel(app)
         viewModel.setCurrentPharmacistRole("SuperAdmin")
+        viewModel.setIsCurrentUserSystemAdmin(true)
 
         var callbackSuccess: Boolean? = null
         var callbackMessage: String? = null
@@ -150,13 +151,14 @@ class Phase27_NodeStatusSecurityTest {
         AuthRepository.setTestCurrentUser(
             AuthUser(
                 uid = "admin_uid_777",
-                email = "maduemeziachinedu6@gmail.com",
+                email = "system.admin.ops@careflux.internal",
                 displayName = "",
                 isEmailVerified = true
             )
         )
 
         val viewModel = PharmacyViewModel(app)
+        viewModel.setIsCurrentUserSystemAdmin(true)
 
         var callbackSuccess: Boolean? = null
         var callbackMessage: String? = null
@@ -177,7 +179,7 @@ class Phase27_NodeStatusSecurityTest {
         val auditLogs = dao.getAllAdminAuditLogs().first()
         assertEquals(1, auditLogs.size)
         val log = auditLogs.first()
-        assertEquals("maduemeziachinedu6@gmail.com", log.adminName)
+        assertEquals("system.admin.ops@careflux.internal", log.adminName)
         assertEquals("REACTIVATE_NODE", log.actionPerformed)
         assertEquals("node_test_3", log.affectedNodeId)
     }
@@ -230,6 +232,7 @@ class Phase27_NodeStatusSecurityTest {
 
         val viewModel = PharmacyViewModel(app)
         viewModel.setCurrentPharmacistRole("SuperAdmin")
+        viewModel.setIsCurrentUserSystemAdmin(true)
 
         var callbackSuccess: Boolean? = null
         var callbackMessage: String? = null
@@ -304,6 +307,7 @@ class Phase27_NodeStatusSecurityTest {
 
         val viewModel = PharmacyViewModel(app)
         viewModel.setCurrentPharmacistRole("SuperAdmin")
+        viewModel.setIsCurrentUserSystemAdmin(true)
 
         var callbackSuccess: Boolean? = null
         var callbackMessage: String? = null
@@ -366,5 +370,96 @@ class Phase27_NodeStatusSecurityTest {
 
         assertEquals(false, callbackSuccess)
         assertTrue(callbackMessage?.contains("Unauthorized", ignoreCase = true) == true)
+    }
+
+    @Test
+    fun testLegacyEmailAloneCannotObtainSystemAdminAuthorization() = runBlocking {
+        // User with the legacy email but without authoritative isSystemAdmin profile flag
+        AuthRepository.setTestCurrentUser(
+            AuthUser(
+                uid = "legacy_email_user_1",
+                email = "maduemeziachinedu6@gmail.com",
+                displayName = "Legacy Email User",
+                isEmailVerified = true
+            )
+        )
+
+        val viewModel = PharmacyViewModel(app)
+        viewModel.setCurrentPharmacistRole("Pharmacist")
+        viewModel.setIsCurrentUserSystemAdmin(false)
+
+        assertFalse("Legacy email alone must not grant system admin access", viewModel.isCurrentUserSystemAdmin())
+
+        var callbackSuccess: Boolean? = null
+        var callbackMessage: String? = null
+        viewModel.updateNodeStatus("node_test_legacy_email", "SUSPEND", "Testing legacy email rejection") { success, msg ->
+            callbackSuccess = success
+            callbackMessage = msg
+        }
+
+        for (i in 0 until 10) {
+            ShadowLooper.idleMainLooper()
+            delay(50)
+            if (callbackSuccess != null) break
+        }
+
+        assertEquals(false, callbackSuccess)
+        assertTrue(callbackMessage?.contains("Unauthorized", ignoreCase = true) == true)
+    }
+
+    @Test
+    fun testIsSystemAdminTrueRemainsAuthorized() = runBlocking {
+        AuthRepository.setTestCurrentUser(
+            AuthUser(
+                uid = "authoritative_admin_42",
+                email = "system.admin@careflux.org",
+                displayName = "Verified Admin",
+                isEmailVerified = true
+            )
+        )
+
+        val viewModel = PharmacyViewModel(app)
+        viewModel.setIsCurrentUserSystemAdmin(true)
+
+        assertTrue("User with isSystemAdmin == true must be recognized as System Admin", viewModel.isCurrentUserSystemAdmin())
+        assertTrue("User with isSystemAdmin == true must also be recognized by isCurrentUserAdmin()", viewModel.isCurrentUserAdmin())
+    }
+
+    @Test
+    fun testBranchManagerDoesNotAutomaticallyBecomeSystemAdmin() = runBlocking {
+        AuthRepository.setTestCurrentUser(
+            AuthUser(
+                uid = "manager_user_99",
+                email = "manager.ikeja@careflux.org",
+                displayName = "Ikeja Manager",
+                isEmailVerified = true
+            )
+        )
+
+        val viewModel = PharmacyViewModel(app)
+        viewModel.setCurrentPharmacistRole("Branch Manager")
+        viewModel.setIsCurrentUserSystemAdmin(false)
+
+        assertFalse("Branch Manager must not automatically become System Admin", viewModel.isCurrentUserSystemAdmin())
+        assertTrue("Branch Manager must be recognized by isCurrentUserAdmin()", viewModel.isCurrentUserAdmin())
+    }
+
+    @Test
+    fun testOrdinaryStaffRemainUnauthorized() = runBlocking {
+        AuthRepository.setTestCurrentUser(
+            AuthUser(
+                uid = "cashier_user_77",
+                email = "cashier.01@careflux.org",
+                displayName = "Junior Cashier",
+                isEmailVerified = true
+            )
+        )
+
+        val viewModel = PharmacyViewModel(app)
+        viewModel.setCurrentPharmacistRole("Cashier")
+        viewModel.setIsCurrentUserSystemAdmin(false)
+
+        assertFalse("Cashier must not be System Admin", viewModel.isCurrentUserSystemAdmin())
+        assertFalse("Cashier must not be Branch Admin", viewModel.isCurrentUserAdmin())
     }
 }

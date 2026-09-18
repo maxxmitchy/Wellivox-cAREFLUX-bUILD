@@ -460,6 +460,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private val _isSystemAdmin = kotlinx.coroutines.flow.MutableStateFlow<Boolean>(prefs.getBoolean("cached_is_system_admin", false))
+    val isSystemAdmin: StateFlow<Boolean> = _isSystemAdmin.asStateFlow()
+
     private val _currentPharmacistRole = kotlinx.coroutines.flow.MutableStateFlow<String?>(prefs.getString("cached_role", "Pharmacist"))
     val currentPharmacistRole: StateFlow<String?> = _currentPharmacistRole.asStateFlow()
 
@@ -728,6 +731,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             _currentPharmacistRole.value = null
             _currentPharmacistName.value = null
             _currentPharmacistPhone.value = null
+            _isSystemAdmin.value = false
             _authorizedBranches.value = emptyList()
             _branchStaffList.value = emptyList()
             activeSyncBranchId = null
@@ -739,6 +743,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 .remove("cached_role")
                 .remove("cached_name")
                 .remove("cached_phone")
+                .remove("cached_is_system_admin")
                 .remove("cached_pharmacist_name")
                 .remove("cached_user_name")
                 .apply()
@@ -758,14 +763,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun isCurrentUserAdmin(): Boolean {
-        val role = _currentPharmacistRole.value?.lowercase() ?: ""
-        return role == "admin" || role == "superadmin" || role == "systemadmin" || role == "system administrator" || role == "branch manager" || role == "manager" || role.contains("manager")
+        val role = _currentPharmacistRole.value?.lowercase()?.trim() ?: ""
+        return isCurrentUserSystemAdmin() || role == "branch manager" || role == "manager" || role.contains("manager")
     }
 
     fun isCurrentUserSystemAdmin(): Boolean {
-        val email = authRepository.getCurrentUser()?.email?.lowercase()?.trim() ?: ""
-        val role = _currentPharmacistRole.value?.lowercase()?.trim() ?: ""
-        return email == "maduemeziachinedu6@gmail.com" || role == "admin" || role == "superadmin" || role == "systemadmin" || role == "system administrator"
+        return _isSystemAdmin.value
+    }
+
+    fun setIsCurrentUserSystemAdmin(isSystemAdmin: Boolean) {
+        _isSystemAdmin.value = isSystemAdmin
+        prefs.edit().putBoolean("cached_is_system_admin", isSystemAdmin).apply()
     }
 
     // --- Cooperative Location Preferences & Matching Engine ---
@@ -8207,6 +8215,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         val role = snapshot["role"] as? String ?: "Pharmacist"
                         val isApproved = snapshot["isApproved"] as? Boolean ?: true
                         val isSuspended = snapshot["isSuspended"] as? Boolean ?: false
+                        val isSysAdmin = snapshot["isSystemAdmin"] as? Boolean ?: false
+                        _isSystemAdmin.value = isSysAdmin
                         val effectiveActive = isApproved && !isSuspended
                         val displayName = snapshot["displayName"] as? String ?: user.displayName ?: "Staff Pharmacist"
                         val phoneNumber = snapshot["phoneNumber"] as? String ?: "+2348000000000"
@@ -8321,6 +8331,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         _isProfileLoading.value = false
 
                         prefs.edit()
+                            .putBoolean("cached_is_system_admin", isSysAdmin)
                             .putString("cached_uid", user.uid)
                             .putString("cached_branch_id", finalBranchId)
                             .putString("cached_branch_name", finalBranchName)
@@ -8353,6 +8364,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             val existingRes = repository.getRemoteDocumentsWhereEquals("registered_pharmacists", "email", userEmail)
                             val existingDoc = existingRes.getOrNull()?.firstOrNull()
                             val existingRole = existingDoc?.get("role") as? String ?: "Pharmacist"
+                            val existingSysAdmin = existingDoc?.get("isSystemAdmin") as? Boolean ?: false
+                            _isSystemAdmin.value = existingSysAdmin
+                            prefs.edit().putBoolean("cached_is_system_admin", existingSysAdmin).apply()
                             val existingBranchId = existingDoc?.get("branchId") as? String ?: ""
                             val existingBranchName = existingDoc?.get("branchName") as? String ?: ""
                             val existingApproved = existingDoc?.get("isApproved") as? Boolean ?: true

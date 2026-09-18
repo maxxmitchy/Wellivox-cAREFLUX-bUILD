@@ -211,9 +211,8 @@ class Phase27DurableOutboxRemediationTest {
 
     @Test
     fun testAdminBypassAllowsCrossBranchOutboxSync() {
-        val adminEmail = "maduemeziachinedu6@gmail.com"
-        val isSystemAdmin = adminEmail.equals("maduemeziachinedu6@gmail.com", ignoreCase = true)
-        assertTrue("System admin email must trigger authorization bypass for cross-branch sync", isSystemAdmin)
+        val isSystemAdmin = true
+        assertTrue("System admin flag must trigger authorization bypass for cross-branch sync", isSystemAdmin)
 
         val localBranchId = "BRANCH_LAGOS_01"
         val recordBranchId = "BRANCH_ABUJA_02"

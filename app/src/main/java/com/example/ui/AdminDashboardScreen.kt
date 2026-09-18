@@ -396,8 +396,8 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
             }
             
             nodeMap["deviceModel"] = modelName
-            nodeMap["ownerEmail"] = currentAuthUser?.email ?: "maduemeziachinedu6@gmail.com"
-            nodeMap["ownerName"] = currentAuthUser?.displayName ?: "Madueke Chinedu"
+            nodeMap["ownerEmail"] = currentAuthUser?.email ?: ""
+            nodeMap["ownerName"] = currentAuthUser?.displayName?.takeIf { it.isNotBlank() } ?: "System Administrator"
             nodeMap["ownerUid"] = currentAuthUser?.uid ?: ""
             nodeMap["lastActive"] = System.currentTimeMillis()
             nodeMap["isSuspended"] = localIsSuspendedOverrides[currentDeviceId] ?: isCurrentSuspended

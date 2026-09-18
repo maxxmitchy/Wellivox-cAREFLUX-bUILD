@@ -35,17 +35,9 @@ service cloud.firestore {
 
     function isAdmin() {
       return isAuth() &&
-        (
-          (
-            'email' in request.auth.token &&
-            request.auth.token.email == 'maduemeziachinedu6@gmail.com'
-          ) ||
-          (
-            userExists() &&
-            ('isSystemAdmin' in getProfile()) &&
-            getProfile().isSystemAdmin == true
-          )
-        );
+        userExists() &&
+        ('isSystemAdmin' in getProfile()) &&
+        getProfile().isSystemAdmin == true;
     }
 
     function isManager() {

@@ -179,17 +179,17 @@ class MainActivity : ComponentActivity() {
                 }
                 
                 val currentRole by viewModel.currentPharmacistRole.collectAsStateWithLifecycle()
+                val isSystemAdmin by viewModel.isSystemAdmin.collectAsStateWithLifecycle()
                 
-                val isUserAdmin = remember(currentUser, currentRole) {
-                    val email = currentUser?.email?.lowercase() ?: ""
-                    email == "maduemeziachinedu6@gmail.com" || currentRole == "Admin" || currentRole == "Branch Manager"
+                val isUserAdmin = remember(isSystemAdmin, currentRole) {
+                    isSystemAdmin || currentRole == "Branch Manager" || currentRole == "Admin"
                 }
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = MaterialTheme.colorScheme.background
                 ) { innerPadding ->
-                    if (isSuspended && !isUserAdmin) {
+                    if (isSuspended && !isSystemAdmin) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -403,13 +403,10 @@ fun PharmacyRootScreen(
     }
 
     val currentRole by viewModel.currentPharmacistRole.collectAsStateWithLifecycle()
+    val isSystemAdmin by viewModel.isSystemAdmin.collectAsStateWithLifecycle()
 
-    val isSystemAdmin = remember(currentUser, currentRole) {
-        viewModel.isCurrentUserSystemAdmin()
-    }
-
-    val isUserAdmin = remember(currentUser, currentRole) {
-        viewModel.isCurrentUserAdmin()
+    val isUserAdmin = remember(isSystemAdmin, currentRole) {
+        isSystemAdmin || currentRole == "Branch Manager" || currentRole == "Admin"
     }
 
     val mappedInitialTab = when {
@@ -426,7 +423,7 @@ fun PharmacyRootScreen(
         initialTab == "procurement" -> "procurement"
         initialTab == "rescue_marketplace" -> "rescue_marketplace"
         initialTab in listOf("volumes", "analytics", "receipts") -> "analytics"
-        initialTab == "admin_dashboard" -> if (viewModel.isCurrentUserSystemAdmin()) "admin_dashboard" else "home"
+        initialTab == "admin_dashboard" -> if (isSystemAdmin) "admin_dashboard" else "home"
         else -> "home"
     }
     var activeTab by remember { mutableStateOf(mappedInitialTab) } // home, inventory, cart, customers, operations, branch_team, etc.
@@ -450,7 +447,7 @@ fun PharmacyRootScreen(
                 initialTab == "procurement" -> "procurement"
                 initialTab == "rescue_marketplace" -> "rescue_marketplace"
                 initialTab in listOf("volumes", "analytics", "receipts") -> "analytics"
-                initialTab == "admin_dashboard" -> if (viewModel.isCurrentUserSystemAdmin()) "admin_dashboard" else "home"
+                initialTab == "admin_dashboard" -> if (isSystemAdmin) "admin_dashboard" else "home"
                 else -> "home"
             }
         }
@@ -562,7 +559,7 @@ fun PharmacyRootScreen(
     val productsCsvFilePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
     ) { uri: android.net.Uri? ->
-        if (viewModel.currentPharmacistRole.value != "Branch Manager" && !isUserAdmin) {
+        if (viewModel.currentPharmacistRole.value != "Branch Manager" && !isSystemAdmin) {
             Toast.makeText(context, "Access Denied: Only the Branch Manager can perform data imports.", Toast.LENGTH_LONG).show()
             return@rememberLauncherForActivityResult
         }
@@ -574,7 +571,7 @@ fun PharmacyRootScreen(
     val customersCsvFilePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
     ) { uri: android.net.Uri? ->
-        if (viewModel.currentPharmacistRole.value != "Branch Manager" && !isUserAdmin) {
+        if (viewModel.currentPharmacistRole.value != "Branch Manager" && !isSystemAdmin) {
             Toast.makeText(context, "Access Denied: Only the Branch Manager can perform data imports.", Toast.LENGTH_LONG).show()
             return@rememberLauncherForActivityResult
         }
@@ -586,7 +583,7 @@ fun PharmacyRootScreen(
     val medicationsCsvFilePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
     ) { uri: android.net.Uri? ->
-        if (viewModel.currentPharmacistRole.value != "Branch Manager" && !isUserAdmin) {
+        if (viewModel.currentPharmacistRole.value != "Branch Manager" && !isSystemAdmin) {
             Toast.makeText(context, "Access Denied: Only the Branch Manager can perform data imports.", Toast.LENGTH_LONG).show()
             return@rememberLauncherForActivityResult
         }
@@ -935,7 +932,7 @@ fun PharmacyRootScreen(
                             HorizontalDivider()
                             Spacer(modifier = Modifier.height(14.dp))
 
-                            if (isUserAdmin) {
+                            if (isSystemAdmin) {
                                 Text("Gemini API Key", style = MaterialTheme.typography.labelMedium)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 OutlinedTextField(
@@ -1171,7 +1168,7 @@ fun PharmacyRootScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (isUserAdmin) {
+                            if (isSystemAdmin) {
                                 Spacer(modifier = Modifier.height(16.dp))
                                 HorizontalDivider()
                                 Spacer(modifier = Modifier.height(12.dp))
