@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
+private const val RESCUE_MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
+
 class FirestoreRemoteDataSourceImpl(
     private val customFirestore: FirebaseFirestore? = null,
     private val customAuth: FirebaseAuth? = null
@@ -684,7 +686,7 @@ class FirestoreRemoteDataSourceImpl(
                 val listingExpired = expiryDate <= now ||
                     quantity <= 0L ||
                     durationDays <= 0L ||
-                    (listedAt > 0L && now >= listedAt + durationDays * MILLIS_PER_DAY)
+                    (listedAt > 0L && now >= listedAt + durationDays * RESCUE_MILLIS_PER_DAY)
 
                 if (
                     currentStatus != "Available" ||
@@ -711,10 +713,6 @@ class FirestoreRemoteDataSourceImpl(
         } catch (e: Exception) {
             Result.failure(e)
         }
-    }
-
-    private companion object {
-        const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
     }
 
     override suspend fun recordRescueSale(
