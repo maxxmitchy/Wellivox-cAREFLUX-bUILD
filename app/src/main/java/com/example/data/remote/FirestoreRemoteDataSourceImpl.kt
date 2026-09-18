@@ -737,7 +737,16 @@ class FirestoreRemoteDataSourceImpl(
             val success = firestore.runTransaction { transaction ->
                 val saleSnapshot = transaction.get(saleRef)
                 if (saleSnapshot.exists()) {
-                    return@runTransaction true
+                    val existingListingId = saleSnapshot.getString("listingId") ?: ""
+                    val existingClaimantUid = saleSnapshot.getString("claimantUid") ?: ""
+                    val existingBranchId = saleSnapshot.getString("branchId") ?: ""
+                    val existingQuantity = saleSnapshot.getLong("quantity") ?: 0L
+                    return@runTransaction (
+                        existingListingId == listingId &&
+                        existingClaimantUid == claimantUid &&
+                        existingBranchId == claimantBranchId &&
+                        existingQuantity == quantity.toLong()
+                    )
                 }
 
                 val listingSnapshot = transaction.get(listingRef)
@@ -821,7 +830,20 @@ class FirestoreRemoteDataSourceImpl(
             val now = System.currentTimeMillis()
             val success = firestore.runTransaction { transaction ->
                 val existingEvent = transaction.get(eventRef)
-                if (existingEvent.exists()) return@runTransaction true
+                if (existingEvent.exists()) {
+                    val existingListingId = existingEvent.getString("listingId") ?: ""
+                    val existingClaimantUid = existingEvent.getString("claimantUid") ?: ""
+                    val existingDestinationBranchId = existingEvent.getString("destinationBranchId") ?: ""
+                    val existingSourceBatchGlobalId = existingEvent.getString("sourceBatchGlobalId") ?: ""
+                    val existingQuantity = existingEvent.getLong("quantity") ?: 0L
+                    return@runTransaction (
+                        existingListingId == listingId &&
+                        existingClaimantUid == claimantUid &&
+                        existingDestinationBranchId == destinationBranchId &&
+                        existingSourceBatchGlobalId == sourceBatchGlobalId &&
+                        existingQuantity == quantity.toLong()
+                    )
+                }
                 val listing = transaction.get(listingRef)
                 if (!listing.exists()) return@runTransaction false
                 val status = listing.getString("status") ?: "Unavailable"
