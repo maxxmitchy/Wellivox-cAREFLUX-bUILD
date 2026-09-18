@@ -191,27 +191,11 @@ class RescueHandoffCoordinator(
             custody = custody,
             sourceLedger = sourceLedger,
             recipientLedger = recipientLedger,
-            sourceOutbox = SyncOutboxRecord(
-                branchId = recipientBranchId,
-                entityType = "RESCUE_HANDOFF",
-                entityId = listing.firestoreId,
-                operationType = "RESCUE_HANDOFF_LOCAL_MARKER",
-                payloadJson = handoffConfirmationPayload,
-                status = "SYNCED",
-                originatingUserUid = actorUid,
-                clientTransactionId = "$transferId:LOCAL"
-            ),
-            recipientOutbox = SyncOutboxRecord(
-                branchId = recipientBranchId,
-                entityType = "RESCUE_HANDOFF",
-                entityId = listing.firestoreId,
-                operationType = "RESCUE_HANDOFF_LOCAL_MARKER",
-                payloadJson = handoffConfirmationPayload,
-                status = "SYNCED",
-                originatingUserUid = actorUid,
-                clientTransactionId = "$transferId:LOCAL_DEST"
-            ),
-            handoffConfirmationOutbox = handoffConfirmationOutbox
+            sourceOutbox = null,
+            recipientOutbox = null,
+            handoffConfirmationOutbox = handoffConfirmationOutbox,
+            sourceBatchOutbox = null,
+            recipientBatchOutbox = null
         )
 
         return Result.Received(custodyResult, transferId)
