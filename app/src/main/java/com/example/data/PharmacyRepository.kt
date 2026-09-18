@@ -1595,9 +1595,10 @@ class PharmacyRepository(
         item: InventoryItem,
         updatedItem: InventoryItem,
         sale: MedicationSale,
-        outbox: com.example.data.sync.SyncOutboxRecord
+        outbox: com.example.data.sync.SyncOutboxRecord,
+        rescueConfirmationOutbox: com.example.data.sync.SyncOutboxRecord? = null
     ) = pharmacyDao.recordRescueCustodySaleTransaction(
-        custody, updatedCustody, batch, updatedBatch, item, updatedItem, sale, outbox
+        custody, updatedCustody, batch, updatedBatch, item, updatedItem, sale, outbox, rescueConfirmationOutbox
     )
 
 
