@@ -126,7 +126,18 @@ def select_suites(changed_files: List[str]) -> Set[str]:
     selected: Set[str] = set()
     for file_path in application_files:
         file_matched = False
+
+        # Rescue Marketplace owns its focused validation surface, including
+        # RescueMarketplaceScreen.kt. Do not double-route it into the generic
+        # UI suite merely because it lives under the ui package.
+        if match_any(file_path, PATTERNS["RESCUE_MARKETPLACE"]):
+            selected.update(DOMAIN_SUITES["RESCUE_MARKETPLACE"])
+            file_matched = True
+            continue
+
         for domain, patterns in PATTERNS.items():
+            if domain == "RESCUE_MARKETPLACE":
+                continue
             if match_any(file_path, patterns):
                 selected.update(DOMAIN_SUITES[domain])
                 file_matched = True
