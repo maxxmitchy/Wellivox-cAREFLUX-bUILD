@@ -7550,14 +7550,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val result = RescueHandoffCoordinator(repository).receive(listing, actorUid, branchId)
                 when (result) {
                     is RescueHandoffCoordinator.Result.Received -> {
-                        val remote = repository.recordRescueHandoff(
-                            listing.firestoreId,
-                            result.transferId,
-                            actorUid,
-                            branchId,
-                            listing.inventoryBatchGlobalId,
-                            branchId,
-                            listing.quantity
+                        val remote = repository.recordRescueHandoffAtomic(
+                            listingId = listing.firestoreId,
+                            transferId = result.transferId,
+                            claimantUid = actorUid,
+                            claimantBranchId = branchId,
+                            sourceBranchId = listing.branchId,
+                            sourceInventoryItemId = listing.inventoryItemId,
+                            sourceBatchGlobalId = listing.inventoryBatchGlobalId,
+                            destinationBranchId = branchId,
+                            destinationInventoryItemId = result.custody.inventoryItemId,
+                            quantity = listing.quantity
                         )
                         if (remote.isSuccess && remote.getOrNull() == true) {
                             repository.pharmacyDao.getOutboxRecordByClientTxId(result.transferId)?.let { outbox ->
@@ -7579,14 +7582,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     }
                     is RescueHandoffCoordinator.Result.AlreadyReceived -> {
                         val custody = result.custody
-                        val remote = repository.recordRescueHandoff(
-                            listing.firestoreId,
-                            custody.clientTransactionId,
-                            actorUid,
-                            branchId,
-                            custody.inventoryBatchGlobalId,
-                            branchId,
-                            custody.quantityReceived
+                        val remote = repository.recordRescueHandoffAtomic(
+                            listingId = listing.firestoreId,
+                            transferId = custody.clientTransactionId,
+                            claimantUid = actorUid,
+                            claimantBranchId = branchId,
+                            sourceBranchId = custody.sourceBranchId,
+                            sourceInventoryItemId = listing.inventoryItemId,
+                            sourceBatchGlobalId = custody.inventoryBatchGlobalId,
+                            destinationBranchId = branchId,
+                            destinationInventoryItemId = custody.inventoryItemId,
+                            quantity = custody.quantityReceived
                         )
                         if (remote.isSuccess && remote.getOrNull() == true) {
                             repository.pharmacyDao.getOutboxRecordByClientTxId(custody.clientTransactionId)?.let { outbox ->
