@@ -741,6 +741,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
         val MIGRATION_55_56 = object : Migration(55, 56) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE `rescue_custody` ADD COLUMN `rescueSaleUnitPrice` REAL NOT NULL DEFAULT 0.0")
+                database.execSQL("ALTER TABLE `rescue_custody` ADD COLUMN `rescueCommissionPercentage` REAL NOT NULL DEFAULT 0.0")
             }
         }
 
