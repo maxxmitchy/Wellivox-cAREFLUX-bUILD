@@ -993,8 +993,22 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.rescueHandoffTransferId == request.resource.data.transferId &&
         getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_' + request.resource.data.destinationInventoryItemId)).data.rescueHandoffTransferId == request.resource.data.transferId &&
         getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.rescueHandoffTransferId == request.resource.data.transferId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_' + request.resource.data.sourceInventoryItemId)).data.stockQuantity ==
+          get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_' + request.resource.data.sourceInventoryItemId)).data.stockQuantity - request.resource.data.quantity &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.stockQuantity ==
+          get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.stockQuantity - request.resource.data.quantity &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.status ==
+          (get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.stockQuantity - request.resource.data.quantity == 0 ? 'DEPLETED' : get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.status) &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_' + request.resource.data.destinationInventoryItemId)).data.stockQuantity ==
+          get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_' + request.resource.data.destinationInventoryItemId)).data.stockQuantity + request.resource.data.quantity &&
         getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.stockQuantity == request.resource.data.quantity &&
-        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.globalId == request.resource.data.sourceBatchGlobalId;
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.globalId == request.resource.data.sourceBatchGlobalId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.inventoryItemId == request.resource.data.destinationInventoryItemId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.batchNumber ==
+          get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.batchNumber &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.expiryDate ==
+          get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.expiryDate &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.status == 'ACTIVE';
       allow update, delete: if false;
     }
 
