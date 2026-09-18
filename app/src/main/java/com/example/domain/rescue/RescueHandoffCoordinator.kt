@@ -163,8 +163,17 @@ class RescueHandoffCoordinator(
             .filter { it.status == BatchStatus.ACTIVE }
             .sumOf { it.stockQuantity } + listing.quantity
         require(sourcePostStock >= 0) { "Source post-handoff stock would be negative" }
-        val sourcePayload = inventoryPayload(sourceItem.copy(stockQuantity = sourcePostStock), listing.branchId)
+        val sourcePayload = inventoryPayload(sourceItem.copy(stockQuantity = sourcePostStock), listing.branchId, transferId, listing.firestoreId, sourceBatch.globalId)
         val recipientPayload = inventoryPayload(recipientItem.copy(stockQuantity = recipientPostStock), recipientBranchId)
+        val handoffConfirmationPayload = JSONObject().apply {
+            put("listingId", listing.firestoreId)
+            put("transferId", transferId)
+            put("claimantUid", actorUid)
+            put("claimantBranchId", recipientBranchId)
+            put("sourceBatchGlobalId", sourceBatch.globalId)
+            put("destinationBranchId", recipientBranchId)
+            put("quantity", listing.quantity)
+        }.toString()
 
         val sourceOutbox = SyncOutboxRecord(
             branchId = listing.branchId,
@@ -174,6 +183,15 @@ class RescueHandoffCoordinator(
             payloadJson = sourcePayload,
             originatingUserUid = actorUid,
             clientTransactionId = "$transferId:SOURCE"
+        )
+        val handoffConfirmationOutbox = SyncOutboxRecord(
+            branchId = recipientBranchId,
+            entityType = "RESCUE_HANDOFF",
+            entityId = listing.firestoreId,
+            operationType = "RESCUE_HANDOFF_CONFIRM",
+            payloadJson = handoffConfirmationPayload,
+            originatingUserUid = actorUid,
+            clientTransactionId = transferId
         )
         val recipientOutbox = SyncOutboxRecord(
             branchId = recipientBranchId,
@@ -195,13 +213,14 @@ class RescueHandoffCoordinator(
             sourceLedger = sourceLedger,
             recipientLedger = recipientLedger,
             sourceOutbox = sourceOutbox,
-            recipientOutbox = recipientOutbox
+            recipientOutbox = recipientOutbox,
+            handoffConfirmationOutbox = handoffConfirmationOutbox
         )
 
         return Result.Received(custodyResult, transferId)
     }
 
-    private fun inventoryPayload(item: InventoryItem, branchId: String): String =
+    private fun inventoryPayload(item: InventoryItem, branchId: String, rescueTransferId: String? = null, rescueListingId: String? = null, rescueSourceBatchGlobalId: String? = null): String =
         JSONObject().apply {
             put("id", item.id)
             put("globalId", item.globalId)
@@ -223,5 +242,8 @@ class RescueHandoffCoordinator(
             put("branchId", branchId)
             put("originatingUserUid", item.originatingUserUid)
             put("imageUri", item.imageUri ?: "")
+            rescueTransferId?.let { put("rescueHandoffTransferId", it) }
+            rescueListingId?.let { put("rescueHandoffListingId", it) }
+            rescueSourceBatchGlobalId?.let { put("rescueHandoffSourceBatchGlobalId", it) }
         }.toString()
 }
