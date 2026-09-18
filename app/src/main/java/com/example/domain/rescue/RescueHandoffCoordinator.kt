@@ -175,6 +175,38 @@ class RescueHandoffCoordinator(
             put("quantity", listing.quantity)
         }.toString()
 
+        val sourceBatchOutbox = SyncOutboxRecord(
+            branchId = listing.branchId,
+            entityType = "INVENTORY_BATCH",
+            entityId = sourceBatch.globalId,
+            operationType = "UPSERT",
+            payloadJson = batchPayload(
+                sourceBatch.copy(
+                    stockQuantity = sourceBatch.stockQuantity - listing.quantity,
+                    status = if (sourceBatch.stockQuantity - listing.quantity == 0) BatchStatus.DEPLETED else sourceBatch.status,
+                    version = sourceBatch.version + 1L
+                ),
+                listing.branchId,
+                transferId,
+                listing.firestoreId,
+                sourceBatch.globalId
+            ),
+            originatingUserUid = actorUid,
+            clientTransactionId = "$transferId:SOURCE_BATCH"
+        )
+        val recipientBatchOutbox = SyncOutboxRecord(
+            branchId = recipientBranchId,
+            entityType = "INVENTORY_BATCH",
+            entityId = sourceBatch.globalId,
+            operationType = "UPSERT",
+            payloadJson = batchPayload(
+                recipientBatch.copy(id = 0, stockQuantity = listing.quantity, version = 1L),
+                recipientBranchId
+            ),
+            originatingUserUid = actorUid,
+            clientTransactionId = "$transferId:DESTINATION_BATCH"
+        )
+
         val sourceOutbox = SyncOutboxRecord(
             branchId = listing.branchId,
             entityType = "INVENTORY",
@@ -214,7 +246,9 @@ class RescueHandoffCoordinator(
             recipientLedger = recipientLedger,
             sourceOutbox = sourceOutbox,
             recipientOutbox = recipientOutbox,
-            handoffConfirmationOutbox = handoffConfirmationOutbox
+            handoffConfirmationOutbox = handoffConfirmationOutbox,
+            sourceBatchOutbox = sourceBatchOutbox,
+            recipientBatchOutbox = recipientBatchOutbox
         )
 
         return Result.Received(custodyResult, transferId)
@@ -242,6 +276,32 @@ class RescueHandoffCoordinator(
             put("branchId", branchId)
             put("originatingUserUid", item.originatingUserUid)
             put("imageUri", item.imageUri ?: "")
+            rescueTransferId?.let { put("rescueHandoffTransferId", it) }
+            rescueListingId?.let { put("rescueHandoffListingId", it) }
+            rescueSourceBatchGlobalId?.let { put("rescueHandoffSourceBatchGlobalId", it) }
+        }.toString()
+
+    private fun batchPayload(
+        batch: InventoryBatch,
+        branchId: String,
+        rescueTransferId: String? = null,
+        rescueListingId: String? = null,
+        rescueSourceBatchGlobalId: String? = null
+    ): String =
+        JSONObject().apply {
+            put("inventoryItemId", batch.inventoryItemId)
+            put("batchNumber", batch.batchNumber)
+            put("stockQuantity", batch.stockQuantity)
+            put("expiryDate", batch.expiryDate)
+            put("price", batch.price)
+            put("costPrice", batch.costPrice)
+            put("receivedAt", batch.receivedAt)
+            put("branchId", branchId)
+            put("version", batch.version)
+            put("updatedAt", batch.updatedAt)
+            put("originatingUserUid", batch.originatingUserUid)
+            put("globalId", batch.globalId)
+            put("status", batch.status)
             rescueTransferId?.let { put("rescueHandoffTransferId", it) }
             rescueListingId?.let { put("rescueHandoffListingId", it) }
             rescueSourceBatchGlobalId?.let { put("rescueHandoffSourceBatchGlobalId", it) }
