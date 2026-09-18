@@ -1736,6 +1736,7 @@ interface PharmacyDao {
         UPDATE sync_outbox
         SET status = 'IN_PROGRESS',
             lastAttemptAt = :attemptAt,
+            processingToken = :processingToken,
             errorMessage = NULL
         WHERE id = :id
           AND (
@@ -1746,7 +1747,40 @@ interface PharmacyDao {
     suspend fun tryClaimOutboxRecord(
         id: Int,
         attemptAt: Long,
-        stuckThresholdMs: Long
+        stuckThresholdMs: Long,
+        processingToken: String
+    ): Int
+
+    @Query("""
+        UPDATE sync_outbox
+        SET status = 'SYNCED',
+            lastAttemptAt = :syncedAt,
+            errorMessage = NULL
+        WHERE id = :id
+          AND status = 'IN_PROGRESS'
+          AND processingToken = :processingToken
+    """)
+    suspend fun completeOutboxRecord(
+        id: Int,
+        processingToken: String,
+        syncedAt: Long
+    ): Int
+
+    @Query("""
+        UPDATE sync_outbox
+        SET status = 'FAILED',
+            retryCount = retryCount + 1,
+            lastAttemptAt = :failedAt,
+            errorMessage = :errorMessage
+        WHERE id = :id
+          AND status = 'IN_PROGRESS'
+          AND processingToken = :processingToken
+    """)
+    suspend fun failOutboxRecord(
+        id: Int,
+        processingToken: String,
+        failedAt: Long,
+        errorMessage: String?
     ): Int
 
     @Query("SELECT * FROM sync_outbox WHERE status = 'PENDING' OR status = 'FAILED' OR (status = 'IN_PROGRESS' AND lastAttemptAt < :stuckThresholdMs) ORDER BY createdAt ASC")
