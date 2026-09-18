@@ -832,7 +832,7 @@ class FirestoreRemoteDataSourceImpl(
             val success = firestore.runTransaction { transaction ->
                 val existingEvent = transaction.get(eventRef)
                 if (existingEvent.exists()) {
-                    return@runTransaction (
+                    val exactReplay =
                         existingEvent.getString("listingId") == listingId &&
                         existingEvent.getString("transferId") == transferId &&
                         existingEvent.getString("claimantUid") == claimantUid &&
@@ -842,7 +842,29 @@ class FirestoreRemoteDataSourceImpl(
                         existingEvent.getLong("sourceInventoryItemId") == sourceInventoryItemId.toLong() &&
                         existingEvent.getLong("destinationInventoryItemId") == destinationInventoryItemId.toLong() &&
                         existingEvent.getLong("quantity") == quantity.toLong()
-                    )
+                    if (!exactReplay) return@runTransaction false
+
+                    val currentListing = transaction.get(listingRef)
+                    val currentSourceItem = transaction.get(sourceItemRef)
+                    val currentDestinationItem = transaction.get(destinationItemRef)
+                    val currentSourceBatch = transaction.get(sourceBatchRef)
+                    val currentDestinationBatch = transaction.get(destinationBatchRef)
+
+                    val alreadyApplied =
+                        currentListing.exists() &&
+                        currentListing.getString("status") == "In custody" &&
+                        currentListing.getString("handoffTransferId") == transferId &&
+                        currentSourceItem.exists() &&
+                        currentSourceItem.getString("rescueHandoffTransferId") == transferId &&
+                        currentDestinationItem.exists() &&
+                        currentDestinationItem.getLong("stockQuantity") != null &&
+                        currentSourceBatch.exists() &&
+                        currentSourceBatch.getString("rescueHandoffTransferId") == transferId &&
+                        currentDestinationBatch.exists() &&
+                        currentDestinationBatch.getString("rescueHandoffTransferId") == transferId &&
+                        currentDestinationBatch.getString("globalId") == sourceBatchGlobalId
+
+                    return@runTransaction alreadyApplied
                 }
                 val listing = transaction.get(listingRef)
                 val sourceItem = transaction.get(sourceItemRef)
