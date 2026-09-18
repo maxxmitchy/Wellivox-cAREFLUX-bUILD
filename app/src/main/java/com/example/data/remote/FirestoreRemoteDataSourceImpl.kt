@@ -1,4 +1,6 @@
 package com.example.data.remote
+import com.example.domain.rescue.RescueSaleReplayRules
+import com.example.domain.rescue.RescueSaleReplayState
 
 import com.example.domain.rescue.RescueHandoffReplayRules
 import com.example.domain.rescue.RescueHandoffReplayState
@@ -739,15 +741,21 @@ class FirestoreRemoteDataSourceImpl(
             val success = firestore.runTransaction { transaction ->
                 val saleSnapshot = transaction.get(saleRef)
                 if (saleSnapshot.exists()) {
-                    val existingListingId = saleSnapshot.getString("listingId") ?: ""
-                    val existingClaimantUid = saleSnapshot.getString("claimantUid") ?: ""
-                    val existingBranchId = saleSnapshot.getString("branchId") ?: ""
-                    val existingQuantity = saleSnapshot.getLong("quantity") ?: 0L
-                    return@runTransaction (
-                        existingListingId == listingId &&
-                        existingClaimantUid == claimantUid &&
-                        existingBranchId == claimantBranchId &&
-                        existingQuantity == quantity.toLong()
+                    val replayState = RescueSaleReplayState(
+                        listingExists = transaction.get(listingRef).exists(),
+                        listingClaimantUid = transaction.get(listingRef).getString("claimantUid"),
+                        listingClaimantBranchId = transaction.get(listingRef).getString("claimantBranchId"),
+                        listingStatus = transaction.get(listingRef).getString("status"),
+                        listingQuantity = transaction.get(listingRef).getLong("quantity"),
+                        saleEventExists = true,
+                        saleEventListingId = saleSnapshot.getString("listingId"),
+                        saleEventClaimantUid = saleSnapshot.getString("claimantUid"),
+                        saleEventBranchId = saleSnapshot.getString("branchId"),
+                        saleEventQuantity = saleSnapshot.getLong("quantity"),
+                        saleEventRemainingQuantity = saleSnapshot.getLong("remainingQuantity")
+                    )
+                    return@runTransaction RescueSaleReplayRules.isComplete(
+                        replayState, listingId, claimantUid, claimantBranchId, quantity
                     )
                 }
 
@@ -795,6 +803,7 @@ class FirestoreRemoteDataSourceImpl(
                             "claimantUid" to claimantUid,
                             "branchId" to claimantBranchId,
                             "quantity" to quantity,
+                            "remainingQuantity" to remaining,
                             "saleRevenue" to saleRevenue,
                             "rescuerShare" to rescuerShare,
                             "createdAt" to now
