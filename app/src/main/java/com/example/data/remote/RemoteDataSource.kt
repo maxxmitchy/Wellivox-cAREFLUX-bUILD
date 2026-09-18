@@ -51,6 +51,14 @@ interface RemoteDataSource {
         claimantBranchId: String,
         quantity: Int
     ): Result<Boolean>
+    suspend fun recordRescueSettlementAtomic(
+        settlementId: String,
+        listingId: String,
+        saleEventId: String,
+        actorUid: String,
+        sourceBranchId: String
+    ): Result<Boolean>
+
     suspend fun recordRescueHandoffAtomic(
         listingId: String,
         transferId: String,
