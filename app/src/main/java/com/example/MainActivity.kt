@@ -1865,7 +1865,7 @@ fun PharmacyRootScreen(
     if (showAddCustomerDialog) {
         AddCustomerDialog(
             onDismiss = { showAddCustomerDialog = false },
-            onConfirm = { name, phone, email, notes, age, gender, state, lga, city, consentPresc, consentSms, consentCloud, consentChan ->
+            onConfirm = { name, phone, email, notes, age, gender, state, lga, city, consentPresc, consentSms, consentWhatsApp, consentCloud, consentChan ->
                 viewModel.addCustomer(
                     name = name,
                     phone = phone,
@@ -1878,6 +1878,7 @@ fun PharmacyRootScreen(
                     city = city,
                     consentPrescriptionTracking = consentPresc,
                     consentSmsRefills = consentSms,
+                    consentWhatsApp = consentWhatsApp,
                     consentCloudSync = consentCloud,
                     consentChannel = consentChan
                 )
