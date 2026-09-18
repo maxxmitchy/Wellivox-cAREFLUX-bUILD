@@ -54,6 +54,8 @@ DOMAIN_SUITES = {
     ],
     "RESCUE_MARKETPLACE": [
         "com.example.RescueMatchingEngineTest",
+        "com.example.RescueDomainEngineTest",
+        "com.example.RescueDemandRoutingSecurityTest",
     ],
     "PHASE_27_22": [
         "com.example.Phase27_22ExternalMessagingIntegrationTest",
