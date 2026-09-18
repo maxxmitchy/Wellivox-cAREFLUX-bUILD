@@ -1,6 +1,8 @@
 package com.example.data.remote
 import com.example.domain.rescue.RescueSaleReplayRules
 import com.example.domain.rescue.RescueSaleReplayState
+import com.example.domain.rescue.RescueSettlement
+import com.example.domain.rescue.RescueSettlementRules
 
 import com.example.domain.rescue.RescueHandoffReplayRules
 import com.example.domain.rescue.RescueHandoffReplayState
@@ -820,6 +822,120 @@ class FirestoreRemoteDataSourceImpl(
     }
 
 
+
+    override suspend fun recordRescueSettlementAtomic(
+        settlementId: String,
+        listingId: String,
+        saleEventId: String,
+        actorUid: String,
+        sourceBranchId: String
+    ): Result<Boolean> {
+        if (settlementId.isBlank() || listingId.isBlank() || saleEventId.isBlank() ||
+            actorUid.isBlank() || sourceBranchId.isBlank()
+        ) {
+            return Result.failure(IllegalArgumentException("Complete Rescue settlement identity is required."))
+        }
+        if (auth.currentUser?.uid != actorUid) {
+            return Result.failure(IllegalArgumentException("Settlement actor must be the authenticated user."))
+        }
+
+        return try {
+            val settlementRef = firestore.collection("rescue_settlement_events").document(settlementId)
+            val allocationRef = firestore.collection("rescue_settlement_allocations").document(saleEventId)
+            val listingRef = firestore.collection("expiry_rescue_listings").document(listingId)
+            val saleRef = firestore.collection("rescue_sale_events").document(saleEventId)
+            val now = System.currentTimeMillis()
+
+            val success = firestore.runTransaction { transaction ->
+                val existingSettlement = transaction.get(settlementRef)
+                val existingAllocation = transaction.get(allocationRef)
+
+                if (existingSettlement.exists() || existingAllocation.exists()) {
+                    if (!existingSettlement.exists() || !existingAllocation.exists()) return@runTransaction false
+                    return@runTransaction existingSettlement.getString("settlementId") == settlementId &&
+                        existingSettlement.getString("listingId") == listingId &&
+                        existingSettlement.getString("saleEventId") == saleEventId &&
+                        existingSettlement.getString("ownerUid") == existingAllocation.getString("ownerUid") &&
+                        existingSettlement.getString("sourceBranchId") == sourceBranchId &&
+                        existingSettlement.getDouble("settlementAmount") == existingAllocation.getDouble("amount") &&
+                        existingAllocation.getString("settlementId") == settlementId &&
+                        existingAllocation.getString("saleEventId") == saleEventId &&
+                        existingAllocation.getString("listingId") == listingId
+                }
+
+                val listing = transaction.get(listingRef)
+                val sale = transaction.get(saleRef)
+                if (!listing.exists() || !sale.exists()) return@runTransaction false
+
+                val ownerUid = listing.getString("ownerUid") ?: ""
+                val listingBranchId = listing.getString("branchId") ?: ""
+                val saleListingId = sale.getString("listingId") ?: ""
+                val saleRevenue = sale.getDouble("saleRevenue") ?: 0.0
+                val rescuerShare = sale.getDouble("rescuerShare") ?: 0.0
+                val claimantUid = sale.getString("claimantUid") ?: ""
+                val claimantBranchId = sale.getString("branchId") ?: ""
+
+                val settlement = RescueSettlement(
+                    settlementId = settlementId,
+                    listingId = listingId,
+                    ownerUid = ownerUid,
+                    sourceBranchId = sourceBranchId,
+                    saleEventId = saleEventId,
+                    grossSaleRevenue = saleRevenue,
+                    rescuerShare = rescuerShare,
+                    settlementAmount = rescuerShare,
+                    actorUid = actorUid,
+                    createdAt = now
+                )
+
+                if (!RescueSettlementRules.canCommit(settlement) ||
+                    saleListingId != listingId ||
+                    listingBranchId != sourceBranchId ||
+                    ownerUid.isBlank() ||
+                    claimantUid.isBlank() ||
+                    claimantBranchId.isBlank() ||
+                    claimantUid == ownerUid ||
+                    saleRevenue <= 0.0 ||
+                    rescuerShare < 0.0
+                ) {
+                    false
+                } else {
+                    transaction.set(
+                        settlementRef,
+                        mapOf(
+                            "settlementId" to settlementId,
+                            "listingId" to listingId,
+                            "ownerUid" to ownerUid,
+                            "sourceBranchId" to sourceBranchId,
+                            "saleEventId" to saleEventId,
+                            "grossSaleRevenue" to saleRevenue,
+                            "rescuerShare" to rescuerShare,
+                            "settlementAmount" to rescuerShare,
+                            "actorUid" to actorUid,
+                            "createdAt" to now,
+                            "status" to "COMMITTED"
+                        )
+                    )
+                    transaction.set(
+                        allocationRef,
+                        mapOf(
+                            "settlementId" to settlementId,
+                            "saleEventId" to saleEventId,
+                            "listingId" to listingId,
+                            "ownerUid" to ownerUid,
+                            "amount" to rescuerShare,
+                            "createdAt" to now
+                        )
+                    )
+                    true
+                }
+            }.await()
+
+            Result.success(success)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 
     override suspend fun recordRescueHandoffAtomic(
         listingId: String, transferId: String, claimantUid: String, claimantBranchId: String,
