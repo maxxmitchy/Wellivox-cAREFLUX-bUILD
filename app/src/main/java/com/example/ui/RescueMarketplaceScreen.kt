@@ -1803,6 +1803,405 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
     }
 }
 
+
+
+@Composable
+private fun RescueSectionHeader(
+    eyebrow: String,
+    title: String,
+    subtitle: String,
+    actionLabel: String? = null,
+    actionTestTag: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(eyebrow, style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
+            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 16.sp)
+        }
+        if (actionLabel != null && onAction != null) {
+            OutlinedButton(
+                onClick = onAction,
+                modifier = Modifier.heightIn(min = 40.dp).then(
+                    if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier
+                ),
+                shape = RoundedCornerShape(9.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(actionLabel, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RescueEmptyState(
+    modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    message: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                lineHeight = 17.sp,
+                modifier = Modifier.widthIn(max = 440.dp)
+            )
+            if (actionLabel != null && onAction != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
+                    onClick = onAction,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    shape = RoundedCornerShape(9.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black)
+                ) {
+                    Text(actionLabel, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RescueFormSection(
+    title: String,
+    helper: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(helper, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun RescueOpportunityRow(
+    deal: RescueListing,
+    currentLga: String,
+    currentState: String,
+    medicationSales: List<com.example.data.MedicationSale>,
+    onRescue: () -> Unit
+) {
+    val daysRemaining = if (deal.expiryDate > 0L) {
+        ((deal.expiryDate - System.currentTimeMillis()) / (1000 * 60 * 60 * 24)).toInt()
+    } else null
+    val salesQty = medicationSales.asSequence()
+        .filter { it.productName.equals(deal.productName, ignoreCase = true) }
+        .sumOf { it.quantitySold }
+    val isLocal = deal.ownerLga.isNotBlank() && deal.ownerLga.equals(currentLga, ignoreCase = true)
+    val isStateMatch = deal.ownerState.isNotBlank() && deal.ownerState.equals(currentState, ignoreCase = true)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(11.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.11f))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(deal.productName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "Batch " + deal.batchNumber.ifBlank { "—" } + " • " + deal.quantity + " units",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(formatRescuePrice(deal.sellingPrice), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = TealPrimary)
+                    Text("per unit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(
+                    when {
+                        daysRemaining == null -> "Expiry date not set"
+                        daysRemaining <= 0 -> "Expired"
+                        daysRemaining == 1 -> "1 day left"
+                        else -> daysRemaining.toString() + " days left"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (daysRemaining != null && daysRemaining <= 15) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold
+                )
+                when {
+                    isLocal -> Text("Same LGA", style = MaterialTheme.typography.labelMedium, color = TealPrimary, fontWeight = FontWeight.SemiBold)
+                    isStateMatch -> Text("Same state", style = MaterialTheme.typography.labelMedium, color = TealPrimary, fontWeight = FontWeight.SemiBold)
+                    salesQty > 0 -> Text("Demand signal", style = MaterialTheme.typography.labelMedium, color = TealPrimary, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    deal.ownerDeviceModel.ifBlank { "Network pharmacy" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 10.dp)
+                )
+                Button(
+                    onClick = onRescue,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    shape = RoundedCornerShape(9.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    Text("Rescue", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RescuedStockRow(item: RescueListing, onSell: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(11.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.22f))
+    ) {
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(item.productName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "Custody " + item.quantity + " units • " + formatRescuePrice(item.sellingPrice) + " per unit",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "Owner: " + item.ownerDeviceModel.ifBlank { "Network pharmacy" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(
+                onClick = onSell,
+                modifier = Modifier.heightIn(min = 44.dp),
+                shape = RoundedCornerShape(9.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
+                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp)
+            ) {
+                Text("Record sale", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RescueOfferRow(offer: RescueListing, onRetract: () -> Unit) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val statusLabel = when (offer.status) {
+        "Available" -> "Active"
+        "Accepted" -> "In custody"
+        "Sold" -> "Sold"
+        "Expired" -> "Expired"
+        else -> offer.status
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(11.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.11f))
+    ) {
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(offer.productName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    offer.quantity.toString() + " units • " + formatRescuePrice(offer.sellingPrice) + " • " + offer.commissionPercentage + "% rescuer share",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (offer.status == "Accepted") {
+                    Text(
+                        "Held by " + offer.acceptedByDeviceModel.ifBlank { "reseller node" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = if (offer.status == "Available") TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+            if (offer.status == "Available" || offer.status == "Accepted") {
+                Box {
+                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.testTag("retract_offer_menu_" + offer.id)) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Offer actions")
+                    }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Retract offer") },
+                            onClick = { menuExpanded = false; onRetract() },
+                            leadingIcon = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RescueRoutingPreview(matches: List<PharmacyViewModel.RedistributionMatch>) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(11.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text("Routing preview", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (matches.isEmpty()) "No partner matches are currently synced." else matches.size.toString() + " partner matches",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(Icons.Filled.Route, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(18.dp))
+            }
+            matches.take(3).forEach { match ->
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(match.pharmacyName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            match.lga + ", " + match.state + " • " + (match.reasons.firstOrNull() ?: "Network match"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(match.score.toString(), style = MaterialTheme.typography.labelLarge, color = TealPrimary, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (matches.size > 3) {
+                Text(
+                    "+" + (matches.size - 3) + " more matches",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RescueNetworkRow(
+    pharmacy: VerifiedPharmacy,
+    context: android.content.Context,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    fun dial() {
+        try {
+            context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + pharmacy.phone)))
+        } catch (_: Exception) {
+            Toast.makeText(context, "Could not open dialer.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun whatsapp() {
+        try {
+            val raw = pharmacy.phone.filter { it.isDigit() || it == '+' }
+            val clean = when {
+                raw.startsWith("0") -> "234" + raw.drop(1)
+                raw.startsWith("+") -> raw.drop(1)
+                else -> raw
+            }
+            context.startActivity(
+                android.content.Intent(
+                    android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://api.whatsapp.com/send?phone=" + clean)
+                )
+            )
+        } catch (_: Exception) {
+            Toast.makeText(context, "Could not open WhatsApp.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(pharmacy.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        pharmacy.lga + ", " + pharmacy.state,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    if (pharmacy.category.contains("Wholesaler", ignoreCase = true)) "Wholesaler" else "Retailer",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TealPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Box {
+                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Node actions")
+                    }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Edit contact") },
+                            onClick = { menuExpanded = false; onEdit() },
+                            leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Remove contact") },
+                            onClick = { menuExpanded = false; onDelete() },
+                            leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) }
+                        )
+                    }
+                }
+            }
+            Text(pharmacy.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(pharmacy.phone, style = MaterialTheme.typography.labelMedium, color = TealPrimary, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    IconButton(onClick = ::dial, modifier = Modifier.size(44.dp).testTag("call_node_" + pharmacy.phone)) {
+                        Icon(Icons.Filled.Phone, contentDescription = "Call " + pharmacy.name, tint = TealPrimary)
+                    }
+                    IconButton(onClick = ::whatsapp, modifier = Modifier.size(44.dp).testTag("whatsapp_node_" + pharmacy.phone)) {
+                        Icon(Icons.Filled.Chat, contentDescription = "WhatsApp " + pharmacy.name, tint = TealPrimary)
+                    }
+                }
+            }
+        }
+    }
+}
+
 // Static pharmacies list moved to StaticPharmacies.kt for performance and clean architecture
 
 private fun formatRescuePrice(price: Double): String {
