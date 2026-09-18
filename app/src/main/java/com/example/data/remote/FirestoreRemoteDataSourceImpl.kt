@@ -868,12 +868,24 @@ class FirestoreRemoteDataSourceImpl(
                     storedQuantity != quantity.toLong() || expired ||
                     sourceItem.getString("branchId") != sourceBranchId ||
                     sourceItem.getLong("id") != sourceInventoryItemId.toLong() ||
+                    sourceItem.getString("globalId") != listing.getString("inventoryItemGlobalId") ||
+                    sourceStock < quantity.toLong() ||
                     sourceBatch.getString("branchId") != sourceBranchId ||
                     sourceBatch.getString("globalId") != sourceBatchGlobalId ||
+                    sourceBatch.getString("batchNumber") != listing.getString("batchNumber") ||
+                    sourceBatch.getLong("expiryDate") != listing.getLong("expiryDate") ||
+                    sourceBatch.getString("status") != "ACTIVE" ||
                     sourceBatchStock < quantity.toLong() ||
                     destinationItem.getString("branchId") != destinationBranchId ||
                     destinationItem.getLong("id") != destinationInventoryItemId.toLong() ||
-                    (destinationBatch.exists() && destinationBatch.getString("globalId") != sourceBatchGlobalId)
+                    destinationItem.getString("globalId") != listing.getString("inventoryItemGlobalId") ||
+                    (destinationBatch.exists() && (
+                        destinationBatch.getString("globalId") != sourceBatchGlobalId ||
+                        destinationBatch.getLong("inventoryItemId") != destinationInventoryItemId.toLong() ||
+                        destinationBatch.getString("batchNumber") != listing.getString("batchNumber") ||
+                        destinationBatch.getLong("expiryDate") != listing.getLong("expiryDate") ||
+                        (destinationBatch.getLong("stockQuantity") ?: 0L) != 0L
+                    ))
                 ) return@runTransaction false
 
                 transaction.update(sourceItemRef, mapOf(
@@ -900,7 +912,6 @@ class FirestoreRemoteDataSourceImpl(
                     "rescueHandoffTransferId" to transferId, "rescueHandoffListingId" to listingId
                 )
                 if (destinationBatch.exists()) {
-                    if ((destinationBatch.getLong("stockQuantity") ?: 0L) != 0L) return@runTransaction false
                     transaction.update(destinationBatchRef, destinationBatchData)
                 } else transaction.set(destinationBatchRef, destinationBatchData)
 
