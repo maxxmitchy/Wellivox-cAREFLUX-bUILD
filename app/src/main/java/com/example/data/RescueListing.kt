@@ -27,7 +27,7 @@ data class RescueListing(
     val claimantBranchId: String = "",
     val claimedAt: Long = 0L,
     val listedAt: Long = System.currentTimeMillis(),
-    val status: String = "Available",   // Available, Accepted, Sold, Expired
+    val status: String = "Available",   // Available, Accepted, In custody, Sold, Expired, Retracted
     val acceptedByDeviceId: String = "",
     val acceptedByDeviceModel: String = "",
     val acceptedAt: Long = 0L,
