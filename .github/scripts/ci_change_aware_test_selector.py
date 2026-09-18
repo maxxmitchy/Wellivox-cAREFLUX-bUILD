@@ -58,6 +58,7 @@ DOMAIN_SUITES = {
         "com.example.RescueDemandRoutingSecurityTest",
         "com.example.RescueTransferTest",
         "com.example.RescueHandoffStateTest",
+    "com.example.RescueSettlementRulesTest",
     ],
     "PHASE_27_22": [
         "com.example.Phase27_22ExternalMessagingIntegrationTest",
