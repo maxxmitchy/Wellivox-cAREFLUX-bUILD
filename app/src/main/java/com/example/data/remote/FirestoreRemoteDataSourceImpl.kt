@@ -1141,9 +1141,25 @@ class FirestoreRemoteDataSourceImpl(
                         destinationBatchTransferId = currentDestinationBatch.getString("rescueHandoffTransferId"),
                         destinationBatchGlobalId = currentDestinationBatch.getString("globalId")
                     )
-                    return@runTransaction RescueHandoffReplayRules.isComplete(
-                        replayState, transferId, sourceBatchGlobalId
-                    )
+                    val replayInventoryIsConsistent =
+                        currentListing.exists() &&
+                        currentSourceItem.exists() &&
+                        currentSourceBatch.exists() &&
+                        currentDestinationItem.exists() &&
+                        currentDestinationBatch.exists() &&
+                        (currentSourceItem.getLong("stockQuantity") ?: -1L) >= 0L &&
+                        (currentSourceBatch.getLong("stockQuantity") ?: -1L) >= 0L &&
+                        (currentDestinationItem.getLong("stockQuantity") ?: -1L) >= quantity.toLong() &&
+                        currentDestinationBatch.getString("globalId") == sourceBatchGlobalId &&
+                        currentDestinationBatch.getLong("inventoryItemId") == destinationInventoryItemId.toLong() &&
+                        currentDestinationBatch.getLong("stockQuantity") == quantity.toLong() &&
+                        currentDestinationBatch.getString("status") == "ACTIVE" &&
+                        currentDestinationBatch.getString("batchNumber") == currentSourceBatch.getString("batchNumber") &&
+                        currentDestinationBatch.getLong("expiryDate") == currentSourceBatch.getLong("expiryDate")
+                    return@runTransaction replayInventoryIsConsistent &&
+                        RescueHandoffReplayRules.isComplete(
+                            replayState, transferId, sourceBatchGlobalId
+                        )
                 }
                 val listing = transaction.get(listingRef)
                 val sourceItem = transaction.get(sourceItemRef)
@@ -1200,7 +1216,13 @@ class FirestoreRemoteDataSourceImpl(
                     "version" to ((sourceBatch.getLong("version") ?: 0L) + 1L), "updatedAt" to now,
                     "rescueHandoffTransferId" to transferId, "rescueHandoffListingId" to listingId
                 ))
-                transaction.update(destinationItemRef, mapOf("stockQuantity" to destinationStock + quantity, "lastUpdated" to now))
+                transaction.update(destinationItemRef, mapOf(
+                    "stockQuantity" to destinationStock + quantity,
+                    "lastUpdated" to now,
+                    "rescueHandoffTransferId" to transferId,
+                    "rescueHandoffListingId" to listingId,
+                    "rescueHandoffSourceBatchGlobalId" to sourceBatchGlobalId
+                ))
 
                 val destinationBatchData = mapOf<String, Any>(
                     "entityType" to "INVENTORY_BATCH", "inventoryItemId" to destinationInventoryItemId,
