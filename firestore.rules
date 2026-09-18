@@ -528,11 +528,20 @@ service cloud.firestore {
         (
           getBranchId() != null &&
           resource.data.branchId == getBranchId() &&
-          request.resource.data.branchId == resource.data.branchId
+          request.resource.data.branchId == resource.data.branchId &&
+          (!('rescueHandoffTransferId' in request.resource.data) ||
+           !existsAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)) ||
+           (
+             getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationBranchId == request.resource.data.branchId &&
+             request.resource.data.stockQuantity == resource.data.stockQuantity +
+               getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity
+           ))
         ) ||
         (
           request.resource.data.branchId == resource.data.branchId &&
-          isRescueHandoffSourceUpdate(resource.data.branchId)
+          isRescueHandoffSourceUpdate(resource.data.branchId) &&
+          request.resource.data.stockQuantity == resource.data.stockQuantity -
+            getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity
         )
       );
       allow delete: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
