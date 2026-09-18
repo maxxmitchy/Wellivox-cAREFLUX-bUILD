@@ -453,7 +453,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 LaunchedEffect(myOffers.map { it.firestoreId to it.status to it.quantity }) {
                     val events = mutableMapOf<String, List<Map<String, Any>>>()
                     val settled = mutableSetOf<String>()
-                    myOffers.filter { it.status == "Sold" || it.quantity < 1 }.forEach { offer ->
+                    myOffers.filter { it.status == "Sold" || it.profitShareAmount > 0.0 }.forEach { offer ->
                         viewModel.getRescueSaleEventsForListing(offer.firestoreId)
                             .onSuccess { rows ->
                                 events[offer.firestoreId] = rows
