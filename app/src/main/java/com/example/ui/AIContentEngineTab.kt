@@ -205,6 +205,14 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        Text(
+            text = "CONTENT MODE",
+            style = CarefluxTheme.typography.taskStatus,
+            color = CarefluxTheme.colors.onSurfaceVariant,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
+
         if (activeSubTab == "carousel") {
             when (val state = uiState) {
             is ContentEngineState.Idle -> {
@@ -212,7 +220,8 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp),
+                            .weight(1f)
+                            .padding(vertical = 16.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Card(
