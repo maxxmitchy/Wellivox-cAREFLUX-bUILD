@@ -951,6 +951,7 @@ class FirestoreRemoteDataSourceImpl(
                     if (!existingSettlement.exists() || !existingAllocation.exists()) return@runTransaction false
                     val existingListing = transaction.get(listingRef)
                     val existingSale = transaction.get(saleRef)
+                    val existingMedicationSale = transaction.get(medicationSaleRef)
                     val existingSaleRevenue = existingSale.getDouble("saleRevenue") ?: -1.0
                     val existingRescuerShare = existingSale.getDouble("rescuerShare") ?: -1.0
                     val existingSaleQuantity = existingSale.getLong("quantity") ?: -1L
@@ -982,7 +983,13 @@ class FirestoreRemoteDataSourceImpl(
                         existingAllocation.getDouble("amount") == existingRescuerShare &&
                         existingListing.exists() &&
                         existingSale.exists() &&
-                        existingSale.getString("listingId") == listingId
+                        existingSale.getString("listingId") == listingId &&
+                        existingMedicationSale.exists() &&
+                        existingMedicationSale.getString("clientTransactionId") == saleEventId &&
+                        existingMedicationSale.getString("branchId") == existingSale.getString("branchId") &&
+                        existingMedicationSale.getLong("quantitySold") == existingSaleQuantity &&
+                        existingMedicationSale.getDouble("salePrice") == existingSaleRevenue &&
+                        existingMedicationSale.getString("rescueSaleEventId") == saleEventId
                 }
 
                 val listing = transaction.get(listingRef)
