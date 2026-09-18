@@ -567,7 +567,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(vertical = 14.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -604,7 +604,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
 
         // Subtab Pill Selectors (Operational, Order History & Receipts, Demographics for Admin)
         Row(
-            modifier = Modifier.fillMaxWidth().height(38.dp),
+            modifier = Modifier.fillMaxWidth().height(CarefluxTheme.spacing.minTouchTarget),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Button(
