@@ -122,7 +122,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
     var isPostingDropdownExpanded by remember { mutableStateOf(false) }
 
     // Selling / checkout dialog state
-    var listingToSell by remember { mutableStateOf<RescueListing?>(null) }
+    var custodyToSell by remember { mutableStateOf<com.example.data.RescueCustody?>(null) }
     var quantityToSellString by remember { mutableStateOf("") }
     var selectedCustomerForRescueSale by remember { mutableStateOf<Customer?>(null) }
     var isCustomerDropdownExpanded by remember { mutableStateOf(false) }
@@ -430,7 +430,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                     RescuedStockRow(
                                         item = custody,
                                         onSell = {
-                                            listingToSell = listings.firstOrNull { it.firestoreId == custody.firestoreListingId }
+                                            custodyToSell = custody
                                             quantityToSellString = "1"
                                             selectedCustomerForRescueSale = null
                                         }
@@ -1241,17 +1241,16 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
     }
 
     // Checkout / Sell rescued stock dialog
-    if (listingToSell != null) {
-        val activeListing = listingToSell!!
-        val activeCustody = rescueCustody.firstOrNull { it.firestoreListingId == activeListing.firestoreId }
-        val maxAvailable = activeCustody?.quantityRemaining ?: 0
+    if (custodyToSell != null) {
+        val activeCustody = custodyToSell!!
+        val maxAvailable = activeCustody.quantityRemaining
 
         AlertDialog(
-            onDismissRequest = { listingToSell = null },
+            onDismissRequest = { custodyToSell = null },
             title = { Text("Log Liquidated Transction", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Liquidation Product: ${activeListing.productName}")
+                    Text("Liquidation Product: ${activeCustody.productName}")
                     Text("Available custody: $maxAvailable units")
 
                     OutlinedTextField(
@@ -1306,8 +1305,8 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     // Profit Splits Details
                     val qtyInput = quantityToSellString.toIntOrNull() ?: 1
                     val actualQty = qtyInput.coerceIn(1, maxAvailable)
-                    val rev = activeListing.sellingPrice * actualQty
-                    val resCo = rev * (activeListing.commissionPercentage / 100.0)
+                    val rev = activeCustody.rescueSaleUnitPrice * actualQty
+                    val resCo = rev * (activeCustody.rescueCommissionPercentage / 100.0)
                     val ownRe = rev - resCo
 
                     Card(
