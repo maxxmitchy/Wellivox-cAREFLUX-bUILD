@@ -4775,10 +4775,30 @@ interface PharmacyDao {
             .sumOf { it.stockQuantity }
         updateInventoryItem(effectiveRecipientItem.copy(stockQuantity = recipientTotal, lastUpdated = now))
 
+        // The outbox is part of the same Room transaction as the physical mutation.
+        // Never persist a pre-transaction aggregate snapshot: another local mutation
+        // may have changed either branch after the coordinator read its inputs.
+        val authoritativeSourcePayload = org.json.JSONObject(sourceOutbox.payloadJson).apply {
+            put("stockQuantity", sourceTotal)
+            put("lastUpdated", now)
+            put("branchId", listing.branchId)
+        }.toString()
+        val authoritativeRecipientPayload = org.json.JSONObject(recipientOutbox.payloadJson).apply {
+            put("id", effectiveRecipientItem.id)
+            put("stockQuantity", recipientTotal)
+            put("lastUpdated", now)
+            put("branchId", effectiveRecipientItem.branchId)
+            put("globalId", effectiveRecipientItem.globalId)
+        }.toString()
+
         insertInventoryLedgerEntry(sourceLedger.copy(inventoryItemId = sourceItem.id, batchNumber = sourceBatch.batchNumber, branchId = listing.branchId, quantity = qty, timestamp = now))
-        insertInventoryLedgerEntry(recipientLedger.copy(inventoryItemId = recipientItem.id, batchNumber = recipientBatch.batchNumber, branchId = recipientItem.branchId, quantity = qty, timestamp = now))
+        insertInventoryLedgerEntry(recipientLedger.copy(inventoryItemId = effectiveRecipientItem.id, batchNumber = recipientBatch.batchNumber, branchId = recipientItem.branchId, quantity = qty, timestamp = now))
         insertRescueCustody(custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now))
-        insertOutboxRecord(sourceOutbox); insertOutboxRecord(recipientOutbox)
+        insertOutboxRecord(sourceOutbox.copy(payloadJson = authoritativeSourcePayload))
+        insertOutboxRecord(recipientOutbox.copy(
+            entityId = effectiveRecipientItem.id.toString(),
+            payloadJson = authoritativeRecipientPayload
+        ))
         return custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now)
     }
 
