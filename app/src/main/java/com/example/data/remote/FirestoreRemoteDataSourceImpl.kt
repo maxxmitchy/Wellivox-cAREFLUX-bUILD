@@ -852,6 +852,10 @@ class FirestoreRemoteDataSourceImpl(
 
                 if (existingSettlement.exists() || existingAllocation.exists()) {
                     if (!existingSettlement.exists() || !existingAllocation.exists()) return@runTransaction false
+                    val existingListing = transaction.get(listingRef)
+                    val existingSale = transaction.get(saleRef)
+                    val existingSaleRevenue = existingSale.getDouble("saleRevenue") ?: -1.0
+                    val existingRescuerShare = existingSale.getDouble("rescuerShare") ?: -1.0
                     return@runTransaction existingSettlement.getString("settlementId") == settlementId &&
                         existingSettlement.getString("listingId") == listingId &&
                         existingSettlement.getString("saleEventId") == saleEventId &&
@@ -859,19 +863,18 @@ class FirestoreRemoteDataSourceImpl(
                         existingSettlement.getString("sourceBranchId") == sourceBranchId &&
                         existingSettlement.getString("actorUid") == actorUid &&
                         existingSettlement.getString("status") == "COMMITTED" &&
-                        existingSettlement.getDouble("grossSaleRevenue") == existingSettlement.getDouble("rescuerShare")?.let {
-                            existingSettlement.getDouble("grossSaleRevenue")
-                        }?.let {
-                            // Preserve exact stored economics; the sale event is checked below only on a fresh commit.
-                            existingSettlement.getDouble("grossSaleRevenue")
-                        } &&
-                        existingSettlement.getDouble("settlementAmount") == existingSettlement.getDouble("rescuerShare") &&
-                        existingSettlement.getDouble("settlementAmount") == existingAllocation.getDouble("amount") &&
+                        existingSettlement.getDouble("grossSaleRevenue") == existingSaleRevenue &&
+                        existingSettlement.getDouble("rescuerShare") == existingRescuerShare &&
+                        existingSettlement.getDouble("settlementAmount") == existingRescuerShare &&
                         existingAllocation.getString("settlementId") == settlementId &&
                         existingAllocation.getString("saleEventId") == saleEventId &&
                         existingAllocation.getString("listingId") == listingId &&
                         existingAllocation.getString("ownerUid") == existingSettlement.getString("ownerUid") &&
-                        existingAllocation.getString("sourceBranchId") == sourceBranchId
+                        existingAllocation.getString("sourceBranchId") == sourceBranchId &&
+                        existingAllocation.getDouble("amount") == existingRescuerShare &&
+                        existingListing.exists() &&
+                        existingSale.exists() &&
+                        existingSale.getString("listingId") == listingId
                 }
 
                 val listing = transaction.get(listingRef)
