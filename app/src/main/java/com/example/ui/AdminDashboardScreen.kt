@@ -45,14 +45,14 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(CarefluxTheme.colors.background)
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                shape = CarefluxTheme.shapes.cardHighlighted,
                 modifier = Modifier.fillMaxWidth().padding(16.dp)
             ) {
                 Column(
@@ -62,21 +62,21 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Access Denied",
-                        tint = WarningRed,
+                        tint = CarefluxTheme.colors.error,
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = "Access Restricted",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = CarefluxTheme.typography.screenTitle,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = CarefluxTheme.colors.onSurface
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "You do not have System Administrator authority to access the Control Room.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = CarefluxTheme.typography.body,
+                        color = CarefluxTheme.colors.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -1074,7 +1074,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                     val cNotes = cust["notes"] as? String ?: ""
                                     val cLoyalty = (cust["loyaltyPoints"] as? Number)?.toInt() ?: 0
                                     val cAge = (cust["age"] as? Number)?.toInt()
-                                    val cGender = cust["gender"] as? String ?: "Male"
+                                    val cGender = cust["gender"] as? String ?: ""
                                     val cState = cust["state"] as? String ?: ""
                                     val cLga = cust["lga"] as? String ?: ""
                                     val cCity = cust["city"] as? String ?: ""
@@ -1278,15 +1278,18 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                             
                                             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
 
-                                            val ages = syncedCustomers.mapNotNull { (it["age"] as? Number)?.toInt() }
+                                            val allAges = syncedCustomers.map { (it["age"] as? Number)?.toInt() ?: 0 }
+                                            val recordedAges = allAges.filter { it > 0 }
+                                            val unrecordedCount = allAges.count { it <= 0 }
                                             val categories = listOf(
-                                                "0–12" to ages.count { it in 0..12 },
-                                                "13–19" to ages.count { it in 13..19 },
-                                                "20–35" to ages.count { it in 20..35 },
-                                                "36–50" to ages.count { it in 36..50 },
-                                                "51–65" to ages.count { it in 51..65 },
-                                                "65+" to ages.count { it > 65 }
-                                            )
+                                                "1–12" to recordedAges.count { it in 1..12 },
+                                                "13–19" to recordedAges.count { it in 13..19 },
+                                                "20–35" to recordedAges.count { it in 20..35 },
+                                                "36–50" to recordedAges.count { it in 36..50 },
+                                                "51–65" to recordedAges.count { it in 51..65 },
+                                                "65+" to recordedAges.count { it > 65 },
+                                                "Unspecified" to unrecordedCount
+                                            ).filter { it.second > 0 || it.first != "Unspecified" }
                                             val maxAgeCount = categories.maxOfOrNull { it.second } ?: 1
                                             
                                             categories.forEach { (label, count) ->
@@ -1340,12 +1343,15 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
 
                                             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
 
-                                            val genders = syncedCustomers.map { it["gender"] as? String ?: "Male" }
+                                            val genders = syncedCustomers.map { (it["gender"] as? String)?.trim().orEmpty() }
+                                            val recordedGenders = genders.filter { it.isNotBlank() }
+                                            val unrecordedGenderCount = genders.count { it.isBlank() }
                                             val entries = listOf(
-                                                "Male" to genders.count { it.equals("Male", ignoreCase = true) },
-                                                "Female" to genders.count { it.equals("Female", ignoreCase = true) },
-                                                "Other" to genders.count { !it.equals("Male", ignoreCase = true) && !it.equals("Female", ignoreCase = true) }
-                                            )
+                                                "Male" to recordedGenders.count { it.equals("Male", ignoreCase = true) },
+                                                "Female" to recordedGenders.count { it.equals("Female", ignoreCase = true) },
+                                                "Other" to recordedGenders.count { !it.equals("Male", ignoreCase = true) && !it.equals("Female", ignoreCase = true) },
+                                                "Unspecified" to unrecordedGenderCount
+                                            ).filter { it.second > 0 || it.first != "Unspecified" }
                                             val maxVal = entries.maxOfOrNull { it.second } ?: 1
                                             entries.forEach { (label, count) ->
                                                 val score = if (maxVal > 0) count.toFloat() / maxVal else 0f

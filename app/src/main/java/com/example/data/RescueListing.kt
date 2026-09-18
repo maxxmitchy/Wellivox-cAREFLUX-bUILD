@@ -23,8 +23,8 @@ data class RescueListing(
     val acceptedAt: Long = 0L,
     val soldAt: Long = 0L,
     val profitShareAmount: Double = 0.0,
-    val ownerLga: String = "Ikeja",
-    val ownerState: String = "Lagos"
+    val ownerLga: String = "",
+    val ownerState: String = ""
 ) {
     val isExpired: Boolean
         get() = (System.currentTimeMillis() - listedAt) > (rescueDurationDays * 24L * 60 * 60 * 1000)

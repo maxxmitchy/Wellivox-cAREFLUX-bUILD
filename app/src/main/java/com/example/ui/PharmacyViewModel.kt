@@ -1483,8 +1483,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
                         val matched = repository.getRescueListingByFirestoreId(remoteId)
                         val idToUse = matched?.id ?: 0
-                        val lga = itemMap["ownerLga"] as? String ?: "Ikeja"
-                        val state = itemMap["ownerState"] as? String ?: "Lagos"
+                        val lga = itemMap["ownerLga"] as? String ?: ""
+                        val state = itemMap["ownerState"] as? String ?: ""
 
                         repository.insertRescueListing(
                             RescueListing(
@@ -4929,11 +4929,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     val pPhone = targetCust["phoneNumber"] as? String ?: phone
                     val email = targetCust["email"] as? String ?: ""
                     val notes = (targetCust["notes"] as? String ?: "") + " [Auto-imported from global registry]"
-                    val age = (targetCust["age"] as? Long ?: 30L).toInt()
-                    val gender = targetCust["gender"] as? String ?: "Male"
-                    val state = targetCust["state"] as? String ?: "Lagos"
-                    val lga = targetCust["lga"] as? String ?: "Ikeja"
-                    val city = targetCust["city"] as? String ?: "Ikeja"
+                    val age = (targetCust["age"] as? Long ?: 0L).toInt()
+                    val gender = targetCust["gender"] as? String ?: ""
+                    val state = targetCust["state"] as? String ?: ""
+                    val lga = targetCust["lga"] as? String ?: ""
+                    val city = targetCust["city"] as? String ?: ""
 
                     val activeBranch = getActiveBranchId()
                     val userUid = getCurrentUserUid()
@@ -5091,11 +5091,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         phone: String,
         email: String = "",
         notes: String = "",
-        age: Int = 30,
-        gender: String = "Male",
-        state: String = "Lagos",
-        lga: String = "Ikeja",
-        city: String = "Ikeja",
+        age: Int = 0,
+        gender: String = "",
+        state: String = "",
+        lga: String = "",
+        city: String = "",
         consentPrescriptionTracking: Boolean = true,
         consentSmsRefills: Boolean = false,
         consentCloudSync: Boolean = false,
@@ -5688,11 +5688,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             phoneNumber = finalPhone,
                             email = "",
                             notes = "Triage Patient: $conditionName",
-                            age = 30,
-                            gender = "Male",
-                            state = getPharmacyState().ifBlank { "Lagos" },
-                            lga = getPharmacyLga().ifBlank { "Ikeja" },
-                            city = "Ikeja",
+                            age = 0,
+                            gender = "",
+                            state = "",
+                            lga = "",
+                            city = "",
                             consentPrescriptionTracking = true,
                             consentSmsRefills = true, // Opt-in for triage follow-ups
                             consentCloudSync = true,
@@ -5857,11 +5857,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             phoneNumber = finalPhone,
             email = "",
             notes = "Triage Patient: $conditionName",
-            age = 30,
-            gender = "Male",
-            state = getPharmacyState().ifBlank { "Lagos" },
-            lga = getPharmacyLga().ifBlank { "Ikeja" },
-            city = "Ikeja",
+            age = 0,
+            gender = "",
+            state = "",
+            lga = "",
+            city = "",
             consentPrescriptionTracking = true,
             consentSmsRefills = true,
             consentCloudSync = true,

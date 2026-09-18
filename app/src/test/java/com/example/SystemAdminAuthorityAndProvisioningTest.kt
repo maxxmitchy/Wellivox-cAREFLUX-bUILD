@@ -143,6 +143,178 @@ class SystemAdminAuthorityAndProvisioningTest {
     }
 
     @Test
+    fun testAdminRoleOnlyCannotConferSystemAdmin() = runBlocking {
+        val uid = "user_role_admin_only"
+        AuthRepository.setTestCurrentUser(
+            AuthUser(
+                uid = uid,
+                email = "admin.role@careflux.internal",
+                displayName = "Role Admin User",
+                isEmailVerified = true
+            )
+        )
+
+        val viewModel = PharmacyViewModel(app)
+        ShadowLooper.idleMainLooper()
+
+        testRemote.profileFlow.value = mapOf(
+            "uid" to uid,
+            "email" to "admin.role@careflux.internal",
+            "role" to "Admin",
+            "isSystemAdmin" to false,
+            "branchId" to "B_MAIN",
+            "isApproved" to true,
+            "isSuspended" to false
+        )
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(
+            "role = 'Admin' with isSystemAdmin = false must be denied System Admin authority",
+            viewModel.isCurrentUserSystemAdmin()
+        )
+        assertFalse(viewModel.isSystemAdmin.value)
+    }
+
+    @Test
+    fun testSuperAdminRoleOnlyCannotConferSystemAdmin() = runBlocking {
+        val uid = "user_role_superadmin_only"
+        AuthRepository.setTestCurrentUser(
+            AuthUser(
+                uid = uid,
+                email = "superadmin.role@careflux.internal",
+                displayName = "Role SuperAdmin User",
+                isEmailVerified = true
+            )
+        )
+
+        val viewModel = PharmacyViewModel(app)
+        ShadowLooper.idleMainLooper()
+
+        testRemote.profileFlow.value = mapOf(
+            "uid" to uid,
+            "email" to "superadmin.role@careflux.internal",
+            "role" to "SuperAdmin",
+            "isSystemAdmin" to false,
+            "branchId" to "B_MAIN",
+            "isApproved" to true,
+            "isSuspended" to false
+        )
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(
+            "role = 'SuperAdmin' with isSystemAdmin = false must be denied System Admin authority",
+            viewModel.isCurrentUserSystemAdmin()
+        )
+        assertFalse(viewModel.isSystemAdmin.value)
+    }
+
+    @Test
+    fun testSystemAdminRoleStringOnlyCannotConferSystemAdmin() = runBlocking {
+        val uid = "user_role_systemadmin_string_only"
+        AuthRepository.setTestCurrentUser(
+            AuthUser(
+                uid = uid,
+                email = "systemadmin.role@careflux.internal",
+                displayName = "Role SystemAdmin String User",
+                isEmailVerified = true
+            )
+        )
+
+        val viewModel = PharmacyViewModel(app)
+        ShadowLooper.idleMainLooper()
+
+        testRemote.profileFlow.value = mapOf(
+            "uid" to uid,
+            "email" to "systemadmin.role@careflux.internal",
+            "role" to "SystemAdmin",
+            "isSystemAdmin" to false,
+            "branchId" to "B_MAIN",
+            "isApproved" to true,
+            "isSuspended" to false
+        )
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(
+            "role = 'SystemAdmin' string with isSystemAdmin = false must be denied System Admin authority",
+            viewModel.isCurrentUserSystemAdmin()
+        )
+        assertFalse(viewModel.isSystemAdmin.value)
+    }
+
+    @Test
+    fun testBranchManagerRoleCannotConferSystemAdmin() = runBlocking {
+        val uid = "user_branch_manager_only"
+        AuthRepository.setTestCurrentUser(
+            AuthUser(
+                uid = uid,
+                email = "branch.manager@careflux.internal",
+                displayName = "Branch Manager User",
+                isEmailVerified = true
+            )
+        )
+
+        val viewModel = PharmacyViewModel(app)
+        ShadowLooper.idleMainLooper()
+
+        testRemote.profileFlow.value = mapOf(
+            "uid" to uid,
+            "email" to "branch.manager@careflux.internal",
+            "role" to "Branch Manager",
+            "isSystemAdmin" to false,
+            "branchId" to "B_BRANCH_1",
+            "isApproved" to true,
+            "isSuspended" to false
+        )
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(
+            "role = 'Branch Manager' must NOT be treated as System Admin",
+            viewModel.isCurrentUserSystemAdmin()
+        )
+        assertFalse(viewModel.isSystemAdmin.value)
+    }
+
+    @Test
+    fun testDeviceIdentityOrConfigCannotConferSystemAdmin() = runBlocking {
+        val uid = "standard_pharmacist_device_spoof"
+        AuthRepository.setTestCurrentUser(
+            AuthUser(
+                uid = uid,
+                email = "pharmacist@careflux.internal",
+                displayName = "Standard Pharmacist",
+                isEmailVerified = true
+            )
+        )
+
+        // Inject master device configurations into preferences or device state
+        val prefs = app.getSharedPreferences("careflux_device_config", Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString("device_role", "MasterAdminDevice")
+            .putBoolean("is_admin_node", true)
+            .commit()
+
+        val viewModel = PharmacyViewModel(app)
+        ShadowLooper.idleMainLooper()
+
+        testRemote.profileFlow.value = mapOf(
+            "uid" to uid,
+            "email" to "pharmacist@careflux.internal",
+            "role" to "Pharmacist",
+            "isSystemAdmin" to false,
+            "branchId" to "B_MAIN",
+            "isApproved" to true,
+            "isSuspended" to false
+        )
+        ShadowLooper.idleMainLooper()
+
+        assertFalse(
+            "Device-based configuration or hardware identity must NOT elevate user to System Admin",
+            viewModel.isCurrentUserSystemAdmin()
+        )
+        assertFalse(viewModel.isSystemAdmin.value)
+    }
+
+    @Test
     fun testSystemAdminCannotBePersistedOrSpoofedViaSharedPreferences() = runBlocking {
         // Attempt to spoof system admin privilege by inserting cached flag into SharedPreferences
         val prefs = app.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
