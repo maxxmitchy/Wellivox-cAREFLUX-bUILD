@@ -701,6 +701,8 @@ class FirestoreRemoteDataSourceImpl(
                         "status" to "Accepted",
                         "claimantUid" to claimantUid,
                         "claimantBranchId" to claimantBranchId,
+                        "ownerUid" to ownerUid,
+                        "branchId" to branchId,
                         "acceptedByDeviceId" to deviceId,
                         "acceptedByDeviceModel" to deviceModel,
                         "acceptedAt" to now,
