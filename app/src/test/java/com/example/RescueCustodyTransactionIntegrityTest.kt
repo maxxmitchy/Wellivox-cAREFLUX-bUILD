@@ -141,6 +141,44 @@ class RescueCustodyTransactionIntegrityTest {
     }
 
     @Test
+    fun duplicateRescueSaleTransactionId_cannotDecrementPhysicalStockTwice() = runBlocking {
+        val now = System.currentTimeMillis()
+        val item = InventoryItem(id = 603, name = "Rescue Duplicate Sale Medicine", dosage = "100mg", stockQuantity = 8, minRequiredStock = 1, category = "Test", price = 1000.0, branchId = branchId, originatingUserUid = actorUid, globalId = "product-rescue-603")
+        dao.insertInventoryItem(item)
+        val batch = InventoryBatch(inventoryItemId = item.id, batchNumber = "RESCUE-LOT-603", stockQuantity = 8, expiryDate = now + 30L * 24 * 60 * 60 * 1000, price = 1000.0, costPrice = 600.0, status = BatchStatus.ACTIVE, branchId = branchId, originatingUserUid = actorUid, globalId = "physical-batch-rescue-603")
+        dao.insertInventoryBatch(batch)
+        val persistedBatch = dao.getBatchByBranchAndGlobalId(branchId, batch.globalId)!!
+        val custody = RescueCustody(firestoreListingId = "listing-rescue-603", sourceBranchId = "source-603", recipientBranchId = branchId, ownerUid = "owner-603", claimantUid = actorUid, productName = item.name, batchNumber = batch.batchNumber, inventoryBatchGlobalId = batch.globalId, inventoryItemId = item.id, inventoryBatchId = persistedBatch.id, quantityReceived = 8, quantityRemaining = 8, expiryDate = batch.expiryDate, acquisitionUnitPrice = 600.0, rescueSaleUnitPrice = 800.0, rescueCommissionPercentage = 10.0, receivedAt = now, status = "IN_CUSTODY", clientTransactionId = "handoff-rescue-603", originatingUserUid = actorUid, updatedAt = now)
+        dao.insertRescueCustody(custody)
+        val persistedCustody = dao.getRescueCustodyByListingId(custody.firestoreListingId)!!
+        val txId = "rescue-sale-duplicate-603"
+        val saleQty = 3
+
+        suspend fun executeSale() {
+            val currentItem = dao.getInventoryItemById(item.id)!!
+            val currentBatch = dao.getBatchByIdAndBranchDirect(persistedBatch.id, branchId)!!
+            val currentCustody = dao.getRescueCustodyById(persistedCustody.id)!!
+            val updatedCustody = currentCustody.copy(quantityRemaining = currentCustody.quantityRemaining - saleQty)
+            val updatedBatch = currentBatch.copy(stockQuantity = currentBatch.stockQuantity - saleQty, version = currentBatch.version + 1)
+            val updatedItem = currentItem.copy(stockQuantity = currentItem.stockQuantity - saleQty, totalSoldQuantity = currentItem.totalSoldQuantity + saleQty, lastSoldDate = now, lastUpdated = now)
+            val sale = MedicationSale(productName = currentItem.name, quantitySold = saleQty, dateSold = now, salePrice = 800.0 * saleQty, batchNumber = currentBatch.batchNumber, clientTransactionId = txId, branchId = branchId, originatingUserUid = actorUid)
+            val outbox = SyncOutboxRecord(branchId = branchId, entityType = "SALE", entityId = txId, operationType = "SALE_SYNC", payloadJson = "{\"clientTransactionId\":\"" + txId + "\",\"quantitySold\":" + saleQty + "}", clientTransactionId = txId, originatingUserUid = actorUid)
+            val rescueOutbox = SyncOutboxRecord(branchId = branchId, entityType = "RESCUE_SALE", entityId = persistedCustody.firestoreListingId, operationType = "RESCUE_SALE_CONFIRM", payloadJson = "{\"listingId\":\"" + persistedCustody.firestoreListingId + "\",\"saleTransactionId\":\"" + txId + "\",\"claimantUid\":\"" + actorUid + "\",\"claimantBranchId\":\"" + branchId + "\",\"quantity\":" + saleQty + "}", clientTransactionId = txId + ":RESCUE", originatingUserUid = actorUid)
+            dao.recordRescueCustodySaleTransaction(currentCustody, updatedCustody, currentBatch, updatedBatch, currentItem, updatedItem, sale, outbox, rescueOutbox)
+        }
+
+        executeSale()
+        assertEquals(5, dao.getInventoryItemById(item.id)!!.stockQuantity)
+        assertEquals(3, dao.getRescueCustodyById(persistedCustody.id)!!.quantityRemaining)
+        assertFailsWith<Exception> { executeSale() }
+        assertEquals(5, dao.getInventoryItemById(item.id)!!.stockQuantity)
+        assertEquals(5, dao.getBatchByIdAndBranchDirect(persistedBatch.id, branchId)!!.stockQuantity)
+        assertEquals(3, dao.getRescueCustodyById(persistedCustody.id)!!.quantityRemaining)
+        assertEquals(3, dao.getMedicationSaleByClientTransactionId(txId)!!.quantitySold)
+        assertEquals(2, dao.getPendingOutboxForBranchDirect(branchId).size)
+    }
+
+    @Test
     fun repeatedRescueHandoff_isIdempotentAndMovesPhysicalStockOnce() = runBlocking {
         val now = System.currentTimeMillis()
         val sourceBranch = "branch-rescue-source"
