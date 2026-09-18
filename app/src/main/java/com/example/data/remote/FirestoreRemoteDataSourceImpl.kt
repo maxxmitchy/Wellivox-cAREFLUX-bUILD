@@ -923,6 +923,7 @@ class FirestoreRemoteDataSourceImpl(
                             "saleEventId" to saleEventId,
                             "listingId" to listingId,
                             "ownerUid" to ownerUid,
+                            "sourceBranchId" to sourceBranchId,
                             "amount" to rescuerShare,
                             "createdAt" to now
                         )
