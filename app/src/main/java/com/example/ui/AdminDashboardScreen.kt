@@ -362,7 +362,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-             .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Control Room hierarchy: identity → status → attention → network → activity.
@@ -550,7 +550,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 ) {
                                     Icon(Icons.Filled.Warning, contentDescription = null, tint = CarefluxTheme.colors.error, modifier = Modifier.size(20.dp))
                                     Text(
-                                        suspendedNodes.size.toString() + " node" + if (suspendedNodes.size == 1) "" else "s" + " under compliance hold",
+                                        suspendedNodes.size.toString() + " node" + (if (suspendedNodes.size == 1) "" else "s") + " under compliance hold",
                                         style = CarefluxTheme.typography.body,
                                         color = CarefluxTheme.colors.onSurface,
                                         modifier = Modifier.weight(1f)
@@ -566,7 +566,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 ) {
                                     Icon(Icons.Filled.Store, contentDescription = null, tint = CarefluxTheme.colors.warning, modifier = Modifier.size(20.dp))
                                     Text(
-                                        branchesWithoutManagers.size.toString() + " branch" + if (branchesWithoutManagers.size == 1) "" else "es" + " without an appointed manager",
+                                        branchesWithoutManagers.size.toString() + " branch" + (if (branchesWithoutManagers.size == 1) "" else "es") + " without an appointed manager",
                                         style = CarefluxTheme.typography.body,
                                         color = CarefluxTheme.colors.onSurface,
                                         modifier = Modifier.weight(1f)
@@ -603,7 +603,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Admin Activity", style = CarefluxTheme.typography.sectionTitle, color = CarefluxTheme.colors.onSurface)
                             Text(
-                                auditLogs.size.toString() + " audited event" + if (auditLogs.size == 1) "" else "s" + " available.",
+                                auditLogs.size.toString() + " audited event" + (if (auditLogs.size == 1) "" else "s") + " available.",
                                 style = CarefluxTheme.typography.caption,
                                 color = CarefluxTheme.colors.onSurfaceVariant
                             )
@@ -612,7 +612,6 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     }
                 }
             }
-        }
         } else if (selectedSubTab == 1) {
             if (selectedNodeForDetail != null) {
                 val node = selectedNodeForDetail!!
