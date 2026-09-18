@@ -446,7 +446,11 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 val eligibleInventory = inventory.filter {
                     RescueEligibilityEngine.evaluateInventory(it).eligible
                 }
-                val myOffers = listings.filter { it.ownerDeviceId == currentDeviceId }
+                val currentOwnerUid = viewModel.getCurrentUserUid()
+                val currentOwnerBranchId = viewModel.getActiveBranchId()
+                val myOffers = listings.filter {
+                    it.ownerUid == currentOwnerUid && it.branchId == currentOwnerBranchId
+                }
                 var recoveryEvents by remember { mutableStateOf<Map<String, List<Map<String, Any>>>>(emptyMap()) }
                 var settledSaleEvents by remember { mutableStateOf<Set<String>>(emptySet()) }
 
