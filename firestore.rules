@@ -701,6 +701,25 @@ service cloud.firestore {
           )
         ) ||
 
+        // The claimant may complete the physical handoff. Commercial terms,
+        // ownership and quantity remain immutable at this boundary.
+        (
+          resource.data.status == 'Accepted' &&
+          request.resource.data.status == 'In custody' &&
+          resource.data.claimantUid == request.auth.uid &&
+          resource.data.claimantBranchId == getBranchId() &&
+          request.resource.data.branchId == resource.data.branchId &&
+          request.resource.data.ownerUid == resource.data.ownerUid &&
+          request.resource.data.claimantUid == resource.data.claimantUid &&
+          request.resource.data.claimantBranchId == resource.data.claimantBranchId &&
+          request.resource.data.quantity == resource.data.quantity &&
+          request.resource.data.inventoryBatchGlobalId == resource.data.inventoryBatchGlobalId &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'handoffTransferId', 'handoffAt',
+            'handoffSourceBranchId', 'handoffDestinationBranchId'
+          ])
+        ) ||
+
         // A one-time atomic claim. The claimant identity is bound to the
         // authenticated user and authorized branch; ownership is immutable.
         (
@@ -749,6 +768,24 @@ service cloud.firestore {
         request.resource.data.quantity > 0 &&
         request.resource.data.saleRevenue >= 0 &&
         request.resource.data.rescuerShare >= 0;
+      allow update, delete: if false;
+    }
+
+
+    // Immutable physical rescue handoff events. The claimant branch creates
+    // the event; the document ID is the client transfer ID for idempotency.
+    match /rescue_transfer_events/{transferId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (resource.data.claimantUid == request.auth.uid && resource.data.destinationBranchId == getBranchId())
+      );
+      allow create: if isAuth() && isApprovedStaff() &&
+        getBranchId() != null &&
+        request.resource.data.claimantUid == request.auth.uid &&
+        request.resource.data.destinationBranchId == getBranchId() &&
+        request.resource.data.listingId != null &&
+        request.resource.data.sourceBatchGlobalId != null &&
+        request.resource.data.quantity > 0;
       allow update, delete: if false;
     }
 
