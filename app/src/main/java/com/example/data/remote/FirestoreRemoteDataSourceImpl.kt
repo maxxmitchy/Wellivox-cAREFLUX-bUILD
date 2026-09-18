@@ -756,9 +756,20 @@ class FirestoreRemoteDataSourceImpl(
                         saleEventQuantity = saleSnapshot.getLong("quantity"),
                         saleEventRemainingQuantity = saleSnapshot.getLong("remainingQuantity")
                     )
+                    val listing = transaction.get(listingRef)
+                    val listingPrice = listing.getDouble("sellingPrice") ?: -1.0
+                    val listingCommission = listing.getDouble("commissionPercentage") ?: -1.0
+                    val eventRevenue = saleSnapshot.getDouble("saleRevenue") ?: -1.0
+                    val eventShare = saleSnapshot.getDouble("rescuerShare") ?: -1.0
+                    val expectedRevenue = listingPrice * quantity
+                    val expectedShare = expectedRevenue * (listingCommission / 100.0)
                     return@runTransaction RescueSaleReplayRules.isComplete(
                         replayState, listingId, claimantUid, claimantBranchId, quantity
-                    )
+                    ) &&
+                        listingPrice > 0.0 &&
+                        listingCommission in 0.0..100.0 &&
+                        eventRevenue == expectedRevenue &&
+                        eventShare == expectedShare
                 }
 
                 val listingSnapshot = transaction.get(listingRef)
@@ -788,6 +799,9 @@ class FirestoreRemoteDataSourceImpl(
                     val saleRevenue = price * quantity
                     val rescuerShare = saleRevenue * (commission / 100.0)
                     val existingShare = listingSnapshot.getDouble("profitShareAmount") ?: 0.0
+                    if (saleRevenue <= 0.0 || rescuerShare < 0.0) {
+                        return@runTransaction false
+                    }
 
                     transaction.update(
                         listingRef,
