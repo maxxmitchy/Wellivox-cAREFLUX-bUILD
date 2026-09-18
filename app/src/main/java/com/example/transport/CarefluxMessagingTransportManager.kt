@@ -32,6 +32,16 @@ class CarefluxMessagingTransportManager(
             throw SecurityException("Recipient ${request.recipientPhone} is not authorized for branch $branchId")
         }
 
+        // WhatsApp is a separately consented channel. Legacy customers remain opt-out
+        // until WhatsApp consent is explicitly recorded on the patient profile.
+        if (request.channel.equals("WHATSAPP", ignoreCase = true) &&
+            !isWhatsAppConsentGrantedForBranch(request.recipientPhone, branchId)
+        ) {
+            return@withContext TransportDispatchResult.Blocked(
+                "WhatsApp dispatch blocked: explicit WhatsApp consent is not recorded for this patient."
+            )
+        }
+
         // 2. Check existing log for durable idempotency
         val existingLog = dao.getSmsLogByClientTransactionId(clientTransactionId)
         if (existingLog != null) {
@@ -346,6 +356,17 @@ class CarefluxMessagingTransportManager(
 
         return@withContext dispatchResult
     }
+
+    private suspend fun isWhatsAppConsentGrantedForBranch(recipientPhone: String, branchId: String): Boolean {
+        val normalized = normalizePhoneForComparison(recipientPhone)
+        return dao.getCustomersForBranchDirect(branchId).any { customer ->
+            customer.consentWhatsApp &&
+                normalizePhoneForComparison(customer.phoneNumber) == normalized
+        }
+    }
+
+    private fun normalizePhoneForComparison(phone: String): String =
+        phone.filter(Char::isDigit).takeLast(10)
 
     private suspend fun isRecipientAuthorizedForBranch(recipientPhone: String, branchId: String): Boolean {
         if (recipientPhone.isBlank() || branchId.isBlank()) return false
