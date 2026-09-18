@@ -799,6 +799,68 @@ class FirestoreRemoteDataSourceImpl(
         }
     }
 
+
+
+    override suspend fun recordRescueHandoff(
+        listingId: String,
+        transferId: String,
+        claimantUid: String,
+        claimantBranchId: String,
+        sourceBatchGlobalId: String,
+        destinationBranchId: String,
+        quantity: Int
+    ): Result<Boolean> {
+        if (listingId.isBlank() || transferId.isBlank() || claimantUid.isBlank() ||
+            claimantBranchId.isBlank() || sourceBatchGlobalId.isBlank() ||
+            destinationBranchId.isBlank() || quantity <= 0
+        ) return Result.failure(IllegalArgumentException("Complete rescue handoff identity is required."))
+
+        return try {
+            val listingRef = firestore.collection("expiry_rescue_listings").document(listingId)
+            val eventRef = firestore.collection("rescue_transfer_events").document(transferId)
+            val now = System.currentTimeMillis()
+            val success = firestore.runTransaction { transaction ->
+                val existingEvent = transaction.get(eventRef)
+                if (existingEvent.exists()) return@runTransaction true
+                val listing = transaction.get(listingRef)
+                if (!listing.exists()) return@runTransaction false
+                val status = listing.getString("status") ?: "Unavailable"
+                val storedClaimant = listing.getString("claimantUid") ?: ""
+                val storedClaimantBranch = listing.getString("claimantBranchId") ?: ""
+                val storedSourceBranch = listing.getString("branchId") ?: ""
+                val storedBatch = listing.getString("inventoryBatchGlobalId") ?: ""
+                val storedQuantity = listing.getLong("quantity") ?: 0L
+                val expiry = listing.getLong("expiryDate") ?: 0L
+                val listedAt = listing.getLong("listedAt") ?: 0L
+                val durationDays = listing.getLong("rescueDurationDays") ?: 0L
+                val listingExpired = expiry <= now || storedQuantity <= 0L || durationDays <= 0L ||
+                    (listedAt > 0L && now >= listedAt + durationDays * RESCUE_MILLIS_PER_DAY)
+                if (status != "Accepted" || storedClaimant != claimantUid ||
+                    storedClaimantBranch != claimantBranchId || destinationBranchId != claimantBranchId ||
+                    storedBatch != sourceBatchGlobalId || storedQuantity != quantity.toLong() || listingExpired
+                ) return@runTransaction false
+                transaction.update(listingRef, mapOf(
+                    "status" to "In custody",
+                    "handoffTransferId" to transferId,
+                    "handoffAt" to now,
+                    "handoffSourceBranchId" to storedSourceBranch,
+                    "handoffDestinationBranchId" to destinationBranchId
+                ))
+                transaction.set(eventRef, mapOf(
+                    "transferId" to transferId,
+                    "listingId" to listingId,
+                    "claimantUid" to claimantUid,
+                    "sourceBranchId" to storedSourceBranch,
+                    "destinationBranchId" to destinationBranchId,
+                    "sourceBatchGlobalId" to sourceBatchGlobalId,
+                    "quantity" to quantity,
+                    "createdAt" to now
+                ))
+                true
+            }.await()
+            Result.success(success)
+        } catch (e: Exception) { Result.failure(e) }
+    }
     override suspend fun updateStaffCredentials(
         staffUid: String,
         staffEmail: String?,
