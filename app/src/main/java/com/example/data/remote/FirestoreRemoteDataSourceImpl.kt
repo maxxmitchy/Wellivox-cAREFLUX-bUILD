@@ -717,6 +717,88 @@ class FirestoreRemoteDataSourceImpl(
         const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
     }
 
+    override suspend fun recordRescueSale(
+        listingId: String,
+        saleTransactionId: String,
+        claimantUid: String,
+        claimantBranchId: String,
+        quantity: Int
+    ): Result<Boolean> {
+        if (listingId.isBlank() || saleTransactionId.isBlank() ||
+            claimantUid.isBlank() || claimantBranchId.isBlank() || quantity <= 0
+        ) {
+            return Result.failure(IllegalArgumentException("Complete rescue sale identity is required."))
+        }
+
+        return try {
+            val listingRef = firestore.collection("expiry_rescue_listings").document(listingId)
+            val saleRef = firestore.collection("rescue_sale_events").document(saleTransactionId)
+
+            val success = firestore.runTransaction { transaction ->
+                val saleSnapshot = transaction.get(saleRef)
+                if (saleSnapshot.exists()) {
+                    return@runTransaction true
+                }
+
+                val listingSnapshot = transaction.get(listingRef)
+                if (!listingSnapshot.exists()) return@runTransaction false
+
+                val status = listingSnapshot.getString("status") ?: "Unavailable"
+                val storedClaimantUid = listingSnapshot.getString("claimantUid") ?: ""
+                val storedClaimantBranchId = listingSnapshot.getString("claimantBranchId") ?: ""
+                val currentQuantity = listingSnapshot.getLong("quantity") ?: 0L
+                val expiryDate = listingSnapshot.getLong("expiryDate") ?: 0L
+                val price = listingSnapshot.getDouble("sellingPrice") ?: 0.0
+                val commission = listingSnapshot.getDouble("commissionPercentage") ?: 0.0
+                val now = System.currentTimeMillis()
+
+                if (
+                    status != "Accepted" ||
+                    storedClaimantUid != claimantUid ||
+                    storedClaimantBranchId != claimantBranchId ||
+                    currentQuantity < quantity.toLong() ||
+                    expiryDate <= now ||
+                    price <= 0.0 ||
+                    commission !in 0.0..100.0
+                ) {
+                    false
+                } else {
+                    val remaining = currentQuantity - quantity.toLong()
+                    val saleRevenue = price * quantity
+                    val rescuerShare = saleRevenue * (commission / 100.0)
+                    val existingShare = listingSnapshot.getDouble("profitShareAmount") ?: 0.0
+
+                    transaction.update(
+                        listingRef,
+                        mapOf(
+                            "quantity" to remaining,
+                            "status" to if (remaining == 0L) "Sold" else "Accepted",
+                            "soldAt" to now,
+                            "profitShareAmount" to (existingShare + rescuerShare)
+                        )
+                    )
+                    transaction.set(
+                        saleRef,
+                        mapOf(
+                            "listingId" to listingId,
+                            "claimantUid" to claimantUid,
+                            "branchId" to claimantBranchId,
+                            "quantity" to quantity,
+                            "saleRevenue" to saleRevenue,
+                            "rescuerShare" to rescuerShare,
+                            "createdAt" to now
+                        )
+                    )
+                    true
+                }
+            }.await()
+
+            Result.success(success)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun updateStaffCredentials(
         staffUid: String,
         staffEmail: String?,
