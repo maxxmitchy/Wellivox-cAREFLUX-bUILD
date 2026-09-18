@@ -143,6 +143,25 @@ class PharmacyRepository(
         return pharmacyDao.getBatchCountForItem(itemId)
     }
 
+    suspend fun getInventoryItemByGlobalIdAndBranch(globalId: String, branchId: String): InventoryItem? =
+        pharmacyDao.getInventoryItemByGlobalIdAndBranch(globalId, branchId)
+
+    suspend fun executeRescueHandoffTransaction(
+        listing: RescueListing,
+        sourceItem: InventoryItem,
+        sourceBatch: InventoryBatch,
+        recipientItem: InventoryItem,
+        recipientBatch: InventoryBatch,
+        custody: RescueCustody,
+        sourceLedger: InventoryLedgerEntry,
+        recipientLedger: InventoryLedgerEntry,
+        sourceOutbox: com.example.data.sync.SyncOutboxRecord,
+        recipientOutbox: com.example.data.sync.SyncOutboxRecord
+    ): RescueCustody = pharmacyDao.executeRescueHandoffTransaction(
+        listing, sourceItem, sourceBatch, recipientItem, recipientBatch, custody,
+        sourceLedger, recipientLedger, sourceOutbox, recipientOutbox
+    )
+
     suspend fun insertInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord): Long =
         pharmacyDao.insertInventoryBatchAndOutbox(batch, outbox)
 
