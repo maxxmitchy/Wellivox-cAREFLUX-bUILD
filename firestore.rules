@@ -796,7 +796,12 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.claimantUid == request.auth.uid &&
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.claimantBranchId == getBranchId() &&
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.status in ["In custody", "Sold"] &&
-        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.quantity == request.resource.data.remainingQuantity;
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.quantity == request.resource.data.remainingQuantity &&
+        request.resource.data.saleRevenue ==
+          getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.sellingPrice * request.resource.data.quantity &&
+        request.resource.data.rescuerShare ==
+          request.resource.data.saleRevenue *
+          (getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.commissionPercentage / 100);
       allow update, delete: if false;
     }
 
