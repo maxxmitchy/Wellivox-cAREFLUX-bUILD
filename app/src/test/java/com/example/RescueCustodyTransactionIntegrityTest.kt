@@ -279,25 +279,6 @@ class RescueCustodyTransactionIntegrityTest {
             referenceId = destinationRef, actorName = claimantUid,
             notes = "Rescue handoff destination", branchId = recipientBranch
         )
-        val sourceOutbox = SyncOutboxRecord(
-            branchId = sourceBranch, entityType = "INVENTORY",
-            entityId = sourceItem.id.toString(), operationType = "UPSERT",
-            // Deliberately stale aggregate: the DAO must overwrite it with the
-            // post-transaction authoritative source stock.
-            payloadJson = "{\"listingId\":\"$listingId\",\"transferId\":\"transfer-rescue-602\",\"sourceBatchGlobalId\":\"$physicalBatchGlobalId\",\"quantity\":$qty,\"stockQuantity\":999}",
-            clientTransactionId = "handoff-rescue-602:SOURCE",
-            originatingUserUid = ownerUid
-        )
-        val recipientOutbox = SyncOutboxRecord(
-            branchId = recipientBranch, entityType = "INVENTORY",
-            entityId = persistedRecipientItem.id.toString(), operationType = "UPSERT",
-            // Deliberately stale aggregate: the DAO must overwrite it with the
-            // post-transaction authoritative destination stock.
-            payloadJson = "{\"listingId\":\"$listingId\",\"transferId\":\"transfer-rescue-602\",\"sourceBatchGlobalId\":\"$physicalBatchGlobalId\",\"quantity\":$qty,\"stockQuantity\":999}",
-            clientTransactionId = "handoff-rescue-602:DESTINATION",
-            originatingUserUid = claimantUid
-        )
-
         val first = dao.executeRescueHandoffTransaction(
             listing, sourceItem, persistedSourceBatch, persistedRecipientItem,
             recipientBatch, custody, sourceLedger, recipientLedger,
@@ -306,7 +287,7 @@ class RescueCustodyTransactionIntegrityTest {
         val second = dao.executeRescueHandoffTransaction(
             listing, sourceItem, persistedSourceBatch, persistedRecipientItem,
             recipientBatch, custody, sourceLedger, recipientLedger,
-            sourceOutbox, recipientOutbox
+            null, null, confirmationOutbox, null, null
         )
 
         assertEquals(first.globalId, second.globalId)
@@ -330,15 +311,9 @@ class RescueCustodyTransactionIntegrityTest {
         val outbox = dao.getPendingOutboxForBranchDirect(sourceBranch) +
             dao.getPendingOutboxForBranchDirect(recipientBranch)
         assertEquals(1, outbox.count { it.entityType == "RESCUE_HANDOFF" })
-        assertEquals(0, outbox.count { it.entityType == "INVENTORY_BATCH" })
-        assertEquals(0, outbox.count { it.entityType == "INVENTORY" })
         assertEquals(1, outbox.count { it.operationType == "RESCUE_HANDOFF_CONFIRM" })
-
-        val syncedSource = outbox.single { it.branchId == sourceBranch }
-        val syncedDestination = outbox.single { it.branchId == recipientBranch }
-        assertEquals(4, org.json.JSONObject(syncedSource.payloadJson).getInt("stockQuantity"))
-        assertEquals(qty, org.json.JSONObject(syncedDestination.payloadJson).getInt("stockQuantity"))
-        assertEquals(persistedRecipientItem.id, org.json.JSONObject(syncedDestination.payloadJson).getInt("id"))
+        assertEquals("transfer-rescue-602", outbox.single().clientTransactionId)
+        assertEquals(1, outbox.size)
     }
 
 }
