@@ -737,6 +737,16 @@ service cloud.firestore {
           request.resource.data.claimantBranchId == resource.data.claimantBranchId &&
           request.resource.data.quantity == resource.data.quantity &&
           request.resource.data.inventoryBatchGlobalId == resource.data.inventoryBatchGlobalId &&
+          request.resource.data.handoffTransferId != null &&
+          request.resource.data.handoffTransferId != '' &&
+          request.resource.data.handoffSourceBranchId == resource.data.branchId &&
+          request.resource.data.handoffDestinationBranchId == resource.data.claimantBranchId &&
+          existsAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.handoffTransferId)) &&
+          getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.handoffTransferId)).data.transferId == request.resource.data.handoffTransferId &&
+          getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.handoffTransferId)).data.listingId == listingId &&
+          getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.handoffTransferId)).data.claimantUid == request.auth.uid &&
+          getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.handoffTransferId)).data.sourceBranchId == resource.data.branchId &&
+          getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.handoffTransferId)).data.destinationBranchId == resource.data.claimantBranchId &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status', 'handoffTransferId', 'handoffAt',
             'handoffSourceBranchId', 'handoffDestinationBranchId'
