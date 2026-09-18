@@ -194,8 +194,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 val currentState = viewModel.getPharmacyState()
                 val feedDeals = listings.filter {
                     it.ownerDeviceId != currentDeviceId &&
-                        it.status == "Available" &&
-                        !it.isExpired
+                        RescueEligibilityEngine.evaluate(it).eligible
                 }
                 val visibleFeedDeals = feedDeals
                     .filter { deal ->
