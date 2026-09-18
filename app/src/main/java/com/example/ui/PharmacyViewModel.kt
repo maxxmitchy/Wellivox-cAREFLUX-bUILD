@@ -11,6 +11,7 @@ import android.net.Uri
 import android.widget.Toast
 import com.example.BuildConfig
 import com.example.data.*
+import com.example.domain.rescue.RescueHandoffCoordinator
 import com.example.data.triage.*
 import com.example.ui.components.operations.isInventoryWorkflowTask
 import com.example.ui.components.operations.requiresVerification
@@ -289,6 +290,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val triageConditions: StateFlow<List<TriageCondition>>
     val medicationSales: StateFlow<List<MedicationSale>>
     val rescueListings: StateFlow<List<RescueListing>>
+    val rescueCustody: StateFlow<List<RescueCustody>>
+    val activeRescueCustody: StateFlow<List<RescueCustody>>
     val adminAuditLogs: StateFlow<List<AdminAuditLog>>
     val inventoryBatches: StateFlow<List<com.example.data.InventoryBatch>>
     val smsLogs: StateFlow<List<com.example.data.OutboundSmsLog>>
@@ -1332,6 +1335,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
+
+        rescueCustody = _currentPharmacistBranchId.flatMapLatest { branch ->
+            if (branch.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.observeRescueCustody(branch)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+        activeRescueCustody = _currentPharmacistBranchId.flatMapLatest { branch ->
+            if (branch.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.observeActiveRescueCustody(branch)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
         rescueListings = repository.allRescueListings.stateIn(
             scope = viewModelScope,
@@ -7499,7 +7510,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
 
             try {
-                val result = repository.claimRescueListing(listing.firestoreId, deviceId, deviceModel)
+                val result = repository.claimRescueListing(listing.firestoreId, getCurrentUserUid(), getActiveBranchId(), deviceId, deviceModel)
                 result.fold(
                     onSuccess = { success ->
                         if (success) {
@@ -7534,6 +7545,43 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             } catch (e: Exception) {
                 e.printStackTrace()
                 onFinished(false, "Network error: ${e.localizedMessage ?: "Could not verify claim status."}")
+            }
+        }
+    }
+
+    fun receiveRescueStock(listing: RescueListing, onFinished: (Boolean, String) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            try {
+                val actorUid = getCurrentUserUid()
+                val branchId = getActiveBranchId()
+                val result = RescueHandoffCoordinator(repository).receive(listing, actorUid, branchId)
+                when (result) {
+                    is RescueHandoffCoordinator.Result.Received -> {
+                        val remote = repository.recordRescueHandoff(
+                            listing.firestoreId,
+                            result.transferId,
+                            actorUid,
+                            branchId,
+                            listing.inventoryBatchGlobalId,
+                            branchId,
+                            listing.quantity
+                        )
+                        if (remote.isSuccess && remote.getOrNull() == true) {
+                            repository.insertRescueListing(
+                                listing.copy(status = "In custody")
+                            )
+                            onFinished(true, "Stock received into custody.")
+                        } else {
+                            onFinished(false, "Stock was received locally; remote handoff confirmation is pending.")
+                        }
+                    }
+                    is RescueHandoffCoordinator.Result.AlreadyReceived ->
+                        onFinished(true, "Stock is already in custody.")
+                    is RescueHandoffCoordinator.Result.Rejected ->
+                        onFinished(false, result.reason)
+                }
+            } catch (e: Exception) {
+                onFinished(false, e.localizedMessage ?: "Could not receive Rescue stock.")
             }
         }
     }
