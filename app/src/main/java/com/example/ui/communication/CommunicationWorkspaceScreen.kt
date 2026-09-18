@@ -22,6 +22,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -491,7 +493,7 @@ fun LifecycleStepIndicator(
                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ),
-                modifier = Modifier.testTag("step_chip_${step.name.lowercase()}")
+                modifier = Modifier\n                    .testTag("step_chip_${step.name.lowercase()}")\n                    .semantics {\n                        role = Role.Tab\n                        stateDescription = when {\n                            isCurrent -> "Current step"\n                            isCompleted -> "Completed step"\n                            !isAllowed -> "Locked step"\n                            else -> "Available step"\n                        }\n                    }
             )
         }
     }
