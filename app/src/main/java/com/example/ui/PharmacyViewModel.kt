@@ -7678,6 +7678,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    suspend fun getRescueSaleEventsForListing(listingId: String): Result<List<Map<String, Any>>> =
+        repository.getRemoteDocumentsWhereEquals("rescue_sale_events", "listingId", listingId)
+
+    suspend fun getRescueSettlementAllocation(saleEventId: String): Result<Map<String, Any>?> =
+        repository.getRemoteDocument("rescue_settlement_allocations", saleEventId)
+
     fun settleRescueSale(
         listingId: String,
         saleEventId: String,
