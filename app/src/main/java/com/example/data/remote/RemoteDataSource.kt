@@ -60,6 +60,22 @@ interface RemoteDataSource {
         destinationBranchId: String,
         quantity: Int
     ): Result<Boolean>
+    suspend fun recordRescueHandoffAtomic(
+        listingId: String,
+        transferId: String,
+        claimantUid: String,
+        claimantBranchId: String,
+        sourceBranchId: String,
+        sourceInventoryItemId: Int,
+        sourceBatchGlobalId: String,
+        destinationBranchId: String,
+        destinationInventoryItemId: Int,
+        quantity: Int
+    ): Result<Boolean> = recordRescueHandoff(
+        listingId, transferId, claimantUid, claimantBranchId,
+        sourceBatchGlobalId, destinationBranchId, quantity
+    )
+
     suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean): Result<Unit> = Result.success(Unit)
     suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean, branchId: String?): Result<Unit> = updateStaffCredentials(staffUid, staffEmail, newRole, isApproved)
     suspend fun joinBranch(uid: String, email: String, displayName: String, phoneNumber: String, branchCode: String, deviceId: String, deviceModel: String, requestedRole: String = "Pharmacist"): Result<Pair<String, String>>
