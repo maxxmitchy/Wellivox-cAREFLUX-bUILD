@@ -781,7 +781,12 @@ service cloud.firestore {
     match /rescue_sale_events/{saleEventId} {
       allow read: if isAuth() && isApprovedStaff() && (
         isAdmin() ||
-        (resource.data.claimantUid == request.auth.uid && resource.data.branchId == getBranchId())
+        (resource.data.claimantUid == request.auth.uid && resource.data.branchId == getBranchId()) ||
+        (
+          exists(/databases/$(database)/documents/expiry_rescue_listings/$(resource.data.listingId)) &&
+          get(/databases/$(database)/documents/expiry_rescue_listings/$(resource.data.listingId)).data.ownerUid == request.auth.uid &&
+          get(/databases/$(database)/documents/expiry_rescue_listings/$(resource.data.listingId)).data.branchId == getBranchId()
+        )
       );
       allow create: if isAuth() && isApprovedStaff() &&
         getBranchId() != null &&
