@@ -1578,7 +1578,7 @@ fun PharmacyRootScreen(
             }
         }
 
-        // --- Dynamic Content Zone with Translucent Bottom Nav Overlay ---
+        // --- Dynamic Content Zone ---
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -1587,7 +1587,8 @@ fun PharmacyRootScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = 60.dp)
+                    .padding(bottom = 56.dp)
+                    .navigationBarsPadding()
                     .padding(horizontal = 8.dp)
             ) {
                 when (activeTab) {
