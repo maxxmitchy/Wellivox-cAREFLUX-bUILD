@@ -368,18 +368,10 @@ class CloudSyncWorker(
                                     ).fold(
                                         onSuccess = { ok ->
                                             if (ok) {
-                                                // recordRescueSale is the authoritative remote
-                                                // transaction: it atomically commits the Rescue
-                                                // sale event and the canonical medication sale.
-                                                // The generic SALE_SYNC outbox is therefore
-                                                // redundant once this transaction succeeds.
-                                                dao.acknowledgeRescueSaleCanonicalOutbox(
-                                                    saleTransactionId = saleTransactionId,
-                                                    listingId = listingId,
-                                                    claimantUid = claimantUid,
-                                                    claimantBranchId = claimantBranchId,
-                                                    syncedAt = System.currentTimeMillis()
-                                                )
+                                                // The generic SALE_SYNC acknowledgement is
+                                                // intentionally deferred until the enclosing outbox
+                                                // lease is completed successfully. A stale worker must
+                                                // never acknowledge a sibling outbox after losing its lease.
                                                 kotlin.Result.success(Unit)
                                             } else {
                                                 kotlin.Result.failure(Exception("Remote Rescue sale was rejected"))
@@ -507,6 +499,32 @@ class CloudSyncWorker(
                                         "CloudSyncWorker",
                                         "Outbox ${inProgressRecord.id} completion ignored because its processing lease is no longer owned by this worker"
                                     )
+                                }
+
+                                if (completed == 1 &&
+                                    inProgressRecord.entityType == "RESCUE_SALE"
+                                ) {
+                                    val saleTransactionId = (
+                                        payloadMap["saleTransactionId"] as? String
+                                    )?.takeIf { it.isNotBlank() }
+                                        ?: inProgressRecord.clientTransactionId.removeSuffix(":RESCUE")
+                                    val listingId = (payloadMap["listingId"] as? String).orEmpty()
+                                    val claimantUid = (payloadMap["claimantUid"] as? String).orEmpty()
+                                    val claimantBranchId = (payloadMap["claimantBranchId"] as? String).orEmpty()
+                                    if (
+                                        saleTransactionId.isNotBlank() &&
+                                        listingId.isNotBlank() &&
+                                        claimantUid.isNotBlank() &&
+                                        claimantBranchId.isNotBlank()
+                                    ) {
+                                        dao.acknowledgeRescueSaleCanonicalOutbox(
+                                            saleTransactionId = saleTransactionId,
+                                            listingId = listingId,
+                                            claimantUid = claimantUid,
+                                            claimantBranchId = claimantBranchId,
+                                            syncedAt = syncedAt
+                                        )
+                                    }
                                 }
 
                                 // RESCUE_HANDOFF_CONFIRM is an atomic remote transaction:
