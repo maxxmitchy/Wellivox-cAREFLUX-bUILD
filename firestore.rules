@@ -648,39 +648,89 @@ service cloud.firestore {
 
     // B2B Expiry Rescue Listings (Nationwide Marketplace)
     match /expiry_rescue_listings/{listingId} {
-      allow read: if isAuth();
-      allow create: if isAuth() && getBranchId() != null && request.resource.data.branchId == getBranchId();
-      allow update: if isAuth() && (
+      allow read: if isAuth() && isApprovedStaff();
+
+      // Publication: the authenticated pharmacist must own the listing and
+      // publish it into their currently authorized branch.
+      allow create: if isAuth() && isApprovedStaff() &&
+        getBranchId() != null &&
+        request.resource.data.branchId == getBranchId() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.status == 'Available' &&
+        request.resource.data.quantity > 0 &&
+        request.resource.data.sellingPrice > 0 &&
+        request.resource.data.commissionPercentage >= 0 &&
+        request.resource.data.commissionPercentage <= 100 &&
+        request.resource.data.rescueDurationDays > 0 &&
+        request.resource.data.expiryDate > request.time.toMillis() &&
+        request.resource.data.listedAt <= request.time.toMillis();
+
+      allow update: if isAuth() && isApprovedStaff() && (
         isAdmin() ||
+
+        // Originating owner may retract an active listing, but cannot mutate
+        // commercial, ownership, branch or inventory identity fields.
         (
-          (
-            resource.data.ownerUid == request.auth.uid ||
-            (isManager() && getBranchId() != null && resource.data.branchId == getBranchId())
-          ) &&
-          request.resource.data.ownerUid == resource.data.ownerUid &&
-          request.resource.data.branchId == resource.data.branchId &&
-          (!('listedAt' in resource.data) || request.resource.data.listedAt == resource.data.listedAt) &&
-          (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt)
+          resource.data.ownerUid == request.auth.uid &&
+          resource.data.branchId == getBranchId() &&
+          resource.data.status == 'Available' &&
+          request.resource.data.status == 'Retracted' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'retractedAt'
+          ])
         ) ||
+
+        // A claimant may only record a sale against stock they previously
+        // accepted. Quantity can only decrease and settlement cannot be forged
+        // backwards.
+        (
+          resource.data.status == 'Accepted' &&
+          resource.data.claimantUid == request.auth.uid &&
+          resource.data.claimantBranchId == getBranchId() &&
+          request.resource.data.branchId == resource.data.branchId &&
+          request.resource.data.ownerUid == resource.data.ownerUid &&
+          request.resource.data.quantity >= 0 &&
+          request.resource.data.quantity <= resource.data.quantity &&
+          request.resource.data.profitShareAmount >= resource.data.profitShareAmount &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'quantity', 'soldAt', 'profitShareAmount'
+          ]) &&
+          (
+            request.resource.data.status == 'Accepted' ||
+            request.resource.data.status == 'Sold'
+          )
+        ) ||
+
+        // A one-time atomic claim. The claimant identity is bound to the
+        // authenticated user and authorized branch; ownership is immutable.
         (
           resource.data.status == 'Available' &&
-          request.resource.data.status in ['Claimed', 'Accepted'] &&
+          request.resource.data.status == 'Accepted' &&
+          request.resource.data.ownerUid != request.auth.uid &&
           request.resource.data.branchId == resource.data.branchId &&
           request.resource.data.ownerUid == resource.data.ownerUid &&
-          (isAdmin() || (
-            getBranchId() != null &&
-            (!('claimantUid' in request.resource.data) || request.resource.data.claimantUid == request.auth.uid) &&
-            (!('claimantBranchId' in request.resource.data) || request.resource.data.claimantBranchId == getBranchId())
-          )) &&
+          request.resource.data.claimantUid == request.auth.uid &&
+          request.resource.data.claimantBranchId == getBranchId() &&
+          request.resource.data.quantity == resource.data.quantity &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'status', 'acceptedByDeviceId', 'acceptedByDeviceModel', 'acceptedAt', 'soldAt', 'quantity', 'profitShareAmount', 'claimantUid', 'claimedAt', 'claimantBranchId'
+            'status',
+            'acceptedByDeviceId',
+            'acceptedByDeviceModel',
+            'acceptedAt',
+            'claimantUid',
+            'claimantBranchId',
+            'claimedAt'
           ])
         )
       );
-      allow delete: if isAuth() && (
+
+      allow delete: if isAuth() && isApprovedStaff() && (
         isAdmin() ||
-        (isManager() && getBranchId() != null && resource.data.branchId == getBranchId()) ||
-        (resource.data.ownerUid == request.auth.uid)
+        (
+          resource.data.ownerUid == request.auth.uid &&
+          resource.data.branchId == getBranchId() &&
+          resource.data.status == 'Available'
+        )
       );
     }
 
