@@ -7499,6 +7499,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         rescueDurationDays = durationDays,
                         ownerDeviceId = ownerDeviceId,
                         ownerDeviceModel = deviceModel,
+                        ownerUid = actorUid,
+                        branchId = branchId,
                         listedAt = now,
                         status = "Available",
                         ownerLga = lgaVal,
@@ -7587,7 +7589,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                         status = "Accepted",
                                         acceptedByDeviceId = deviceId,
                                         acceptedByDeviceModel = deviceModel,
-                                        acceptedAt = System.currentTimeMillis()
+                                        acceptedAt = System.currentTimeMillis(),
+                                        claimantUid = actorUid,
+                                        claimantBranchId = branchId,
+                                        claimedAt = System.currentTimeMillis()
                                     )
                                 )
                             }
