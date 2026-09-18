@@ -963,11 +963,24 @@ class FirestoreRemoteDataSourceImpl(
                         if (expectedReplayRevenue > 0.0 && existingListingCommission in 0.0..100.0)
                             expectedReplayRevenue * (existingListingCommission / 100.0)
                         else -1.0
+                    val replayOwnerUid = existingListing.getString("ownerUid") ?: ""
+                    val replayListingBranchId = existingListing.getString("branchId") ?: ""
+                    val replayListingClaimantUid = existingListing.getString("claimantUid") ?: ""
+                    val replayListingClaimantBranchId = existingListing.getString("claimantBranchId") ?: ""
+                    val replaySaleClaimantUid = existingSale.getString("claimantUid") ?: ""
+                    val replaySaleBranchId = existingSale.getString("branchId") ?: ""
+                    val replayLedgerOriginatingUid = existingMedicationSale.getString("originatingUserUid") ?: ""
                     return@runTransaction existingSettlement.getString("settlementId") == settlementId &&
                         existingSettlement.getString("listingId") == listingId &&
                         existingSettlement.getString("saleEventId") == saleEventId &&
-                        existingSettlement.getString("ownerUid") == existingAllocation.getString("ownerUid") &&
+                        existingSettlement.getString("ownerUid") == replayOwnerUid &&
                         existingSettlement.getString("sourceBranchId") == sourceBranchId &&
+                        replayListingBranchId == sourceBranchId &&
+                        replayListingClaimantUid.isNotBlank() &&
+                        replayListingClaimantBranchId.isNotBlank() &&
+                        replaySaleClaimantUid == replayListingClaimantUid &&
+                        replaySaleBranchId == replayListingClaimantBranchId &&
+                        replaySaleClaimantUid != replayOwnerUid &&
                         existingSettlement.getString("actorUid") == actorUid &&
                         existingSettlement.getString("status") == "COMMITTED" &&
                         existingSettlement.getDouble("grossSaleRevenue") == existingSaleRevenue &&
@@ -986,7 +999,9 @@ class FirestoreRemoteDataSourceImpl(
                         existingSale.getString("listingId") == listingId &&
                         existingMedicationSale.exists() &&
                         existingMedicationSale.getString("clientTransactionId") == saleEventId &&
-                        existingMedicationSale.getString("branchId") == existingSale.getString("branchId") &&
+                        existingMedicationSale.getString("branchId") == replaySaleBranchId &&
+                        existingMedicationSale.getString("originatingUserUid") == replayLedgerOriginatingUid &&
+                        replayLedgerOriginatingUid == replaySaleClaimantUid &&
                         existingMedicationSale.getLong("quantitySold") == existingSaleQuantity &&
                         existingMedicationSale.getDouble("salePrice") == existingSaleRevenue &&
                         existingMedicationSale.getString("rescueSaleEventId") == saleEventId
