@@ -1,0 +1,217 @@
+package com.example.domain.rescue
+
+import com.example.data.BatchStatus
+import com.example.data.InventoryBatch
+import com.example.data.InventoryItem
+import com.example.data.InventoryLedgerEntry
+import com.example.data.PharmacyRepository
+import com.example.data.RescueCustody
+import com.example.data.RescueListing
+import com.example.data.sync.SyncOutboxRecord
+import org.json.JSONObject
+import java.util.UUID
+
+/**
+ * Coordinates the local half of a Rescue handoff.
+ *
+ * Local Room is the physical-inventory authority. The operation is deliberately
+ * idempotent on firestoreId: retrying a received handoff returns the existing
+ * custody record instead of moving stock twice.
+ *
+ * The remote listing transition is intentionally separate. A caller should
+ * confirm the Firestore handoff only after this transaction commits.
+ */
+class RescueHandoffCoordinator(
+    private val repository: PharmacyRepository
+) {
+    sealed class Result {
+        data class Received(val custody: RescueCustody, val transferId: String) : Result()
+        data class AlreadyReceived(val custody: RescueCustody) : Result()
+    }
+
+    suspend fun receive(
+        listing: RescueListing,
+        actorUid: String,
+        recipientBranchId: String
+    ): Result {
+        require(actorUid.isNotBlank()) { "Authenticated actor is required" }
+        require(recipientBranchId.isNotBlank()) { "Recipient branch is required" }
+        require(listing.firestoreId.isNotBlank()) { "Rescue listing identity is missing" }
+        require(listing.ownerUid.isNotBlank() && listing.branchId.isNotBlank()) { "Rescue owner lineage is missing" }
+        require(listing.claimantUid == actorUid) { "Only the accepted claimant can receive this Rescue listing" }
+        require(listing.claimantBranchId == recipientBranchId) { "Recipient branch does not match the accepted claim" }
+        require(listing.status == "Accepted") { "Rescue listing is not awaiting handoff" }
+        require(listing.quantity > 0) { "Rescue quantity must be positive" }
+        require(listing.inventoryItemGlobalId.isNotBlank()) { "Rescue listing has no stable product identity" }
+        require(listing.inventoryBatchGlobalId.isNotBlank()) { "Rescue listing has no stable batch identity" }
+
+        val existingCustody = repository.getRescueCustodyByListingId(listing.firestoreId)
+        if (existingCustody != null) return Result.AlreadyReceived(existingCustody)
+
+        val sourceItem = repository.getInventoryItemById(listing.inventoryItemId)
+            ?: throw IllegalStateException("Source inventory item is no longer available locally")
+        require(sourceItem.branchId == listing.branchId) { "Source inventory branch mismatch" }
+        require(sourceItem.globalId == listing.inventoryItemGlobalId) { "Source product identity no longer matches the Rescue listing" }
+
+        val sourceBatch = repository
+            .getBatchesForItemAndBranchDirect(sourceItem.id, listing.branchId)
+            .firstOrNull { it.globalId == listing.inventoryBatchGlobalId }
+            ?: throw IllegalStateException("Source Rescue batch is no longer available locally")
+
+        require(sourceBatch.id == listing.inventoryBatchId) { "Source batch ID no longer matches the Rescue listing" }
+        require(sourceBatch.batchNumber == listing.batchNumber) { "Source batch number no longer matches the Rescue listing" }
+        require(sourceBatch.expiryDate == listing.expiryDate) { "Source batch expiry no longer matches the Rescue listing" }
+        require(sourceBatch.status == BatchStatus.ACTIVE) { "Source Rescue batch is not active" }
+        require(sourceBatch.stockQuantity >= listing.quantity) { "Source Rescue batch no longer has enough stock" }
+        require(sourceBatch.expiryDate > System.currentTimeMillis()) { "Cannot receive expired Rescue stock" }
+
+        // Never fabricate a product at the destination. Product identity is
+        // resolved by the stable globalId and must already exist in the branch.
+        val recipientItem = repository.getInventoryItemByGlobalIdAndBranch(
+            listing.inventoryItemGlobalId,
+            recipientBranchId
+        ) ?: throw IllegalStateException(
+            "The rescued product is not yet registered in the recipient pharmacy inventory"
+        )
+
+        val now = System.currentTimeMillis()
+        val transferId = "rescue_transfer_${UUID.randomUUID()}"
+        val referenceId = "RESCUE_HANDOFF:${listing.firestoreId}"
+
+        val recipientBatch = InventoryBatch(
+            id = 0,
+            inventoryItemId = recipientItem.id,
+            batchNumber = sourceBatch.batchNumber,
+            expiryDate = sourceBatch.expiryDate,
+            stockQuantity = listing.quantity,
+            dateReceived = now,
+            supplier = sourceBatch.supplier,
+            price = listing.sellingPrice,
+            costPrice = sourceBatch.costPrice,
+            receivedAt = now,
+            status = BatchStatus.ACTIVE,
+            branchId = recipientBranchId,
+            version = 1L,
+            updatedAt = now,
+            originatingUserUid = actorUid,
+            globalId = sourceBatch.globalId
+        )
+
+        val custody = RescueCustody(
+            firestoreListingId = listing.firestoreId,
+            sourceBranchId = listing.branchId,
+            recipientBranchId = recipientBranchId,
+            ownerUid = listing.ownerUid,
+            claimantUid = actorUid,
+            productName = listing.productName,
+            batchNumber = sourceBatch.batchNumber,
+            inventoryBatchGlobalId = sourceBatch.globalId,
+            inventoryItemId = recipientItem.id,
+            inventoryBatchId = 0,
+            quantityReceived = listing.quantity,
+            quantityRemaining = listing.quantity,
+            expiryDate = sourceBatch.expiryDate,
+            acquisitionUnitPrice = sourceBatch.costPrice,
+            receivedAt = now,
+            status = "IN_CUSTODY",
+            clientTransactionId = transferId,
+            originatingUserUid = actorUid,
+            updatedAt = now
+        )
+
+        val sourceLedger = InventoryLedgerEntry(
+            inventoryItemId = sourceItem.id,
+            itemName = sourceItem.name,
+            batchNumber = sourceBatch.batchNumber,
+            transactionType = "BRANCH_TRANSFER",
+            quantity = -listing.quantity,
+            unitPrice = sourceBatch.costPrice,
+            totalValue = sourceBatch.costPrice * listing.quantity,
+            debitAccount = "IN_TRANSIT:$transferId",
+            creditAccount = "INVENTORY:${listing.branchId}",
+            referenceId = referenceId,
+            actorName = actorUid,
+            notes = "Rescue handoff to branch $recipientBranchId",
+            timestamp = now,
+            branchId = listing.branchId
+        )
+
+        val recipientLedger = InventoryLedgerEntry(
+            inventoryItemId = recipientItem.id,
+            itemName = recipientItem.name,
+            batchNumber = sourceBatch.batchNumber,
+            transactionType = "BRANCH_TRANSFER",
+            quantity = listing.quantity,
+            unitPrice = sourceBatch.costPrice,
+            totalValue = sourceBatch.costPrice * listing.quantity,
+            debitAccount = "INVENTORY:$recipientBranchId",
+            creditAccount = "IN_TRANSIT:$transferId",
+            referenceId = referenceId,
+            actorName = actorUid,
+            notes = "Rescue handoff received from branch ${listing.branchId}",
+            timestamp = now,
+            branchId = recipientBranchId
+        )
+
+        val sourcePayload = inventoryPayload(sourceItem, listing.branchId)
+        val recipientPayload = inventoryPayload(recipientItem, recipientBranchId)
+
+        val sourceOutbox = SyncOutboxRecord(
+            branchId = listing.branchId,
+            entityType = "INVENTORY",
+            entityId = sourceItem.id.toString(),
+            operationType = "UPSERT",
+            payloadJson = sourcePayload,
+            originatingUserUid = actorUid,
+            clientTransactionId = "$transferId:SOURCE"
+        )
+        val recipientOutbox = SyncOutboxRecord(
+            branchId = recipientBranchId,
+            entityType = "INVENTORY",
+            entityId = recipientItem.id.toString(),
+            operationType = "UPSERT",
+            payloadJson = recipientPayload,
+            originatingUserUid = actorUid,
+            clientTransactionId = "$transferId:DESTINATION"
+        )
+
+        val custodyResult = repository.executeRescueHandoffTransaction(
+            listing = listing,
+            sourceItem = sourceItem,
+            sourceBatch = sourceBatch,
+            recipientItem = recipientItem,
+            recipientBatch = recipientBatch,
+            custody = custody,
+            sourceLedger = sourceLedger,
+            recipientLedger = recipientLedger,
+            sourceOutbox = sourceOutbox,
+            recipientOutbox = recipientOutbox
+        )
+
+        return Result.Received(custodyResult, transferId)
+    }
+
+    private fun inventoryPayload(item: InventoryItem, branchId: String): String =
+        JSONObject().apply {
+            put("id", item.id)
+            put("globalId", item.globalId)
+            put("name", item.name)
+            put("dosage", item.dosage)
+            put("stockQuantity", item.stockQuantity)
+            put("minRequiredStock", item.minRequiredStock)
+            put("category", item.category)
+            put("price", item.price)
+            put("expiryDate", item.expiryDate)
+            put("batchNumber", item.batchNumber)
+            put("supplier", item.supplier)
+            put("unitForm", item.unitForm)
+            put("brand", item.brand)
+            put("salesStrategy", item.salesStrategy)
+            put("lastSoldDate", item.lastSoldDate)
+            put("totalSoldQuantity", item.totalSoldQuantity)
+            put("lastUpdated", System.currentTimeMillis())
+            put("branchId", branchId)
+            put("originatingUserUid", item.originatingUserUid)
+            put("imageUri", item.imageUri ?: "")
+        }.toString()
+}
