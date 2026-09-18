@@ -352,6 +352,12 @@ class RescueCustodyTransactionIntegrityTest {
             dao.getPendingOutboxForBranchDirect(recipientBranch)
         assertEquals(1, outbox.count { it.entityType == "RESCUE_HANDOFF" })
         assertEquals(2, outbox.count { it.entityType == "INVENTORY_BATCH" })
+        val sourceBatchOutboxRow = outbox.single { it.clientTransactionId == "handoff-rescue-602:SOURCE_BATCH" }
+        val destinationBatchOutboxRow = outbox.single { it.clientTransactionId == "handoff-rescue-602:DESTINATION_BATCH" }
+        assertEquals(4, org.json.JSONObject(sourceBatchOutboxRow.payloadJson).getInt("stockQuantity"))
+        assertEquals(6, org.json.JSONObject(destinationBatchOutboxRow.payloadJson).getInt("stockQuantity"))
+        assertEquals(physicalBatchGlobalId, org.json.JSONObject(sourceBatchOutboxRow.payloadJson).getString("globalId"))
+        assertEquals(physicalBatchGlobalId, org.json.JSONObject(destinationBatchOutboxRow.payloadJson).getString("globalId"))
         assertEquals(2, outbox.count { it.entityType == "INVENTORY" })
         assertEquals(1, outbox.count { it.operationType == "RESCUE_HANDOFF_CONFIRM" })
 
