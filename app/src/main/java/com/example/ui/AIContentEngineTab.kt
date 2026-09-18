@@ -170,36 +170,31 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
             }
         }
 
-        // Executive Pill Segmented Tab Control
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(CarefluxTheme.shapes.chipPill)
-                .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f))
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        // Content-mode selector: use a semantic single-choice control rather than a generic clickable row.
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier.fillMaxWidth()
         ) {
-            listOf(
+            val modes = listOf(
                 "carousel" to "Educational Carousel",
                 "promo" to "Promo Studio (Grid)"
-            ).forEach { (tabId, label) ->
-                val isSelected = activeSubTab == tabId
-                Box(
+            )
+            modes.forEachIndexed { index, (tabId, label) ->
+                SegmentedButton(
+                    selected = activeSubTab == tabId,
+                    onClick = { activeSubTab = tabId },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                    label = {
+                        Text(
+                            text = label,
+                            style = CarefluxTheme.typography.buttonLabel,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     modifier = Modifier
                         .weight(1f)
-                        .clip(CarefluxTheme.shapes.chip)
-                        .background(if (isSelected) CarefluxTheme.colors.primary else Color.Transparent)
-                        .clickable { activeSubTab = tabId }
-                        .padding(vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        color = if (isSelected) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
-                    )
-                }
+                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                )
             }
         }
 
