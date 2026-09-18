@@ -1734,6 +1734,25 @@ interface PharmacyDao {
     @Query("SELECT * FROM sync_outbox WHERE clientTransactionId = :clientTxId LIMIT 1")
     suspend fun getOutboxRecordByClientTxId(clientTxId: String): com.example.data.sync.SyncOutboxRecord?
 
+    /**
+     * A successful RESCUE_HANDOFF transaction is authoritative for the physical
+     * source/destination inventory mutations it contains. Acknowledging the
+     * related inventory outboxes prevents a later retry from being treated as a
+     * second physical handoff while still allowing ordinary non-Rescue outboxes
+     * to follow their normal replay path.
+     */
+    @Query("""
+        UPDATE sync_outbox
+        SET status = 'SYNCED',
+            lastAttemptAt = :syncedAt,
+            errorMessage = NULL
+        WHERE status IN ('PENDING', 'FAILED', 'IN_PROGRESS', 'BLOCKED')
+          AND entityType IN ('INVENTORY', 'INVENTORY_BATCH')
+          AND operationType = 'UPSERT'
+          AND payloadJson LIKE '%' || :transferId || '%'
+    """)
+    suspend fun acknowledgeRescueHandoffInventoryOutboxes(transferId: String, syncedAt: Long): Int
+
     @Query("DELETE FROM sync_outbox")
     suspend fun clearSyncOutbox()
 
