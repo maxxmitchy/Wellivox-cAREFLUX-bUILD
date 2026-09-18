@@ -156,15 +156,6 @@ class RescueHandoffCoordinator(
             branchId = recipientBranchId
         )
 
-        val sourcePostStock = repository.getBatchesForItemAndBranchDirect(sourceItem.id, listing.branchId)
-            .filter { it.status == BatchStatus.ACTIVE }
-            .sumOf { it.stockQuantity } - listing.quantity
-        val recipientPostStock = repository.getBatchesForItemAndBranchDirect(recipientItem.id, recipientBranchId)
-            .filter { it.status == BatchStatus.ACTIVE }
-            .sumOf { it.stockQuantity } + listing.quantity
-        require(sourcePostStock >= 0) { "Source post-handoff stock would be negative" }
-        val sourcePayload = inventoryPayload(sourceItem.copy(stockQuantity = sourcePostStock), listing.branchId, transferId, listing.firestoreId, sourceBatch.globalId)
-        val recipientPayload = inventoryPayload(recipientItem.copy(stockQuantity = recipientPostStock), recipientBranchId)
         val handoffConfirmationPayload = JSONObject().apply {
             put("listingId", listing.firestoreId)
             put("transferId", transferId)
@@ -173,52 +164,14 @@ class RescueHandoffCoordinator(
             put("sourceBranchId", listing.branchId)
             put("sourceInventoryItemId", sourceItem.id)
             put("sourceBatchGlobalId", sourceBatch.globalId)
-            put("destinationInventoryItemId", recipientItem.id)
             put("destinationBranchId", recipientBranchId)
+            put("destinationInventoryItemId", recipientItem.id)
             put("quantity", listing.quantity)
         }.toString()
 
-        val sourceBatchOutbox = SyncOutboxRecord(
-            branchId = listing.branchId,
-            entityType = "INVENTORY_BATCH",
-            entityId = sourceBatch.globalId,
-            operationType = "UPSERT",
-            payloadJson = batchPayload(
-                sourceBatch.copy(
-                    stockQuantity = sourceBatch.stockQuantity - listing.quantity,
-                    status = if (sourceBatch.stockQuantity - listing.quantity == 0) BatchStatus.DEPLETED else sourceBatch.status,
-                    version = sourceBatch.version + 1L
-                ),
-                listing.branchId,
-                transferId,
-                listing.firestoreId,
-                sourceBatch.globalId
-            ),
-            originatingUserUid = actorUid,
-            clientTransactionId = "$transferId:SOURCE_BATCH"
-        )
-        val recipientBatchOutbox = SyncOutboxRecord(
-            branchId = recipientBranchId,
-            entityType = "INVENTORY_BATCH",
-            entityId = sourceBatch.globalId,
-            operationType = "UPSERT",
-            payloadJson = batchPayload(
-                recipientBatch.copy(id = 0, stockQuantity = listing.quantity, version = 1L),
-                recipientBranchId
-            ),
-            originatingUserUid = actorUid,
-            clientTransactionId = "$transferId:DESTINATION_BATCH"
-        )
-
-        val sourceOutbox = SyncOutboxRecord(
-            branchId = listing.branchId,
-            entityType = "INVENTORY",
-            entityId = sourceItem.id.toString(),
-            operationType = "UPSERT",
-            payloadJson = sourcePayload,
-            originatingUserUid = actorUid,
-            clientTransactionId = "$transferId:SOURCE"
-        )
+        // The atomic remote Rescue handoff owns the cloud-side inventory mutation.
+        // Do not enqueue generic INVENTORY/INVENTORY_BATCH writes for the same movement:
+        // those payloads can become stale and overwrite newer cloud state after a retry.
         val handoffConfirmationOutbox = SyncOutboxRecord(
             branchId = recipientBranchId,
             entityType = "RESCUE_HANDOFF",
@@ -227,15 +180,6 @@ class RescueHandoffCoordinator(
             payloadJson = handoffConfirmationPayload,
             originatingUserUid = actorUid,
             clientTransactionId = transferId
-        )
-        val recipientOutbox = SyncOutboxRecord(
-            branchId = recipientBranchId,
-            entityType = "INVENTORY",
-            entityId = recipientItem.id.toString(),
-            operationType = "UPSERT",
-            payloadJson = recipientPayload,
-            originatingUserUid = actorUid,
-            clientTransactionId = "$transferId:DESTINATION"
         )
 
         val custodyResult = repository.executeRescueHandoffTransaction(
@@ -247,11 +191,27 @@ class RescueHandoffCoordinator(
             custody = custody,
             sourceLedger = sourceLedger,
             recipientLedger = recipientLedger,
-            sourceOutbox = sourceOutbox,
-            recipientOutbox = recipientOutbox,
-            handoffConfirmationOutbox = handoffConfirmationOutbox,
-            sourceBatchOutbox = sourceBatchOutbox,
-            recipientBatchOutbox = recipientBatchOutbox
+            sourceOutbox = SyncOutboxRecord(
+                branchId = recipientBranchId,
+                entityType = "RESCUE_HANDOFF",
+                entityId = listing.firestoreId,
+                operationType = "RESCUE_HANDOFF_LOCAL_MARKER",
+                payloadJson = handoffConfirmationPayload,
+                status = "SYNCED",
+                originatingUserUid = actorUid,
+                clientTransactionId = "$transferId:LOCAL"
+            ),
+            recipientOutbox = SyncOutboxRecord(
+                branchId = recipientBranchId,
+                entityType = "RESCUE_HANDOFF",
+                entityId = listing.firestoreId,
+                operationType = "RESCUE_HANDOFF_LOCAL_MARKER",
+                payloadJson = handoffConfirmationPayload,
+                status = "SYNCED",
+                originatingUserUid = actorUid,
+                clientTransactionId = "$transferId:LOCAL_DEST"
+            ),
+            handoffConfirmationOutbox = handoffConfirmationOutbox
         )
 
         return Result.Received(custodyResult, transferId)
