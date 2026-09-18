@@ -795,7 +795,8 @@ service cloud.firestore {
         request.resource.data.listingId != null &&
         request.resource.data.quantity > 0 &&
         request.resource.data.remainingQuantity >= 0 &&
-        request.resource.data.saleRevenue >= 0 &&
+        request.resource.data.remainingQuantity <= request.resource.data.quantity &&
+        request.resource.data.saleRevenue > 0 &&
         request.resource.data.rescuerShare >= 0 &&
         existsAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)) &&
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.claimantUid == request.auth.uid &&
