@@ -903,7 +903,9 @@ class FirestoreRemoteDataSourceImpl(
                         destinationItemRef!!,
                         mapOf(
                             "stockQuantity" to destinationStock - quantity.toLong(),
-                            "lastUpdated" to now
+                            "lastUpdated" to now,
+                            "rescueSaleEventId" to saleTransactionId,
+                            "rescueListingId" to listingId
                         )
                     )
                     transaction.update(
@@ -911,7 +913,9 @@ class FirestoreRemoteDataSourceImpl(
                         mapOf(
                             "stockQuantity" to destinationBatchStock - quantity.toLong(),
                             "status" to if (destinationBatchStock - quantity.toLong() == 0L) "DEPLETED" else "ACTIVE",
-                            "updatedAt" to now
+                            "updatedAt" to now,
+                            "rescueSaleEventId" to saleTransactionId,
+                            "rescueListingId" to listingId
                         )
                     )
                     transaction.update(
@@ -928,6 +932,7 @@ class FirestoreRemoteDataSourceImpl(
                         mapOf(
                             "listingId" to listingId,
                             "inventoryBatchGlobalId" to (listingSnapshot.getString("inventoryBatchGlobalId") ?: ""),
+                            "destinationInventoryItemId" to destinationInventoryItemId,
                             "claimantUid" to claimantUid,
                             "branchId" to claimantBranchId,
                             "quantity" to quantity,
