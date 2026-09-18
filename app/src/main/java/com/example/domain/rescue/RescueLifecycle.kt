@@ -52,4 +52,50 @@ object RescueLifecycleRules {
 
     fun canTransition(from: RescueLifecycle, to: RescueLifecycle): Boolean =
         to in (transitions[from] ?: emptySet())
+
+    /**
+     * Maps persisted Rescue status strings to the canonical lifecycle.
+     * Unknown values are rejected instead of being silently treated as a valid state.
+     */
+    fun fromPersistedStatus(status: String): RescueLifecycle? =
+        when (status.trim().lowercase()) {
+            "available" -> LISTED
+            "matched" -> MATCHED
+            "accepted" -> ACCEPTED
+            "in handoff" -> IN_HANDOFF
+            "in custody" -> IN_CUSTODY
+            "rescued stock" -> RESCUED_STOCK
+            "sold" -> RESOLD
+            "sale recorded" -> SALE_RECORDED
+            "value recovered" -> VALUE_RECOVERED
+            "settled" -> SETTLED
+            "expired" -> EXPIRED
+            "retracted" -> RETRACTED
+            "rejected" -> REJECTED
+            "cancelled", "canceled" -> CANCELLED
+            "transfer failed" -> TRANSFER_FAILED
+            else -> null
+        }
+
+    fun toPersistedStatus(lifecycle: RescueLifecycle): String =
+        when (lifecycle) {
+            LISTED -> "Available"
+            MATCHED -> "Matched"
+            ACCEPTED -> "Accepted"
+            IN_HANDOFF -> "In handoff"
+            IN_CUSTODY -> "In custody"
+            RESCUED_STOCK -> "Rescued stock"
+            RESOLD -> "Sold"
+            SALE_RECORDED -> "Sale recorded"
+            VALUE_RECOVERED -> "Value recovered"
+            SETTLED -> "Settled"
+            EXPIRED -> "Expired"
+            RETRACTED -> "Retracted"
+            REJECTED -> "Rejected"
+            CANCELLED -> "Cancelled"
+            TRANSFER_FAILED -> "Transfer failed"
+            INVENTORY -> "Inventory"
+            EXPIRY_RISK -> "Expiry risk"
+            ELIGIBLE -> "Eligible"
+        }
 }
