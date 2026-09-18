@@ -161,7 +161,8 @@ object TwilioMessagingManager {
         forceOverrideQuietHours: Boolean = false,
         templateContentSid: String? = null,
         branchId: String = "",
-        userUid: String = ""
+        userUid: String = "",
+        channel: String = "SMS"
     ): DispatchResult = withContext(Dispatchers.IO) {
 
         if (branchId.isBlank()) {
@@ -172,18 +173,22 @@ object TwilioMessagingManager {
         }
 
         val cleanPhone = sanitizeE164Phone(rawPhone)
+        val requestedChannel = channel.trim().uppercase().ifBlank { "SMS" }
+        if (requestedChannel !in setOf("SMS", "WHATSAPP")) {
+            return@withContext DispatchResult.Failed("Unsupported messaging channel: $channel")
+        }
 
         // Guardrail 4: Quiet Hours Protocol
         if (!forceOverrideQuietHours && isQuietHours() && (messageType.contains("Refill", true) || messageType.contains("Promo", true))) {
             val blockMsg = "Blocked: Quiet Hours active (9:00 PM - 8:00 AM). Message queued for morning delivery."
-            logDispatchToDb(dao, cleanPhone, messageContent, "Queued / Quiet Hours", "System Guardrail", blockMsg, "WhatsApp", messageType, null, "$0.00")
+            logDispatchToDb(dao, cleanPhone, messageContent, "Queued / Quiet Hours", "System Guardrail", blockMsg, requestedChannel, messageType, null, "$0.00")
             return@withContext DispatchResult.Blocked(blockMsg)
         }
 
         // Guardrail 2: 24h Deduplication
         if (isDuplicateDispatch(context, cleanPhone, medicationIdOrKey, messageType)) {
             val blockMsg = "Blocked: Duplicate $messageType sent to $cleanPhone within last 24 hours."
-            logDispatchToDb(dao, cleanPhone, messageContent, "Blocked Duplicate", "System Guardrail", blockMsg, "WhatsApp", messageType, null, "$0.00")
+            logDispatchToDb(dao, cleanPhone, messageContent, "Blocked Duplicate", "System Guardrail", blockMsg, requestedChannel, messageType, null, "$0.00")
             return@withContext DispatchResult.Blocked(blockMsg)
         }
 
@@ -192,14 +197,14 @@ object TwilioMessagingManager {
         val modeName = if (isPayAsYouGoMode(context)) "Pay-As-You-Go Budget Cap" else "Trial Mode Cap"
         if (isDailyCapExceeded(context)) {
             val blockMsg = "Blocked: Daily message quota ($activeCap msgs/day for $modeName) reached."
-            logDispatchToDb(dao, cleanPhone, messageContent, "Blocked Daily Cap", "System Guardrail", blockMsg, "WhatsApp", messageType, null, "$0.00")
+            logDispatchToDb(dao, cleanPhone, messageContent, "Blocked Daily Cap", "System Guardrail", blockMsg, requestedChannel, messageType, null, "$0.00")
             return@withContext DispatchResult.Blocked(blockMsg)
         }
 
         // Guardrail 7: Patient-Level Frequency Throttle (Anti-Spam)
         if (!forceOverrideQuietHours && isPatientFrequencyThrottled(context, cleanPhone)) {
             val blockMsg = "Blocked: Patient $cleanPhone has already received $MAX_MESSAGES_PER_PATIENT_PER_DAY messages today."
-            logDispatchToDb(dao, cleanPhone, messageContent, "Blocked Patient Frequency", "System Guardrail", blockMsg, "WhatsApp", messageType, null, "$0.00")
+            logDispatchToDb(dao, cleanPhone, messageContent, "Blocked Patient Frequency", "System Guardrail", blockMsg, requestedChannel, messageType, null, "$0.00")
             return@withContext DispatchResult.Blocked(blockMsg)
         }
 
@@ -221,21 +226,18 @@ object TwilioMessagingManager {
             originatingUserUid = userUid,
             recipientPhone = cleanPhone,
             messageContent = messageContent,
-            channel = "WHATSAPP",
+            channel = requestedChannel,
             messageType = messageType,
             templateContentSid = templateContentSid,
             forceOverrideQuietHours = forceOverrideQuietHours
         )
 
-        // WhatsApp Priority
-        var channelUsed = "WhatsApp"
-        var dispatchResult = transportGateway.dispatchWhatsApp(request)
-
-        // SMS Fallback if WhatsApp returned failure
-        if (dispatchResult is TransportDispatchResult.Failed) {
-            channelUsed = "SMS"
-            val smsRequest = request.copy(channel = "SMS")
-            dispatchResult = transportGateway.dispatchSms(smsRequest)
+        // Dispatch only through the explicitly requested channel. A provider failure must
+        // not silently switch channels and bypass the patient's channel-specific consent.
+        val dispatchResult = if (requestedChannel == "WHATSAPP") {
+            transportGateway.dispatchWhatsApp(request)
+        } else {
+            transportGateway.dispatchSms(request)
         }
 
         when (dispatchResult) {
