@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.InventoryItem
 import com.example.data.RescueListing
 import com.example.domain.rescue.RescueEconomics
 import com.example.domain.rescue.RescueEligibilityEngine
@@ -39,6 +40,50 @@ class RescueDomainEngineTest {
 
         assertTrue(result.eligible)
         assertEquals(120L, result.remainingDays)
+    }
+
+
+    @Test
+    fun inventoryWithoutExpiry_cannotEnterRescue() {
+        val item = InventoryItem(
+            name = "Test Medicine",
+            dosage = "10 mg",
+            stockQuantity = 10,
+            minRequiredStock = 2,
+            category = "Tablet",
+            expiryDate = 0L
+        )
+
+        val result = RescueEligibilityEngine.evaluateInventory(
+            item = item,
+            now = now
+        )
+
+        assertFalse(result.eligible)
+        assertEquals(
+            RescueEligibilityEngine.IneligibilityReason.MISSING_EXPIRY,
+            result.reason
+        )
+    }
+
+    @Test
+    fun inventoryWithValidExpiry_canEnterRescue() {
+        val item = InventoryItem(
+            name = "Test Medicine",
+            dosage = "10 mg",
+            stockQuantity = 10,
+            minRequiredStock = 2,
+            category = "Tablet",
+            expiryDate = now + 30L * DAY
+        )
+
+        val result = RescueEligibilityEngine.evaluateInventory(
+            item = item,
+            now = now
+        )
+
+        assertTrue(result.eligible)
+        assertEquals(30L, result.remainingDays)
     }
 
     @Test
