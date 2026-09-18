@@ -175,6 +175,7 @@ class SystemAdminAuthorityAndProvisioningTest {
         )
 
         val viewModel = PharmacyViewModel(app)
+        ShadowLooper.idleMainLooper()
 
         // Start as System Admin
         testRemote.profileFlow.value = mapOf(
@@ -219,6 +220,7 @@ class SystemAdminAuthorityAndProvisioningTest {
         )
 
         val viewModel = PharmacyViewModel(app)
+        ShadowLooper.idleMainLooper()
 
         // Start as System Admin
         testRemote.profileFlow.value = mapOf(
@@ -256,6 +258,7 @@ class SystemAdminAuthorityAndProvisioningTest {
         )
 
         val viewModel = PharmacyViewModel(app)
+        ShadowLooper.idleMainLooper()
 
         testRemote.profileFlow.value = mapOf(
             "uid" to adminUid,

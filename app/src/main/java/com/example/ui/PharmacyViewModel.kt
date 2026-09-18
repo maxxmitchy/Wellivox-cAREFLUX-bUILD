@@ -1041,9 +1041,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 .remove("cached_role")
                 .remove("cached_name")
                 .remove("cached_phone")
+                .remove("cached_is_system_admin")
                 .remove("cached_pharmacist_name")
                 .remove("cached_user_name")
                 .apply()
+        }
+
+        if (authUser != null) {
+            println("DEBUG_TEST: init calling handleUserAuthenticated with uid=${authUser.uid}")
+            handleUserAuthenticated(authUser)
+        } else {
+            println("DEBUG_TEST: init authUser is NULL")
         }
 
         val startupUid = getCurrentUserUid()
@@ -8294,153 +8302,161 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         _isSystemAdmin.value = false
                     }
                     .collect { snapshot ->
-                    if (snapshot != null) {
-                        val bId = snapshot["branchId"] as? String ?: ""
-                        val activeBId = snapshot["activeBranchId"] as? String ?: bId
-                        val bName = snapshot["branchName"] as? String ?: "Careflux Rx"
-                        val activeBName = snapshot["activeBranchName"] as? String ?: bName
-                        val role = snapshot["role"] as? String ?: "Pharmacist"
-                        val isApproved = snapshot["isApproved"] as? Boolean ?: true
-                        val isSuspended = snapshot["isSuspended"] as? Boolean ?: false
-                        val isSysAdmin = snapshot["isSystemAdmin"] as? Boolean ?: false
-                        _isSystemAdmin.value = isSysAdmin
-                        val effectiveActive = isApproved && !isSuspended
-                        val displayName = snapshot["displayName"] as? String ?: user.displayName ?: "Staff Pharmacist"
-                        val phoneNumber = snapshot["phoneNumber"] as? String ?: "+2348000000000"
+                    try {
+                        if (snapshot != null) {
+                            val bId = snapshot["branchId"] as? String ?: ""
+                            val activeBId = snapshot["activeBranchId"] as? String ?: bId
+                            val bName = snapshot["branchName"] as? String ?: "Careflux Rx"
+                            val activeBName = snapshot["activeBranchName"] as? String ?: bName
+                            val role = snapshot["role"] as? String ?: "Pharmacist"
+                            val isApproved = snapshot["isApproved"] as? Boolean ?: true
+                            val isSuspended = snapshot["isSuspended"] as? Boolean ?: false
+                            val isSysAdmin = snapshot["isSystemAdmin"] as? Boolean ?: false
+                            _isSystemAdmin.value = isSysAdmin
+                            val effectiveActive = isApproved && !isSuspended
+                            val displayName = snapshot["displayName"] as? String ?: user.displayName ?: "Staff Pharmacist"
+                            val phoneNumber = snapshot["phoneNumber"] as? String ?: "+2348000000000"
 
-                        // 1. Ensure local User in Room
-                        val localUser = repository.getOrCreateLocalUser(
-                            globalId = user.uid,
-                            fullName = displayName,
-                            phoneNumber = phoneNumber,
-                            role = role
-                        )
-                        if (localUser.isActive != effectiveActive || localUser.role != role) {
-                            repository.updateLocalUser(localUser.copy(isActive = effectiveActive, role = role, updatedAt = System.currentTimeMillis()))
-                        }
+                            val effectiveRole = if (effectiveActive) role else "Inactive"
+                            _currentPharmacistRole.value = effectiveRole
+                            _currentPharmacistName.value = displayName
+                            _currentPharmacistPhone.value = phoneNumber
+                            _isProfileLoading.value = false
 
-                        // 2. Compatibility path for single-branch user: seed UserBranchAccess if bId is present
-                        if (bId.isNotBlank()) {
-                            repository.ensureUserBranchAccess(
-                                userId = localUser.id,
-                                branchId = bId,
-                                isPrimary = true
-                            )
-                            // Background migrate legacy single-branch to remote branch_access subcollection if missing
                             viewModelScope.launch {
                                 try {
-                                    repository.saveUserBranchAccessRemote(
-                                        uid = user.uid,
-                                        branchId = bId,
-                                        data = mapOf(
-                                            "branchId" to bId,
-                                            "uid" to user.uid,
-                                            "email" to user.email.orEmpty(),
-                                            "displayName" to displayName,
-                                            "phoneNumber" to phoneNumber,
-                                            "role" to role,
-                                            "isApproved" to true,
-                                            "isPrimary" to true,
-                                            "grantedAt" to System.currentTimeMillis(),
-                                            "grantedBy" to user.uid
-                                        )
+                                    // 1. Ensure local User in Room
+                                    val localUser = repository.getOrCreateLocalUser(
+                                        globalId = user.uid,
+                                        fullName = displayName,
+                                        phoneNumber = phoneNumber,
+                                        role = role
                                     )
+                                    if (localUser.isActive != effectiveActive || localUser.role != role) {
+                                        repository.updateLocalUser(localUser.copy(isActive = effectiveActive, role = role, updatedAt = System.currentTimeMillis()))
+                                    }
+
+                                    // 2. Compatibility path for single-branch user: seed UserBranchAccess if bId is present
+                                    if (bId.isNotBlank()) {
+                                        repository.ensureUserBranchAccess(
+                                            userId = localUser.id,
+                                            branchId = bId,
+                                            isPrimary = true
+                                        )
+                                        // Background migrate legacy single-branch to remote branch_access subcollection if missing
+                                        launch {
+                                            try {
+                                                repository.saveUserBranchAccessRemote(
+                                                    uid = user.uid,
+                                                    branchId = bId,
+                                                    data = mapOf(
+                                                        "branchId" to bId,
+                                                        "uid" to user.uid,
+                                                        "email" to user.email.orEmpty(),
+                                                        "displayName" to displayName,
+                                                        "phoneNumber" to phoneNumber,
+                                                        "role" to role,
+                                                        "isApproved" to true,
+                                                        "isPrimary" to true,
+                                                        "grantedAt" to System.currentTimeMillis(),
+                                                        "grantedBy" to user.uid
+                                                    )
+                                                )
+                                            } catch (e: Exception) {
+                                                // Non-blocking
+                                            }
+                                        }
+                                    }
+
+                                    // Start observing authorized branches for user
+                                    startObservingAuthorizedBranches()
+
+                                    // Determine active branch: preserve current if authorized; otherwise activeBId or bId
+                                    val currentActive = _currentPharmacistBranchId.value
+                                    val resolvedBranchId: String
+                                    val resolvedBranchName: String
+                                    if (!currentActive.isNullOrBlank() && repository.isUserAuthorizedForBranch(user.uid, currentActive)) {
+                                        resolvedBranchId = currentActive
+                                        resolvedBranchName = _currentPharmacistBranchName.value ?: bName
+                                    } else if (activeBId.isNotBlank() && repository.isUserAuthorizedForBranch(user.uid, activeBId)) {
+                                        resolvedBranchId = activeBId
+                                        resolvedBranchName = activeBName
+                                    } else if (bId.isNotBlank() && repository.isUserAuthorizedForBranch(user.uid, bId)) {
+                                        resolvedBranchId = bId
+                                        resolvedBranchName = bName
+                                    } else {
+                                        val firstAuth = repository.getUserBranchAccessByGlobalIdDirect(user.uid).firstOrNull()
+                                        if (firstAuth != null) {
+                                            resolvedBranchId = firstAuth.branchId
+                                            resolvedBranchName = "Branch ${firstAuth.branchId}"
+                                        } else {
+                                            resolvedBranchId = ""
+                                            resolvedBranchName = "Not Configured"
+                                        }
+                                    }
+
+                                    // Terminal Pinning Enforcement:
+                                    val pinnedBranch = deviceRepository.getDeviceBranchId()
+                                    val isPinned = deviceRepository.isPinnedBranch()
+                                    val finalBranchId: String
+                                    val finalBranchName: String
+
+                                    if (isPinned && !pinnedBranch.isNullOrBlank()) {
+                                        val isUserAuthorizedForPinned = repository.isUserAuthorizedForBranch(user.uid, pinnedBranch) || isCurrentUserSystemAdmin()
+                                        if (!isUserAuthorizedForPinned) {
+                                            android.util.Log.w(
+                                                "PharmacyViewModel",
+                                                "Terminal branch mismatch: Terminal pinned to '$pinnedBranch' but user '${user.uid}' is not authorized. Blocking session."
+                                            )
+                                            fallbackToUnconfiguredBranch("Terminal is bound to branch '$pinnedBranch', but user is not authorized for this branch.")
+                                            _isProfileLoading.value = false
+                                            return@launch
+                                        } else {
+                                            finalBranchId = pinnedBranch
+                                            finalBranchName = if (resolvedBranchId == pinnedBranch) resolvedBranchName else "Branch $pinnedBranch"
+                                        }
+                                    } else {
+                                        finalBranchId = resolvedBranchId
+                                        finalBranchName = resolvedBranchName
+                                    }
+
+                                    if (finalBranchId.isBlank()) {
+                                        fallbackToUnconfiguredBranch("No authorized branch available")
+                                        _isProfileLoading.value = false
+                                        return@launch
+                                    }
+
+                                    _currentPharmacistBranchId.value = finalBranchId
+                                    _currentPharmacistBranchName.value = finalBranchName
+
+                                    prefs.edit()
+                                        .putString("cached_uid", user.uid)
+                                        .putString("cached_branch_id", finalBranchId)
+                                        .putString("cached_branch_name", finalBranchName)
+                                        .putString("cached_role", effectiveRole)
+                                        .putString("cached_name", displayName)
+                                        .putString("cached_phone", phoneNumber)
+                                        .apply()
+
+                                    // Register active device & FCM token binding
+                                    launch {
+                                        try {
+                                            deviceRepository.handleUserAuthenticated(user.uid, role, finalBranchId)
+                                        } catch (e: Exception) {
+                                            // Fail-safe
+                                        }
+                                    }
+
+                                    if (finalBranchId.isNotEmpty() && finalBranchId != activeSyncBranchId) {
+                                        activeSyncBranchId = finalBranchId
+                                        setupBranchRealtimeSync(finalBranchId)
+                                        triggerImmediateSync()
+                                    }
                                 } catch (e: Exception) {
-                                    // Non-blocking
+                                    android.util.Log.w("PharmacyViewModel", "Error in profile background reconciliation: ${e.localizedMessage}")
                                 }
                             }
-                        }
-
-                        // Start observing authorized branches for user
-                        startObservingAuthorizedBranches()
-
-                        // Determine active branch: preserve current if authorized; otherwise activeBId or bId
-                        val currentActive = _currentPharmacistBranchId.value
-                        val resolvedBranchId: String
-                        val resolvedBranchName: String
-                        if (!currentActive.isNullOrBlank() && repository.isUserAuthorizedForBranch(user.uid, currentActive)) {
-                            resolvedBranchId = currentActive
-                            resolvedBranchName = _currentPharmacistBranchName.value ?: bName
-                        } else if (activeBId.isNotBlank() && repository.isUserAuthorizedForBranch(user.uid, activeBId)) {
-                            resolvedBranchId = activeBId
-                            resolvedBranchName = activeBName
-                        } else if (bId.isNotBlank() && repository.isUserAuthorizedForBranch(user.uid, bId)) {
-                            resolvedBranchId = bId
-                            resolvedBranchName = bName
                         } else {
-                            val firstAuth = repository.getUserBranchAccessByGlobalIdDirect(user.uid).firstOrNull()
-                            if (firstAuth != null) {
-                                resolvedBranchId = firstAuth.branchId
-                                resolvedBranchName = "Branch ${firstAuth.branchId}"
-                            } else {
-                                resolvedBranchId = ""
-                                resolvedBranchName = "Not Configured"
-                            }
-                        }
-
-                        // Terminal Pinning Enforcement:
-                        val pinnedBranch = deviceRepository.getDeviceBranchId()
-                        val isPinned = deviceRepository.isPinnedBranch()
-                        val finalBranchId: String
-                        val finalBranchName: String
-
-                        if (isPinned && !pinnedBranch.isNullOrBlank()) {
-                            val isUserAuthorizedForPinned = repository.isUserAuthorizedForBranch(user.uid, pinnedBranch) || isCurrentUserSystemAdmin()
-                            if (!isUserAuthorizedForPinned) {
-                                android.util.Log.w(
-                                    "PharmacyViewModel",
-                                    "Terminal branch mismatch: Terminal pinned to '$pinnedBranch' but user '${user.uid}' is not authorized. Blocking session."
-                                )
-                                fallbackToUnconfiguredBranch("Terminal is bound to branch '$pinnedBranch', but user is not authorized for this branch.")
-                                _isProfileLoading.value = false
-                                return@collect
-                            } else {
-                                finalBranchId = pinnedBranch
-                                finalBranchName = if (resolvedBranchId == pinnedBranch) resolvedBranchName else "Branch $pinnedBranch"
-                            }
-                        } else {
-                            finalBranchId = resolvedBranchId
-                            finalBranchName = resolvedBranchName
-                        }
-
-                        if (finalBranchId.isBlank()) {
-                            fallbackToUnconfiguredBranch("No authorized branch available")
-                            _isProfileLoading.value = false
-                            return@collect
-                        }
-
-                        _currentPharmacistBranchId.value = finalBranchId
-                        _currentPharmacistBranchName.value = finalBranchName
-                        val effectiveRole = if (effectiveActive) role else "Inactive"
-                        _currentPharmacistRole.value = effectiveRole
-                        _currentPharmacistName.value = displayName
-                        _currentPharmacistPhone.value = phoneNumber
-                        _isProfileLoading.value = false
-
-                        prefs.edit()
-                            .putString("cached_uid", user.uid)
-                            .putString("cached_branch_id", finalBranchId)
-                            .putString("cached_branch_name", finalBranchName)
-                            .putString("cached_role", effectiveRole)
-                            .putString("cached_name", displayName)
-                            .putString("cached_phone", phoneNumber)
-                            .apply()
-
-                        // Register active device & FCM token binding
-                        viewModelScope.launch {
-                            try {
-                                deviceRepository.handleUserAuthenticated(user.uid, role, finalBranchId)
-                            } catch (e: Exception) {
-                                // Fail-safe
-                            }
-                        }
-
-                        if (finalBranchId.isNotEmpty() && finalBranchId != activeSyncBranchId) {
-                            activeSyncBranchId = finalBranchId
-                            setupBranchRealtimeSync(finalBranchId)
-                            triggerImmediateSync()
-                        }
-                    } else {
                         _isSystemAdmin.value = false
                         _isProfileLoading.value = false
                         val devId = deviceId
@@ -8448,60 +8464,67 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         val userEmail = user.email.orEmpty()
 
                         if (userEmail.isNotBlank()) {
-                            val existingRes = repository.getRemoteDocumentsWhereEquals("registered_pharmacists", "email", userEmail)
-                            val existingDoc = existingRes.getOrNull()?.firstOrNull()
-                            val existingRole = existingDoc?.get("role") as? String ?: "Pharmacist"
-                            val existingSysAdmin = existingDoc?.get("isSystemAdmin") as? Boolean ?: false
-                            val existingBranchId = existingDoc?.get("branchId") as? String ?: ""
-                            val existingBranchName = existingDoc?.get("branchName") as? String ?: ""
-                            val existingApproved = existingDoc?.get("isApproved") as? Boolean ?: true
-
-                            val defaultMap = hashMapOf<String, Any?>(
-                                "uid" to user.uid,
-                                "email" to userEmail,
-                                "displayName" to (user.displayName ?: userEmail.substringBefore("@") ?: "Staff Pharmacist"),
-                                "deviceId" to devId,
-                                "deviceModel" to deviceModel,
-                                "phoneNumber" to "+2348000000000",
-                                "registeredAt" to System.currentTimeMillis(),
-                                "lastLoginAt" to System.currentTimeMillis(),
-                                "branchId" to existingBranchId,
-                                "branchName" to existingBranchName,
-                                "role" to existingRole,
-                                "isApproved" to existingApproved
-                            )
-
-                            val localUser = repository.getOrCreateLocalUser(
-                                globalId = user.uid,
-                                fullName = user.displayName ?: userEmail.substringBefore("@") ?: "Staff Pharmacist",
-                                phoneNumber = "+2348000000000",
-                                role = existingRole
-                            )
-                            if (existingBranchId.isNotBlank()) {
-                                repository.ensureUserBranchAccess(
-                                    userId = localUser.id,
-                                    branchId = existingBranchId,
-                                    isPrimary = true
-                                )
-                            }
-                            startObservingAuthorizedBranches()
-
-                            _currentPharmacistRole.value = existingRole
-                            if (existingBranchId.isNotBlank()) {
-                                _currentPharmacistBranchId.value = existingBranchId
-                                _currentPharmacistBranchName.value = existingBranchName
-                            }
-                            repository.upsertRemoteDocument("registered_pharmacists", user.uid, defaultMap)
-
-                            // Register active device & FCM token binding
                             viewModelScope.launch {
                                 try {
-                                    deviceRepository.handleUserAuthenticated(user.uid, existingRole, existingBranchId)
+                                    val existingRes = repository.getRemoteDocumentsWhereEquals("registered_pharmacists", "email", userEmail)
+                                    val existingDoc = existingRes.getOrNull()?.firstOrNull()
+                                    val existingRole = existingDoc?.get("role") as? String ?: "Pharmacist"
+                                    val existingSysAdmin = existingDoc?.get("isSystemAdmin") as? Boolean ?: false
+                                    val existingBranchId = existingDoc?.get("branchId") as? String ?: ""
+                                    val existingBranchName = existingDoc?.get("branchName") as? String ?: ""
+                                    val existingApproved = existingDoc?.get("isApproved") as? Boolean ?: true
+
+                                    val defaultMap = hashMapOf<String, Any?>(
+                                        "uid" to user.uid,
+                                        "email" to userEmail,
+                                        "displayName" to (user.displayName ?: userEmail.substringBefore("@") ?: "Staff Pharmacist"),
+                                        "deviceId" to devId,
+                                        "deviceModel" to deviceModel,
+                                        "phoneNumber" to "+2348000000000",
+                                        "registeredAt" to System.currentTimeMillis(),
+                                        "lastLoginAt" to System.currentTimeMillis(),
+                                        "branchId" to existingBranchId,
+                                        "branchName" to existingBranchName,
+                                        "role" to existingRole,
+                                        "isApproved" to existingApproved
+                                    )
+
+                                    val localUser = repository.getOrCreateLocalUser(
+                                        globalId = user.uid,
+                                        fullName = user.displayName ?: userEmail.substringBefore("@") ?: "Staff Pharmacist",
+                                        phoneNumber = "+2348000000000",
+                                        role = existingRole
+                                    )
+                                    if (existingBranchId.isNotBlank()) {
+                                        repository.ensureUserBranchAccess(
+                                            userId = localUser.id,
+                                            branchId = existingBranchId,
+                                            isPrimary = true
+                                        )
+                                    }
+                                    startObservingAuthorizedBranches()
+
+                                    _currentPharmacistRole.value = existingRole
+                                    if (existingBranchId.isNotBlank()) {
+                                        _currentPharmacistBranchId.value = existingBranchId
+                                        _currentPharmacistBranchName.value = existingBranchName
+                                    }
+                                    repository.upsertRemoteDocument("registered_pharmacists", user.uid, defaultMap)
+
+                                    // Register active device & FCM token binding
+                                    try {
+                                        deviceRepository.handleUserAuthenticated(user.uid, existingRole, existingBranchId)
+                                    } catch (e: Exception) {
+                                        // Fail-safe
+                                    }
                                 } catch (e: Exception) {
                                     // Fail-safe
                                 }
                             }
                         }
+                    }
+                    } catch (t: Throwable) {
+                        println("DEBUG_TEST: collect error: ${t.stackTraceToString()}")
                     }
                 }
             }
