@@ -1,5 +1,7 @@
 package com.example.data.remote
 
+import com.example.domain.rescue.RescueHandoffReplayRules
+import com.example.domain.rescue.RescueHandoffReplayState
 import com.example.data.sync.SaleSyncRequest
 import com.example.data.sync.SyncStatus
 import com.example.data.sync.SyncResult
@@ -850,21 +852,19 @@ class FirestoreRemoteDataSourceImpl(
                     val currentSourceBatch = transaction.get(sourceBatchRef)
                     val currentDestinationBatch = transaction.get(destinationBatchRef)
 
-                    val alreadyApplied =
-                        currentListing.exists() &&
-                        currentListing.getString("status") == "In custody" &&
-                        currentListing.getString("handoffTransferId") == transferId &&
-                        currentSourceItem.exists() &&
-                        currentSourceItem.getString("rescueHandoffTransferId") == transferId &&
-                        currentDestinationItem.exists() &&
-                        currentDestinationItem.getLong("stockQuantity") != null &&
-                        currentSourceBatch.exists() &&
-                        currentSourceBatch.getString("rescueHandoffTransferId") == transferId &&
-                        currentDestinationBatch.exists() &&
-                        currentDestinationBatch.getString("rescueHandoffTransferId") == transferId &&
-                        currentDestinationBatch.getString("globalId") == sourceBatchGlobalId
-
-                    return@runTransaction alreadyApplied
+                    val replayState = RescueHandoffReplayState(
+                        listingStatus = currentListing.getString("status"),
+                        listingTransferId = currentListing.getString("handoffTransferId"),
+                        sourceItemTransferId = currentSourceItem.getString("rescueHandoffTransferId"),
+                        sourceBatchTransferId = currentSourceBatch.getString("rescueHandoffTransferId"),
+                        destinationItemExists = currentDestinationItem.exists(),
+                        destinationBatchExists = currentDestinationBatch.exists(),
+                        destinationBatchTransferId = currentDestinationBatch.getString("rescueHandoffTransferId"),
+                        destinationBatchGlobalId = currentDestinationBatch.getString("globalId")
+                    )
+                    return@runTransaction RescueHandoffReplayRules.isComplete(
+                        replayState, transferId, sourceBatchGlobalId
+                    )
                 }
                 val listing = transaction.get(listingRef)
                 val sourceItem = transaction.get(sourceItemRef)
