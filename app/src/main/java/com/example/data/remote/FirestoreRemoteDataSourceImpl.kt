@@ -742,16 +742,22 @@ class FirestoreRemoteDataSourceImpl(
         return try {
             val listingRef = firestore.collection("expiry_rescue_listings").document(listingId)
             val saleRef = firestore.collection("rescue_sale_events").document(saleTransactionId)
+            // The normal medication-sales ledger is part of the same Firestore
+            // transaction as the Rescue sale event. This closes the gap where
+            // RESCUE_SALE_CONFIRM could succeed while SALE_SYNC remained pending.
+            val medicationSaleRef = firestore.collection("medication_sales").document(saleTransactionId)
 
             val success = firestore.runTransaction { transaction ->
                 val saleSnapshot = transaction.get(saleRef)
+                val medicationSaleSnapshot = transaction.get(medicationSaleRef)
                 if (saleSnapshot.exists()) {
+                    val listing = transaction.get(listingRef)
                     val replayState = RescueSaleReplayState(
-                        listingExists = transaction.get(listingRef).exists(),
-                        listingClaimantUid = transaction.get(listingRef).getString("claimantUid"),
-                        listingClaimantBranchId = transaction.get(listingRef).getString("claimantBranchId"),
-                        listingStatus = transaction.get(listingRef).getString("status"),
-                        listingQuantity = transaction.get(listingRef).getLong("quantity"),
+                        listingExists = listing.exists(),
+                        listingClaimantUid = listing.getString("claimantUid"),
+                        listingClaimantBranchId = listing.getString("claimantBranchId"),
+                        listingStatus = listing.getString("status"),
+                        listingQuantity = listing.getLong("quantity"),
                         saleEventExists = true,
                         saleEventListingId = saleSnapshot.getString("listingId"),
                         saleEventClaimantUid = saleSnapshot.getString("claimantUid"),
@@ -759,20 +765,56 @@ class FirestoreRemoteDataSourceImpl(
                         saleEventQuantity = saleSnapshot.getLong("quantity"),
                         saleEventRemainingQuantity = saleSnapshot.getLong("remainingQuantity")
                     )
-                    val listing = transaction.get(listingRef)
                     val listingPrice = listing.getDouble("sellingPrice") ?: -1.0
                     val listingCommission = listing.getDouble("commissionPercentage") ?: -1.0
                     val eventRevenue = saleSnapshot.getDouble("saleRevenue") ?: -1.0
                     val eventShare = saleSnapshot.getDouble("rescuerShare") ?: -1.0
                     val expectedRevenue = listingPrice * quantity
                     val expectedShare = expectedRevenue * (listingCommission / 100.0)
-                    return@runTransaction RescueSaleReplayRules.isComplete(
-                        replayState, listingId, claimantUid, claimantBranchId, quantity
-                    ) &&
-                        listingPrice > 0.0 &&
-                        listingCommission in 0.0..100.0 &&
-                        eventRevenue == expectedRevenue &&
-                        eventShare == expectedShare
+                    val eventIsComplete =
+                        RescueSaleReplayRules.isComplete(
+                            replayState, listingId, claimantUid, claimantBranchId, quantity
+                        ) &&
+                            listingPrice > 0.0 &&
+                            listingCommission in 0.0..100.0 &&
+                            eventRevenue == expectedRevenue &&
+                            eventShare == expectedShare
+                    if (!eventIsComplete) return@runTransaction false
+
+                    val ledgerMatches =
+                        medicationSaleSnapshot.exists() &&
+                            medicationSaleSnapshot.getString("clientTransactionId") == saleTransactionId &&
+                            medicationSaleSnapshot.getString("branchId") == claimantBranchId &&
+                            medicationSaleSnapshot.getLong("quantitySold") == quantity.toLong() &&
+                            medicationSaleSnapshot.getDouble("salePrice") == eventRevenue &&
+                            medicationSaleSnapshot.getString("batchNumber") == listing.getString("batchNumber")
+
+                    if (medicationSaleSnapshot.exists() && !ledgerMatches) {
+                        return@runTransaction false
+                    }
+
+                    if (!medicationSaleSnapshot.exists()) {
+                        transaction.set(
+                            medicationSaleRef,
+                            mapOf(
+                                "clientTransactionId" to saleTransactionId,
+                                "productName" to (listing.getString("productName") ?: ""),
+                                "brand" to (listing.getString("brand") ?: ""),
+                                "genericName" to (listing.getString("genericName") ?: ""),
+                                "category" to (listing.getString("category") ?: ""),
+                                "quantitySold" to quantity,
+                                "dateSold" to (saleSnapshot.getLong("createdAt") ?: System.currentTimeMillis()),
+                                "salePrice" to eventRevenue,
+                                "batchNumber" to (listing.getString("batchNumber") ?: ""),
+                                "branchId" to claimantBranchId,
+                                "originatingUserUid" to claimantUid,
+                                "rescueListingId" to listingId,
+                                "rescueSaleEventId" to saleTransactionId,
+                                "rescueSale" to true
+                            )
+                        )
+                    }
+                    return@runTransaction true
                 }
 
                 val listingSnapshot = transaction.get(listingRef)
@@ -809,6 +851,21 @@ class FirestoreRemoteDataSourceImpl(
                         return@runTransaction false
                     }
 
+                    // If SALE_SYNC won the race and created the ledger first, only
+                    // accept it when its immutable identity/economics match this
+                    // authoritative Rescue listing. Otherwise the two outboxes
+                    // cannot silently converge on different sales.
+                    if (medicationSaleSnapshot.exists()) {
+                        val ledgerMatches =
+                            medicationSaleSnapshot.getString("clientTransactionId") == saleTransactionId &&
+                                medicationSaleSnapshot.getString("branchId") == claimantBranchId &&
+                                medicationSaleSnapshot.getString("originatingUserUid") == claimantUid &&
+                                medicationSaleSnapshot.getLong("quantitySold") == quantity.toLong() &&
+                                medicationSaleSnapshot.getDouble("salePrice") == saleRevenue &&
+                                medicationSaleSnapshot.getString("batchNumber") == listingSnapshot.getString("batchNumber")
+                        if (!ledgerMatches) return@runTransaction false
+                    }
+
                     transaction.update(
                         listingRef,
                         mapOf(
@@ -831,6 +888,27 @@ class FirestoreRemoteDataSourceImpl(
                             "createdAt" to now
                         )
                     )
+                    if (!medicationSaleSnapshot.exists()) {
+                        transaction.set(
+                            medicationSaleRef,
+                            mapOf(
+                                "clientTransactionId" to saleTransactionId,
+                                "productName" to (listingSnapshot.getString("productName") ?: ""),
+                                "brand" to (listingSnapshot.getString("brand") ?: ""),
+                                "genericName" to (listingSnapshot.getString("genericName") ?: ""),
+                                "category" to (listingSnapshot.getString("category") ?: ""),
+                                "quantitySold" to quantity,
+                                "dateSold" to now,
+                                "salePrice" to saleRevenue,
+                                "batchNumber" to (listingSnapshot.getString("batchNumber") ?: ""),
+                                "branchId" to claimantBranchId,
+                                "originatingUserUid" to claimantUid,
+                                "rescueListingId" to listingId,
+                                "rescueSaleEventId" to saleTransactionId,
+                                "rescueSale" to true
+                            )
+                        )
+                    }
                     true
                 }
             }.await()
@@ -840,8 +918,6 @@ class FirestoreRemoteDataSourceImpl(
             Result.failure(e)
         }
     }
-
-
 
     override suspend fun recordRescueSettlementAtomic(
         settlementId: String,
