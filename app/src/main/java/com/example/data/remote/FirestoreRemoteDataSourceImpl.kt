@@ -821,6 +821,18 @@ class FirestoreRemoteDataSourceImpl(
                 if (!listingSnapshot.exists()) return@runTransaction false
 
                 val status = listingSnapshot.getString("status") ?: "Unavailable"
+                val handoffTransferId = listingSnapshot.getString("handoffTransferId") ?: ""
+                val handoffEventRef = firestore.collection("rescue_transfer_events").document(handoffTransferId)
+                val handoffEventSnapshot = if (handoffTransferId.isNotBlank()) transaction.get(handoffEventRef) else null
+                val destinationInventoryItemId = handoffEventSnapshot?.getLong("destinationInventoryItemId") ?: -1L
+                val destinationItemRef = if (destinationInventoryItemId > 0L) {
+                    firestore.collection("branch_inventory").document(claimantBranchId + "_" + destinationInventoryItemId)
+                } else null
+                val destinationBatchRef = firestore.collection("branch_inventory").document(
+                    claimantBranchId + "_batch_" + (listingSnapshot.getString("inventoryBatchGlobalId") ?: "")
+                )
+                val destinationItemSnapshot = destinationItemRef?.let { transaction.get(it) }
+                val destinationBatchSnapshot = if (destinationItemRef != null) transaction.get(destinationBatchRef) else null
                 val storedClaimantUid = listingSnapshot.getString("claimantUid") ?: ""
                 val storedClaimantBranchId = listingSnapshot.getString("claimantBranchId") ?: ""
                 val currentQuantity = listingSnapshot.getLong("quantity") ?: 0L
@@ -839,7 +851,26 @@ class FirestoreRemoteDataSourceImpl(
                     currentQuantity < quantity.toLong() ||
                     expiryDate <= now ||
                     price <= 0.0 ||
-                    commission !in 0.0..100.0
+                    commission !in 0.0..100.0 ||
+                    handoffEventSnapshot == null ||
+                    handoffEventSnapshot.getString("listingId") != listingId ||
+                    handoffEventSnapshot.getString("transferId") != handoffTransferId ||
+                    handoffEventSnapshot.getString("claimantUid") != claimantUid ||
+                    handoffEventSnapshot.getString("destinationBranchId") != claimantBranchId ||
+                    handoffEventSnapshot.getString("sourceBatchGlobalId") != (listingSnapshot.getString("inventoryBatchGlobalId") ?: "") ||
+                    destinationItemSnapshot == null ||
+                    destinationItemSnapshot.getString("branchId") != claimantBranchId ||
+                    destinationItemSnapshot.getLong("id") != destinationInventoryItemId ||
+                    destinationItemSnapshot.getString("globalId") != listingSnapshot.getString("inventoryItemGlobalId") ||
+                    destinationItemSnapshot.getString("rescueHandoffTransferId") != handoffTransferId ||
+                    destinationBatchSnapshot == null ||
+                    destinationBatchSnapshot.getString("branchId") != claimantBranchId ||
+                    destinationBatchSnapshot.getString("globalId") != (listingSnapshot.getString("inventoryBatchGlobalId") ?: "") ||
+                    destinationBatchSnapshot.getLong("inventoryItemId") != destinationInventoryItemId ||
+                    destinationBatchSnapshot.getString("rescueHandoffTransferId") != handoffTransferId ||
+                    destinationBatchSnapshot.getString("rescueHandoffListingId") != listingId ||
+                    destinationBatchSnapshot.getLong("expiryDate") != expiryDate ||
+                    (destinationBatchSnapshot.getLong("stockQuantity") ?: 0L) < quantity.toLong()
                 ) {
                     false
                 } else {
@@ -866,6 +897,23 @@ class FirestoreRemoteDataSourceImpl(
                         if (!ledgerMatches) return@runTransaction false
                     }
 
+                    val destinationStock = destinationItemSnapshot!!.getLong("stockQuantity") ?: 0L
+                    val destinationBatchStock = destinationBatchSnapshot!!.getLong("stockQuantity") ?: 0L
+                    transaction.update(
+                        destinationItemRef!!,
+                        mapOf(
+                            "stockQuantity" to destinationStock - quantity.toLong(),
+                            "lastUpdated" to now
+                        )
+                    )
+                    transaction.update(
+                        destinationBatchRef,
+                        mapOf(
+                            "stockQuantity" to destinationBatchStock - quantity.toLong(),
+                            "status" to if (destinationBatchStock - quantity.toLong() == 0L) "DEPLETED" else "ACTIVE",
+                            "updatedAt" to now
+                        )
+                    )
                     transaction.update(
                         listingRef,
                         mapOf(
