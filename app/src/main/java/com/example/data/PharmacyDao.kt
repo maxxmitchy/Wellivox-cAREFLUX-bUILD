@@ -4707,6 +4707,56 @@ interface PharmacyDao {
     @Delete
     suspend fun deleteRescueCustody(custody: RescueCustody)
 
+    @Transaction
+    suspend fun executeRescueHandoffTransaction(
+        listing: RescueListing, sourceItem: InventoryItem, sourceBatch: InventoryBatch,
+        recipientItem: InventoryItem, recipientBatch: InventoryBatch, custody: RescueCustody,
+        sourceLedger: InventoryLedgerEntry, recipientLedger: InventoryLedgerEntry,
+        sourceOutbox: com.example.data.sync.SyncOutboxRecord,
+        recipientOutbox: com.example.data.sync.SyncOutboxRecord
+    ): RescueCustody {
+        val now = System.currentTimeMillis()
+        val qty = listing.quantity
+        if (qty <= 0) throw IllegalArgumentException("Rescue handoff quantity must be positive")
+        if (listing.firestoreId.isBlank() || listing.ownerUid.isBlank() || listing.branchId.isBlank()) throw IllegalArgumentException("Rescue listing lineage missing")
+        if (listing.claimantUid.isBlank() || listing.claimantBranchId.isBlank()) throw IllegalArgumentException("Rescue claimant lineage missing")
+        if (sourceBatch.id <= 0 || sourceBatch.globalId.isBlank()) throw IllegalArgumentException("Source batch identity is missing")
+        if (sourceBatch.inventoryItemId != sourceItem.id || sourceBatch.branchId != listing.branchId) throw IllegalArgumentException("Source batch lineage does not match listing")
+        if (sourceBatch.globalId != listing.inventoryBatchGlobalId || sourceBatch.id != listing.inventoryBatchId || sourceItem.id != listing.inventoryItemId || sourceBatch.batchNumber != listing.batchNumber) throw IllegalArgumentException("Listing is not bound to the supplied physical batch")
+        if (sourceBatch.stockQuantity < qty) throw IllegalArgumentException("Insufficient source batch stock")
+        if (sourceBatch.expiryDate <= now) throw IllegalArgumentException("Cannot hand off an expired Rescue batch")
+        if (recipientItem.branchId.isBlank() || recipientItem.branchId != listing.claimantBranchId) throw IllegalArgumentException("Recipient branch mismatch")
+        if (recipientBatch.id != 0 || recipientBatch.inventoryItemId != recipientItem.id) throw IllegalArgumentException("Recipient batch identity mismatch")
+        if (recipientBatch.branchId != recipientItem.branchId || recipientBatch.globalId != sourceBatch.globalId || recipientBatch.batchNumber != sourceBatch.batchNumber || recipientBatch.expiryDate != sourceBatch.expiryDate) throw IllegalArgumentException("Recipient batch does not preserve physical lineage")
+        if (custody.firestoreListingId != listing.firestoreId || custody.sourceBranchId != listing.branchId || custody.recipientBranchId != listing.claimantBranchId || custody.inventoryBatchGlobalId != sourceBatch.globalId || custody.quantityReceived != qty || custody.quantityRemaining != qty) throw IllegalArgumentException("Custody lineage mismatch")
+        if (sourceLedger.referenceId != "RESCUE_HANDOFF:"+listing.firestoreId || recipientLedger.referenceId != sourceLedger.referenceId) throw IllegalArgumentException("Rescue ledger reference mismatch")
+        if (sourceOutbox.branchId != listing.branchId || recipientOutbox.branchId != listing.claimantBranchId || sourceOutbox.payloadJson.isBlank() || recipientOutbox.payloadJson.isBlank()) throw IllegalArgumentException("Rescue outbox lineage mismatch")
+        org.json.JSONObject(sourceOutbox.payloadJson); org.json.JSONObject(recipientOutbox.payloadJson)
+
+        val existingCustody = getRescueCustodyByListingId(listing.firestoreId)
+        if (existingCustody != null) return existingCustody
+        val existingSourceItem = getInventoryItemById(sourceItem.id) ?: throw IllegalArgumentException("Source inventory item does not exist")
+        val existingSourceBatch = getBatchByIdAndBranchDirect(sourceBatch.id, listing.branchId) ?: throw IllegalArgumentException("Source inventory batch does not exist")
+        if (existingSourceItem.branchId != listing.branchId || existingSourceBatch.branchId != listing.branchId || existingSourceBatch.globalId != sourceBatch.globalId || existingSourceBatch.stockQuantity < qty) throw IllegalStateException("Source inventory changed before Rescue handoff")
+        if (getLedgerEntryByReferenceId(sourceLedger.referenceId) != null) throw IllegalStateException("Rescue handoff ledger exists without custody record")
+
+        val remainingSource = existingSourceBatch.stockQuantity - qty
+        updateInventoryBatch(existingSourceBatch.copy(stockQuantity = remainingSource, status = if (remainingSource == 0) BatchStatus.DEPLETED else existingSourceBatch.status, version = existingSourceBatch.version + 1L, updatedAt = now))
+        val sourceTotal = getBatchesForItemAndBranchDirect(sourceItem.id, listing.branchId).filter { it.status == BatchStatus.ACTIVE }.sumOf { it.stockQuantity }
+        updateInventoryItem(existingSourceItem.copy(stockQuantity = sourceTotal, lastUpdated = now))
+
+        val recipientExisting = getInventoryItemById(recipientItem.id)
+        if (recipientExisting == null) insertInventoryItem(recipientItem) else if (recipientExisting.branchId != recipientItem.branchId) throw IllegalArgumentException("Recipient inventory item belongs to another branch")
+        val newBatchId = insertInventoryBatch(recipientBatch.copy(id = 0, stockQuantity = qty, status = BatchStatus.ACTIVE, version = 1L, updatedAt = now)).toInt()
+        val recipientTotal = getBatchesForItemAndBranchDirect(recipientItem.id, recipientItem.branchId).filter { it.status == BatchStatus.ACTIVE }.sumOf { it.stockQuantity }
+        updateInventoryItem(recipientItem.copy(stockQuantity = recipientTotal, lastUpdated = now))
+
+        insertInventoryLedgerEntry(sourceLedger.copy(inventoryItemId = sourceItem.id, batchNumber = sourceBatch.batchNumber, branchId = listing.branchId, quantity = qty, timestamp = now))
+        insertInventoryLedgerEntry(recipientLedger.copy(inventoryItemId = recipientItem.id, batchNumber = recipientBatch.batchNumber, branchId = recipientItem.branchId, quantity = qty, timestamp = now))
+        insertRescueCustody(custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now))
+        insertOutboxRecord(sourceOutbox); insertOutboxRecord(recipientOutbox)
+        return custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now)
+    }
 
 }
 
