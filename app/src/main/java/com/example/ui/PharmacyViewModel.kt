@@ -156,14 +156,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun getApiKey(): String {
-        return prefs.getString("custom_api_key", null)?.takeIf { it.isNotBlank() } 
-            ?: com.example.BuildConfig.GEMINI_API_KEY
-    }
-
-    fun setApiKey(key: String) {
-        prefs.edit().putString("custom_api_key", key.trim()).apply()
-    }
+    /** System-managed Gemini credential. Personal/user-supplied API keys are not supported. */
+    fun getApiKey(): String = com.example.BuildConfig.GEMINI_API_KEY
 
     private val _isNdpaPledgeSigned = kotlinx.coroutines.flow.MutableStateFlow(prefs.getBoolean("ndpa_pledge_signed", false))
     val isNdpaPledgeSigned: StateFlow<Boolean> = _isNdpaPledgeSigned.asStateFlow()
@@ -1140,10 +1134,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         _isSuspended.value = suspended
                         prefs.edit().putBoolean("user_suspended", suspended).apply()
 
-                        val customGemini = map["customGeminiApiKey"] as? String
-                        if (!customGemini.isNullOrBlank()) {
-                            prefs.edit().putString("custom_api_key", customGemini.trim()).apply()
-                        }
                     }
                 }
         }
