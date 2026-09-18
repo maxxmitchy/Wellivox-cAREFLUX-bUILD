@@ -1335,7 +1335,7 @@ private fun StructuredQuestionsStep(
 
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .background(navBg)
                                     .border(
@@ -1343,7 +1343,7 @@ private fun StructuredQuestionsStep(
                                         if (isCurrent) Color.White else SlateBorderLight,
                                         CircleShape
                                     )
-                                    .clickable { onQuestionIndexChange(idx) },
+                                    .carefluxTappable { onQuestionIndexChange(idx) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
