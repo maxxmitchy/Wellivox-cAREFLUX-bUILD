@@ -411,7 +411,12 @@ fun OperationsWorkspace(
         )
 
         // Workspace Sub-surface Content
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
             when (activeSubTab) {
                 OperationsSubTab.OVERVIEW -> {
                     OperationsOverviewView(
