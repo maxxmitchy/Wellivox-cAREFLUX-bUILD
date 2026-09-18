@@ -849,36 +849,48 @@ private fun PatientAndProtocolSelectionStep(
         // ==========================================
         // START ASSESSMENT ACTION
         // ==========================================
-        Button(
-            onClick = onStartAssessment,
-            enabled = canProceed,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = TealPrimary,
-                contentColor = Color.Black
-            ),
+        Surface(
+            color = TealSurface,
             shape = RoundedCornerShape(10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .testTag("start_assessment_button")
+            border = BorderStroke(1.dp, SlateBorderLight),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = null)
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Begin Guided Question Assessment", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        }
+            Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Button(
+                    onClick = onStartAssessment,
+                    enabled = canProceed,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TealPrimary,
+                        contentColor = Color.Black
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("start_assessment_button")
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Begin Guided Question Assessment", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
 
-        if (!canProceed) {
-            val missing = mutableListOf<String>()
-            if (!isPatientValid) missing.add("Patient selection")
-            if (presentingComplaint.isBlank()) missing.add("Presenting complaint")
-            if (selectedProtocol == null) missing.add("Triage protocol")
-            Text(
-                text = "Required before assessment: ${missing.joinToString(", ")}",
-                style = MaterialTheme.typography.labelSmall,
-                color = SlateTextMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
+                if (!canProceed) {
+                    val missing = mutableListOf<String>()
+                    if (!isPatientValid) missing.add("Patient selection")
+                    if (presentingComplaint.isBlank()) missing.add("Presenting complaint")
+                    if (selectedProtocol == null) missing.add("Triage protocol")
+                    Text(
+                        text = "Required before assessment: ${missing.joinToString(", ")}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SlateTextMedium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
         }
     }
 }
