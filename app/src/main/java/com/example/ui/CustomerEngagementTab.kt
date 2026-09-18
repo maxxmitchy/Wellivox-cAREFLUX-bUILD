@@ -145,8 +145,8 @@ fun CustomerEngagementTab(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(TealBackground)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .background(CarefluxTheme.colors.background)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(bottom = 88.dp)
     ) {
@@ -158,6 +158,13 @@ fun CustomerEngagementTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "OPPORTUNITY HUB",
+                        style = CarefluxTheme.typography.taskStatus,
+                        fontWeight = FontWeight.Bold,
+                        color = CarefluxTheme.colors.primary
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Filled.Hub,
@@ -168,15 +175,15 @@ fun CustomerEngagementTab(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Engagement & Opportunities",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = CarefluxTheme.typography.screenTitle,
                             fontWeight = FontWeight.Bold,
-                            color = TealTertiary
+                            color = CarefluxTheme.colors.onSurface
                         )
                     }
                     Text(
                         text = "What actionable customer or inventory opportunities require attention?",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SlateTextMedium
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
 
