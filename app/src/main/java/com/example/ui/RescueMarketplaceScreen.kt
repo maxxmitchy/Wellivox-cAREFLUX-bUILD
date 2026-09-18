@@ -41,6 +41,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import com.example.data.InventoryItem
 import com.example.data.RescueListing
+import com.example.domain.rescue.RescueEligibilityEngine
 import com.example.ui.theme.*
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -424,6 +425,9 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
 
             2 -> {
                 val myOffers = listings.filter { it.ownerDeviceId == currentDeviceId }
+                val eligibleInventory = inventory.filter {
+                    RescueEligibilityEngine.evaluateInventory(it).eligible
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -462,7 +466,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                         horizontalAlignment = Alignment.Start
                                     ) {
                                         Text(
-                                            selectedItemForPost?.name ?: "Select an inventory item",
+                                            selectedItemForPost?.name ?: if (eligibleInventory.isEmpty()) "No eligible stock available" else "Select an inventory item",
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             fontWeight = if (selectedItemForPost != null) FontWeight.SemiBold else FontWeight.Normal,
@@ -484,7 +488,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 expanded = isPostingDropdownExpanded,
                                 onDismissRequest = { isPostingDropdownExpanded = false }
                             ) {
-                                inventory.filter { it.stockQuantity > 0 }.forEach { invItem ->
+                                eligibleInventory.forEach { invItem ->
                                     DropdownMenuItem(
                                         text = {
                                             Column {
@@ -585,6 +589,11 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 val commVal = commissionString.toDoubleOrNull() ?: 15.0
                                 val daysVal = durationDaysString.toIntOrNull() ?: 30
 
+                                val inventoryEligibility = RescueEligibilityEngine.evaluateInventory(selectedItemForPost!!)
+                                if (!inventoryEligibility.eligible) {
+                                    Toast.makeText(context, "This batch is not currently eligible for Rescue.", Toast.LENGTH_LONG).show()
+                                    return@Button
+                                }
                                 if (qtyVal <= 0 || qtyVal > maxQty) {
                                     Toast.makeText(context, "Invalid quantity offered.", Toast.LENGTH_LONG).show()
                                     return@Button
