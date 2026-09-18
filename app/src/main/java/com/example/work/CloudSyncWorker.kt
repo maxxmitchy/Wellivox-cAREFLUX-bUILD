@@ -316,6 +316,23 @@ class CloudSyncWorker(
                                         )
                                     }
                                 }
+                                "RESCUE_SETTLEMENT" -> {
+                                    val settlementId = payloadMap["settlementId"] as? String ?: inProgressRecord.entityId
+                                    val listingId = payloadMap["listingId"] as? String ?: ""
+                                    val saleEventId = payloadMap["saleEventId"] as? String ?: ""
+                                    val actorUid = payloadMap["actorUid"] as? String ?: inProgressRecord.originatingUserUid
+                                    val sourceBranchId = payloadMap["sourceBranchId"] as? String ?: inProgressRecord.branchId
+                                    uploadResult = repository.recordRescueSettlementAtomic(
+                                        settlementId = settlementId,
+                                        listingId = listingId,
+                                        saleEventId = saleEventId,
+                                        actorUid = actorUid,
+                                        sourceBranchId = sourceBranchId
+                                    ).fold(
+                                        onSuccess = { ok -> if (ok) kotlin.Result.success(Unit) else kotlin.Result.failure(Exception("Remote Rescue settlement was rejected")) },
+                                        onFailure = { error -> kotlin.Result.failure(error) }
+                                    )
+                                }
                                 "RESCUE_SALE" -> {
                                     val listingId = payloadMap["listingId"] as? String ?: ""
                                     val saleTransactionId = payloadMap["saleTransactionId"] as? String
