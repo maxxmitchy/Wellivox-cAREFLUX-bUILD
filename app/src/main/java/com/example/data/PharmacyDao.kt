@@ -4801,8 +4801,25 @@ interface PharmacyDao {
         require(sale.branchId == custody.recipientBranchId) { "Sale branch mismatch" }
         require(sale.quantitySold > 0 && sale.quantitySold <= custody.quantityRemaining) { "Invalid Rescue sale quantity" }
         require(sale.quantitySold <= batch.stockQuantity) { "Insufficient Rescue batch stock" }
-        require(updatedCustody.quantityRemaining == custody.quantityRemaining - sale.quantitySold) { "Custody quantity mismatch" }
-        require(updatedBatch.stockQuantity == batch.stockQuantity - sale.quantitySold) { "Batch quantity mismatch" }
+
+        // Re-read authoritative Room rows inside this transaction so a stale UI snapshot
+        // cannot overwrite a newer custody or batch quantity during a rapid retry/double-tap.
+        val currentCustody = getRescueCustodyById(custody.id)
+            ?: throw IllegalStateException("Rescue custody no longer exists")
+        require(currentCustody.globalId == custody.globalId) { "Rescue custody identity changed" }
+        require(currentCustody.recipientBranchId == custody.recipientBranchId) { "Rescue custody branch changed" }
+        require(currentCustody.inventoryBatchGlobalId == custody.inventoryBatchGlobalId) { "Rescue custody batch changed" }
+        require(currentCustody.status == "IN_CUSTODY") { "Rescue custody is no longer active" }
+        require(currentCustody.quantityRemaining == custody.quantityRemaining) { "Rescue custody changed; refresh before selling" }
+
+        val currentBatch = getBatchByIdAndBranchDirect(batch.id, custody.recipientBranchId)
+            ?: throw IllegalStateException("Rescue inventory batch no longer exists")
+        require(currentBatch.globalId == custody.inventoryBatchGlobalId) { "Rescue batch identity changed" }
+        require(currentBatch.stockQuantity == batch.stockQuantity) { "Rescue batch changed; refresh before selling" }
+        require(currentBatch.stockQuantity >= sale.quantitySold) { "Insufficient Rescue batch stock" }
+
+        require(updatedCustody.quantityRemaining == currentCustody.quantityRemaining - sale.quantitySold) { "Custody quantity mismatch" }
+        require(updatedBatch.stockQuantity == currentBatch.stockQuantity - sale.quantitySold) { "Batch quantity mismatch" }
         updateInventoryBatch(updatedBatch)
         updateInventoryItem(updatedItem)
         updateRescueCustody(updatedCustody)
