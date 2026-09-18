@@ -360,7 +360,16 @@ class CloudSyncWorker(
                                 "INVENTORY" -> {
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
                                     if (payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_inventory", docId, payloadMap)
+                                        val lastUpdated = (payloadMap["lastUpdated"] as? Number)?.toLong() ?: 0L
+                                        uploadResult = if (lastUpdated > 0L) {
+                                            repository.upsertInventoryWithTimestampCheck(
+                                                "branch_inventory", docId, payloadMap, lastUpdated
+                                            )
+                                        } else {
+                                            kotlin.Result.failure(
+                                                IllegalArgumentException("Inventory outbox is missing authoritative lastUpdated")
+                                            )
+                                        }
                                     }
                                 }
                                 "INVENTORY_BATCH" -> {
