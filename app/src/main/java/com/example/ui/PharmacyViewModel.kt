@@ -98,6 +98,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val deviceRepository: com.example.data.device.DeviceRepository = com.example.data.device.DeviceRepository(application)
     private val prefs = application.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
 
+    // Remove any legacy personal Gemini credential previously stored on this device.
+    init {
+        prefs.edit().remove("custom_api_key").apply()
+    }
+
     private var isFirstTaskSyncDone = false
 
     private val _areNotificationsEnabled = kotlinx.coroutines.flow.MutableStateFlow(prefs.getBoolean("notifications_enabled", true))
