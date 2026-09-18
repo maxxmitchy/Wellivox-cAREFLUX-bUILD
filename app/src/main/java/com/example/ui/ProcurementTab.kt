@@ -690,43 +690,73 @@ fun BulkTransferTabContent(
                         }
 
                         if (isSelected) {
-                            // High density counter buttons
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            // Keep quantity control below the product metadata on narrow screens.
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 48.dp, top = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                IconButton(
-                                    onClick = {
-                                        if (activeQty > 1) {
-                                            selectedTransfers[item.id] = item to (activeQty - 1)
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .size(CarefluxTheme.spacing.minTouchTarget)
-                                        .background(SlateBackgroundLight, CircleShape)
-                                ) {
-                                    Icon(Icons.Filled.Remove, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurface)
-                                }
-
                                 Text(
-                                    text = "$activeQty",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 4.dp),
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    text = "Transfer quantity",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = SlateTextMedium,
+                                    fontWeight = FontWeight.SemiBold
                                 )
-
-                                IconButton(
-                                    onClick = {
-                                        if (activeQty < item.stockQuantity) {
-                                            selectedTransfers[item.id] = item to (activeQty + 1)
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .size(CarefluxTheme.spacing.minTouchTarget)
-                                        .background(SlateBackgroundLight, CircleShape)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurface)
+                                    IconButton(
+                                        onClick = {
+                                            if (activeQty > 1) {
+                                                selectedTransfers[item.id] = item to (activeQty - 1)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .size(CarefluxTheme.spacing.minTouchTarget)
+                                            .background(SlateBackgroundLight, CircleShape)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Remove,
+                                            contentDescription = "Decrease quantity",
+                                            modifier = Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.dp, SlateBorderLight)
+                                    ) {
+                                        Text(
+                                            text = "$activeQty",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+
+                                    IconButton(
+                                        onClick = {
+                                            if (activeQty < item.stockQuantity) {
+                                                selectedTransfers[item.id] = item to (activeQty + 1)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .size(CarefluxTheme.spacing.minTouchTarget)
+                                            .background(SlateBackgroundLight, CircleShape)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Add,
+                                            contentDescription = "Increase quantity",
+                                            modifier = Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
                             }
                         }
