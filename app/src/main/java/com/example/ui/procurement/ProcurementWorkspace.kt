@@ -260,17 +260,11 @@ fun ProcurementWorkspace(
             }
 
             // LAYER 3: Primary Navigation Tabs
-            Text(
-                text = "SUPPLY OPERATIONS",
-                style = CarefluxTheme.typography.taskStatus,
-                color = CarefluxTheme.colors.onSurfaceVariant,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-            Spacer(modifier = Modifier.height(2.dp))
+            // Keep this destination strip horizontally scrollable on narrow screens
+            // rather than compressing six supply destinations into unreadable tabs.
             ScrollableTabRow(
                 selectedTabIndex = activeSubTab.ordinal,
-                edgePadding = 4.dp,
+                edgePadding = 12.dp,
                 containerColor = CarefluxTheme.colors.surface,
                 contentColor = CarefluxTheme.colors.primary,
                 indicator = { tabPositions ->
@@ -321,7 +315,7 @@ fun ProcurementWorkspace(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             // LAYER 4: Active View Sub-Pane
             Box(
