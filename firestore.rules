@@ -83,6 +83,18 @@ service cloud.firestore {
     }
 
 
+    function isRescueHandoffSourceUpdate(targetBranchId) {
+      return isApprovedStaff() &&
+        getBranchId() != null &&
+        exists(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)) &&
+        get(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.claimantUid == request.auth.uid &&
+        get(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationBranchId == getBranchId() &&
+        get(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.sourceBranchId == targetBranchId &&
+        get(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.transferId == request.resource.data.rescueHandoffTransferId &&
+        get(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.listingId == request.resource.data.rescueHandoffListingId &&
+        get(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.sourceBatchGlobalId == request.resource.data.rescueHandoffSourceBatchGlobalId;
+    }
+
     // ============================================================
     // 1. PHARMACIST PROFILES
     // ============================================================
@@ -511,7 +523,18 @@ service cloud.firestore {
     match /branch_inventory/{docId} {
       allow read: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
       allow create: if isAuth() && (isAdmin() || (getBranchId() != null && request.resource.data.branchId == getBranchId()));
-      allow update: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId() && request.resource.data.branchId == resource.data.branchId));
+      allow update: if isAuth() && (
+        isAdmin() ||
+        (
+          getBranchId() != null &&
+          resource.data.branchId == getBranchId() &&
+          request.resource.data.branchId == resource.data.branchId
+        ) ||
+        (
+          request.resource.data.branchId == resource.data.branchId &&
+          isRescueHandoffSourceUpdate(resource.data.branchId)
+        )
+      );
       allow delete: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
     }
 
