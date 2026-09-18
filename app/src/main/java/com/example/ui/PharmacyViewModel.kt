@@ -8660,6 +8660,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             val state = data["state"] as? String ?: ""
                             val lga = data["lga"] as? String ?: ""
                             val city = data["city"] as? String ?: ""
+                            val consentPrescriptionTracking = data["consentPrescriptionTracking"] as? Boolean ?: true
+                            val consentSmsRefills = data["consentSmsRefills"] as? Boolean ?: false
+                            val consentWhatsApp = data["consentWhatsApp"] as? Boolean ?: false
+                            val consentCloudSync = data["consentCloudSync"] as? Boolean ?: false
+                            val consentChannel = data["consentChannel"] as? String ?: "Verbal Consent"
+                            val consentLastUpdated = (data["consentLastUpdated"] as? Number)?.toLong()
+                                ?: System.currentTimeMillis()
 
                             com.example.data.Customer(
                                 id = id,
@@ -8675,6 +8682,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 state = state,
                                 lga = lga,
                                 city = city,
+                                consentPrescriptionTracking = consentPrescriptionTracking,
+                                consentSmsRefills = consentSmsRefills,
+                                consentWhatsApp = consentWhatsApp,
+                                consentCloudSync = consentCloudSync,
+                                consentChannel = consentChannel,
+                                consentLastUpdated = consentLastUpdated,
                                 branchId = docBranchId,
                                 originatingUserUid = data["originatingUserUid"] as? String ?: ""
                             )
