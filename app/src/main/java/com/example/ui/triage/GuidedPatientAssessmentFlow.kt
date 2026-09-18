@@ -485,6 +485,7 @@ private fun PatientAndProtocolSelectionStep(
                             Text(
                                 text = "PATIENT CONTEXT",
                                 style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.semantics { heading() },
                                 color = SlateTextMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -600,7 +601,7 @@ private fun PatientAndProtocolSelectionStep(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(6.dp))
-                                            .clickable { onSelectCustomer(customer) }
+                                            .carefluxTappable { onSelectCustomer(customer) }
                                             .padding(horizontal = 8.dp, vertical = 6.dp)
                                     ) {
                                         Row(
@@ -653,6 +654,7 @@ private fun PatientAndProtocolSelectionStep(
                         Text(
                             text = "CLINICAL INPUT",
                             style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.semantics { heading() },
                             color = SlateTextMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -827,7 +829,7 @@ private fun PatientAndProtocolSelectionStep(
                                     border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.7f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { onSelectProtocol(protocol) }
+                                        .carefluxTappable { onSelectProtocol(protocol) }
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -1335,7 +1337,7 @@ private fun StructuredQuestionsStep(
 
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .background(navBg)
                                     .border(
@@ -1343,7 +1345,7 @@ private fun StructuredQuestionsStep(
                                         if (isCurrent) Color.White else SlateBorderLight,
                                         CircleShape
                                     )
-                                    .clickable { onQuestionIndexChange(idx) },
+                                    .carefluxTappable { onQuestionIndexChange(idx) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -1630,7 +1632,7 @@ private fun PharmacistReviewStep(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(6.dp))
-                            .clickable { onJumpToQuestion(idx) }
+                            .carefluxTappable { onJumpToQuestion(idx) }
                             .padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -1721,7 +1723,7 @@ private fun PharmacistReviewStep(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { onSelectDisposition(disposition) }
+                            .carefluxTappable { onSelectDisposition(disposition) }
                             .testTag("disposition_${disposition.name.lowercase()}")
                     ) {
                         Row(
