@@ -269,6 +269,16 @@ class PharmacyRepository(
 
     suspend fun recordRescueSale(listingId: String, saleTransactionId: String, claimantUid: String, claimantBranchId: String, quantity: Int): Result<Boolean> =
         remoteDataSource.recordRescueSale(listingId, saleTransactionId, claimantUid, claimantBranchId, quantity)
+    suspend fun recordRescueSettlementAtomic(
+        settlementId: String,
+        listingId: String,
+        saleEventId: String,
+        actorUid: String,
+        sourceBranchId: String
+    ): Result<Boolean> = remoteDataSource.recordRescueSettlementAtomic(
+        settlementId, listingId, saleEventId, actorUid, sourceBranchId
+    )
+
     suspend fun recordRescueHandoffAtomic(
         listingId: String,
         transferId: String,
