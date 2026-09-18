@@ -52,6 +52,8 @@ interface PharmacyDao {
 
     @Query("SELECT * FROM inventory_items WHERE id = :id LIMIT 1")
     suspend fun getInventoryItemById(id: Int): InventoryItem?
+    @Query("SELECT * FROM inventory_items WHERE globalId = :globalId AND branchId = :branchId LIMIT 1")
+    suspend fun getInventoryItemByGlobalIdAndBranch(globalId: String, branchId: String): InventoryItem?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertInventoryItem(item: InventoryItem): Long
