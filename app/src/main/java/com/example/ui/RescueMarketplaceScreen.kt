@@ -646,7 +646,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
 
                     RescueSectionHeader(
                         eyebrow = "YOUR LISTINGS",
-                        title = "Active rescue offers",
+                        title = "Your rescue listings",
                         subtitle = "Track stock you have placed into the recovery pool."
                     )
 
