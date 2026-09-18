@@ -26,6 +26,17 @@ data class RescueListing(
     val ownerLga: String = "",
     val ownerState: String = ""
 ) {
+    /**
+     * A rescue offer cannot outlive either its cooperative listing window
+     * or the underlying medication expiry date.
+     */
     val isExpired: Boolean
-        get() = (System.currentTimeMillis() - listedAt) > (rescueDurationDays * 24L * 60 * 60 * 1000)
+        get() {
+            val now = System.currentTimeMillis()
+            val listingWindowExpired =
+                rescueDurationDays > 0 &&
+                    now - listedAt >= rescueDurationDays * 24L * 60 * 60 * 1000
+            val medicationExpired = expiryDate > 0L && now >= expiryDate
+            return listingWindowExpired || medicationExpired
+        }
 }
