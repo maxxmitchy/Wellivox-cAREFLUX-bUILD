@@ -43,7 +43,15 @@ interface RemoteDataSource {
     suspend fun deleteDocument(collection: String, documentId: String): Result<Unit>
 
     // Compound / Domain Remote Operations
-    suspend fun claimRescueListing(listingId: String, claimantUid: String, claimantBranchId: String, deviceId: String, deviceModel: String): Result<Boolean>\n    suspend fun recordRescueSale(listingId: String, saleTransactionId: String, claimantUid: String, claimantBranchId: String, quantity: Int): Result<Boolean>
+    suspend fun claimRescueListing(listingId: String, claimantUid: String, claimantBranchId: String, deviceId: String, deviceModel: String): Result<Boolean>
+    suspend fun recordRescueSale(
+        listingId: String,
+        saleTransactionId: String,
+        claimantUid: String,
+        claimantBranchId: String,
+        quantity: Int
+    ): Result<Boolean>
+    suspend fun recordRescueHandoff(
         listingId: String,
         transferId: String,
         claimantUid: String,
