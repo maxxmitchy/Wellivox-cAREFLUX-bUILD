@@ -4849,6 +4849,10 @@ interface PharmacyDao {
         rescueConfirmationOutbox: com.example.data.sync.SyncOutboxRecord? = null
     ) {
         require(custody.id == updatedCustody.id) { "Custody identity mismatch" }
+        require(custody.globalId.isNotBlank() && updatedCustody.globalId == custody.globalId) { "Custody global identity mismatch" }
+        require(
+            RescueLifecycleRules.fromPersistedStatus(custody.status) == RescueLifecycle.IN_CUSTODY
+        ) { "Rescue sale requires custody in the IN_CUSTODY lifecycle" }
         require(custody.recipientBranchId == updatedCustody.recipientBranchId) { "Custody branch mismatch" }
         require(custody.inventoryBatchGlobalId == batch.globalId) { "Custody batch mismatch" }
         require(batch.id == updatedBatch.id && batch.inventoryItemId == item.id) { "Inventory lineage mismatch" }
@@ -4873,7 +4877,13 @@ interface PharmacyDao {
         require(currentBatch.stockQuantity >= sale.quantitySold) { "Insufficient Rescue batch stock" }
 
         require(updatedCustody.quantityRemaining == currentCustody.quantityRemaining - sale.quantitySold) { "Custody quantity mismatch" }
+        require(updatedCustody.quantityRemaining >= 0) { "Rescue custody quantity cannot be negative" }
         require(updatedBatch.stockQuantity == currentBatch.stockQuantity - sale.quantitySold) { "Batch quantity mismatch" }
+        require(updatedBatch.stockQuantity >= 0) { "Rescue batch quantity cannot be negative" }
+        require(
+            updatedCustody.quantityRemaining == 0 ||
+                RescueLifecycleRules.fromPersistedStatus(updatedCustody.status) == RescueLifecycle.IN_CUSTODY
+        ) { "Partial Rescue sale must retain active custody" }
         updateInventoryBatch(updatedBatch)
         updateInventoryItem(updatedItem)
         updateRescueCustody(updatedCustody)
