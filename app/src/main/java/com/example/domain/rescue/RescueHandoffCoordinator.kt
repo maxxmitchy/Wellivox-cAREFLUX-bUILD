@@ -76,7 +76,8 @@ class RescueHandoffCoordinator(
 
         val now = System.currentTimeMillis()
         val transferId = "rescue_transfer_${UUID.randomUUID()}"
-        val referenceId = "RESCUE_HANDOFF:${listing.firestoreId}"
+        val sourceReferenceId = "RESCUE_HANDOFF:${listing.firestoreId}:SOURCE"
+        val destinationReferenceId = "RESCUE_HANDOFF:${listing.firestoreId}:DESTINATION"
 
         val recipientBatch = InventoryBatch(
             id = 0,
