@@ -386,14 +386,14 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 }
                                 
                                 if (nearExpiryItem != null && regionalRetailers.isNotEmpty()) {
-                                    val target = regionalRetailers.randomOrNull() ?: regionalRetailers[0]
+                                    val target = regionalRetailers.sortedBy { it.name.lowercase() }.first()
                                     list.add("💡 To offload near-expiry ${nearExpiryItem.name}: High-success retail match suggestion: ${target.name} in $currentState (${target.phone})")
                                 }
 
                                 // 2. Identify community deals
                                 val communityDeal = visibleFeedDeals.firstOrNull()
                                 if (communityDeal != null && regionalWholesalers.isNotEmpty()) {
-                                    val target = regionalWholesalers.randomOrNull() ?: regionalWholesalers[0]
+                                    val target = regionalWholesalers.sortedBy { it.name.lowercase() }.first()
                                     list.add("💡 Need backup stock for ${communityDeal.productName}? Fast-fulfillment wholesaler: ${target.name} in $currentState (${target.phone})")
                                 }
 
