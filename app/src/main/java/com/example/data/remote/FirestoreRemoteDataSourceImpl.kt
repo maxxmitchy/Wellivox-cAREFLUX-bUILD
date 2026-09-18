@@ -912,24 +912,14 @@ class FirestoreRemoteDataSourceImpl(
                 }
             }
 
-            val branchMap = mapOf(
-                "id" to finalBranchCode,
-                "name" to cleanName,
-                "lga" to cleanLga,
-                "state" to cleanState,
-                "createdBy" to uid,
-                "managerId" to uid,
-                "managerName" to displayName.ifBlank { email.substringBefore("@") },
-                "managerEmail" to email,
-                "createdAt" to System.currentTimeMillis(),
-                "isActive" to true,
-                "aiContentEnabled" to true,
-                "carefluxAiEnabled" to true,
-                "clinicalEnabled" to true,
-                "messagingEnabled" to true,
-                "triageEnabled" to true,
-                "marketplaceEnabled" to true,
-                "procurementEnabled" to true
+            val branchMap = buildInitialBranchMap(
+                finalBranchCode = finalBranchCode,
+                cleanName = cleanName,
+                cleanLga = cleanLga,
+                cleanState = cleanState,
+                uid = uid,
+                displayName = displayName,
+                email = email
             )
 
             val pharmacistDoc = firestore.collection("registered_pharmacists").document(uid).get().await()
@@ -1796,6 +1786,40 @@ class FirestoreRemoteDataSourceImpl(
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    companion object {
+        @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PACKAGE_PRIVATE)
+        fun buildInitialBranchMap(
+            finalBranchCode: String,
+            cleanName: String,
+            cleanLga: String,
+            cleanState: String,
+            uid: String,
+            displayName: String,
+            email: String,
+            createdAt: Long = System.currentTimeMillis()
+        ): Map<String, Any> {
+            return mapOf(
+                "id" to finalBranchCode,
+                "name" to cleanName,
+                "lga" to cleanLga,
+                "state" to cleanState,
+                "createdBy" to uid,
+                "managerId" to uid,
+                "managerName" to displayName.ifBlank { email.substringBefore("@") },
+                "managerEmail" to email,
+                "createdAt" to createdAt,
+                "isActive" to true,
+                "aiContentEnabled" to false,
+                "carefluxAiEnabled" to false,
+                "clinicalEnabled" to false,
+                "messagingEnabled" to false,
+                "triageEnabled" to false,
+                "marketplaceEnabled" to false,
+                "procurementEnabled" to false
+            )
         }
     }
 }

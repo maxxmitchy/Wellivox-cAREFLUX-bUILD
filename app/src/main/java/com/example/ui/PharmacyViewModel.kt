@@ -460,7 +460,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private val _isSystemAdmin = kotlinx.coroutines.flow.MutableStateFlow<Boolean>(prefs.getBoolean("cached_is_system_admin", false))
+    private val _isSystemAdmin = kotlinx.coroutines.flow.MutableStateFlow<Boolean>(false)
     val isSystemAdmin: StateFlow<Boolean> = _isSystemAdmin.asStateFlow()
 
     private val _currentPharmacistRole = kotlinx.coroutines.flow.MutableStateFlow<String?>(prefs.getString("cached_role", "Pharmacist"))
@@ -771,9 +771,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         return _isSystemAdmin.value
     }
 
+    @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.NONE)
     fun setIsCurrentUserSystemAdmin(isSystemAdmin: Boolean) {
         _isSystemAdmin.value = isSystemAdmin
-        prefs.edit().putBoolean("cached_is_system_admin", isSystemAdmin).apply()
     }
 
     // --- Cooperative Location Preferences & Matching Engine ---
@@ -8205,7 +8205,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
             userProfileJob = viewModelScope.launch {
                 repository.observePharmacist(user.uid)
-                    .catch { e -> android.util.Log.w("PharmacyViewModel", "observePharmacist failed: ${e.localizedMessage}") }
+                    .catch { e ->
+                        android.util.Log.w("PharmacyViewModel", "observePharmacist failed: ${e.localizedMessage}")
+                        _isSystemAdmin.value = false
+                    }
                     .collect { snapshot ->
                     if (snapshot != null) {
                         val bId = snapshot["branchId"] as? String ?: ""
@@ -8331,7 +8334,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         _isProfileLoading.value = false
 
                         prefs.edit()
-                            .putBoolean("cached_is_system_admin", isSysAdmin)
                             .putString("cached_uid", user.uid)
                             .putString("cached_branch_id", finalBranchId)
                             .putString("cached_branch_name", finalBranchName)
@@ -8355,6 +8357,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             triggerImmediateSync()
                         }
                     } else {
+                        _isSystemAdmin.value = false
                         _isProfileLoading.value = false
                         val devId = deviceId
                         val deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
@@ -8365,8 +8368,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             val existingDoc = existingRes.getOrNull()?.firstOrNull()
                             val existingRole = existingDoc?.get("role") as? String ?: "Pharmacist"
                             val existingSysAdmin = existingDoc?.get("isSystemAdmin") as? Boolean ?: false
-                            _isSystemAdmin.value = existingSysAdmin
-                            prefs.edit().putBoolean("cached_is_system_admin", existingSysAdmin).apply()
                             val existingBranchId = existingDoc?.get("branchId") as? String ?: ""
                             val existingBranchName = existingDoc?.get("branchName") as? String ?: ""
                             val existingApproved = existingDoc?.get("isApproved") as? Boolean ?: true
