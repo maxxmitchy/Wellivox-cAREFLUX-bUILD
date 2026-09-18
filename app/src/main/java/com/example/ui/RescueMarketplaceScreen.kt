@@ -1,6 +1,8 @@
 package com.example.ui
 
 import android.widget.Toast
+import java.text.NumberFormat
+import java.util.Locale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,6 +51,11 @@ import java.util.*
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
+private fun formatRescuePrice(value: Double): String =
+    NumberFormat.getCurrencyInstance(Locale("en", "NG")).apply {
+        maximumFractionDigits = 2
+    }.format(value)
+
 fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
     val listings by viewModel.rescueListings.collectAsStateWithLifecycle()
     val rescueCustody by viewModel.activeRescueCustody.collectAsStateWithLifecycle()
