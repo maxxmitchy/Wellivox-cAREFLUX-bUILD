@@ -1810,10 +1810,6 @@ interface PharmacyDao {
         WHERE status IN ('PENDING', 'FAILED', 'IN_PROGRESS', 'BLOCKED')
           AND entityType IN ('INVENTORY', 'INVENTORY_BATCH')
           AND operationType = 'UPSERT'
-          AND (
-              entityType = 'INVENTORY_BATCH'
-              OR payloadJson LIKE '%' || :transferId || '%'
-          )
           AND payloadJson LIKE '%' || :transferId || '%'
           AND payloadJson LIKE '%' || :listingId || '%'
           AND payloadJson LIKE '%' || :sourceBatchGlobalId || '%'
