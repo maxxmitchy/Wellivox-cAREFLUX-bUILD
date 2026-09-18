@@ -1867,7 +1867,9 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
             var showEditStaffRoleDialog by remember { mutableStateOf(false) }
             var selectedStaffForRoleEdit by remember { mutableStateOf<Map<String, Any>?>(null) }
 
-            val allEntries = (directoryState as? PharmacyDirectoryUiState.Success)?.entries ?: emptyList()
+            val directoryResult = (directoryState as? PharmacyDirectoryUiState.Success)?.result
+            val allEntries = directoryResult?.entries ?: emptyList()
+            val orphanedBranchIds = directoryResult?.orphanedBranchIds ?: emptySet()
             val filteredEntries = remember(allEntries, searchQuery) {
                 if (searchQuery.isBlank()) {
                     allEntries
@@ -1911,6 +1913,38 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             color = TealPrimary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
+                    }
+                }
+
+                if (orphanedBranchIds.isNotEmpty()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.15f)
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.25f)),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Info,
+                                contentDescription = "Data integrity notice",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Data integrity notice: ${orphanedBranchIds.size} staff record(s) reference branch IDs that are not currently present in the registered pharmacy directory.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 12.sp
+                            )
+                        }
                     }
                 }
 
@@ -2125,20 +2159,6 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                                 color = TealPrimary,
                                                                 fontSize = 15.sp
                                                             )
-                                                            if (entry.isDerivedFallback) {
-                                                                Card(
-                                                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f)),
-                                                                    shape = RoundedCornerShape(4.dp)
-                                                                ) {
-                                                                    Text(
-                                                                        text = "Incomplete Metadata (Derived)",
-                                                                        fontSize = 9.sp,
-                                                                        fontWeight = FontWeight.SemiBold,
-                                                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                                                                    )
-                                                                }
-                                                            }
                                                         }
                                                         Spacer(modifier = Modifier.height(1.dp))
                                                         Text(

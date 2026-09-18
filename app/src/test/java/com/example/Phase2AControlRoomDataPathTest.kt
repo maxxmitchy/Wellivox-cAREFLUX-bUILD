@@ -2,6 +2,7 @@ package com.example
 
 import com.example.ui.PharmacyDirectoryBuilder
 import com.example.ui.PharmacyDirectoryEntry
+import com.example.ui.PharmacyDirectoryResult
 import com.example.ui.PharmacyDirectoryUiState
 import org.junit.Assert.*
 import org.junit.Test
@@ -38,10 +39,11 @@ class Phase2AControlRoomDataPathTest {
             )
         )
 
-        val entries = PharmacyDirectoryBuilder.build(branches, pharmacists)
+        val result = PharmacyDirectoryBuilder.build(branches, pharmacists)
 
-        assertEquals(1, entries.size)
-        val entry = entries[0]
+        assertEquals(1, result.entries.size)
+        assertTrue(result.orphanedBranchIds.isEmpty())
+        val entry = result.entries[0]
         assertEquals("BR-001", entry.branchId)
         assertEquals("Central Pharmacy", entry.name)
         assertEquals("Surulere", entry.lga)
@@ -49,7 +51,6 @@ class Phase2AControlRoomDataPathTest {
         assertEquals("Dr. Chidi", entry.managerName)
         assertEquals("chidi@example.com", entry.managerEmail)
         assertEquals(1700000000000L, entry.createdAt)
-        assertFalse(entry.isDerivedFallback)
         assertEquals(2, entry.staffMembers.size)
     }
 
@@ -63,10 +64,11 @@ class Phase2AControlRoomDataPathTest {
         )
         val pharmacists = emptyList<Map<String, Any>>()
 
-        val entries = PharmacyDirectoryBuilder.build(branches, pharmacists)
+        val result = PharmacyDirectoryBuilder.build(branches, pharmacists)
 
-        assertEquals(1, entries.size)
-        val entry = entries[0]
+        assertEquals(1, result.entries.size)
+        assertTrue(result.orphanedBranchIds.isEmpty())
+        val entry = result.entries[0]
         assertEquals("BR-RAW", entry.branchId)
         assertEquals("Not available", entry.name)
         assertEquals("Not available", entry.lga)
@@ -74,7 +76,6 @@ class Phase2AControlRoomDataPathTest {
         assertNull(entry.managerName)
         assertNull(entry.managerEmail)
         assertNull(entry.createdAt)
-        assertFalse(entry.isDerivedFallback)
         assertTrue(entry.staffMembers.isEmpty())
     }
 
@@ -96,52 +97,42 @@ class Phase2AControlRoomDataPathTest {
             )
         )
 
-        val entries = PharmacyDirectoryBuilder.build(branches, pharmacists)
+        val result = PharmacyDirectoryBuilder.build(branches, pharmacists)
 
-        assertEquals(1, entries.size)
-        val entry = entries[0]
+        assertEquals(1, result.entries.size)
+        val entry = result.entries[0]
         assertEquals("Pharm. Tunde", entry.managerName)
         assertEquals("tunde@careflux.org", entry.managerEmail)
     }
 
     @Test
-    fun testDerivedFallbackEntryForOrphanedPharmacistBranch() {
-        // Only pharmacists exist with branchId or branchName, but no corresponding branch in branches list
+    fun orphanedPharmacistBranchIsReportedButNotPresentedAsRegisteredPharmacy() {
         val branches = emptyList<Map<String, Any>>()
+
         val pharmacists = listOf(
             mapOf<String, Any>(
                 "id" to "P-301",
                 "displayName" to "Dr. Fatima",
                 "email" to "fatima@example.com",
                 "role" to "Branch Manager",
-                "branchId" to "BR-KANO",
-                "branchName" to "Kano Branch"
-            ),
-            mapOf<String, Any>(
-                "id" to "P-302",
-                "displayName" to "Aliyu",
-                "email" to "aliyu@example.com",
-                "role" to "Pharmacist",
                 "branchId" to "BR-KANO"
             )
         )
 
-        val entries = PharmacyDirectoryBuilder.build(branches, pharmacists)
+        val result = PharmacyDirectoryBuilder.build(
+            branches = branches,
+            pharmacists = pharmacists
+        )
 
-        assertEquals(1, entries.size)
-        val entry = entries[0]
-        assertEquals("BR-KANO", entry.branchId)
-        assertEquals("Kano Branch", entry.name)
-        assertEquals("Not available", entry.lga)
-        assertEquals("Not available", entry.state)
-        assertEquals("Dr. Fatima", entry.managerName)
-        assertEquals("fatima@example.com", entry.managerEmail)
-        assertTrue(entry.isDerivedFallback)
-        assertEquals(2, entry.staffMembers.size)
+        assertTrue(result.entries.isEmpty())
+        assertEquals(
+            setOf("BR-KANO"),
+            result.orphanedBranchIds
+        )
     }
 
     @Test
-    fun testDerivedFallbackDoesNotDuplicateExistingAuthoritativeBranch() {
+    fun testPharmacistsBelongingToAuthoritativeBranchAreAttached() {
         val branches = listOf(
             mapOf<String, Any>(
                 "id" to "BR-EXISTING",
@@ -158,33 +149,69 @@ class Phase2AControlRoomDataPathTest {
             )
         )
 
-        val entries = PharmacyDirectoryBuilder.build(branches, pharmacists)
+        val result = PharmacyDirectoryBuilder.build(branches, pharmacists)
 
-        // Must NOT create a second derived entry for BR-EXISTING
-        assertEquals(1, entries.size)
-        assertFalse(entries[0].isDerivedFallback)
-        assertEquals("Existing Branch", entries[0].name)
-        assertEquals("Ikeja", entries[0].lga)
-        assertEquals(1, entries[0].staffMembers.size)
+        assertEquals(1, result.entries.size)
+        assertEquals("Existing Branch", result.entries[0].name)
+        assertEquals("Ikeja", result.entries[0].lga)
+        assertEquals(1, result.entries[0].staffMembers.size)
+        assertTrue(result.orphanedBranchIds.isEmpty())
     }
 
     @Test
-    fun testSortingAuthoritativeFirstThenDerived() {
+    fun testMultiplePharmacistsReferencingSameNonexistentBranchProduceOneOrphanedId() {
+        val branches = emptyList<Map<String, Any>>()
+        val pharmacists = listOf(
+            mapOf<String, Any>(
+                "id" to "P-501",
+                "displayName" to "Pharmacist 1",
+                "branchId" to "BR-SHARED-ORPHAN"
+            ),
+            mapOf<String, Any>(
+                "id" to "P-502",
+                "displayName" to "Pharmacist 2",
+                "branchId" to "BR-SHARED-ORPHAN"
+            )
+        )
+
+        val result = PharmacyDirectoryBuilder.build(branches, pharmacists)
+
+        assertTrue(result.entries.isEmpty())
+        assertEquals(setOf("BR-SHARED-ORPHAN"), result.orphanedBranchIds)
+    }
+
+    @Test
+    fun testPlaceholderOrInvalidBranchIdsNotReportedAsOrphaned() {
+        val branches = emptyList<Map<String, Any>>()
+        val pharmacists = listOf(
+            mapOf<String, Any>("id" to "P-601", "branchId" to ""),
+            mapOf<String, Any>("id" to "P-602", "branchId" to "   "),
+            mapOf<String, Any>("id" to "P-603", "branchId" to "unassigned"),
+            mapOf<String, Any>("id" to "P-604", "branchId" to "none"),
+            mapOf<String, Any>("id" to "P-605", "branchId" to "null"),
+            mapOf<String, Any>("id" to "P-606", "branchId" to "default")
+        )
+
+        val result = PharmacyDirectoryBuilder.build(branches, pharmacists)
+
+        assertTrue(result.entries.isEmpty())
+        assertTrue(result.orphanedBranchIds.isEmpty())
+    }
+
+    @Test
+    fun testMixedAuthoritativeAndOrphanedBranches() {
         val branches = listOf(
             mapOf<String, Any>("id" to "BR-B", "name" to "Beta Branch")
         )
         val pharmacists = listOf(
-            mapOf<String, Any>("id" to "P-1", "branchId" to "BR-A", "branchName" to "Alpha Orphan Branch")
+            mapOf<String, Any>("id" to "P-1", "branchId" to "BR-B"),
+            mapOf<String, Any>("id" to "P-2", "branchId" to "BR-ORPHAN")
         )
 
-        val entries = PharmacyDirectoryBuilder.build(branches, pharmacists)
+        val result = PharmacyDirectoryBuilder.build(branches, pharmacists)
 
-        assertEquals(2, entries.size)
-        // Authoritative branches are ordered first
-        assertEquals("BR-B", entries[0].branchId)
-        assertFalse(entries[0].isDerivedFallback)
-
-        assertEquals("BR-A", entries[1].branchId)
-        assertTrue(entries[1].isDerivedFallback)
+        assertEquals(1, result.entries.size)
+        assertEquals("BR-B", result.entries[0].branchId)
+        assertEquals(setOf("BR-ORPHAN"), result.orphanedBranchIds)
     }
 }

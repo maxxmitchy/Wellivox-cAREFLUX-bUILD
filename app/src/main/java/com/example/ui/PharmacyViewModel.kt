@@ -826,8 +826,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             isLoading -> PharmacyDirectoryUiState.Loading
             error != null -> PharmacyDirectoryUiState.Error(error)
             else -> {
-                val entries = PharmacyDirectoryBuilder.buildEntries(branches, pharmacists)
-                PharmacyDirectoryUiState.Success(entries)
+                val result = PharmacyDirectoryBuilder.buildEntries(branches, pharmacists)
+                PharmacyDirectoryUiState.Success(result)
             }
         }
     }.stateIn(
@@ -898,25 +898,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 _isLoadingGlobalAnalytics.value = false
             }
         }
-    }
-
-    fun setTestBranches(branches: List<Map<String, Any>>) {
-        _allBranches.value = branches
-        _branchesLoading.value = false
-        _branchesError.value = null
-    }
-
-    fun setTestBranchesLoading(isLoading: Boolean) {
-        _branchesLoading.value = isLoading
-    }
-
-    fun setTestBranchesError(error: String?) {
-        _branchesError.value = error
-        if (error != null) _branchesLoading.value = false
-    }
-
-    fun setTestRegisteredPharmacists(pharmacists: List<Map<String, Any>>) {
-        _registeredNodes.value = pharmacists
     }
 
     private val _canonicalProductCatalog = kotlinx.coroutines.flow.MutableStateFlow<List<com.example.data.CanonicalProduct>>(emptyList())

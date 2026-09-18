@@ -6,16 +6,20 @@ data class PharmacyDirectoryEntry(
     val lga: String,
     val state: String,
     val createdAt: Long?,
-    val isDerivedFallback: Boolean = false,
     val rawBranchData: Map<String, Any>,
     val managerName: String? = null,
     val managerEmail: String? = null,
     val staffMembers: List<Map<String, Any>> = emptyList()
 )
 
+data class PharmacyDirectoryResult(
+    val entries: List<PharmacyDirectoryEntry>,
+    val orphanedBranchIds: Set<String> = emptySet()
+)
+
 sealed interface PharmacyDirectoryUiState {
-    object Loading : PharmacyDirectoryUiState
-    data class Success(val entries: List<PharmacyDirectoryEntry>) : PharmacyDirectoryUiState
+    data object Loading : PharmacyDirectoryUiState
+    data class Success(val result: PharmacyDirectoryResult) : PharmacyDirectoryUiState
     data class Error(val message: String) : PharmacyDirectoryUiState
 }
 
@@ -23,12 +27,13 @@ object PharmacyDirectoryBuilder {
     fun build(
         branches: List<Map<String, Any>>,
         pharmacists: List<Map<String, Any>>
-    ): List<PharmacyDirectoryEntry> = buildEntries(branches, pharmacists)
+    ): PharmacyDirectoryResult = buildEntries(branches, pharmacists)
 
     fun buildEntries(
         branches: List<Map<String, Any>>,
         pharmacists: List<Map<String, Any>>
-    ): List<PharmacyDirectoryEntry> {
+    ): PharmacyDirectoryResult {
+        // STEP 1: Group pharmacist records by a valid branchId
         val pharmacistsByBranch = mutableMapOf<String, MutableList<Map<String, Any>>>()
         for (pharmacist in pharmacists) {
             val rawBranchId = (pharmacist["branchId"] as? String)?.trim()
@@ -41,14 +46,14 @@ object PharmacyDirectoryBuilder {
             }
         }
 
-        val result = mutableListOf<PharmacyDirectoryEntry>()
-        val seenBranchIds = mutableSetOf<String>()
+        // STEP 2 & 3: Iterate ONLY over the supplied authoritative branch documents and track branch IDs
+        val authoritativeEntries = mutableListOf<PharmacyDirectoryEntry>()
+        val authoritativeBranchIds = mutableSetOf<String>()
 
-        // 1. Authoritative branch records
         for (branch in branches) {
             val id = (branch["id"] as? String)?.trim() ?: ""
-            if (id.isBlank() || id in seenBranchIds) continue
-            seenBranchIds.add(id)
+            if (id.isBlank() || id in authoritativeBranchIds) continue
+            authoritativeBranchIds.add(id)
 
             val name = (branch["name"] as? String)?.trim()?.takeIf { it.isNotBlank() } ?: "Not available"
             val lga = (branch["lga"] as? String)?.trim()?.takeIf { it.isNotBlank() } ?: "Not available"
@@ -73,14 +78,13 @@ object PharmacyDirectoryBuilder {
                         ?.let { (it["email"] as? String)?.trim()?.takeIf { e -> e.isNotBlank() } }
                 }
 
-            result.add(
+            authoritativeEntries.add(
                 PharmacyDirectoryEntry(
                     branchId = id,
                     name = name,
                     lga = lga,
                     state = state,
                     createdAt = createdAt,
-                    isDerivedFallback = false,
                     rawBranchData = branch,
                     managerName = managerName,
                     managerEmail = managerEmail,
@@ -89,53 +93,16 @@ object PharmacyDirectoryBuilder {
             )
         }
 
-        // 2. Fallback entries for registered pharmacists with valid branchId whose branch doc is unavailable
-        for ((orphanBranchId, staffList) in pharmacistsByBranch) {
-            if (orphanBranchId !in seenBranchIds) {
-                seenBranchIds.add(orphanBranchId)
+        // STEP 4: Determine which pharmacist-referenced branch IDs do not exist in the authoritative branch set
+        val orphanedBranchIds = pharmacistsByBranch.keys
+            .filter { it !in authoritativeBranchIds }
+            .toSet()
 
-                val derivedName = staffList.firstNotNullOfOrNull {
-                    (it["branchName"] as? String)?.trim()?.takeIf { bn -> bn.isNotBlank() }
-                } ?: staffList.firstNotNullOfOrNull {
-                    (it["activeBranchName"] as? String)?.trim()?.takeIf { bn -> bn.isNotBlank() }
-                } ?: "Not available"
-
-                val mgrName = staffList.firstOrNull {
-                    (it["role"] as? String)?.equals("Branch Manager", ignoreCase = true) == true
-                }?.let { (it["displayName"] as? String)?.trim()?.takeIf { n -> n.isNotBlank() } }
-
-                val mgrEmail = staffList.firstOrNull {
-                    (it["role"] as? String)?.equals("Branch Manager", ignoreCase = true) == true
-                }?.let { (it["email"] as? String)?.trim()?.takeIf { e -> e.isNotBlank() } }
-
-                val fallbackMap = mapOf<String, Any>(
-                    "id" to orphanBranchId,
-                    "name" to derivedName,
-                    "lga" to "Not available",
-                    "state" to "Not available",
-                    "isDerivedFallback" to true,
-                    "managerName" to (mgrName ?: ""),
-                    "managerEmail" to (mgrEmail ?: "")
-                )
-
-                result.add(
-                    PharmacyDirectoryEntry(
-                        branchId = orphanBranchId,
-                        name = derivedName,
-                        lga = "Not available",
-                        state = "Not available",
-                        createdAt = null,
-                        isDerivedFallback = true,
-                        rawBranchData = fallbackMap,
-                        managerName = mgrName,
-                        managerEmail = mgrEmail,
-                        staffMembers = staffList
-                    )
-                )
-            }
-        }
-
-        return result
+        // STEP 5: Return PharmacyDirectoryResult with authoritative entries and orphaned branch IDs
+        return PharmacyDirectoryResult(
+            entries = authoritativeEntries,
+            orphanedBranchIds = orphanedBranchIds
+        )
     }
 
     private fun isValidBranchId(id: String): Boolean {
