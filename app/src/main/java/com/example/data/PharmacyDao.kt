@@ -4714,8 +4714,8 @@ interface PharmacyDao {
         listing: RescueListing, sourceItem: InventoryItem, sourceBatch: InventoryBatch,
         recipientItem: InventoryItem, recipientBatch: InventoryBatch, custody: RescueCustody,
         sourceLedger: InventoryLedgerEntry, recipientLedger: InventoryLedgerEntry,
-        sourceOutbox: com.example.data.sync.SyncOutboxRecord,
-        recipientOutbox: com.example.data.sync.SyncOutboxRecord,
+        sourceOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        recipientOutbox: com.example.data.sync.SyncOutboxRecord? = null,
         handoffConfirmationOutbox: com.example.data.sync.SyncOutboxRecord? = null,
         sourceBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null,
         recipientBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null
@@ -4818,11 +4818,13 @@ interface PharmacyDao {
         insertInventoryLedgerEntry(sourceLedger.copy(inventoryItemId = sourceItem.id, batchNumber = sourceBatch.batchNumber, branchId = listing.branchId, quantity = qty, timestamp = now))
         insertInventoryLedgerEntry(recipientLedger.copy(inventoryItemId = effectiveRecipientItem.id, batchNumber = recipientBatch.batchNumber, branchId = recipientItem.branchId, quantity = qty, timestamp = now))
         insertRescueCustody(custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now))
-        insertOutboxRecord(sourceOutbox.copy(payloadJson = authoritativeSourcePayload))
-        insertOutboxRecord(recipientOutbox.copy(
-            entityId = effectiveRecipientItem.id.toString(),
-            payloadJson = authoritativeRecipientPayload
-        ))
+        sourceOutbox?.let { insertOutboxRecord(it.copy(payloadJson = authoritativeSourcePayload)) }
+        recipientOutbox?.let {
+            insertOutboxRecord(it.copy(
+                entityId = effectiveRecipientItem.id.toString(),
+                payloadJson = authoritativeRecipientPayload
+            ))
+        }
         handoffConfirmationOutbox?.let { insertOutboxRecord(it) }
         sourceBatchOutbox?.let { insertOutboxRecord(it.copy(payloadJson = authoritativeSourceBatchPayload ?: it.payloadJson)) }
         recipientBatchOutbox?.let { insertOutboxRecord(it.copy(payloadJson = authoritativeRecipientBatchPayload ?: it.payloadJson)) }
