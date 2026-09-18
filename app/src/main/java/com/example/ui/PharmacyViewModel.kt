@@ -7610,46 +7610,57 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun sellRescueListing(listing: RescueListing, qtyToSell: Int, customer: Customer?) {
         viewModelScope.launch {
-            if (listing.firestoreId.isEmpty() || qtyToSell <= 0) return@launch
-            val isFullSale = qtyToSell >= listing.quantity
-            val remainingQty = (listing.quantity - qtyToSell).coerceAtLeast(0)
-            val newStatus = if (isFullSale) "Sold" else "Accepted"
-            
-            val totalSaleRevenue = listing.sellingPrice * qtyToSell
-            val rescuerCommission = totalSaleRevenue * (listing.commissionPercentage / 100.0)
+            val actorUid = getCurrentUserUid()
+            val branchId = getActiveBranchId()
+            if (listing.firestoreId.isBlank() || qtyToSell <= 0 || actorUid.isBlank() || branchId.isBlank()) return@launch
 
             try {
-                // Update local Room record immediately
-                val matched = repository.getRescueListingByFirestoreId(listing.firestoreId)
-                if (matched != null) {
-                    repository.insertRescueListing(
-                        matched.copy(
-                            quantity = remainingQty,
-                            status = newStatus,
-                            soldAt = System.currentTimeMillis(),
-                            profitShareAmount = (listing.profitShareAmount + rescuerCommission)
-                        )
-                    )
+                if (!isUserAuthorizedForBranch(branchId)) {
+                    android.util.Log.w("PharmacyViewModel", "Rescue sale rejected: unauthorized branch.")
+                    return@launch
                 }
 
-                repository.upsertRemoteDocument("expiry_rescue_listings", listing.firestoreId, mapOf(
-                    "quantity" to remainingQty,
-                    "status" to newStatus,
-                    "soldAt" to System.currentTimeMillis(),
-                    "profitShareAmount" to (listing.profitShareAmount + rescuerCommission)
-                ))
+                val saleTransactionId =
+                    "RESCUE-SALE-${branchId}-${java.util.UUID.randomUUID()}"
 
-                // Double record medication sale for demographics analytics with correct attribution
+                // The remote transaction is authoritative: it re-reads the
+                // listing, verifies claimant ownership/expiry/quantity, and
+                // atomically decrements custody. This prevents concurrent
+                // pharmacies/devices from overselling the same rescue stock.
+                val remoteSale = repository.recordRescueSale(
+                    listingId = listing.firestoreId,
+                    saleTransactionId = saleTransactionId,
+                    claimantUid = actorUid,
+                    claimantBranchId = branchId,
+                    quantity = qtyToSell
+                )
+
+                if (remoteSale.isFailure || remoteSale.getOrNull() != true) {
+                    android.util.Log.w(
+                        "PharmacyViewModel",
+                        "Rescue sale rejected: ${remoteSale.exceptionOrNull()?.localizedMessage ?: "stale or insufficient custody"}"
+                    )
+                    return@launch
+                }
+
+                val updated = repository.getRescueListingByFirestoreId(listing.firestoreId)
+                val totalSaleRevenue = listing.sellingPrice * qtyToSell
+
+                if (updated != null) {
+                    repository.insertRescueListing(updated)
+                }
+
+                // Record the pharmacy sale locally and place it in the normal
+                // sync/outbox pipeline. The rescue_sale_events transaction is
+                // the authoritative custody event; this record is the Careflux
+                // sales/analytics projection.
                 val deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
                 val patientAge = customer?.age ?: 0
                 val patientGen = customer?.gender ?: ""
                 val patientSt = customer?.state ?: ""
                 val patientLgaName = customer?.lga ?: ""
                 val patientCityVal = customer?.city ?: ""
-
-                val rescueActiveBranchId = _currentPharmacistBranchId.value ?: ""
                 val rescueDateSold = System.currentTimeMillis()
-                val rescueClientTxId = "SALE_${rescueActiveBranchId}_${rescueDateSold}_${java.util.UUID.randomUUID().toString().take(8)}"
 
                 val sale = MedicationSale(
                     productName = listing.productName,
@@ -7666,8 +7677,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     patientCity = patientCityVal,
                     salePrice = totalSaleRevenue,
                     batchNumber = listing.batchNumber,
-                    clientTransactionId = rescueClientTxId,
-                    branchId = rescueActiveBranchId
+                    clientTransactionId = saleTransactionId,
+                    branchId = branchId,
+                    originatingUserUid = actorUid
                 )
                 val saleMap = mapOf(
                     "productName" to listing.productName,
@@ -7684,24 +7696,22 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "patientCity" to patientCityVal,
                     "salePrice" to totalSaleRevenue,
                     "batchNumber" to listing.batchNumber,
-                    "clientTransactionId" to rescueClientTxId,
-                    "branchId" to rescueActiveBranchId,
-                    "originatingUserUid" to getCurrentUserUid()
+                    "clientTransactionId" to saleTransactionId,
+                    "branchId" to branchId,
+                    "originatingUserUid" to actorUid
                 )
-                val payloadJson = org.json.JSONObject(saleMap).toString()
                 val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                    branchId = rescueActiveBranchId,
+                    branchId = branchId,
                     entityType = "SALE",
-                    entityId = rescueClientTxId,
+                    entityId = saleTransactionId,
                     operationType = "SALE_SYNC",
-                    payloadJson = payloadJson,
-                    clientTransactionId = rescueClientTxId,
-                    originatingUserUid = getCurrentUserUid()
+                    payloadJson = org.json.JSONObject(saleMap).toString(),
+                    clientTransactionId = saleTransactionId,
+                    originatingUserUid = actorUid
                 )
                 repository.insertMedicationSaleAndOutbox(sale, outboxRecord)
-
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("PharmacyViewModel", "Rescue sale failed", e)
             }
         }
     }
