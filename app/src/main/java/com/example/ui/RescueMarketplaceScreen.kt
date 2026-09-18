@@ -212,36 +212,16 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 val currentLga = viewModel.getPharmacyLga()
                 val currentState = viewModel.getPharmacyState()
 
-                // Calculate escalation tier of each deal relative to current node
-                fun getDealTierForCurrentNode(deal: RescueListing): Int {
-                    var score = 0
-                    if (deal.ownerLga.isBlank() || deal.ownerLga.equals(currentLga, ignoreCase = true)) {
-                        score += 40
-                    } else if (deal.ownerState.isBlank() || deal.ownerState.equals(currentState, ignoreCase = true)) {
-                        score += 15
-                    }
-                    
-                    val salesQty = medicationSales.filter { it.productName.equals(deal.productName, ignoreCase = true) }
-                        .sumOf { it.quantitySold }
-                    if (salesQty > 0) {
-                        score += 30
-                    }
-
-                    return when {
-                        score >= 60 -> 1 // High Priority Match: Targeted immediately
-                        score >= 35 -> 2 // Regional Escalation: After 24 hours of list
-                        else -> 3        // Open Cooperative Pool: After 48 hours
-                    }
-                }
-
-                // Filter based on the selected passage of simulated time (Stepwise Escalation)
+                // Routing decisions are kept in a pure domain helper so the Composable
+                // only projects the resulting opportunities into UI.
                 val visibleFeedDeals = feedDeals.filter { deal ->
-                    val tier = getDealTierForCurrentNode(deal)
-                    when (tier) {
-                        1 -> true // Always visible (immediate)
-                        2 -> simulatedTimelineHour >= 24 // Escales after 24 hours
-                        else -> simulatedTimelineHour >= 48 // Open general pool after 48 hours
-                    }
+                    RescueMatchingEngine.isVisible(
+                        listing = deal,
+                        currentLga = currentLga,
+                        currentState = currentState,
+                        medicationSales = medicationSales,
+                        simulatedTimelineHour = simulatedTimelineHour
+                    )
                 }
 
                 // Match Simulator Controls Layout - Designed as a sleek, expandable card component to minimize screen usage
