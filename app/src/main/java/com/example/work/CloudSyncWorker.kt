@@ -7,6 +7,7 @@ import androidx.work.WorkerParameters
 import com.example.data.PharmacyDatabase
 import com.example.data.PharmacyRepository
 import kotlinx.coroutines.flow.firstOrNull
+import java.util.UUID
 
 class CloudSyncWorker(
     appContext: Context, 
