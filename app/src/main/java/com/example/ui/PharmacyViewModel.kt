@@ -7568,8 +7568,24 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             onFinished(false, "Stock was received locally; remote handoff confirmation is pending.")
                         }
                     }
-                    is RescueHandoffCoordinator.Result.AlreadyReceived ->
-                        onFinished(true, "Stock is already in custody.")
+                    is RescueHandoffCoordinator.Result.AlreadyReceived -> {
+                        val custody = result.custody
+                        val remote = repository.recordRescueHandoff(
+                            listing.firestoreId,
+                            custody.clientTransactionId,
+                            actorUid,
+                            branchId,
+                            custody.inventoryBatchGlobalId,
+                            branchId,
+                            custody.quantityReceived
+                        )
+                        if (remote.isSuccess && remote.getOrNull() == true) {
+                            repository.insertRescueListing(listing.copy(status = "In custody"))
+                            onFinished(true, "Stock is already in custody.")
+                        } else {
+                            onFinished(false, "Stock is in local custody; remote handoff confirmation is still pending.")
+                        }
+                    }
                                     }
             } catch (e: Exception) {
                 onFinished(false, e.localizedMessage ?: "Could not receive Rescue stock.")
