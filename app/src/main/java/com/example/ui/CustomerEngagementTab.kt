@@ -202,39 +202,34 @@ fun CustomerEngagementTab(
 
         // --- 2. THREE PRIMARY WORKSPACE SUB-TABS ---
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TealSurface, RoundedCornerShape(12.dp))
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier.fillMaxWidth()
             ) {
                 val subTabLabels = listOf(
-                    "Needs Action (${opportunities.size})" to 0,
-                    "Staged / Scheduled (${stagedDrafts.size})" to 1,
-                    "History / Outcomes (${smsLogs.size})" to 2
+                    "Needs Action (${opportunities.size})",
+                    "Staged / Scheduled (${stagedDrafts.size})",
+                    "History / Outcomes (${smsLogs.size})"
                 )
-
-                subTabLabels.forEach { (title, index) ->
-                    val isSelected = activeSubTab == index
-                    Box(
+                subTabLabels.forEachIndexed { index, title ->
+                    SegmentedButton(
+                        selected = activeSubTab == index,
+                        onClick = { activeSubTab = index },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = subTabLabels.size
+                        ),
+                        label = {
+                            Text(
+                                text = title,
+                                style = CarefluxTheme.typography.buttonLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isSelected) SlateBackgroundLight else Color.Transparent)
-                            .clickable { activeSubTab = index }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = title,
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) TealPrimary else SlateTextMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                    )
                 }
             }
         }
