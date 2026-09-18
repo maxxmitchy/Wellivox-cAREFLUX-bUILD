@@ -245,8 +245,8 @@ class PharmacyRepository(
     suspend fun deleteRemoteDocument(collection: String, documentId: String): Result<Unit> =
         remoteDataSource.deleteDocument(collection, documentId)
 
-    suspend fun claimRescueListing(listingId: String, deviceId: String, deviceModel: String): Result<Boolean> =
-        remoteDataSource.claimRescueListing(listingId, deviceId, deviceModel)
+    suspend fun claimRescueListing(listingId: String, claimantUid: String, claimantBranchId: String, deviceId: String, deviceModel: String): Result<Boolean> =
+        remoteDataSource.claimRescueListing(listingId, claimantUid, claimantBranchId, deviceId, deviceModel)
 
     suspend fun updateStaffCredentials(
         staffUid: String,
