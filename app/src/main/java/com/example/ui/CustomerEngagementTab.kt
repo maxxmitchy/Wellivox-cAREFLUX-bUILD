@@ -146,8 +146,9 @@ fun CustomerEngagementTab(
         modifier = Modifier
             .fillMaxSize()
             .background(TealBackground)
-            .padding(horizontal = 12.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = 88.dp)
     ) {
         // --- 1. WORKSPACE HEADER ---
         item {
@@ -287,6 +288,7 @@ fun CustomerEngagementTab(
                     }
 
                     // Search input
+                    Spacer(modifier = Modifier.height(4.dp))
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
@@ -321,7 +323,7 @@ fun CustomerEngagementTab(
                             .fillMaxWidth()
                             .background(TealSurface, RoundedCornerShape(12.dp))
                             .border(1.dp, SlateBorderLight, RoundedCornerShape(12.dp))
-                            .padding(32.dp),
+                            .padding(horizontal = 24.dp, vertical = 24.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(

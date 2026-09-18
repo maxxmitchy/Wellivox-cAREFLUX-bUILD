@@ -423,7 +423,7 @@ private fun PatientAndProtocolSelectionStep(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .padding(start = 4.dp, top = 6.dp, end = 4.dp, bottom = 96.dp)
             .testTag("patient_protocol_selection_screen"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -481,12 +481,20 @@ private fun PatientAndProtocolSelectionStep(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Badge, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Patient Identification",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = TealTertiary
-                        )
+                        Column {
+                            Text(
+                                text = "PATIENT CONTEXT",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SlateTextMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Patient Identification",
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TealTertiary
+                            )
+                        }
                     }
                     TextButton(
                         onClick = { onToggleNewCustomerMode(!isNewCustomerMode) },
@@ -641,12 +649,20 @@ private fun PatientAndProtocolSelectionStep(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Hearing, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Presenting Complaint / Chief Symptoms *",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TealTertiary
-                    )
+                    Column {
+                        Text(
+                            text = "CLINICAL INPUT",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SlateTextMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Presenting Complaint / Chief Symptoms *",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TealTertiary
+                        )
+                    }
                 }
 
                 OutlinedTextField(
@@ -807,8 +823,8 @@ private fun PatientAndProtocolSelectionStep(
                             filteredProtocols.forEach { protocol ->
                                 val qCount = remember(protocol.questionsJson) { parseProtocolQuestions(protocol.questionsJson).size }
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight),
-                                    border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.5f)),
+                                    colors = CardDefaults.cardColors(containerColor = TealSurface),
+                                    border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.7f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { onSelectProtocol(protocol) }
@@ -832,11 +848,22 @@ private fun PatientAndProtocolSelectionStep(
                                                 color = SlateTextMedium
                                             )
                                         }
-                                        Icon(
-                                            Icons.Filled.CheckCircleOutline,
-                                            contentDescription = "Select",
-                                            tint = TealPrimary
-                                        )
+                                        Column(
+                                            horizontalAlignment = Alignment.End,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.CheckCircleOutline,
+                                                contentDescription = "Select",
+                                                tint = TealPrimary
+                                            )
+                                            Text(
+                                                text = "Select",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TealPrimary,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -849,36 +876,48 @@ private fun PatientAndProtocolSelectionStep(
         // ==========================================
         // START ASSESSMENT ACTION
         // ==========================================
-        Button(
-            onClick = onStartAssessment,
-            enabled = canProceed,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = TealPrimary,
-                contentColor = Color.Black
-            ),
+        Surface(
+            color = TealSurface,
             shape = RoundedCornerShape(10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .testTag("start_assessment_button")
+            border = BorderStroke(1.dp, SlateBorderLight),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = null)
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Begin Guided Question Assessment", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        }
+            Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Button(
+                    onClick = onStartAssessment,
+                    enabled = canProceed,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TealPrimary,
+                        contentColor = Color.Black
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("start_assessment_button")
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Begin Guided Question Assessment", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
 
-        if (!canProceed) {
-            val missing = mutableListOf<String>()
-            if (!isPatientValid) missing.add("Patient selection")
-            if (presentingComplaint.isBlank()) missing.add("Presenting complaint")
-            if (selectedProtocol == null) missing.add("Triage protocol")
-            Text(
-                text = "Required before assessment: ${missing.joinToString(", ")}",
-                style = MaterialTheme.typography.labelSmall,
-                color = SlateTextMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
+                if (!canProceed) {
+                    val missing = mutableListOf<String>()
+                    if (!isPatientValid) missing.add("Patient selection")
+                    if (presentingComplaint.isBlank()) missing.add("Presenting complaint")
+                    if (selectedProtocol == null) missing.add("Triage protocol")
+                    Text(
+                        text = "Required before assessment: ${missing.joinToString(", ")}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SlateTextMedium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
         }
     }
 }

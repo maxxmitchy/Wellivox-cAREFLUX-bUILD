@@ -213,6 +213,8 @@ fun CommunicationWorkspaceScreen(
                 )
             }
 
+            Spacer(modifier = Modifier.height(4.dp))
+
             when (activeTabMode) {
                 0 -> {
                     // Stepped Lifecycle Workflow: IDENTIFY → REVIEW → COMPOSE → APPROVE → SEND → VERIFY
@@ -433,7 +435,8 @@ fun LifecycleStepIndicator(
     LazyRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
