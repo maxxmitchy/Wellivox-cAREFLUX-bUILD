@@ -112,7 +112,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
     var isStoryFormat by remember { mutableStateOf(false) }
     var selectedLayoutTheme by remember { mutableStateOf(SlideLayoutTheme.PHARMA_EDITORIAL) }
 
-    Column(modifier = Modifier.fillMaxSize().padding(vertical = 2.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -148,8 +148,8 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                         enabled = uiState !is ContentEngineState.Generating && uiState !is ContentEngineState.SelectStrategy && uiState !is ContentEngineState.SelectSpecificProducts,
                         colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = CarefluxTheme.colors.onPrimary),
                         shape = CarefluxTheme.shapes.button,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.height(38.dp)
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
                     ) {
                         Icon(Icons.Filled.AutoAwesome, contentDescription = "Generate", modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
