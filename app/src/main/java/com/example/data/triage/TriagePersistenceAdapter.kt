@@ -178,14 +178,25 @@ class TriagePersistenceAdapter(
                     originatingUserUid = userUid
                 )
                 val interventionPayload = mapOf(
-                "customerId" to intervention.customerId,
-                "presentation" to intervention.presentation,
-                "testResults" to intervention.testResults,
-                "recommendation" to intervention.recommendation,
-                "currentStatus" to intervention.currentStatus,
-                "branchId" to branchId,
-                "originatingUserUid" to userUid
-            )
+                    "id" to intervention.id,
+                    "globalId" to intervention.globalId,
+                    "clientTransactionId" to intervention.clientTransactionId,
+                    "customerId" to intervention.customerId,
+                    "presentation" to intervention.presentation,
+                    "testResults" to intervention.testResults,
+                    "recommendation" to intervention.recommendation,
+                    "currentStatus" to intervention.currentStatus,
+                    "followUpDay3Sent" to intervention.followUpDay3Sent,
+                    "followUpDay7Sent" to intervention.followUpDay7Sent,
+                    "followUpDay14Sent" to intervention.followUpDay14Sent,
+                    "interventionType" to intervention.interventionType,
+                    "actionTaken" to intervention.actionTaken,
+                    "outcome" to intervention.outcome,
+                    "dateAdded" to intervention.dateAdded,
+                    "branchId" to branchId,
+                    "originatingUserUid" to userUid,
+                    "version" to intervention.version
+                )
                 val interventionOutbox = SyncOutboxRecord(
                 branchId = branchId,
                 entityType = "INTERVENTION",
