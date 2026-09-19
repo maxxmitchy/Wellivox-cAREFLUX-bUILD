@@ -1,5 +1,11 @@
 package com.example.data.remote
+import com.example.domain.rescue.RescueSaleReplayRules
+import com.example.domain.rescue.RescueSaleReplayState
+import com.example.domain.rescue.RescueSettlement
+import com.example.domain.rescue.RescueSettlementRules
 
+import com.example.domain.rescue.RescueHandoffReplayRules
+import com.example.domain.rescue.RescueHandoffReplayState
 import com.example.data.sync.SaleSyncRequest
 import com.example.data.sync.SyncStatus
 import com.example.data.sync.SyncResult
@@ -9,6 +15,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+
+private const val RESCUE_MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
 
 class FirestoreRemoteDataSourceImpl(
     private val customFirestore: FirebaseFirestore? = null,
@@ -656,28 +664,769 @@ class FirestoreRemoteDataSourceImpl(
         awaitClose { listener?.remove() }
     }
 
-    override suspend fun claimRescueListing(listingId: String, deviceId: String, deviceModel: String): Result<Boolean> {
+    override suspend fun expireRescueListingIfDue(
+        listingId: String,
+        ownerUid: String,
+        ownerBranchId: String
+    ): Result<Boolean> {
+        if (listingId.isBlank() || ownerUid.isBlank() || ownerBranchId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Complete Rescue expiry identity is required."))
+        }
+        if (auth.currentUser?.uid != ownerUid) {
+            return Result.failure(IllegalArgumentException("Rescue expiry actor must be the listing owner."))
+        }
+        return try {
+            val listingRef = firestore.collection("expiry_rescue_listings").document(listingId)
+            val expired = firestore.runTransaction { transaction ->
+                val snapshot = transaction.get(listingRef)
+                if (!snapshot.exists()) return@runTransaction false
+                val status = snapshot.getString("status") ?: "Unavailable"
+                val storedOwnerUid = snapshot.getString("ownerUid") ?: ""
+                val storedBranchId = snapshot.getString("branchId") ?: ""
+                val expiryDate = snapshot.getLong("expiryDate") ?: 0L
+                val listedAt = snapshot.getLong("listedAt") ?: 0L
+                val durationDays = snapshot.getLong("rescueDurationDays") ?: 0L
+                val quantity = snapshot.getLong("quantity") ?: 0L
+                val now = System.currentTimeMillis()
+                val durationExpired = listedAt > 0L && durationDays > 0L && now >= listedAt + durationDays * RESCUE_MILLIS_PER_DAY
+                val stockExpired = expiryDate > 0L && expiryDate <= now
+                if (status != "Available" || storedOwnerUid != ownerUid || storedBranchId != ownerBranchId ||
+                    quantity <= 0L || (!durationExpired && !stockExpired)) {
+                    false
+                } else {
+                    transaction.update(listingRef, mapOf("status" to "Expired", "expiredAt" to now))
+                    true
+                }
+            }.await()
+            Result.success(expired)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun claimRescueListing(
+        listingId: String,
+        claimantUid: String,
+        claimantBranchId: String,
+        deviceId: String,
+        deviceModel: String
+    ): Result<Boolean> {
+        if (listingId.isBlank() || claimantUid.isBlank() || claimantBranchId.isBlank() || deviceId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Complete rescue claim identity is required."))
+        }
+        if (auth.currentUser?.uid != claimantUid) {
+            return Result.failure(IllegalArgumentException("Rescue claim actor must be the authenticated claimant."))
+        }
         return try {
             val docRef = firestore.collection("expiry_rescue_listings").document(listingId)
             val success = firestore.runTransaction { transaction ->
                 val snapshot = transaction.get(docRef)
-                val currentStatus = snapshot.getString("status") ?: "Available"
-                if (currentStatus == "Available") {
+                if (!snapshot.exists()) return@runTransaction false
+
+                val currentStatus = snapshot.getString("status") ?: "Unavailable"
+                val ownerUid = snapshot.getString("ownerUid") ?: ""
+                val ownerBranchId = snapshot.getString("branchId") ?: ""
+                val expiryDate = snapshot.getLong("expiryDate") ?: 0L
+                val quantity = snapshot.getLong("quantity") ?: 0L
+                val listedAt = snapshot.getLong("listedAt") ?: 0L
+                val durationDays = snapshot.getLong("rescueDurationDays") ?: 0L
+                val now = System.currentTimeMillis()
+
+                val listingExpired = expiryDate <= now ||
+                    quantity <= 0L ||
+                    durationDays <= 0L ||
+                    (listedAt > 0L && now >= listedAt + durationDays * RESCUE_MILLIS_PER_DAY)
+
+                if (
+                    currentStatus != "Available" ||
+                    ownerUid.isBlank() ||
+                    ownerBranchId.isBlank() ||
+                    ownerUid == claimantUid ||
+                    listingExpired
+                ) {
+                    false
+                } else {
                     transaction.update(docRef, mapOf(
                         "status" to "Accepted",
+                        "claimantUid" to claimantUid,
+                        "claimantBranchId" to claimantBranchId,
+                        "ownerUid" to ownerUid,
+                        "branchId" to ownerBranchId,
                         "acceptedByDeviceId" to deviceId,
                         "acceptedByDeviceModel" to deviceModel,
-                        "acceptedAt" to System.currentTimeMillis()
+                        "acceptedAt" to now,
+                        "claimedAt" to now
                     ))
                     true
-                } else {
-                    false
                 }
             }.await()
             Result.success(success)
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    override suspend fun recordRescueSale(
+        listingId: String,
+        saleTransactionId: String,
+        claimantUid: String,
+        claimantBranchId: String,
+        quantity: Int,
+        expectedBatchVersion: Long,
+        expectedBatchStock: Int
+    ): Result<Boolean> {
+        if (listingId.isBlank() || saleTransactionId.isBlank() ||
+            claimantUid.isBlank() || claimantBranchId.isBlank() || quantity <= 0
+        ) {
+            return Result.failure(IllegalArgumentException("Complete rescue sale identity is required."))
+        }
+        if (auth.currentUser?.uid != claimantUid) {
+            return Result.failure(IllegalArgumentException("Rescue sale actor must be the authenticated claimant."))
+        }
+
+        return try {
+            val listingRef = firestore.collection("expiry_rescue_listings").document(listingId)
+            val saleRef = firestore.collection("rescue_sale_events").document(saleTransactionId)
+            // The normal medication-sales ledger is part of the same Firestore
+            // transaction as the Rescue sale event. This closes the gap where
+            // RESCUE_SALE_CONFIRM could succeed while SALE_SYNC remained pending.
+            val medicationSaleRef = firestore.collection("medication_sales").document(saleTransactionId)
+
+            val success = firestore.runTransaction { transaction ->
+                val saleSnapshot = transaction.get(saleRef)
+                val medicationSaleSnapshot = transaction.get(medicationSaleRef)
+                if (saleSnapshot.exists()) {
+                    val listing = transaction.get(listingRef)
+                    val replayState = RescueSaleReplayState(
+                        listingExists = listing.exists(),
+                        listingClaimantUid = listing.getString("claimantUid"),
+                        listingClaimantBranchId = listing.getString("claimantBranchId"),
+                        listingStatus = listing.getString("status"),
+                        listingQuantity = listing.getLong("quantity"),
+                        saleEventExists = true,
+                        saleEventListingId = saleSnapshot.getString("listingId"),
+                        saleEventClaimantUid = saleSnapshot.getString("claimantUid"),
+                        saleEventBranchId = saleSnapshot.getString("branchId"),
+                        saleEventQuantity = saleSnapshot.getLong("quantity"),
+                        saleEventRemainingQuantity = saleSnapshot.getLong("remainingQuantity")
+                    )
+                    val replayHandoffTransferId = listing.getString("handoffTransferId") ?: ""
+                    val replayHandoffEvent = if (replayHandoffTransferId.isNotBlank()) {
+                        transaction.get(firestore.collection("rescue_transfer_events").document(replayHandoffTransferId))
+                    } else null
+                    val replayDestinationInventoryItemId = saleSnapshot.getLong("destinationInventoryItemId") ?: -1L
+                    val replayDestinationItemRef = if (replayDestinationInventoryItemId > 0L) {
+                        firestore.collection("branch_inventory").document(claimantBranchId + "_" + replayDestinationInventoryItemId)
+                    } else null
+                    val replayDestinationBatchRef = firestore.collection("branch_inventory").document(
+                        claimantBranchId + "_batch_" + (saleSnapshot.getString("inventoryBatchGlobalId") ?: "")
+                    )
+                    val replayDestinationItem = replayDestinationItemRef?.let { transaction.get(it) }
+                    val replayDestinationBatch = if (replayDestinationItemRef != null) transaction.get(replayDestinationBatchRef) else null
+                    val listingPrice = listing.getDouble("sellingPrice") ?: -1.0
+                    val listingCommission = listing.getDouble("commissionPercentage") ?: -1.0
+                    val eventRevenue = saleSnapshot.getDouble("saleRevenue") ?: -1.0
+                    val eventShare = saleSnapshot.getDouble("rescuerShare") ?: -1.0
+                    val expectedRevenue = listingPrice * quantity
+                    val expectedShare = expectedRevenue * (listingCommission / 100.0)
+                    val replayPhysicalLineageValid =
+                        replayHandoffEvent != null &&
+                            replayHandoffEvent.getString("listingId") == listingId &&
+                            replayHandoffEvent.getString("transferId") == replayHandoffTransferId &&
+                            replayHandoffEvent.getString("claimantUid") == claimantUid &&
+                            replayHandoffEvent.getString("destinationBranchId") == claimantBranchId &&
+                            replayHandoffEvent.getString("sourceBatchGlobalId") == saleSnapshot.getString("inventoryBatchGlobalId") &&
+                            replayDestinationItem != null &&
+                            replayDestinationItem.getString("branchId") == claimantBranchId &&
+                            replayDestinationItem.getLong("id") == replayDestinationInventoryItemId &&
+                            replayDestinationItem.getString("globalId") == listing.getString("inventoryItemGlobalId") &&
+                            replayDestinationItem.getString("rescueHandoffTransferId") == replayHandoffTransferId &&
+                            replayDestinationBatch != null &&
+                            replayDestinationBatch.getString("branchId") == claimantBranchId &&
+                            replayDestinationBatch.getString("globalId") == saleSnapshot.getString("inventoryBatchGlobalId") &&
+                            replayDestinationBatch.getLong("inventoryItemId") == replayDestinationInventoryItemId &&
+                            replayDestinationBatch.getString("rescueHandoffTransferId") == replayHandoffTransferId &&
+                            replayDestinationBatch.getString("rescueHandoffListingId") == listingId &&
+                            replayDestinationBatch.getString("batchNumber") == listing.getString("batchNumber") &&
+                            replayDestinationBatch.getLong("expiryDate") == listing.getLong("expiryDate")
+
+                    val eventIsComplete =
+                        RescueSaleReplayRules.isComplete(
+                            replayState, listingId, claimantUid, claimantBranchId, quantity
+                        ) &&
+                            listingPrice > 0.0 &&
+                            listingCommission in 0.0..100.0 &&
+                            eventRevenue == expectedRevenue &&
+                            eventShare == expectedShare &&
+                            replayPhysicalLineageValid
+                    if (!eventIsComplete) return@runTransaction false
+
+                    val ledgerMatches =
+                        medicationSaleSnapshot.exists() &&
+                            medicationSaleSnapshot.getString("clientTransactionId") == saleTransactionId &&
+                            medicationSaleSnapshot.getString("branchId") == claimantBranchId &&
+                            medicationSaleSnapshot.getLong("quantitySold") == quantity.toLong() &&
+                            medicationSaleSnapshot.getDouble("salePrice") == eventRevenue &&
+                            medicationSaleSnapshot.getString("batchNumber") == listing.getString("batchNumber")
+
+                    if (medicationSaleSnapshot.exists() && !ledgerMatches) {
+                        return@runTransaction false
+                    }
+
+                    if (!medicationSaleSnapshot.exists()) {
+                        transaction.set(
+                            medicationSaleRef,
+                            mapOf(
+                                "clientTransactionId" to saleTransactionId,
+                                "productName" to (listing.getString("productName") ?: ""),
+                                "brand" to (listing.getString("brand") ?: ""),
+                                "genericName" to (listing.getString("genericName") ?: ""),
+                                "category" to (listing.getString("category") ?: ""),
+                                "quantitySold" to quantity,
+                                "dateSold" to (saleSnapshot.getLong("createdAt") ?: System.currentTimeMillis()),
+                                "salePrice" to eventRevenue,
+                                "batchNumber" to (listing.getString("batchNumber") ?: ""),
+                                "branchId" to claimantBranchId,
+                                "originatingUserUid" to claimantUid,
+                                "rescueListingId" to listingId,
+                                "rescueSaleEventId" to saleTransactionId,
+                                "rescueSale" to true
+                            )
+                        )
+                    }
+                    return@runTransaction true
+                }
+
+                val listingSnapshot = transaction.get(listingRef)
+                if (!listingSnapshot.exists()) return@runTransaction false
+
+                val status = listingSnapshot.getString("status") ?: "Unavailable"
+                val handoffTransferId = listingSnapshot.getString("handoffTransferId") ?: ""
+                val handoffEventRef = firestore.collection("rescue_transfer_events").document(handoffTransferId)
+                val handoffEventSnapshot = if (handoffTransferId.isNotBlank()) transaction.get(handoffEventRef) else null
+                val destinationInventoryItemId = handoffEventSnapshot?.getLong("destinationInventoryItemId") ?: -1L
+                val destinationItemRef = if (destinationInventoryItemId > 0L) {
+                    firestore.collection("branch_inventory").document(claimantBranchId + "_" + destinationInventoryItemId)
+                } else null
+                val destinationBatchRef = firestore.collection("branch_inventory").document(
+                    claimantBranchId + "_batch_" + (listingSnapshot.getString("inventoryBatchGlobalId") ?: "")
+                )
+                val destinationItemSnapshot = destinationItemRef?.let { transaction.get(it) }
+                val destinationBatchSnapshot = if (destinationItemRef != null) transaction.get(destinationBatchRef) else null
+                val storedClaimantUid = listingSnapshot.getString("claimantUid") ?: ""
+                val storedClaimantBranchId = listingSnapshot.getString("claimantBranchId") ?: ""
+                val currentQuantity = listingSnapshot.getLong("quantity") ?: 0L
+                val expiryDate = listingSnapshot.getLong("expiryDate") ?: 0L
+                val price = listingSnapshot.getDouble("sellingPrice") ?: 0.0
+                val commission = listingSnapshot.getDouble("commissionPercentage") ?: 0.0
+                val ownerUid = listingSnapshot.getString("ownerUid") ?: ""
+                val now = System.currentTimeMillis()
+
+                if (
+                    status != "In custody" ||
+                    storedClaimantUid != claimantUid ||
+                    storedClaimantBranchId != claimantBranchId ||
+                    ownerUid.isBlank() ||
+                    ownerUid == claimantUid ||
+                    currentQuantity < quantity.toLong() ||
+                    expiryDate <= now ||
+                    price <= 0.0 ||
+                    commission !in 0.0..100.0 ||
+                    handoffEventSnapshot == null ||
+                    handoffEventSnapshot.getString("listingId") != listingId ||
+                    handoffEventSnapshot.getString("transferId") != handoffTransferId ||
+                    handoffEventSnapshot.getString("claimantUid") != claimantUid ||
+                    handoffEventSnapshot.getString("destinationBranchId") != claimantBranchId ||
+                    handoffEventSnapshot.getString("sourceBatchGlobalId") != (listingSnapshot.getString("inventoryBatchGlobalId") ?: "") ||
+                    destinationItemSnapshot == null ||
+                    destinationItemSnapshot.getString("branchId") != claimantBranchId ||
+                    destinationItemSnapshot.getLong("id") != destinationInventoryItemId ||
+                    destinationItemSnapshot.getString("globalId") != listingSnapshot.getString("inventoryItemGlobalId") ||
+                    destinationItemSnapshot.getString("rescueHandoffTransferId") != handoffTransferId ||
+                    destinationBatchSnapshot == null ||
+                    destinationBatchSnapshot.getString("branchId") != claimantBranchId ||
+                    destinationBatchSnapshot.getString("globalId") != (listingSnapshot.getString("inventoryBatchGlobalId") ?: "") ||
+                    destinationBatchSnapshot.getLong("inventoryItemId") != destinationInventoryItemId ||
+                    destinationBatchSnapshot.getString("rescueHandoffTransferId") != handoffTransferId ||
+                    destinationBatchSnapshot.getString("rescueHandoffListingId") != listingId ||
+                    destinationBatchSnapshot.getLong("expiryDate") != expiryDate ||
+                    (destinationBatchSnapshot.getLong("stockQuantity") ?: 0L) < quantity.toLong() ||
+                    (expectedBatchVersion > 0L && (destinationBatchSnapshot.getLong("version") ?: 0L) != expectedBatchVersion) ||
+                    (expectedBatchStock >= 0 && (destinationBatchSnapshot.getLong("stockQuantity") ?: 0L) != expectedBatchStock.toLong())
+                ) {
+                    false
+                } else {
+                    val remaining = currentQuantity - quantity.toLong()
+                    val saleRevenue = price * quantity
+                    val rescuerShare = saleRevenue * (commission / 100.0)
+                    val existingShare = listingSnapshot.getDouble("profitShareAmount") ?: 0.0
+                    if (saleRevenue <= 0.0 || rescuerShare < 0.0) {
+                        return@runTransaction false
+                    }
+
+                    // If SALE_SYNC won the race and created the ledger first, only
+                    // accept it when its immutable identity/economics match this
+                    // authoritative Rescue listing. Otherwise the two outboxes
+                    // cannot silently converge on different sales.
+                    if (medicationSaleSnapshot.exists()) {
+                        val ledgerMatches =
+                            medicationSaleSnapshot.getString("clientTransactionId") == saleTransactionId &&
+                                medicationSaleSnapshot.getString("branchId") == claimantBranchId &&
+                                medicationSaleSnapshot.getString("originatingUserUid") == claimantUid &&
+                                medicationSaleSnapshot.getLong("quantitySold") == quantity.toLong() &&
+                                medicationSaleSnapshot.getDouble("salePrice") == saleRevenue &&
+                                medicationSaleSnapshot.getString("batchNumber") == listingSnapshot.getString("batchNumber")
+                        if (!ledgerMatches) return@runTransaction false
+                    }
+
+                    val destinationStock = destinationItemSnapshot!!.getLong("stockQuantity") ?: 0L
+                    val destinationBatchStock = destinationBatchSnapshot!!.getLong("stockQuantity") ?: 0L
+                    transaction.update(
+                        destinationItemRef!!,
+                        mapOf(
+                            "stockQuantity" to destinationStock - quantity.toLong(),
+                            "lastUpdated" to now,
+                            "totalSoldQuantity" to ((destinationItemSnapshot.getLong("totalSoldQuantity") ?: 0L) + quantity.toLong()),
+                            "lastSoldDate" to now,
+                            "rescueSaleEventId" to saleTransactionId,
+                            "rescueListingId" to listingId
+                        )
+                    )
+                    transaction.update(
+                        destinationBatchRef,
+                        mapOf(
+                            "stockQuantity" to destinationBatchStock - quantity.toLong(),
+                            "status" to if (destinationBatchStock - quantity.toLong() == 0L) "DEPLETED" else "ACTIVE",
+                            "version" to ((destinationBatchSnapshot.getLong("version") ?: 0L) + 1L),
+                            "entityType" to "INVENTORY_BATCH",
+                            "updatedAt" to now,
+                            "rescueSaleEventId" to saleTransactionId,
+                            "rescueListingId" to listingId
+                        )
+                    )
+                    transaction.update(
+                        listingRef,
+                        mapOf(
+                            "quantity" to remaining,
+                            "status" to if (remaining == 0L) "Sold" else "In custody",
+                            "soldAt" to now,
+                            "profitShareAmount" to (existingShare + rescuerShare)
+                        )
+                    )
+                    transaction.set(
+                        saleRef,
+                        mapOf(
+                            "listingId" to listingId,
+                            "inventoryBatchGlobalId" to (listingSnapshot.getString("inventoryBatchGlobalId") ?: ""),
+                            "destinationInventoryItemId" to destinationInventoryItemId,
+                            "claimantUid" to claimantUid,
+                            "branchId" to claimantBranchId,
+                            "quantity" to quantity,
+                            "remainingQuantity" to remaining,
+                            "saleRevenue" to saleRevenue,
+                            "rescuerShare" to rescuerShare,
+                            "createdAt" to now
+                        )
+                    )
+                    if (!medicationSaleSnapshot.exists()) {
+                        transaction.set(
+                            medicationSaleRef,
+                            mapOf(
+                                "clientTransactionId" to saleTransactionId,
+                                "productName" to (listingSnapshot.getString("productName") ?: ""),
+                                "brand" to (listingSnapshot.getString("brand") ?: ""),
+                                "genericName" to (listingSnapshot.getString("genericName") ?: ""),
+                                "category" to (listingSnapshot.getString("category") ?: ""),
+                                "quantitySold" to quantity,
+                                "dateSold" to now,
+                                "salePrice" to saleRevenue,
+                                "batchNumber" to (listingSnapshot.getString("batchNumber") ?: ""),
+                                "branchId" to claimantBranchId,
+                                "originatingUserUid" to claimantUid,
+                                "rescueListingId" to listingId,
+                                "rescueSaleEventId" to saleTransactionId,
+                                "rescueSale" to true
+                            )
+                        )
+                    }
+                    true
+                }
+            }.await()
+
+            Result.success(success)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun recordRescueSettlementAtomic(
+        settlementId: String,
+        listingId: String,
+        saleEventId: String,
+        actorUid: String,
+        sourceBranchId: String
+    ): Result<Boolean> {
+        if (settlementId.isBlank() || listingId.isBlank() || saleEventId.isBlank() ||
+            actorUid.isBlank() || sourceBranchId.isBlank()
+        ) {
+            return Result.failure(IllegalArgumentException("Complete Rescue settlement identity is required."))
+        }
+        if (auth.currentUser?.uid != actorUid) {
+            return Result.failure(IllegalArgumentException("Settlement actor must be the authenticated user."))
+        }
+
+        return try {
+            val settlementRef = firestore.collection("rescue_settlement_events").document(settlementId)
+            val allocationRef = firestore.collection("rescue_settlement_allocations").document(saleEventId)
+            val listingRef = firestore.collection("expiry_rescue_listings").document(listingId)
+            val saleRef = firestore.collection("rescue_sale_events").document(saleEventId)
+            val medicationSaleRef = firestore.collection("medication_sales").document(saleEventId)
+            val now = System.currentTimeMillis()
+
+            val success = firestore.runTransaction { transaction ->
+                val existingSettlement = transaction.get(settlementRef)
+                val existingAllocation = transaction.get(allocationRef)
+
+                if (existingSettlement.exists() || existingAllocation.exists()) {
+                    if (!existingSettlement.exists() || !existingAllocation.exists()) return@runTransaction false
+                    val existingListing = transaction.get(listingRef)
+                    val existingSale = transaction.get(saleRef)
+                    val existingMedicationSale = transaction.get(medicationSaleRef)
+                    val existingSaleRevenue = existingSale.getDouble("saleRevenue") ?: -1.0
+                    val existingRescuerShare = existingSale.getDouble("rescuerShare") ?: -1.0
+                    val existingSaleQuantity = existingSale.getLong("quantity") ?: -1L
+                    val existingListingPrice = existingListing.getDouble("sellingPrice") ?: -1.0
+                    val existingListingCommission = existingListing.getDouble("commissionPercentage") ?: -1.0
+                    val expectedReplayRevenue =
+                        if (existingSaleQuantity > 0L) existingListingPrice * existingSaleQuantity else -1.0
+                    val expectedReplayShare =
+                        if (expectedReplayRevenue > 0.0 && existingListingCommission in 0.0..100.0)
+                            expectedReplayRevenue * (existingListingCommission / 100.0)
+                        else -1.0
+                    val replayOwnerUid = existingListing.getString("ownerUid") ?: ""
+                    val replayListingBranchId = existingListing.getString("branchId") ?: ""
+                    val replayListingClaimantUid = existingListing.getString("claimantUid") ?: ""
+                    val replayListingClaimantBranchId = existingListing.getString("claimantBranchId") ?: ""
+                    val replaySaleClaimantUid = existingSale.getString("claimantUid") ?: ""
+                    val replaySaleBranchId = existingSale.getString("branchId") ?: ""
+                    val replayLedgerOriginatingUid = existingMedicationSale.getString("originatingUserUid") ?: ""
+                    return@runTransaction existingSettlement.getString("settlementId") == settlementId &&
+                        existingSettlement.getString("listingId") == listingId &&
+                        existingSettlement.getString("saleEventId") == saleEventId &&
+                        existingSettlement.getString("ownerUid") == replayOwnerUid &&
+                        existingSettlement.getString("sourceBranchId") == sourceBranchId &&
+                        replayListingBranchId == sourceBranchId &&
+                        replayListingClaimantUid.isNotBlank() &&
+                        replayListingClaimantBranchId.isNotBlank() &&
+                        replaySaleClaimantUid == replayListingClaimantUid &&
+                        replaySaleBranchId == replayListingClaimantBranchId &&
+                        replaySaleClaimantUid != replayOwnerUid &&
+                        existingSettlement.getString("actorUid") == actorUid &&
+                        existingSettlement.getString("status") == "COMMITTED" &&
+                        existingSettlement.getDouble("grossSaleRevenue") == existingSaleRevenue &&
+                        existingSettlement.getDouble("rescuerShare") == existingRescuerShare &&
+                        existingSettlement.getDouble("settlementAmount") == existingRescuerShare &&
+                        existingSaleRevenue == expectedReplayRevenue &&
+                        existingRescuerShare == expectedReplayShare &&
+                        existingSaleQuantity > 0L &&
+                        existingSale.getLong("remainingQuantity")?.let { it >= 0L && it <= existingSaleQuantity } == true &&
+                        existingAllocation.getString("settlementId") == settlementId &&
+                        existingAllocation.getString("saleEventId") == saleEventId &&
+                        existingAllocation.getString("listingId") == listingId &&
+                        existingAllocation.getString("ownerUid") == existingSettlement.getString("ownerUid") &&
+                        existingAllocation.getString("sourceBranchId") == sourceBranchId &&
+                        existingAllocation.getDouble("amount") == existingRescuerShare &&
+                        existingListing.exists() &&
+                        existingSale.exists() &&
+                        existingSale.getString("listingId") == listingId &&
+                        existingMedicationSale.exists() &&
+                        existingMedicationSale.getString("clientTransactionId") == saleEventId &&
+                        existingMedicationSale.getString("branchId") == replaySaleBranchId &&
+                        existingMedicationSale.getString("originatingUserUid") == replayLedgerOriginatingUid &&
+                        replayLedgerOriginatingUid == replaySaleClaimantUid &&
+                        existingMedicationSale.getLong("quantitySold") == existingSaleQuantity &&
+                        existingMedicationSale.getDouble("salePrice") == existingSaleRevenue &&
+                        existingMedicationSale.getString("rescueSaleEventId") == saleEventId
+                }
+
+                val listing = transaction.get(listingRef)
+                val sale = transaction.get(saleRef)
+                val medicationSale = transaction.get(medicationSaleRef)
+                if (!listing.exists() || !sale.exists() || !medicationSale.exists()) return@runTransaction false
+
+                val ownerUid = listing.getString("ownerUid") ?: ""
+                val listingBranchId = listing.getString("branchId") ?: ""
+                val saleListingId = sale.getString("listingId") ?: ""
+                val saleRevenue = sale.getDouble("saleRevenue") ?: 0.0
+                val rescuerShare = sale.getDouble("rescuerShare") ?: 0.0
+                val claimantUid = sale.getString("claimantUid") ?: ""
+                val claimantBranchId = sale.getString("branchId") ?: ""
+                val saleQuantity = sale.getLong("quantity") ?: 0L
+                val saleRemainingQuantity = sale.getLong("remainingQuantity") ?: -1L
+                val saleEventClaimantUid = sale.getString("claimantUid") ?: ""
+                val saleEventBranchId = sale.getString("branchId") ?: ""
+                val ledgerClientTransactionId = medicationSale.getString("clientTransactionId") ?: ""
+                val ledgerBranchId = medicationSale.getString("branchId") ?: ""
+                val ledgerOriginatingUid = medicationSale.getString("originatingUserUid") ?: ""
+                val ledgerQuantity = medicationSale.getLong("quantitySold") ?: -1L
+                val ledgerSalePrice = medicationSale.getDouble("salePrice") ?: -1.0
+                val expectedRevenue = (listing.getDouble("sellingPrice") ?: 0.0) * saleQuantity
+                val expectedShare = expectedRevenue * ((listing.getDouble("commissionPercentage") ?: -1.0) / 100.0)
+
+                val settlement = RescueSettlement(
+                    settlementId = settlementId,
+                    listingId = listingId,
+                    ownerUid = ownerUid,
+                    sourceBranchId = sourceBranchId,
+                    saleEventId = saleEventId,
+                    grossSaleRevenue = saleRevenue,
+                    rescuerShare = rescuerShare,
+                    settlementAmount = rescuerShare,
+                    actorUid = actorUid,
+                    createdAt = now
+                )
+
+                if (!RescueSettlementRules.canCommit(settlement) ||
+                    saleListingId != listingId ||
+                    listingBranchId != sourceBranchId ||
+                    saleEventBranchId != (listing.getString("claimantBranchId") ?: "") ||
+                    saleEventClaimantUid.isBlank() ||
+                    saleEventClaimantUid != (listing.getString("claimantUid") ?: "") ||
+                    saleRemainingQuantity < 0L ||
+                    saleRemainingQuantity > saleQuantity ||
+                    ledgerClientTransactionId != saleEventId ||
+                    ledgerBranchId != saleEventBranchId ||
+                    ledgerOriginatingUid != saleEventClaimantUid ||
+                    ledgerQuantity != saleQuantity ||
+                    ledgerSalePrice != saleRevenue ||
+                    ownerUid.isBlank() ||
+                    claimantUid.isBlank() ||
+                    claimantBranchId.isBlank() ||
+                    claimantUid == ownerUid ||
+                    saleRevenue <= 0.0 ||
+                    rescuerShare < 0.0 ||
+                    saleQuantity <= 0L ||
+                    saleRevenue != expectedRevenue ||
+                    rescuerShare != expectedShare
+                ) {
+                    false
+                } else {
+                    transaction.set(
+                        settlementRef,
+                        mapOf(
+                            "settlementId" to settlementId,
+                            "listingId" to listingId,
+                            "ownerUid" to ownerUid,
+                            "sourceBranchId" to sourceBranchId,
+                            "saleEventId" to saleEventId,
+                            "grossSaleRevenue" to saleRevenue,
+                            "rescuerShare" to rescuerShare,
+                            "settlementAmount" to rescuerShare,
+                            "actorUid" to actorUid,
+                            "createdAt" to now,
+                            "status" to "COMMITTED"
+                        )
+                    )
+                    transaction.set(
+                        allocationRef,
+                        mapOf(
+                            "settlementId" to settlementId,
+                            "saleEventId" to saleEventId,
+                            "listingId" to listingId,
+                            "ownerUid" to ownerUid,
+                            "sourceBranchId" to sourceBranchId,
+                            "amount" to rescuerShare,
+                            "createdAt" to now
+                        )
+                    )
+                    true
+                }
+            }.await()
+
+            Result.success(success)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun recordRescueHandoffAtomic(
+        listingId: String, transferId: String, claimantUid: String, claimantBranchId: String,
+        sourceBranchId: String, sourceInventoryItemId: Int, sourceBatchGlobalId: String,
+        destinationBranchId: String, destinationInventoryItemId: Int, quantity: Int
+    ): Result<Boolean> {
+        if (listingId.isBlank() || transferId.isBlank() || claimantUid.isBlank() ||
+            claimantBranchId.isBlank() || sourceBranchId.isBlank() || sourceBatchGlobalId.isBlank() ||
+            destinationBranchId.isBlank() || sourceInventoryItemId <= 0 || destinationInventoryItemId <= 0 || quantity <= 0
+        ) return Result.failure(IllegalArgumentException("Complete atomic Rescue handoff identity is required."))
+
+        return try {
+            val listingRef = firestore.collection("expiry_rescue_listings").document(listingId)
+            val eventRef = firestore.collection("rescue_transfer_events").document(transferId)
+            val sourceItemRef = firestore.collection("branch_inventory").document("\${sourceBranchId}_\${sourceInventoryItemId}")
+            val destinationItemRef = firestore.collection("branch_inventory").document("\${destinationBranchId}_\${destinationInventoryItemId}")
+            val sourceBatchRef = firestore.collection("branch_inventory").document("\${sourceBranchId}_batch_\${sourceBatchGlobalId}")
+            val destinationBatchRef = firestore.collection("branch_inventory").document("\${destinationBranchId}_batch_\${sourceBatchGlobalId}")
+            val now = System.currentTimeMillis()
+
+            val success = firestore.runTransaction { transaction ->
+                val existingEvent = transaction.get(eventRef)
+                if (existingEvent.exists()) {
+                    val exactReplay =
+                        existingEvent.getString("listingId") == listingId &&
+                        existingEvent.getString("transferId") == transferId &&
+                        existingEvent.getString("claimantUid") == claimantUid &&
+                        existingEvent.getString("sourceBranchId") == sourceBranchId &&
+                        existingEvent.getString("destinationBranchId") == destinationBranchId &&
+                        existingEvent.getString("sourceBatchGlobalId") == sourceBatchGlobalId &&
+                        existingEvent.getLong("sourceInventoryItemId") == sourceInventoryItemId.toLong() &&
+                        existingEvent.getLong("destinationInventoryItemId") == destinationInventoryItemId.toLong() &&
+                        existingEvent.getLong("quantity") == quantity.toLong()
+                    if (!exactReplay) return@runTransaction false
+
+                    val currentListing = transaction.get(listingRef)
+                    val currentSourceItem = transaction.get(sourceItemRef)
+                    val currentDestinationItem = transaction.get(destinationItemRef)
+                    val currentSourceBatch = transaction.get(sourceBatchRef)
+                    val currentDestinationBatch = transaction.get(destinationBatchRef)
+
+                    // The immutable transfer event is the idempotency anchor.
+                    // Later legitimate inventory activity must not make a
+                    // previously committed handoff look uncommitted.
+                    val replayState = RescueHandoffReplayState(
+                        listingStatus = currentListing.getString("status"),
+                        listingTransferId = currentListing.getString("handoffTransferId"),
+                        sourceItemTransferId = currentSourceItem.getString("rescueHandoffTransferId"),
+                        sourceBatchTransferId = currentSourceBatch.getString("rescueHandoffTransferId"),
+                        destinationItemExists = currentDestinationItem.exists(),
+                        destinationBatchExists = currentDestinationBatch.exists(),
+                        destinationBatchTransferId = currentDestinationBatch.getString("rescueHandoffTransferId"),
+                        destinationBatchGlobalId = currentDestinationBatch.getString("globalId")
+                    )
+                    val replayIdentityIsConsistent =
+                        currentListing.exists() &&
+                        currentSourceItem.exists() &&
+                        currentSourceBatch.exists() &&
+                        currentDestinationItem.exists() &&
+                        currentDestinationBatch.exists() &&
+                        currentListing.getString("handoffTransferId") == transferId &&
+                        currentListing.getString("inventoryBatchGlobalId") == sourceBatchGlobalId &&
+                        currentListing.getString("handoffSourceBranchId") == sourceBranchId &&
+                        currentListing.getString("handoffDestinationBranchId") == destinationBranchId &&
+                        currentListing.getString("claimantUid") == claimantUid &&
+                        currentListing.getString("claimantBranchId") == claimantBranchId &&
+                        currentSourceItem.getString("branchId") == sourceBranchId &&
+                        currentSourceItem.getLong("id") == sourceInventoryItemId.toLong() &&
+                        currentSourceItem.getString("rescueHandoffTransferId") == transferId &&
+                        currentSourceBatch.getString("branchId") == sourceBranchId &&
+                        currentSourceBatch.getString("globalId") == sourceBatchGlobalId &&
+                        currentSourceBatch.getString("rescueHandoffTransferId") == transferId &&
+                        currentDestinationItem.getString("branchId") == destinationBranchId &&
+                        currentDestinationItem.getLong("id") == destinationInventoryItemId.toLong() &&
+                        currentDestinationItem.getString("rescueHandoffTransferId") == transferId &&
+                        currentDestinationBatch.getString("branchId") == destinationBranchId &&
+                        currentDestinationBatch.getString("globalId") == sourceBatchGlobalId &&
+                        currentDestinationBatch.getLong("inventoryItemId") == destinationInventoryItemId.toLong() &&
+                        currentDestinationBatch.getString("rescueHandoffTransferId") == transferId &&
+                        currentDestinationBatch.getString("rescueHandoffListingId") == listingId &&
+                        currentDestinationBatch.getString("batchNumber") == currentSourceBatch.getString("batchNumber") &&
+                        currentDestinationBatch.getLong("expiryDate") == currentSourceBatch.getLong("expiryDate")
+                    return@runTransaction replayIdentityIsConsistent &&
+                        RescueHandoffReplayRules.isComplete(
+                            replayState, transferId, sourceBatchGlobalId
+                        )
+                }
+                val listing = transaction.get(listingRef)
+                val sourceItem = transaction.get(sourceItemRef)
+                val destinationItem = transaction.get(destinationItemRef)
+                val sourceBatch = transaction.get(sourceBatchRef)
+                val destinationBatch = transaction.get(destinationBatchRef)
+                if (!listing.exists() || !sourceItem.exists() || !destinationItem.exists() || !sourceBatch.exists()) return@runTransaction false
+
+                val storedQuantity = listing.getLong("quantity") ?: 0L
+                val listedAt = listing.getLong("listedAt") ?: 0L
+                val durationDays = listing.getLong("rescueDurationDays") ?: 0L
+                val expired = (listing.getLong("expiryDate") ?: 0L) <= now || storedQuantity <= 0L ||
+                    durationDays <= 0L || (listedAt > 0L && now >= listedAt + durationDays * RESCUE_MILLIS_PER_DAY)
+                val sourceStock = sourceItem.getLong("stockQuantity") ?: 0L
+                val sourceBatchStock = sourceBatch.getLong("stockQuantity") ?: 0L
+                val destinationStock = destinationItem.getLong("stockQuantity") ?: 0L
+
+                if ((listing.getString("status") ?: "") != "Accepted" ||
+                    listing.getString("claimantUid") != claimantUid ||
+                    listing.getString("claimantBranchId") != claimantBranchId ||
+                    listing.getString("branchId") != sourceBranchId ||
+                    listing.getString("inventoryBatchGlobalId") != sourceBatchGlobalId ||
+                    storedQuantity != quantity.toLong() || expired ||
+                    sourceItem.getString("branchId") != sourceBranchId ||
+                    sourceItem.getLong("id") != sourceInventoryItemId.toLong() ||
+                    sourceItem.getString("globalId") != listing.getString("inventoryItemGlobalId") ||
+                    sourceStock < quantity.toLong() ||
+                    sourceBatch.getString("branchId") != sourceBranchId ||
+                    sourceBatch.getString("globalId") != sourceBatchGlobalId ||
+                    sourceBatch.getString("batchNumber") != listing.getString("batchNumber") ||
+                    sourceBatch.getLong("expiryDate") != listing.getLong("expiryDate") ||
+                    sourceBatch.getString("status") != "ACTIVE" ||
+                    sourceBatchStock < quantity.toLong() ||
+                    destinationItem.getString("branchId") != destinationBranchId ||
+                    destinationItem.getLong("id") != destinationInventoryItemId.toLong() ||
+                    destinationItem.getString("globalId") != listing.getString("inventoryItemGlobalId") ||
+                    (destinationBatch.exists() && (
+                        destinationBatch.getString("globalId") != sourceBatchGlobalId ||
+                        destinationBatch.getLong("inventoryItemId") != destinationInventoryItemId.toLong() ||
+                        destinationBatch.getString("batchNumber") != listing.getString("batchNumber") ||
+                        destinationBatch.getLong("expiryDate") != listing.getLong("expiryDate") ||
+                        (destinationBatch.getLong("stockQuantity") ?: 0L) != 0L
+                    ))
+                ) return@runTransaction false
+
+                transaction.update(sourceItemRef, mapOf(
+                    "stockQuantity" to sourceStock - quantity, "lastUpdated" to now,
+                    "rescueHandoffTransferId" to transferId, "rescueHandoffListingId" to listingId,
+                    "rescueHandoffSourceBatchGlobalId" to sourceBatchGlobalId
+                ))
+                transaction.update(sourceBatchRef, mapOf(
+                    "stockQuantity" to sourceBatchStock - quantity,
+                    "status" to if (sourceBatchStock - quantity == 0L) "DEPLETED" else (sourceBatch.getString("status") ?: "ACTIVE"),
+                    "version" to ((sourceBatch.getLong("version") ?: 0L) + 1L), "updatedAt" to now,
+                    "rescueHandoffTransferId" to transferId, "rescueHandoffListingId" to listingId
+                ))
+                transaction.update(destinationItemRef, mapOf(
+                    "stockQuantity" to destinationStock + quantity,
+                    "lastUpdated" to now,
+                    "rescueHandoffTransferId" to transferId,
+                    "rescueHandoffListingId" to listingId,
+                    "rescueHandoffSourceBatchGlobalId" to sourceBatchGlobalId
+                ))
+
+                val destinationBatchData = mapOf<String, Any>(
+                    "entityType" to "INVENTORY_BATCH", "inventoryItemId" to destinationInventoryItemId,
+                    "batchNumber" to (sourceBatch.getString("batchNumber") ?: ""), "stockQuantity" to quantity,
+                    "expiryDate" to (listing.getLong("expiryDate") ?: 0L),
+                    "price" to (listing.getDouble("sellingPrice") ?: 0.0),
+                    "costPrice" to (sourceBatch.getDouble("costPrice") ?: 0.0), "receivedAt" to now,
+                    "branchId" to destinationBranchId, "version" to 1L, "updatedAt" to now,
+                    "originatingUserUid" to claimantUid, "globalId" to sourceBatchGlobalId, "status" to "ACTIVE",
+                    "rescueHandoffTransferId" to transferId, "rescueHandoffListingId" to listingId
+                )
+                if (destinationBatch.exists()) {
+                    transaction.update(destinationBatchRef, destinationBatchData)
+                } else transaction.set(destinationBatchRef, destinationBatchData)
+
+                transaction.update(listingRef, mapOf(
+                    "status" to "In custody", "handoffTransferId" to transferId, "handoffAt" to now,
+                    "handoffSourceBranchId" to sourceBranchId, "handoffDestinationBranchId" to destinationBranchId
+                ))
+                transaction.set(eventRef, mapOf(
+                    "transferId" to transferId, "listingId" to listingId, "claimantUid" to claimantUid,
+                    "sourceBranchId" to sourceBranchId, "destinationBranchId" to destinationBranchId,
+                    "sourceInventoryItemId" to sourceInventoryItemId,
+                    "destinationInventoryItemId" to destinationInventoryItemId,
+                    "sourceBatchGlobalId" to sourceBatchGlobalId, "quantity" to quantity, "createdAt" to now
+                ))
+                true
+            }.await()
+            Result.success(success)
+        } catch (e: Exception) { Result.failure(e) }
     }
 
     override suspend fun updateStaffCredentials(
@@ -1379,6 +2128,42 @@ class FirestoreRemoteDataSourceImpl(
     override suspend fun upsertDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit> {
         return try {
             firestore.collection(collection).document(documentId).set(data).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun upsertInventoryWithTimestampCheck(
+        collection: String,
+        documentId: String,
+        data: Map<String, Any?>,
+        localLastUpdated: Long
+    ): Result<Unit> {
+        if (localLastUpdated <= 0L) {
+            return Result.failure(IllegalArgumentException("Inventory sync requires a positive lastUpdated timestamp"))
+        }
+        return try {
+            val docRef = firestore.collection(collection).document(documentId)
+            firestore.runTransaction { transaction ->
+                val snapshot = transaction.get(docRef)
+                if (!snapshot.exists()) {
+                    transaction.set(docRef, data)
+                } else {
+                    val remoteLastUpdated = snapshot.getLong("lastUpdated") ?: 0L
+                    if (localLastUpdated < remoteLastUpdated) {
+                        throw com.google.firebase.firestore.FirebaseFirestoreException(
+                            "Inventory timestamp conflict: local lastUpdated ($localLastUpdated) is older than remote ($remoteLastUpdated)",
+                            com.google.firebase.firestore.FirebaseFirestoreException.Code.ABORTED
+                        )
+                    }
+                    if (localLastUpdated == remoteLastUpdated) {
+                        transaction.set(docRef, data, com.google.firebase.firestore.SetOptions.merge())
+                    } else {
+                        transaction.set(docRef, data)
+                    }
+                }
+            }.await()
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)

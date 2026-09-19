@@ -1,4 +1,6 @@
 package com.example.data
+import com.example.domain.rescue.RescueLifecycle
+import com.example.domain.rescue.RescueLifecycleRules
 
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
@@ -52,6 +54,8 @@ interface PharmacyDao {
 
     @Query("SELECT * FROM inventory_items WHERE id = :id LIMIT 1")
     suspend fun getInventoryItemById(id: Int): InventoryItem?
+    @Query("SELECT * FROM inventory_items WHERE globalId = :globalId AND branchId = :branchId LIMIT 1")
+    suspend fun getInventoryItemByGlobalIdAndBranch(globalId: String, branchId: String): InventoryItem?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertInventoryItem(item: InventoryItem): Long
@@ -808,6 +812,21 @@ interface PharmacyDao {
 
         if (updatedBatches.isEmpty()) {
             throw IllegalArgumentException("No batches provided for physical inventory mutation")
+        }
+        // Active Rescue custody reserves its physical batch for the dedicated
+        // Rescue sale transaction. Generic mutations must fail closed.
+        for (batch in updatedBatches) {
+            if (batch.id <= 0 || batch.globalId.isBlank()) continue
+            val activeCustody = getRescueCustodyByBatchGlobalId(batch.globalId)
+            if (activeCustody != null &&
+                activeCustody.status == "IN_CUSTODY" &&
+                activeCustody.recipientBranchId == updatedItem.branchId
+            ) {
+                throw IllegalStateException(
+                    "Generic inventory mutation is blocked for Rescue batch " +
+                        batch.globalId + "; use the Rescue sale transaction while custody is active"
+                )
+            }
         }
         val now = System.currentTimeMillis()
         for (batch in updatedBatches) {
@@ -1718,6 +1737,67 @@ interface PharmacyDao {
     @Query("DELETE FROM sync_outbox WHERE id = :id")
     suspend fun deleteOutboxRecordById(id: Int)
 
+    /**
+     * Atomically claims an outbox record for this worker instance.
+     *
+     * Multiple WorkManager executions can overlap (manual retry, connectivity
+     * trigger, or a previous worker crossing its timeout). Reading a PENDING
+     * record and then updating it in two separate operations permits both
+     * workers to replay the same remote mutation. The conditional UPDATE makes
+     * ownership explicit: exactly one worker can transition the eligible row
+     * to IN_PROGRESS.
+     */
+    @Query("""
+        UPDATE sync_outbox
+        SET status = 'IN_PROGRESS',
+            lastAttemptAt = :attemptAt,
+            processingToken = :processingToken,
+            errorMessage = NULL
+        WHERE id = :id
+          AND (
+              status IN ('PENDING', 'FAILED')
+              OR (status = 'IN_PROGRESS' AND lastAttemptAt < :stuckThresholdMs)
+          )
+    """)
+    suspend fun tryClaimOutboxRecord(
+        id: Int,
+        attemptAt: Long,
+        stuckThresholdMs: Long,
+        processingToken: String
+    ): Int
+
+    @Query("""
+        UPDATE sync_outbox
+        SET status = 'SYNCED',
+            lastAttemptAt = :syncedAt,
+            errorMessage = NULL
+        WHERE id = :id
+          AND status = 'IN_PROGRESS'
+          AND processingToken = :processingToken
+    """)
+    suspend fun completeOutboxRecord(
+        id: Int,
+        processingToken: String,
+        syncedAt: Long
+    ): Int
+
+    @Query("""
+        UPDATE sync_outbox
+        SET status = 'FAILED',
+            retryCount = retryCount + 1,
+            lastAttemptAt = :failedAt,
+            errorMessage = :errorMessage
+        WHERE id = :id
+          AND status = 'IN_PROGRESS'
+          AND processingToken = :processingToken
+    """)
+    suspend fun failOutboxRecord(
+        id: Int,
+        processingToken: String,
+        failedAt: Long,
+        errorMessage: String?
+    ): Int
+
     @Query("SELECT * FROM sync_outbox WHERE status = 'PENDING' OR status = 'FAILED' OR (status = 'IN_PROGRESS' AND lastAttemptAt < :stuckThresholdMs) ORDER BY createdAt ASC")
     suspend fun getPendingOutboxRecords(stuckThresholdMs: Long = 0L): List<com.example.data.sync.SyncOutboxRecord>
 
@@ -1727,8 +1807,175 @@ interface PharmacyDao {
     @Query("SELECT * FROM sync_outbox WHERE branchId = :branchId AND (status = 'PENDING' OR status = 'IN_PROGRESS' OR status = 'FAILED')")
     suspend fun getPendingOutboxForBranchDirect(branchId: String): List<com.example.data.sync.SyncOutboxRecord>
 
-    @Query("SELECT * FROM sync_outbox WHERE clientTransactionId = :clientTxId LIMIT 1")
+    @Query("""
+        SELECT * FROM sync_outbox
+        WHERE status = 'BLOCKED'
+          AND entityType IN ('INVENTORY', 'INVENTORY_BATCH')
+          AND operationType = 'UPSERT'
+          AND payloadJson LIKE '%rescueHandoffTransferId%'
+          AND payloadJson LIKE '%rescueHandoffListingId%'
+          AND payloadJson LIKE '%rescueHandoffSourceBatchGlobalId%'
+        ORDER BY createdAt ASC
+    """)
+    suspend fun getBlockedRescueHandoffInventoryOutboxes(): List<com.example.data.sync.SyncOutboxRecord>
+
+    @Query("SELECT * FROM sync_outbox WHERE clientTransactionId = :clientTxId ORDER BY createdAt ASC LIMIT 1")
     suspend fun getOutboxRecordByClientTxId(clientTxId: String): com.example.data.sync.SyncOutboxRecord?
+
+    /** Exact Rescue settlement outbox lookup; avoids accidentally reusing a generic outbox identity. */
+    @Query("""
+        SELECT * FROM sync_outbox
+        WHERE clientTransactionId = :settlementId
+          AND entityType = 'RESCUE_SETTLEMENT'
+          AND operationType = 'RESCUE_SETTLEMENT_CONFIRM'
+        ORDER BY createdAt ASC LIMIT 1
+    """)
+    suspend fun getRescueSettlementOutbox(settlementId: String): com.example.data.sync.SyncOutboxRecord?
+
+    /**
+     * Inserts an authoritative Rescue outbox only when the exact transaction identity
+     * does not already exist. The check and insert execute in one Room transaction,
+     * preventing concurrent UI retries from creating sibling authoritative outboxes.
+     */
+    @Transaction
+    suspend fun insertRescueAuthoritativeOutboxIfAbsent(
+        record: com.example.data.sync.SyncOutboxRecord
+    ): Boolean {
+        require(record.clientTransactionId.isNotBlank()) {
+            "Rescue authoritative outbox transaction identity is required"
+        }
+        require(record.branchId.isNotBlank() && record.originatingUserUid.isNotBlank()) {
+            "Rescue authoritative outbox actor and branch are required"
+        }
+        require(
+            (record.entityType == "RESCUE_SETTLEMENT" && record.operationType == "RESCUE_SETTLEMENT_CONFIRM") ||
+                (record.entityType == "RESCUE_HANDOFF" && record.operationType == "RESCUE_HANDOFF_CONFIRM") ||
+                (record.entityType == "RESCUE_SALE" && record.operationType == "RESCUE_SALE_CONFIRM")
+        ) {
+            "Unsupported Rescue authoritative outbox identity"
+        }
+
+        val existing = getAuthoritativeRescueOutbox(
+            clientTransactionId = record.clientTransactionId,
+            entityType = record.entityType,
+            operationType = record.operationType
+        )
+        if (existing != null) {
+            require(existing.branchId == record.branchId) {
+                "Rescue authoritative outbox branch identity was reused"
+            }
+            require(existing.originatingUserUid == record.originatingUserUid) {
+                "Rescue authoritative outbox actor identity was reused"
+            }
+            require(existing.entityId == record.entityId) {
+                "Rescue authoritative outbox entity identity was reused"
+            }
+            if (record.entityType == "RESCUE_SETTLEMENT") {
+                val existingPayload = org.json.JSONObject(existing.payloadJson)
+                val requestedPayload = org.json.JSONObject(record.payloadJson)
+                require(existingPayload.optString("settlementId") == record.clientTransactionId) {
+                    "Existing Rescue settlement outbox has invalid settlement identity"
+                }
+                require(requestedPayload.optString("settlementId") == record.clientTransactionId) {
+                    "Rescue settlement payload identity is invalid"
+                }
+                require(existingPayload.optString("listingId") == requestedPayload.optString("listingId")) {
+                    "Rescue settlement outbox listing identity was reused"
+                }
+                require(existingPayload.optString("saleEventId") == requestedPayload.optString("saleEventId")) {
+                    "Rescue settlement outbox sale event identity was reused"
+                }
+                require(existingPayload.optString("actorUid") == requestedPayload.optString("actorUid")) {
+                    "Rescue settlement outbox actor payload identity was reused"
+                }
+                require(existingPayload.optString("sourceBranchId") == requestedPayload.optString("sourceBranchId")) {
+                    "Rescue settlement outbox branch payload identity was reused"
+                }
+            }
+            return false
+        }
+
+        return insertOutboxRecord(record) != -1L
+    }
+
+    @Query("""
+        SELECT * FROM sync_outbox
+        WHERE clientTransactionId = :clientTransactionId
+          AND entityType = :entityType
+          AND operationType = :operationType
+        ORDER BY createdAt ASC
+        LIMIT 1
+    """)
+    suspend fun getAuthoritativeRescueOutbox(
+        clientTransactionId: String,
+        entityType: String,
+        operationType: String
+    ): com.example.data.sync.SyncOutboxRecord?
+
+    @Query("""
+        SELECT * FROM sync_outbox
+        WHERE clientTransactionId = :clientTransactionId
+          AND entityType = :entityType
+          AND operationType = :operationType
+        ORDER BY createdAt ASC
+    """)
+    suspend fun getAuthoritativeRescueOutboxes(
+        clientTransactionId: String,
+        entityType: String,
+        operationType: String
+    ): List<com.example.data.sync.SyncOutboxRecord>
+
+    /**
+     * A successful RESCUE_HANDOFF transaction is authoritative for the physical
+     * source/destination inventory mutations it contains. Acknowledging the
+     * related inventory outboxes prevents a later retry from being treated as a
+     * second physical handoff while still allowing ordinary non-Rescue outboxes
+     * to follow their normal replay path.
+     */
+    @Query("""
+        UPDATE sync_outbox
+        SET status = 'SYNCED',
+            lastAttemptAt = :syncedAt,
+            errorMessage = NULL
+        WHERE status IN ('PENDING', 'FAILED', 'IN_PROGRESS', 'BLOCKED')
+          AND entityType IN ('INVENTORY', 'INVENTORY_BATCH')
+          AND operationType = 'UPSERT'
+          AND clientTransactionId = :transferId
+          AND payloadJson LIKE '%"rescueHandoffTransferId":"' || :transferId || '"%'
+          AND payloadJson LIKE '%"rescueHandoffListingId":"' || :listingId || '"%'
+          AND payloadJson LIKE '%"rescueHandoffSourceBatchGlobalId":"' || :sourceBatchGlobalId || '"%'
+    """)
+    suspend fun acknowledgeRescueHandoffInventoryOutboxes(
+        transferId: String,
+        listingId: String,
+        sourceBatchGlobalId: String,
+        syncedAt: Long
+    ): Int
+
+
+    /** A Rescue sale atomically creates/repairs the canonical medication sale remotely. */
+    @Query("""
+        UPDATE sync_outbox
+        SET status = 'SYNCED',
+            lastAttemptAt = :syncedAt,
+            errorMessage = NULL
+        WHERE status IN ('PENDING', 'FAILED', 'IN_PROGRESS', 'BLOCKED')
+          AND entityType = 'SALE'
+          AND operationType = 'SALE_SYNC'
+          AND clientTransactionId = :saleTransactionId
+          AND payloadJson LIKE '%"rescueSale":true%'
+          AND payloadJson LIKE '%"rescueSaleEventId":"' || :saleTransactionId || '"%'
+          AND payloadJson LIKE '%"rescueListingId":"' || :listingId || '"%'
+          AND payloadJson LIKE '%"claimantUid":"' || :claimantUid || '"%'
+          AND payloadJson LIKE '%"claimantBranchId":"' || :claimantBranchId || '"%'
+    """)
+    suspend fun acknowledgeRescueSaleCanonicalOutbox(
+        saleTransactionId: String,
+        listingId: String,
+        claimantUid: String,
+        claimantBranchId: String,
+        syncedAt: Long
+    ): Int
 
     @Query("DELETE FROM sync_outbox")
     suspend fun clearSyncOutbox()
@@ -2173,6 +2420,18 @@ interface PharmacyDao {
                 }
                 if (authoritativeBatch.expiryDate <= now) {
                     throw IllegalArgumentException("Cannot sell from expired batch ${authoritativeBatch.id} (expiryDate=${authoritativeBatch.expiryDate}, now=$now)")
+                }
+                // An active Rescue custody reserves this exact physical batch.
+                // Generic checkout must never consume custody stock.
+                val activeRescueCustody = getRescueCustodyByBatchGlobalId(authoritativeBatch.globalId)
+                if (activeRescueCustody != null &&
+                    activeRescueCustody.status == "IN_CUSTODY" &&
+                    activeRescueCustody.recipientBranchId == saleTransaction.branchId
+                ) {
+                    throw IllegalStateException(
+                        "Generic checkout is blocked for Rescue batch ${authoritativeBatch.globalId}; " +
+                            "use the Rescue sale transaction while custody is active"
+                    )
                 }
 
                 batchDeductionQuantities[alloc.inventoryBatchId] = (batchDeductionQuantities[alloc.inventoryBatchId] ?: 0) + alloc.quantity
@@ -4676,6 +4935,379 @@ interface PharmacyDao {
         val accessRecords = getUserBranchAccessDirect(actor.id)
         return accessRecords.any { it.branchId == branchId }
     }
+    // =========================================================================
+    // Rescue custody
+    // =========================================================================
+
+    @Query("SELECT * FROM rescue_custody WHERE recipientBranchId = :branchId ORDER BY receivedAt DESC")
+    fun observeRescueCustody(branchId: String): Flow<List<RescueCustody>>
+
+    @Query("SELECT * FROM rescue_custody WHERE recipientBranchId = :branchId AND status = 'IN_CUSTODY' ORDER BY receivedAt DESC")
+    fun observeActiveRescueCustody(branchId: String): Flow<List<RescueCustody>>
+
+    @Query("SELECT * FROM rescue_custody WHERE recipientBranchId = :branchId ORDER BY receivedAt DESC")
+    suspend fun getRescueCustodyForBranchDirect(branchId: String): List<RescueCustody>
+
+    @Query("SELECT * FROM rescue_custody WHERE id = :id LIMIT 1")
+    suspend fun getRescueCustodyById(id: Int): RescueCustody?
+
+    @Query("SELECT * FROM rescue_custody WHERE globalId = :globalId LIMIT 1")
+    suspend fun getRescueCustodyByGlobalId(globalId: String): RescueCustody?
+
+    @Query("SELECT * FROM rescue_custody WHERE firestoreListingId = :listingId LIMIT 1")
+    suspend fun getRescueCustodyByListingId(listingId: String): RescueCustody?
+
+    @Query("SELECT * FROM rescue_custody WHERE inventoryBatchGlobalId = :batchGlobalId LIMIT 1")
+    suspend fun getRescueCustodyByBatchGlobalId(batchGlobalId: String): RescueCustody?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertRescueCustody(custody: RescueCustody): Long
+
+    @Update
+    suspend fun updateRescueCustody(custody: RescueCustody)
+
+    @Delete
+    suspend fun deleteRescueCustody(custody: RescueCustody)
+
+    @Transaction
+    suspend fun executeRescueHandoffTransaction(
+        listing: RescueListing, sourceItem: InventoryItem, sourceBatch: InventoryBatch,
+        recipientItem: InventoryItem, recipientBatch: InventoryBatch, custody: RescueCustody,
+        sourceLedger: InventoryLedgerEntry, recipientLedger: InventoryLedgerEntry,
+        sourceOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        recipientOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        handoffConfirmationOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        sourceBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        recipientBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null
+    ): RescueCustody {
+        val now = System.currentTimeMillis()
+        val qty = listing.quantity
+        if (qty <= 0) throw IllegalArgumentException("Rescue handoff quantity must be positive")
+        if (RescueLifecycleRules.fromPersistedStatus(listing.status) != RescueLifecycle.ACCEPTED) {
+            throw IllegalStateException("Rescue handoff requires an accepted listing")
+        }
+        if (listing.firestoreId.isBlank() || listing.ownerUid.isBlank() || listing.branchId.isBlank()) throw IllegalArgumentException("Rescue listing lineage missing")
+        if (listing.claimantUid.isBlank() || listing.claimantBranchId.isBlank()) throw IllegalArgumentException("Rescue claimant lineage missing")
+        if (sourceBatch.id <= 0 || sourceBatch.globalId.isBlank()) throw IllegalArgumentException("Source batch identity is missing")
+        if (sourceBatch.inventoryItemId != sourceItem.id || sourceBatch.branchId != listing.branchId) throw IllegalArgumentException("Source batch lineage does not match listing")
+        if (sourceBatch.globalId != listing.inventoryBatchGlobalId || sourceBatch.id != listing.inventoryBatchId || sourceItem.id != listing.inventoryItemId || sourceBatch.batchNumber != listing.batchNumber) throw IllegalArgumentException("Listing is not bound to the supplied physical batch")
+        if (sourceBatch.stockQuantity < qty) throw IllegalArgumentException("Insufficient source batch stock")
+        if (sourceBatch.expiryDate <= now) throw IllegalArgumentException("Cannot hand off an expired Rescue batch")
+        if (recipientItem.branchId.isBlank() || recipientItem.branchId != listing.claimantBranchId) throw IllegalArgumentException("Recipient branch mismatch")
+        if (recipientBatch.id != 0 || recipientBatch.inventoryItemId != recipientItem.id) throw IllegalArgumentException("Recipient batch identity mismatch")
+        if (recipientBatch.branchId != recipientItem.branchId || recipientBatch.globalId != sourceBatch.globalId || recipientBatch.batchNumber != sourceBatch.batchNumber || recipientBatch.expiryDate != sourceBatch.expiryDate) throw IllegalArgumentException("Recipient batch does not preserve physical lineage")
+        if (custody.firestoreListingId != listing.firestoreId || custody.sourceBranchId != listing.branchId || custody.recipientBranchId != listing.claimantBranchId || custody.inventoryBatchGlobalId != sourceBatch.globalId || custody.quantityReceived != qty || custody.quantityRemaining != qty) throw IllegalArgumentException("Custody lineage mismatch")
+        if (listing.sellingPrice <= 0.0 || listing.commissionPercentage !in 0.0..100.0) throw IllegalArgumentException("Invalid Rescue settlement terms")
+        if (custody.rescueSaleUnitPrice != listing.sellingPrice || custody.rescueCommissionPercentage != listing.commissionPercentage) throw IllegalArgumentException("Custody settlement terms do not match Rescue listing")
+        val rescueReferencePrefix = "RESCUE_HANDOFF:" + listing.firestoreId + ":"
+        if (sourceLedger.referenceId != rescueReferencePrefix + "SOURCE" || recipientLedger.referenceId != rescueReferencePrefix + "DESTINATION") throw IllegalArgumentException("Rescue ledger reference mismatch")
+        // The authoritative RESCUE_HANDOFF_CONFIRM owns the cloud-side inventory mutation.
+        // Generic inventory projections are optional and must remain gated from the sync
+        // worker; the coordinator intentionally passes null for them so a stale generic
+        // UPSERT cannot race the atomic Rescue handoff.
+        sourceOutbox?.let {
+            require(it.branchId == listing.branchId && it.payloadJson.isNotBlank()) {
+                "Rescue source outbox lineage mismatch"
+            }
+            org.json.JSONObject(it.payloadJson)
+        }
+        recipientOutbox?.let {
+            require(it.branchId == listing.claimantBranchId && it.payloadJson.isNotBlank()) {
+                "Rescue recipient outbox lineage mismatch"
+            }
+            org.json.JSONObject(it.payloadJson)
+        }
+        sourceBatchOutbox?.let { org.json.JSONObject(it.payloadJson) }
+        recipientBatchOutbox?.let { org.json.JSONObject(it.payloadJson) }
+
+        val existingCustody = getRescueCustodyByListingId(listing.firestoreId)
+        if (existingCustody != null) return existingCustody
+        val existingSourceItem = getInventoryItemById(sourceItem.id) ?: throw IllegalArgumentException("Source inventory item does not exist")
+        val existingSourceBatch = getBatchByIdAndBranchDirect(sourceBatch.id, listing.branchId) ?: throw IllegalArgumentException("Source inventory batch does not exist")
+        if (existingSourceItem.branchId != listing.branchId || existingSourceBatch.branchId != listing.branchId || existingSourceBatch.globalId != sourceBatch.globalId || existingSourceBatch.stockQuantity < qty) throw IllegalStateException("Source inventory changed before Rescue handoff")
+        if (getLedgerEntryByReferenceId(sourceLedger.referenceId) != null) {
+            throw IllegalStateException("Rescue source handoff ledger exists without custody record")
+        }
+        if (getLedgerEntryByReferenceId(recipientLedger.referenceId) != null) {
+            throw IllegalStateException("Rescue destination handoff ledger exists without custody record")
+        }
+
+        val remainingSource = existingSourceBatch.stockQuantity - qty
+        updateInventoryBatch(existingSourceBatch.copy(stockQuantity = remainingSource, status = if (remainingSource == 0) BatchStatus.DEPLETED else existingSourceBatch.status, version = existingSourceBatch.version + 1L, updatedAt = now))
+        val sourceTotal = getBatchesForItemAndBranchDirect(sourceItem.id, listing.branchId)
+            .filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
+            .sumOf { it.stockQuantity }
+        updateInventoryItem(existingSourceItem.copy(stockQuantity = sourceTotal, lastUpdated = now))
+
+        // InventoryItem IDs are local Room identifiers and may collide across branches.
+        // Resolve the destination by stable global identity, never by the source/local ID.
+        val recipientExisting = getInventoryItemByGlobalIdAndBranch(recipientItem.globalId, recipientItem.branchId)
+        if (recipientExisting == null) {
+            insertInventoryItem(recipientItem.copy(id = 0))
+        } else if (recipientExisting.id != recipientItem.id) {
+            throw IllegalStateException("Recipient product identity resolved to a different local inventory ID")
+        }
+        val effectiveRecipientItem = getInventoryItemByGlobalIdAndBranch(recipientItem.globalId, recipientItem.branchId)
+            ?: throw IllegalStateException("Recipient inventory item could not be persisted")
+        val existingRecipientBatch = getBatchByBranchAndGlobalId(effectiveRecipientItem.branchId, sourceBatch.globalId)
+        if (existingRecipientBatch != null) {
+            throw IllegalStateException("Recipient Rescue batch lineage already exists")
+        }
+        val newBatchId = insertInventoryBatch(
+            recipientBatch.copy(
+                id = 0,
+                inventoryItemId = effectiveRecipientItem.id,
+                stockQuantity = qty,
+                status = BatchStatus.ACTIVE,
+                version = 1L,
+                updatedAt = now
+            )
+        ).toInt()
+        val recipientTotal = getBatchesForItemAndBranchDirect(effectiveRecipientItem.id, effectiveRecipientItem.branchId)
+            .filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
+            .sumOf { it.stockQuantity }
+        updateInventoryItem(effectiveRecipientItem.copy(stockQuantity = recipientTotal, lastUpdated = now))
+
+        // The outbox is part of the same Room transaction as the physical mutation.
+        // Never persist a pre-transaction aggregate snapshot: another local mutation
+        // may have changed either branch after the coordinator read its inputs.
+        val authoritativeSourcePayload = sourceOutbox?.let {
+            org.json.JSONObject(it.payloadJson).apply {
+                put("stockQuantity", sourceTotal)
+                put("lastUpdated", now)
+                put("branchId", listing.branchId)
+            }.toString()
+        }
+        val authoritativeRecipientPayload = recipientOutbox?.let {
+            org.json.JSONObject(it.payloadJson).apply {
+                put("id", effectiveRecipientItem.id)
+                put("stockQuantity", recipientTotal)
+                put("lastUpdated", now)
+                put("branchId", effectiveRecipientItem.branchId)
+                put("globalId", effectiveRecipientItem.globalId)
+            }.toString()
+        }
+
+        val authoritativeSourceBatchPayload = sourceBatchOutbox?.let {
+            org.json.JSONObject(it.payloadJson).apply {
+                put("stockQuantity", remainingSource)
+                put("status", if (remainingSource == 0) BatchStatus.DEPLETED else existingSourceBatch.status)
+                put("version", existingSourceBatch.version + 1L)
+                put("updatedAt", now)
+                put("branchId", listing.branchId)
+                put("globalId", existingSourceBatch.globalId)
+            }.toString()
+        }
+        val authoritativeRecipientBatchPayload = recipientBatchOutbox?.let {
+            org.json.JSONObject(it.payloadJson).apply {
+                put("inventoryItemId", effectiveRecipientItem.id)
+                put("stockQuantity", qty)
+                put("version", 1L)
+                put("updatedAt", now)
+                put("branchId", effectiveRecipientItem.branchId)
+                put("globalId", sourceBatch.globalId)
+            }.toString()
+        }
+
+        val insertedSourceLedger = insertInventoryLedgerEntry(
+            sourceLedger.copy(
+                inventoryItemId = sourceItem.id,
+                batchNumber = sourceBatch.batchNumber,
+                branchId = listing.branchId,
+                quantity = qty,
+                timestamp = now
+            )
+        )
+        require(insertedSourceLedger != -1L) { "Rescue source handoff ledger could not be recorded" }
+
+        val insertedRecipientLedger = insertInventoryLedgerEntry(
+            recipientLedger.copy(
+                inventoryItemId = effectiveRecipientItem.id,
+                batchNumber = recipientBatch.batchNumber,
+                branchId = recipientItem.branchId,
+                quantity = qty,
+                timestamp = now
+            )
+        )
+        require(insertedRecipientLedger != -1L) { "Rescue destination handoff ledger could not be recorded" }
+        insertRescueCustody(custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now))
+        sourceOutbox?.let { insertOutboxRecord(it.copy(payloadJson = authoritativeSourcePayload ?: it.payloadJson)) }
+        recipientOutbox?.let {
+            insertOutboxRecord(
+                it.copy(
+                    entityId = effectiveRecipientItem.id.toString(),
+                    payloadJson = authoritativeRecipientPayload ?: it.payloadJson
+                )
+            )
+        }
+        handoffConfirmationOutbox?.let { insertOutboxRecord(it) }
+        sourceBatchOutbox?.let { insertOutboxRecord(it.copy(payloadJson = authoritativeSourceBatchPayload ?: it.payloadJson)) }
+        recipientBatchOutbox?.let { insertOutboxRecord(it.copy(payloadJson = authoritativeRecipientBatchPayload ?: it.payloadJson)) }
+        return custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now)
+    }
+
+    @Transaction
+    suspend fun recordRescueCustodySaleTransaction(
+        custody: RescueCustody,
+        updatedCustody: RescueCustody,
+        batch: InventoryBatch,
+        updatedBatch: InventoryBatch,
+        item: InventoryItem,
+        updatedItem: InventoryItem,
+        sale: MedicationSale,
+        outbox: com.example.data.sync.SyncOutboxRecord,
+        rescueConfirmationOutbox: com.example.data.sync.SyncOutboxRecord? = null
+    ) {
+        require(custody.id == updatedCustody.id) { "Custody identity mismatch" }
+        require(custody.globalId.isNotBlank() && updatedCustody.globalId == custody.globalId) { "Custody global identity mismatch" }
+        require(
+            RescueLifecycleRules.fromPersistedStatus(custody.status) == RescueLifecycle.IN_CUSTODY
+        ) { "Rescue sale requires custody in the IN_CUSTODY lifecycle" }
+        require(custody.recipientBranchId == updatedCustody.recipientBranchId) { "Custody branch mismatch" }
+        require(custody.inventoryBatchGlobalId == batch.globalId) { "Custody batch mismatch" }
+        require(batch.id == updatedBatch.id && batch.inventoryItemId == item.id) { "Inventory lineage mismatch" }
+        require(sale.branchId == custody.recipientBranchId) { "Sale branch mismatch" }
+        require(sale.clientTransactionId.isNotBlank()) { "Rescue sale transaction identity is required" }
+        require(sale.quantitySold > 0 && sale.quantitySold <= custody.quantityRemaining) { "Invalid Rescue sale quantity" }
+        require(sale.salePrice > 0.0) { "Rescue sale revenue must be positive" }
+        require(sale.salePrice == custody.rescueSaleUnitPrice * sale.quantitySold) { "Rescue sale economics must match authoritative custody terms" }
+        require(sale.quantitySold <= batch.stockQuantity) { "Insufficient Rescue batch stock" }
+
+        // Re-read authoritative Room rows inside this transaction so a stale UI snapshot
+        // cannot overwrite a newer custody or batch quantity during a rapid retry/double-tap.
+        val existingSale = getMedicationSaleByClientTransactionId(sale.clientTransactionId)
+        val existingSaleLedger = getLedgerEntryByReferenceId(sale.clientTransactionId)
+        if (existingSale != null) {
+            require(
+                existingSale.branchId == sale.branchId &&
+                    existingSale.quantitySold == sale.quantitySold &&
+                    existingSale.salePrice == sale.salePrice
+            ) { "Rescue sale transaction ID was reused with different economics" }
+            require(existingSaleLedger != null) {
+                "Rescue sale exists without its authoritative inventory ledger entry"
+            }
+            require(
+                existingSaleLedger.transactionType == "SALE" &&
+                    existingSaleLedger.branchId == sale.branchId &&
+                    existingSaleLedger.inventoryItemId == item.id &&
+                    existingSaleLedger.batchNumber == batch.batchNumber &&
+                    existingSaleLedger.quantity == sale.quantitySold &&
+                    existingSaleLedger.unitPrice == custody.rescueSaleUnitPrice &&
+                    existingSaleLedger.totalValue == sale.salePrice
+            ) { "Existing Rescue sale ledger does not match the canonical sale" }
+            return
+        }
+        require(existingSaleLedger == null) {
+            "Rescue sale ledger exists without its canonical medication sale"
+        }
+
+        val now = System.currentTimeMillis()
+
+        val currentCustody = getRescueCustodyById(custody.id)
+            ?: throw IllegalStateException("Rescue custody no longer exists")
+        require(currentCustody.globalId == custody.globalId) { "Rescue custody identity changed" }
+        require(currentCustody.recipientBranchId == custody.recipientBranchId) { "Rescue custody branch changed" }
+        require(currentCustody.inventoryBatchGlobalId == custody.inventoryBatchGlobalId) { "Rescue custody batch changed" }
+        require(currentCustody.status == "IN_CUSTODY") { "Rescue custody is no longer active" }
+        require(currentCustody.quantityRemaining == custody.quantityRemaining) { "Rescue custody changed; refresh before selling" }
+
+        val currentBatch = getBatchByIdAndBranchDirect(batch.id, custody.recipientBranchId)
+            ?: throw IllegalStateException("Rescue inventory batch no longer exists")
+        require(currentBatch.globalId == custody.inventoryBatchGlobalId) { "Rescue batch identity changed" }
+        require(currentBatch.stockQuantity == batch.stockQuantity) { "Rescue batch changed; refresh before selling" }
+        require(currentBatch.stockQuantity >= sale.quantitySold) { "Insufficient Rescue batch stock" }
+
+        require(outbox.clientTransactionId == sale.clientTransactionId) { "Rescue sale outbox transaction mismatch" }
+        require(outbox.branchId == sale.branchId) { "Rescue sale outbox branch mismatch" }
+        require(outbox.operationType == "SALE_SYNC") { "Rescue sale outbox operation mismatch" }
+        require(outbox.entityId == sale.clientTransactionId) { "Rescue sale outbox entity mismatch" }
+        require(outbox.originatingUserUid.isNotBlank()) { "Rescue sale outbox actor is required" }
+        require(rescueConfirmationOutbox != null) {
+            "Rescue sale requires an authoritative confirmation outbox"
+        }
+        rescueConfirmationOutbox.let { confirmation ->
+            require(confirmation.clientTransactionId == "${sale.clientTransactionId}:RESCUE") { "Rescue confirmation outbox transaction mismatch" }
+            require(confirmation.branchId == sale.branchId) { "Rescue confirmation outbox branch mismatch" }
+            require(confirmation.entityId == custody.firestoreListingId) { "Rescue confirmation outbox listing mismatch" }
+            require(confirmation.operationType == "RESCUE_SALE_CONFIRM") { "Rescue confirmation outbox operation mismatch" }
+            require(confirmation.originatingUserUid == outbox.originatingUserUid) { "Rescue confirmation outbox actor mismatch" }
+            val confirmationPayload = org.json.JSONObject(confirmation.payloadJson)
+            require(confirmationPayload.optString("listingId") == custody.firestoreListingId) { "Rescue confirmation payload listing mismatch" }
+            require(confirmationPayload.optString("saleTransactionId") == sale.clientTransactionId) { "Rescue confirmation payload sale mismatch" }
+            require(confirmationPayload.optString("claimantUid") == outbox.originatingUserUid) { "Rescue confirmation payload actor mismatch" }
+            require(confirmationPayload.optString("claimantBranchId") == sale.branchId) { "Rescue confirmation payload branch mismatch" }
+            require(confirmationPayload.optInt("quantity") == sale.quantitySold) { "Rescue confirmation payload quantity mismatch" }
+        }
+
+        require(updatedCustody.quantityRemaining == currentCustody.quantityRemaining - sale.quantitySold) { "Custody quantity mismatch" }
+        require(updatedCustody.quantityRemaining >= 0) { "Rescue custody quantity cannot be negative" }
+        require(updatedBatch.stockQuantity == currentBatch.stockQuantity - sale.quantitySold) { "Batch quantity mismatch" }
+        require(updatedBatch.stockQuantity >= 0) { "Rescue batch quantity cannot be negative" }
+        require(
+            updatedCustody.quantityRemaining == 0 ||
+                RescueLifecycleRules.fromPersistedStatus(updatedCustody.status) == RescueLifecycle.IN_CUSTODY
+        ) { "Partial Rescue sale must retain active custody" }
+
+        // Claim the local physical-sale ledger entry inside the same Room transaction
+        // as the batch/item/custody/sale mutations. Room's IGNORE strategy returns
+        // -1 on a conflicting insert, so a duplicate ledger reference fails closed
+        // instead of allowing a second physical sale to proceed.
+        val saleLedger = InventoryLedgerEntry(
+            inventoryItemId = item.id,
+            itemName = item.name,
+            batchNumber = batch.batchNumber,
+            transactionType = "SALE",
+            debitAccount = "CUSTOMER:Rescue Marketplace",
+            creditAccount = "BRANCH:${custody.recipientBranchId}",
+            quantity = sale.quantitySold,
+            unitPrice = custody.rescueSaleUnitPrice,
+            totalValue = sale.salePrice,
+            referenceId = sale.clientTransactionId,
+            actorName = outbox.originatingUserUid,
+            notes = "Rescue Marketplace sale: ${custody.productName}",
+            timestamp = now,
+            branchId = sale.branchId
+        )
+        val insertedSaleLedger = insertInventoryLedgerEntry(saleLedger)
+        require(insertedSaleLedger != -1L) {
+            "Rescue sale inventory ledger could not be recorded"
+        }
+
+        // Derive the aggregate from authoritative Room state after the batch mutation.
+        // The caller's InventoryItem snapshot may be stale; never let it overwrite a
+        // newer aggregate during retries, concurrent sales, or offline replay.
+        updateInventoryBatch(updatedBatch)
+        val authoritativeItem = getInventoryItemById(item.id)
+            ?: throw IllegalStateException("Rescue inventory item no longer exists")
+        require(authoritativeItem.branchId == custody.recipientBranchId) { "Rescue inventory item branch changed" }
+        require(authoritativeItem.globalId == item.globalId) { "Rescue inventory item identity changed" }
+        val authoritativeBatches = getBatchesForItemAndBranchDirect(item.id, custody.recipientBranchId)
+        val authoritativeStock = authoritativeBatches
+            .filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
+            .sumOf { it.stockQuantity }
+        require(authoritativeStock >= 0) { "Rescue inventory aggregate cannot be negative" }
+        val authoritativeUpdatedItem = authoritativeItem.copy(
+            stockQuantity = authoritativeStock,
+            totalSoldQuantity = authoritativeItem.totalSoldQuantity + sale.quantitySold,
+            lastSoldDate = now,
+            lastUpdated = now
+        )
+        updateInventoryItem(authoritativeUpdatedItem)
+        updateRescueCustody(updatedCustody)
+        insertMedicationSale(sale)
+        insertOutboxRecord(outbox)
+        val insertedAuthoritative = insertRescueAuthoritativeOutboxIfAbsent(rescueConfirmationOutbox)
+        require(
+            insertedAuthoritative || getAuthoritativeRescueOutbox(
+                clientTransactionId = rescueConfirmationOutbox.clientTransactionId,
+                entityType = rescueConfirmationOutbox.entityType,
+                operationType = rescueConfirmationOutbox.operationType
+            ) != null
+        ) {
+            "Rescue sale authoritative outbox could not be persisted"
+        }
+    }
+
 }
 
 data class AuthoritativeInventoryIntakeResult(

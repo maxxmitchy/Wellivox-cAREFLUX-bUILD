@@ -15,6 +15,9 @@ import com.example.data.sync.SyncOutboxRecord
 import com.example.ui.PharmacyViewModel
 import com.example.work.CloudSyncWorker
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -259,6 +262,307 @@ class Phase27_6MutationAndAuthHardeningTest {
 
         val customers = dao.getCustomersForBranch("BRANCH_TEST").first()
         assertTrue("Customer mutation must roll back when outbox fails", customers.isEmpty())
+    }
+
+    @Test
+    fun testSaleSyncRejectsProtectedSale() = runBlocking {
+        val dao = db.pharmacyDao()
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putString("cached_uid", "USER_TEST")
+            .putString("cached_role", "Pharmacist")
+            .putString("cached_branch_id", "BRANCH_TEST")
+            .apply()
+
+        val tx = "RESCUE_SALE_BRANCH_TEST_1234"
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                id = 104,
+                branchId = "BRANCH_TEST",
+                entityType = "SALE",
+                entityId = tx,
+                operationType = "SALE_SYNC",
+                payloadJson = """{"clientTransactionId":"$tx","branchId":"BRANCH_TEST","originatingUserUid":"USER_TEST","rescueSale":true,"rescueSaleEventId":"$tx","rescueListingId":"listing-test"}""",
+                clientTransactionId = tx,
+                originatingUserUid = "USER_TEST"
+            )
+        )
+
+        TestListenableWorkerBuilder<CloudSyncWorker>(context).build().doWork()
+
+        val processed = dao.getOutboxRecordsForBranch("BRANCH_TEST").first().first { it.id == 104 }
+        assertEquals("FAILED", processed.status)
+        assertTrue(processed.errorMessage?.contains("Generic SALE_SYNC is blocked for Rescue sale") == true)
+    }
+
+    @Test
+    fun testRescueHandoffInventoryProjectionIsGated() = runBlocking {
+        val dao = db.pharmacyDao()
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putString("cached_uid", "USER_TEST")
+            .putString("cached_role", "Pharmacist")
+            .putString("cached_branch_id", "BRANCH_TEST")
+            .apply()
+
+        val transferId = "TRANSFER_TEST_1234"
+        val listingId = "LISTING_TEST_1234"
+        val sourceBatchGlobalId = "BATCH_GLOBAL_TEST_1234"
+
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                id = 105,
+                branchId = "BRANCH_TEST",
+                entityType = "INVENTORY",
+                entityId = "42",
+                operationType = "UPSERT",
+                payloadJson = """{"id":42,"branchId":"BRANCH_TEST","stockQuantity":7,"lastUpdated":123456,"rescueHandoffTransferId":"$transferId","rescueHandoffListingId":"$listingId","rescueHandoffSourceBatchGlobalId":"$sourceBatchGlobalId"}""",
+                clientTransactionId = transferId,
+                originatingUserUid = "USER_TEST"
+            )
+        )
+
+        TestListenableWorkerBuilder<CloudSyncWorker>(context).build().doWork()
+
+        val processed = dao.getOutboxRecordsForBranch("BRANCH_TEST").first().first { it.id == 105 }
+        assertEquals("BLOCKED", processed.status)
+        assertTrue(processed.errorMessage?.contains("RESCUE_HANDOFF_CONFIRM") == true)
+    }
+
+    @Test
+    fun testStaleOutboxLeaseCanBeReclaimedButOldTokenCannotComplete() = runBlocking {
+        val dao = db.pharmacyDao()
+        val now = System.currentTimeMillis()
+        val staleToken = "STALE_TOKEN"
+        val freshToken = "FRESH_TOKEN"
+
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                id = 107,
+                branchId = "BRANCH_TEST",
+                entityType = "CUSTOMER",
+                entityId = "107",
+                operationType = "UPSERT",
+                payloadJson = """{"id":107,"name":"Lease Test"}""",
+                clientTransactionId = "LEASE_TEST_107",
+                originatingUserUid = "USER_TEST",
+                status = "IN_PROGRESS",
+                lastAttemptAt = now - 10 * 60 * 1000L,
+                processingToken = staleToken
+            )
+        )
+
+        assertEquals(
+            1,
+            dao.tryClaimOutboxRecord(
+                id = 107,
+                attemptAt = now,
+                stuckThresholdMs = now - 5 * 60 * 1000L,
+                processingToken = freshToken
+            )
+        )
+
+        assertEquals(
+            0,
+            dao.completeOutboxRecord(
+                id = 107,
+                processingToken = staleToken,
+                syncedAt = now + 1
+            )
+        )
+
+        assertEquals(
+            1,
+            dao.completeOutboxRecord(
+                id = 107,
+                processingToken = freshToken,
+                syncedAt = now + 2
+            )
+        )
+
+        val processed = dao.getOutboxRecordsForBranch("BRANCH_TEST").first().first { it.id == 107 }
+        assertEquals("SYNCED", processed.status)
+        assertEquals(freshToken, processed.processingToken)
+    }
+
+    @Test
+    fun testSystemAdminCannotImpersonateAuthoritativeRescueActor() = runBlocking {
+        val dao = db.pharmacyDao()
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putString("cached_uid", "USER_ADMIN")
+            .putString("cached_role", "System Administrator")
+            .putString("cached_branch_id", "BRANCH_ADMIN")
+            .apply()
+
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                id = 109,
+                branchId = "BRANCH_RESCUE",
+                entityType = "RESCUE_SETTLEMENT",
+                entityId = "SETTLEMENT_TEST_109",
+                operationType = "RESCUE_SETTLEMENT_CONFIRM",
+                payloadJson = """{"settlementId":"SETTLEMENT_TEST_109","listingId":"LISTING_TEST","saleEventId":"SALE_TEST","actorUid":"USER_OWNER","sourceBranchId":"BRANCH_RESCUE"}""",
+                clientTransactionId = "SETTLEMENT_TEST_109",
+                originatingUserUid = "USER_OWNER"
+            )
+        )
+
+        TestListenableWorkerBuilder<CloudSyncWorker>(context).build().doWork()
+
+        val processed = dao.getOutboxRecordsForBranch("BRANCH_RESCUE").first().first { it.id == 109 }
+        assertEquals("BLOCKED", processed.status)
+        assertTrue(processed.errorMessage?.contains("actor mismatch") == true)
+    }
+
+    @Test
+    fun testAuthoritativeRescuePayloadCannotOverrideOutboxIdentity() = runBlocking {
+        val dao = db.pharmacyDao()
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putString("cached_uid", "USER_OWNER")
+            .putString("cached_role", "Pharmacist")
+            .putString("cached_branch_id", "BRANCH_TEST")
+            .apply()
+
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                id = 110,
+                branchId = "BRANCH_TEST",
+                entityType = "RESCUE_SETTLEMENT",
+                entityId = "SETTLEMENT_TEST_110",
+                operationType = "RESCUE_SETTLEMENT_CONFIRM",
+                payloadJson = """{"settlementId":"SETTLEMENT_TEST_110","listingId":"LISTING_TEST","saleEventId":"SALE_TEST","actorUid":"USER_OTHER","sourceBranchId":"BRANCH_OTHER"}""",
+                clientTransactionId = "SETTLEMENT_TEST_110",
+                originatingUserUid = "USER_OWNER"
+            )
+        )
+
+        TestListenableWorkerBuilder<CloudSyncWorker>(context).build().doWork()
+
+        val processed = dao.getOutboxRecordsForBranch("BRANCH_TEST").first().first { it.id == 110 }
+        assertEquals("BLOCKED", processed.status)
+        assertTrue(processed.errorMessage?.contains("payload actor") == true)
+    }
+
+    @Test
+    fun testRescueSaleAcknowledgementRequiresExactLineageMarkers() = runBlocking {
+        val dao = db.pharmacyDao()
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                id = 111,
+                branchId = "BRANCH_TEST",
+                entityType = "SALE",
+                entityId = "SALE_TEST_111",
+                operationType = "SALE_SYNC",
+                payloadJson = """{"id":"SALE_TEST_111","notes":"LISTING_TEST SALE_TEST_111 USER_TEST BRANCH_TEST"}""",
+                clientTransactionId = "SALE_TEST_111",
+                originatingUserUid = "USER_TEST"
+            )
+        )
+
+        assertEquals(
+            0,
+            dao.acknowledgeRescueSaleCanonicalOutbox(
+                saleTransactionId = "SALE_TEST_111",
+                listingId = "LISTING_TEST",
+                claimantUid = "USER_TEST",
+                claimantBranchId = "BRANCH_TEST",
+                syncedAt = System.currentTimeMillis()
+            )
+        )
+
+        val unchanged = dao.getOutboxRecordsForBranch("BRANCH_TEST").first().first { it.id == 111 }
+        assertEquals("PENDING", unchanged.status)
+    }
+
+    @Test
+    fun testConcurrentAuthoritativeRescueOutboxInsertionCreatesSingleRecord() = runBlocking {
+        val dao = db.pharmacyDao()
+        val records = coroutineScope {
+            (1..8).map {
+                async {
+                    dao.insertRescueAuthoritativeOutboxIfAbsent(
+                        SyncOutboxRecord(
+                            branchId = "BRANCH_TEST",
+                            entityType = "RESCUE_SETTLEMENT",
+                            entityId = "SETTLEMENT_CONCURRENT",
+                            operationType = "RESCUE_SETTLEMENT_CONFIRM",
+                            payloadJson = """{"settlementId":"SETTLEMENT_CONCURRENT","listingId":"LISTING_CONCURRENT","saleEventId":"SALE_CONCURRENT","actorUid":"USER_TEST","sourceBranchId":"BRANCH_TEST"}""",
+                            clientTransactionId = "SETTLEMENT_CONCURRENT",
+                            originatingUserUid = "USER_TEST"
+                        )
+                    )
+                }
+            }.awaitAll()
+        }
+
+        assertEquals(1, records.count { it })
+        assertEquals(
+            1,
+            dao.getOutboxRecordsForBranch("BRANCH_TEST").first()
+                .count { it.clientTransactionId == "SETTLEMENT_CONCURRENT" }
+        )
+    }
+
+    @Test
+    fun testAuthoritativeRescueOutboxBlocksCrossUserReplay() = runBlocking {
+        val dao = db.pharmacyDao()
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putString("cached_uid", "USER_OTHER")
+            .putString("cached_role", "Pharmacist")
+            .putString("cached_branch_id", "BRANCH_TEST")
+            .apply()
+
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                id = 108,
+                branchId = "BRANCH_TEST",
+                entityType = "RESCUE_SETTLEMENT",
+                entityId = "SETTLEMENT_TEST_108",
+                operationType = "RESCUE_SETTLEMENT_CONFIRM",
+                payloadJson = """{"settlementId":"SETTLEMENT_TEST_108","listingId":"LISTING_TEST","saleEventId":"SALE_TEST","actorUid":"USER_OWNER","sourceBranchId":"BRANCH_TEST"}""",
+                clientTransactionId = "SETTLEMENT_TEST_108",
+                originatingUserUid = "USER_OWNER"
+            )
+        )
+
+        TestListenableWorkerBuilder<CloudSyncWorker>(context).build().doWork()
+
+        val processed = dao.getOutboxRecordsForBranch("BRANCH_TEST").first().first { it.id == 108 }
+        assertEquals("BLOCKED", processed.status)
+        assertTrue(processed.errorMessage?.contains("actor mismatch") == true)
+    }
+
+    @Test
+    fun testMalformedRescueHandoffConfirmFailsClosed() = runBlocking {
+        val dao = db.pharmacyDao()
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putString("cached_uid", "USER_TEST")
+            .putString("cached_role", "Pharmacist")
+            .putString("cached_branch_id", "BRANCH_TEST")
+            .apply()
+
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                id = 106,
+                branchId = "BRANCH_TEST",
+                entityType = "RESCUE_HANDOFF",
+                entityId = "TRANSFER_TEST_106",
+                operationType = "RESCUE_HANDOFF_CONFIRM",
+                payloadJson = """{"listingId":"LISTING_TEST","transferId":"TRANSFER_TEST_106","claimantUid":"USER_TEST","claimantBranchId":"BRANCH_TEST","sourceBatchGlobalId":"BATCH_TEST","sourceBranchId":"BRANCH_SOURCE","destinationBranchId":"BRANCH_TEST","sourceInventoryItemId":0,"destinationInventoryItemId":42,"quantity":2}""",
+                clientTransactionId = "TRANSFER_TEST_106",
+                originatingUserUid = "USER_TEST"
+            )
+        )
+
+        TestListenableWorkerBuilder<CloudSyncWorker>(context).build().doWork()
+
+        val processed = dao.getOutboxRecordsForBranch("BRANCH_TEST").first().first { it.id == 106 }
+        assertEquals("FAILED", processed.status)
+        assertTrue(processed.errorMessage?.contains("Malformed RESCUE_HANDOFF_CONFIRM payload") == true)
     }
 
     @Test

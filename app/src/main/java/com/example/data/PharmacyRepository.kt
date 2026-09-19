@@ -75,6 +75,13 @@ class PharmacyRepository(
     suspend fun toggleCarefluxAi(nodeId: String, isAiEnabled: Boolean): Result<Unit> =
         remoteDataSource.toggleCarefluxAi(nodeId, isAiEnabled)
 
+    suspend fun upsertInventoryWithTimestampCheck(
+        collection: String,
+        documentId: String,
+        data: Map<String, Any?>,
+        localLastUpdated: Long
+    ): Result<Unit> = remoteDataSource.upsertInventoryWithTimestampCheck(collection, documentId, data, localLastUpdated)
+
     suspend fun upsertBatchWithVersionCheck(
         collection: String,
         documentId: String,
@@ -142,6 +149,39 @@ class PharmacyRepository(
     suspend fun getBatchCountForItem(itemId: Int): Int {
         return pharmacyDao.getBatchCountForItem(itemId)
     }
+
+    suspend fun getInventoryItemByGlobalIdAndBranch(globalId: String, branchId: String): InventoryItem? =
+        pharmacyDao.getInventoryItemByGlobalIdAndBranch(globalId, branchId)
+
+    suspend fun executeRescueHandoffTransaction(
+        listing: RescueListing,
+        sourceItem: InventoryItem,
+        sourceBatch: InventoryBatch,
+        recipientItem: InventoryItem,
+        recipientBatch: InventoryBatch,
+        custody: RescueCustody,
+        sourceLedger: InventoryLedgerEntry,
+        recipientLedger: InventoryLedgerEntry,
+        sourceOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        recipientOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        handoffConfirmationOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        sourceBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        recipientBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null
+    ): RescueCustody = pharmacyDao.executeRescueHandoffTransaction(
+        listing = listing,
+        sourceItem = sourceItem,
+        sourceBatch = sourceBatch,
+        recipientItem = recipientItem,
+        recipientBatch = recipientBatch,
+        custody = custody,
+        sourceLedger = sourceLedger,
+        recipientLedger = recipientLedger,
+        sourceOutbox = sourceOutbox,
+        recipientOutbox = recipientOutbox,
+        handoffConfirmationOutbox = handoffConfirmationOutbox,
+        sourceBatchOutbox = sourceBatchOutbox,
+        recipientBatchOutbox = recipientBatchOutbox
+    )
 
     suspend fun insertInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord): Long =
         pharmacyDao.insertInventoryBatchAndOutbox(batch, outbox)
@@ -245,8 +285,55 @@ class PharmacyRepository(
     suspend fun deleteRemoteDocument(collection: String, documentId: String): Result<Unit> =
         remoteDataSource.deleteDocument(collection, documentId)
 
-    suspend fun claimRescueListing(listingId: String, deviceId: String, deviceModel: String): Result<Boolean> =
-        remoteDataSource.claimRescueListing(listingId, deviceId, deviceModel)
+    suspend fun claimRescueListing(listingId: String, claimantUid: String, claimantBranchId: String, deviceId: String, deviceModel: String): Result<Boolean> =
+        remoteDataSource.claimRescueListing(listingId, claimantUid, claimantBranchId, deviceId, deviceModel)
+
+    suspend fun recordRescueSale(
+        listingId: String,
+        saleTransactionId: String,
+        claimantUid: String,
+        claimantBranchId: String,
+        quantity: Int,
+        expectedBatchVersion: Long = 0L,
+        expectedBatchStock: Int = -1
+    ): Result<Boolean> =
+        remoteDataSource.recordRescueSale(
+            listingId, saleTransactionId, claimantUid, claimantBranchId, quantity,
+            expectedBatchVersion, expectedBatchStock
+        )
+    suspend fun getRescueSettlementOutbox(settlementId: String): com.example.data.sync.SyncOutboxRecord? =
+        pharmacyDao.getRescueSettlementOutbox(settlementId)
+
+    suspend fun insertRescueAuthoritativeOutboxIfAbsent(
+        record: com.example.data.sync.SyncOutboxRecord
+    ): Boolean = pharmacyDao.insertRescueAuthoritativeOutboxIfAbsent(record)
+
+    suspend fun recordRescueSettlementAtomic(
+        settlementId: String,
+        listingId: String,
+        saleEventId: String,
+        actorUid: String,
+        sourceBranchId: String
+    ): Result<Boolean> = remoteDataSource.recordRescueSettlementAtomic(
+        settlementId, listingId, saleEventId, actorUid, sourceBranchId
+    )
+
+    suspend fun recordRescueHandoffAtomic(
+        listingId: String,
+        transferId: String,
+        claimantUid: String,
+        claimantBranchId: String,
+        sourceBranchId: String,
+        sourceInventoryItemId: Int,
+        sourceBatchGlobalId: String,
+        destinationBranchId: String,
+        destinationInventoryItemId: Int,
+        quantity: Int
+    ): Result<Boolean> = remoteDataSource.recordRescueHandoffAtomic(
+        listingId, transferId, claimantUid, claimantBranchId, sourceBranchId,
+        sourceInventoryItemId, sourceBatchGlobalId, destinationBranchId,
+        destinationInventoryItemId, quantity
+    )
 
     suspend fun updateStaffCredentials(
         staffUid: String,
@@ -1515,4 +1602,72 @@ class PharmacyRepository(
     suspend fun clearAllData() {
         pharmacyDao.clearAllData()
     }
+    // --- Rescue Custody ---
+    fun observeRescueCustody(branchId: String): Flow<List<RescueCustody>> =
+        pharmacyDao.observeRescueCustody(branchId)
+
+    fun observeActiveRescueCustody(branchId: String): Flow<List<RescueCustody>> =
+        pharmacyDao.observeActiveRescueCustody(branchId)
+
+    suspend fun getRescueCustodyById(id: Int): RescueCustody? =
+        pharmacyDao.getRescueCustodyById(id)
+
+    suspend fun getRescueCustodyByGlobalId(globalId: String): RescueCustody? =
+        pharmacyDao.getRescueCustodyByGlobalId(globalId)
+
+    suspend fun getRescueCustodyByListingId(listingId: String): RescueCustody? =
+        pharmacyDao.getRescueCustodyByListingId(listingId)
+
+    suspend fun getRescueCustodyByBatchGlobalId(batchGlobalId: String): RescueCustody? =
+        pharmacyDao.getRescueCustodyByBatchGlobalId(batchGlobalId)
+
+    suspend fun insertRescueCustody(custody: RescueCustody): Long =
+        pharmacyDao.insertRescueCustody(custody)
+
+    suspend fun updateRescueCustody(custody: RescueCustody) =
+        pharmacyDao.updateRescueCustody(custody)
+
+    suspend fun deleteRescueCustody(custody: RescueCustody) =
+        pharmacyDao.deleteRescueCustody(custody)
+
+    suspend fun executeRescueHandoffTransaction(
+        listing: RescueListing, sourceItem: InventoryItem, sourceBatch: InventoryBatch,
+        recipientItem: InventoryItem, recipientBatch: InventoryBatch, custody: RescueCustody,
+        sourceLedger: InventoryLedgerEntry, recipientLedger: InventoryLedgerEntry,
+        sourceOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        recipientOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        handoffConfirmationOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        sourceBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        recipientBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null
+    ): RescueCustody = pharmacyDao.executeRescueHandoffTransaction(
+        listing = listing,
+        sourceItem = sourceItem,
+        sourceBatch = sourceBatch,
+        recipientItem = recipientItem,
+        recipientBatch = recipientBatch,
+        custody = custody,
+        sourceLedger = sourceLedger,
+        recipientLedger = recipientLedger,
+        sourceOutbox = sourceOutbox,
+        recipientOutbox = recipientOutbox,
+        handoffConfirmationOutbox = handoffConfirmationOutbox,
+        sourceBatchOutbox = sourceBatchOutbox,
+        recipientBatchOutbox = recipientBatchOutbox
+    )
+
+    suspend fun recordRescueCustodySaleTransaction(
+        custody: RescueCustody,
+        updatedCustody: RescueCustody,
+        batch: InventoryBatch,
+        updatedBatch: InventoryBatch,
+        item: InventoryItem,
+        updatedItem: InventoryItem,
+        sale: MedicationSale,
+        outbox: com.example.data.sync.SyncOutboxRecord,
+        rescueConfirmationOutbox: com.example.data.sync.SyncOutboxRecord? = null
+    ) = pharmacyDao.recordRescueCustodySaleTransaction(
+        custody, updatedCustody, batch, updatedBatch, item, updatedItem, sale, outbox, rescueConfirmationOutbox
+    )
+
+
 }

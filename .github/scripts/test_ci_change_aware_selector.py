@@ -19,6 +19,10 @@ class ChangeAwareSelectorTest(unittest.TestCase):
         suites = select_suites(["app/src/main/java/com/example/ui/HomeScreen.kt"])
         self.assertEqual(suites, set(DOMAIN_SUITES["UI"]))
 
+    def test_rescue_change_selects_rescue_only(self):
+        suites = select_suites(["app/src/main/java/com/example/ui/RescueMarketplaceScreen.kt"])
+        self.assertEqual(suites, set(DOMAIN_SUITES["RESCUE_MARKETPLACE"]))
+
     def test_ci_only_change_does_not_fan_out(self):
         self.assertEqual(select_suites([".github/workflows/change-aware-validation.yml"]), set())
         self.assertEqual(select_suites([".github/scripts/ci_change_aware_test_selector.py"]), set())

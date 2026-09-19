@@ -11,6 +11,7 @@ import android.net.Uri
 import android.widget.Toast
 import com.example.BuildConfig
 import com.example.data.*
+import com.example.domain.rescue.RescueHandoffCoordinator
 import com.example.data.triage.*
 import com.example.ui.components.operations.isInventoryWorkflowTask
 import com.example.ui.components.operations.requiresVerification
@@ -289,6 +290,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val triageConditions: StateFlow<List<TriageCondition>>
     val medicationSales: StateFlow<List<MedicationSale>>
     val rescueListings: StateFlow<List<RescueListing>>
+    val rescueCustody: StateFlow<List<RescueCustody>>
+    val activeRescueCustody: StateFlow<List<RescueCustody>>
     val adminAuditLogs: StateFlow<List<AdminAuditLog>>
     val inventoryBatches: StateFlow<List<com.example.data.InventoryBatch>>
     val smsLogs: StateFlow<List<com.example.data.OutboundSmsLog>>
@@ -1332,6 +1335,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
+
+        rescueCustody = _currentPharmacistBranchId.flatMapLatest { branch ->
+            if (branch.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.observeRescueCustody(branch)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+        activeRescueCustody = _currentPharmacistBranchId.flatMapLatest { branch ->
+            if (branch.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.observeActiveRescueCustody(branch)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
         rescueListings = repository.allRescueListings.stateIn(
             scope = viewModelScope,
@@ -7418,59 +7429,52 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun createRescueListing(inv: InventoryItem, qty: Int, price: Double, commPercentage: Double, durationDays: Int) {
         viewModelScope.launch {
+            val actorUid = getCurrentUserUid()
+            val branchId = getActiveBranchId()
+            val ownerDeviceId = deviceId
             val deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+            val now = System.currentTimeMillis()
             try {
-                val firestoreId = "rescue_" + System.currentTimeMillis() + "_" + (1000..9999).random()
-
-                val lgaVal = getPharmacyLga()
-                val stateVal = getPharmacyState()
-
-                // 1. Insert local copy to Room immediately for instant responsiveness
-                repository.insertRescueListing(
-                    RescueListing(
-                        id = 0,
-                        firestoreId = firestoreId,
-                        productName = inv.name,
-                        batchNumber = inv.batchNumber,
-                        quantity = qty,
-                        expiryDate = inv.expiryDate,
-                        sellingPrice = price,
-                        commissionPercentage = commPercentage,
-                        rescueDurationDays = durationDays,
-                        ownerDeviceId = deviceId,
-                        ownerDeviceModel = deviceModel,
-                        listedAt = System.currentTimeMillis(),
-                        status = "Available",
-                        ownerLga = lgaVal,
-                        ownerState = stateVal
-                    )
+                val validation = com.example.domain.rescue.RescueSecurityValidator.validateCreate(
+                    inventory = inv, actorUid = actorUid, ownerDeviceId = ownerDeviceId,
+                    quantity = qty, price = price, commissionPercentage = commPercentage,
+                    durationDays = durationDays, now = now
                 )
-
-                // 2. Synchronize to Firestore
-                val listingData = mapOf(
-                    "firestoreId" to firestoreId,
-                    "productName" to inv.name,
-                    "batchNumber" to inv.batchNumber,
-                    "quantity" to qty,
-                    "expiryDate" to inv.expiryDate,
-                    "sellingPrice" to price,
-                    "commissionPercentage" to commPercentage,
-                    "rescueDurationDays" to durationDays,
-                    "ownerDeviceId" to deviceId,
-                    "ownerDeviceModel" to deviceModel,
-                    "listedAt" to System.currentTimeMillis(),
-                    "status" to "Available",
-                    "acceptedByDeviceId" to "",
-                    "acceptedByDeviceModel" to "",
-                    "acceptedAt" to 0L,
-                    "soldAt" to 0L,
-                    "profitShareAmount" to 0.0,
-                    "ownerLga" to lgaVal,
-                    "ownerState" to stateVal
+                require(validation.valid) { "Rescue listing rejected: ${validation.failure}" }
+                require(branchId.isNotBlank() && isUserAuthorizedForBranch(branchId)) { "Unauthorized Rescue branch" }
+                val sourceBatch = repository.getBatchesForItemAndBranchDirect(inv.id, branchId).firstOrNull {
+                    it.batchNumber.trim() == inv.batchNumber.trim() &&
+                        it.status == com.example.data.BatchStatus.ACTIVE &&
+                        it.stockQuantity >= qty && it.expiryDate == inv.expiryDate && it.globalId.isNotBlank()
+                } ?: throw IllegalStateException("Eligible physical batch not found")
+                val firestoreId = "rescue_" + java.util.UUID.randomUUID().toString()
+                val data = mapOf<String, Any?>(
+                    "firestoreId" to firestoreId, "productName" to inv.name.trim(),
+                    "batchNumber" to sourceBatch.batchNumber.trim(), "inventoryItemId" to inv.id,
+                    "inventoryItemGlobalId" to inv.globalId, "inventoryBatchId" to sourceBatch.id,
+                    "inventoryBatchGlobalId" to sourceBatch.globalId, "quantity" to qty,
+                    "expiryDate" to sourceBatch.expiryDate, "sellingPrice" to price,
+                    "commissionPercentage" to commPercentage, "rescueDurationDays" to durationDays,
+                    "ownerDeviceId" to ownerDeviceId, "ownerDeviceModel" to deviceModel,
+                    "ownerUid" to actorUid, "branchId" to branchId, "listedAt" to now, "createdAt" to now,
+                    "status" to "Available", "acceptedByDeviceId" to "", "acceptedByDeviceModel" to "",
+                    "acceptedAt" to 0L, "claimantUid" to "", "claimantBranchId" to "", "claimedAt" to 0L,
+                    "soldAt" to 0L, "profitShareAmount" to 0.0,
+                    "ownerLga" to getPharmacyLga(), "ownerState" to getPharmacyState()
                 )
-                repository.upsertRemoteDocument("expiry_rescue_listings", firestoreId, listingData)
+                val remote = repository.upsertRemoteDocument("expiry_rescue_listings", firestoreId, data)
+                require(remote.isSuccess) { "Rescue listing publication failed" }
+                repository.insertRescueListing(RescueListing(
+                    firestoreId = firestoreId, productName = inv.name.trim(), batchNumber = sourceBatch.batchNumber.trim(),
+                    inventoryItemId = inv.id, inventoryItemGlobalId = inv.globalId, inventoryBatchId = sourceBatch.id,
+                    inventoryBatchGlobalId = sourceBatch.globalId, quantity = qty, expiryDate = sourceBatch.expiryDate,
+                    sellingPrice = price, commissionPercentage = commPercentage, rescueDurationDays = durationDays,
+                    ownerDeviceId = ownerDeviceId, ownerDeviceModel = deviceModel, ownerUid = actorUid,
+                    branchId = branchId, listedAt = now, status = "Available",
+                    ownerLga = getPharmacyLga(), ownerState = getPharmacyState()
+                ))
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.w("PharmacyViewModel", "Rescue listing failed", e)
             }
         }
     }
@@ -7479,13 +7483,35 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             if (listing.firestoreId.isEmpty()) return@launch
             try {
-                // Remove local Room record immediately
-                repository.deleteRescueListingByFirestoreId(listing.firestoreId)
-
-                // Trigger remote deletion
-                repository.deleteRemoteDocument("expiry_rescue_listings", listing.firestoreId)
+                // Firestore is authoritative for marketplace publication state.
+                // Never delete the local listing first: if the remote mutation
+                // fails, doing so creates a false local retraction and can hide
+                // a listing that is still claimable by another pharmacy.
+                val remoteResult = repository.deleteRemoteDocument(
+                    "expiry_rescue_listings",
+                    listing.firestoreId
+                )
+                remoteResult.fold(
+                    onSuccess = {
+                        // Only remove the local projection after the authoritative
+                        // remote delete succeeds. A retry is safe if the worker/UI
+                        // is interrupted after the remote delete.
+                        repository.deleteRescueListingByFirestoreId(listing.firestoreId)
+                    },
+                    onFailure = { error ->
+                        android.util.Log.w(
+                            "PharmacyViewModel",
+                            "Rescue listing retraction rejected; local listing retained",
+                            error
+                        )
+                    }
+                )
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.w(
+                    "PharmacyViewModel",
+                    "Rescue listing retraction failed; local listing retained",
+                    e
+                )
             }
         }
     }
@@ -7499,7 +7525,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
 
             try {
-                val result = repository.claimRescueListing(listing.firestoreId, deviceId, deviceModel)
+                val result = repository.claimRescueListing(listing.firestoreId, getCurrentUserUid(), getActiveBranchId(), deviceId, deviceModel)
                 result.fold(
                     onSuccess = { success ->
                         if (success) {
@@ -7538,137 +7564,242 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun sellRescueListing(listing: RescueListing, qtyToSell: Int, customer: Customer?) {
+    fun receiveRescueStock(listing: RescueListing, onFinished: (Boolean, String) -> Unit = { _, _ -> }) {
         viewModelScope.launch {
-            if (listing.firestoreId.isEmpty() || qtyToSell <= 0) return@launch
-            val isFullSale = qtyToSell >= listing.quantity
-            val remainingQty = (listing.quantity - qtyToSell).coerceAtLeast(0)
-            val newStatus = if (isFullSale) "Sold" else "Accepted"
-            
-            val totalSaleRevenue = listing.sellingPrice * qtyToSell
-            val rescuerCommission = totalSaleRevenue * (listing.commissionPercentage / 100.0)
-
             try {
-                // Update local Room record immediately
-                val matched = repository.getRescueListingByFirestoreId(listing.firestoreId)
-                if (matched != null) {
-                    repository.insertRescueListing(
-                        matched.copy(
-                            quantity = remainingQty,
-                            status = newStatus,
-                            soldAt = System.currentTimeMillis(),
-                            profitShareAmount = (listing.profitShareAmount + rescuerCommission)
+                val actorUid = getCurrentUserUid()
+                val branchId = getActiveBranchId()
+                val result = RescueHandoffCoordinator(repository).receive(listing, actorUid, branchId)
+                when (result) {
+                    is RescueHandoffCoordinator.Result.Received -> {
+                        val remote = repository.recordRescueHandoffAtomic(
+                            listingId = listing.firestoreId,
+                            transferId = result.transferId,
+                            claimantUid = actorUid,
+                            claimantBranchId = branchId,
+                            sourceBranchId = listing.branchId,
+                            sourceInventoryItemId = listing.inventoryItemId,
+                            sourceBatchGlobalId = listing.inventoryBatchGlobalId,
+                            destinationBranchId = branchId,
+                            destinationInventoryItemId = result.custody.inventoryItemId,
+                            quantity = listing.quantity
                         )
-                    )
-                }
-
-                repository.upsertRemoteDocument("expiry_rescue_listings", listing.firestoreId, mapOf(
-                    "quantity" to remainingQty,
-                    "status" to newStatus,
-                    "soldAt" to System.currentTimeMillis(),
-                    "profitShareAmount" to (listing.profitShareAmount + rescuerCommission)
-                ))
-
-                // Double record medication sale for demographics analytics with correct attribution
-                val deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
-                val patientAge = customer?.age ?: 0
-                val patientGen = customer?.gender ?: ""
-                val patientSt = customer?.state ?: ""
-                val patientLgaName = customer?.lga ?: ""
-                val patientCityVal = customer?.city ?: ""
-
-                val rescueActiveBranchId = _currentPharmacistBranchId.value ?: ""
-                val rescueDateSold = System.currentTimeMillis()
-                val rescueClientTxId = "SALE_${rescueActiveBranchId}_${rescueDateSold}_${java.util.UUID.randomUUID().toString().take(8)}"
-
-                val sale = MedicationSale(
-                    productName = listing.productName,
-                    brand = "Rescued from ${listing.ownerDeviceModel}",
-                    genericName = listing.productName,
-                    category = "Rescue Marketplace",
-                    quantitySold = qtyToSell,
-                    dateSold = rescueDateSold,
-                    pharmacyNode = deviceModel,
-                    patientAge = patientAge,
-                    patientGender = patientGen,
-                    patientState = patientSt,
-                    patientLga = patientLgaName,
-                    patientCity = patientCityVal,
-                    salePrice = totalSaleRevenue,
-                    batchNumber = listing.batchNumber,
-                    clientTransactionId = rescueClientTxId,
-                    branchId = rescueActiveBranchId
-                )
-                val saleMap = mapOf(
-                    "productName" to listing.productName,
-                    "brand" to "Rescued from ${listing.ownerDeviceModel}",
-                    "genericName" to listing.productName,
-                    "category" to "Rescue Marketplace",
-                    "quantitySold" to qtyToSell,
-                    "dateSold" to rescueDateSold,
-                    "pharmacyNode" to deviceModel,
-                    "patientAge" to patientAge,
-                    "patientGender" to patientGen,
-                    "patientState" to patientSt,
-                    "patientLga" to patientLgaName,
-                    "patientCity" to patientCityVal,
-                    "salePrice" to totalSaleRevenue,
-                    "batchNumber" to listing.batchNumber,
-                    "clientTransactionId" to rescueClientTxId,
-                    "branchId" to rescueActiveBranchId,
-                    "originatingUserUid" to getCurrentUserUid()
-                )
-                val payloadJson = org.json.JSONObject(saleMap).toString()
-                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                    branchId = rescueActiveBranchId,
-                    entityType = "SALE",
-                    entityId = rescueClientTxId,
-                    operationType = "SALE_SYNC",
-                    payloadJson = payloadJson,
-                    clientTransactionId = rescueClientTxId,
-                    originatingUserUid = getCurrentUserUid()
-                )
-                repository.insertMedicationSaleAndOutbox(sale, outboxRecord)
-
+                        if (remote.isSuccess && remote.getOrNull() == true) {
+                            repository.pharmacyDao.getOutboxRecordByClientTxId(result.transferId)?.let { outbox ->
+                                repository.pharmacyDao.updateOutboxRecord(
+                                    outbox.copy(
+                                        status = "SYNCED",
+                                        lastAttemptAt = System.currentTimeMillis(),
+                                        errorMessage = null
+                                    )
+                                )
+                            }
+                            repository.insertRescueListing(
+                                listing.copy(status = "In custody")
+                            )
+                            onFinished(true, "Stock received into custody.")
+                        } else {
+                            onFinished(false, "Stock was received locally; remote handoff confirmation is pending.")
+                        }
+                    }
+                    is RescueHandoffCoordinator.Result.AlreadyReceived -> {
+                        val custody = result.custody
+                        val remote = repository.recordRescueHandoffAtomic(
+                            listingId = listing.firestoreId,
+                            transferId = custody.clientTransactionId,
+                            claimantUid = actorUid,
+                            claimantBranchId = branchId,
+                            sourceBranchId = custody.sourceBranchId,
+                            sourceInventoryItemId = listing.inventoryItemId,
+                            sourceBatchGlobalId = custody.inventoryBatchGlobalId,
+                            destinationBranchId = branchId,
+                            destinationInventoryItemId = custody.inventoryItemId,
+                            quantity = custody.quantityReceived
+                        )
+                        if (remote.isSuccess && remote.getOrNull() == true) {
+                            repository.pharmacyDao.getOutboxRecordByClientTxId(custody.clientTransactionId)?.let { outbox ->
+                                repository.pharmacyDao.updateOutboxRecord(
+                                    outbox.copy(
+                                        status = "SYNCED",
+                                        lastAttemptAt = System.currentTimeMillis(),
+                                        errorMessage = null
+                                    )
+                                )
+                            }
+                            repository.insertRescueListing(listing.copy(status = "In custody"))
+                            onFinished(true, "Stock is already in custody.")
+                        } else {
+                            onFinished(false, "Stock is in local custody; remote handoff confirmation is still pending.")
+                        }
+                    }
+                                    }
             } catch (e: Exception) {
-                e.printStackTrace()
+                onFinished(false, e.localizedMessage ?: "Could not receive Rescue stock.")
             }
         }
     }
 
-    suspend fun recordAdminAction(
-        admin: String,
-        action: String,
-        nodeId: String,
-        nodeModel: String,
-        reason: String
-    ): Result<AdminAuditLog> {
-        val log = AdminAuditLog(
-            adminName = admin,
-            actionPerformed = action,
-            timestamp = System.currentTimeMillis(),
-            affectedNodeId = nodeId,
-            affectedNodeModel = nodeModel,
-            reason = reason
-        )
-        return try {
-            repository.insertAdminAuditLog(log)
+    fun sellRescueCustody(custody: RescueCustody, qtyToSell: Int, customer: Customer?, onFinished: (Boolean, String) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
             try {
-                val map = mapOf(
-                    "adminName" to admin,
-                    "actionPerformed" to action,
-                    "timestamp" to log.timestamp,
-                    "affectedNodeId" to nodeId,
-                    "affectedNodeModel" to nodeModel,
-                    "reason" to reason
+                val branchId = getActiveBranchId()
+                val actorUid = getCurrentUserUid()
+                require(branchId.isNotBlank() && actorUid.isNotBlank()) { "Authenticated branch context is required" }
+                require(custody.recipientBranchId == branchId && custody.claimantUid == actorUid) { "Rescue custody does not belong to this user/branch" }
+                require(custody.status == "IN_CUSTODY" && qtyToSell > 0 && qtyToSell <= custody.quantityRemaining) { "Invalid Rescue custody sale" }
+                val item = repository.getInventoryItemById(custody.inventoryItemId) ?: throw IllegalStateException("Rescued inventory item is missing")
+                require(item.branchId == branchId) { "Rescued inventory branch mismatch" }
+                val batch = repository.getBatchByIdAndBranchDirect(custody.inventoryBatchId, branchId) ?: throw IllegalStateException("Rescued inventory batch is missing")
+                require(batch.globalId == custody.inventoryBatchGlobalId) { "Rescued batch identity mismatch" }
+                require(batch.stockQuantity >= qtyToSell && batch.expiryDate > System.currentTimeMillis()) { "Rescued stock is unavailable or expired" }
+                val now = System.currentTimeMillis()
+                val unitPrice = custody.rescueSaleUnitPrice
+                require(unitPrice > 0.0) { "Rescue custody has no valid agreed sale price" }
+                val revenue = unitPrice * qtyToSell
+                val txId = "RESCUE_SALE_"+branchId+"_"+now+"_"+UUID.randomUUID().toString().take(8)
+                val sale = MedicationSale(
+                    productName = custody.productName, brand = "Rescued stock", genericName = custody.productName,
+                    category = "Rescue Marketplace", quantitySold = qtyToSell, dateSold = now,
+                    pharmacyNode = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+                    patientAge = customer?.age ?: 0, patientGender = customer?.gender ?: "",
+                    patientState = customer?.state ?: "", patientLga = customer?.lga ?: "", patientCity = customer?.city ?: "",
+                    salePrice = revenue, batchNumber = custody.batchNumber, clientTransactionId = txId, branchId = branchId
                 )
-                repository.addRemoteDocument("admin_audit_logs", map)
+                val updatedQty = custody.quantityRemaining - qtyToSell
+                val updatedCustody = custody.copy(quantityRemaining = updatedQty, status = if (updatedQty == 0) "SOLD" else "IN_CUSTODY", updatedAt = now)
+                val updatedBatchQty = batch.stockQuantity - qtyToSell
+                val updatedBatch = batch.copy(stockQuantity = updatedBatchQty, status = if (updatedBatchQty == 0) com.example.data.BatchStatus.DEPLETED else batch.status, version = batch.version + 1L, updatedAt = now)
+                val activeTotal = repository.getBatchesForItemAndBranchDirect(item.id, branchId).filter { it.status == com.example.data.BatchStatus.ACTIVE && it.id != batch.id }.sumOf { it.stockQuantity } + updatedBatchQty
+                val updatedItem = item.copy(stockQuantity = activeTotal, totalSoldQuantity = item.totalSoldQuantity + qtyToSell, lastSoldDate = now, lastUpdated = now)
+                val outbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId, entityType = "SALE", entityId = txId, operationType = "SALE_SYNC",
+                    payloadJson = org.json.JSONObject(mapOf(
+                        "productName" to sale.productName,
+                        "quantitySold" to sale.quantitySold,
+                        "dateSold" to sale.dateSold,
+                        "salePrice" to sale.salePrice,
+                        "batchNumber" to sale.batchNumber,
+                        "clientTransactionId" to txId,
+                        "branchId" to branchId,
+                        "originatingUserUid" to actorUid,
+                        // Explicitly mark the sibling generic outbox as Rescue.
+                        // CloudSyncWorker must route this sale through the dedicated
+                        // atomic RESCUE_SALE transaction instead of generic upsert.
+                        "rescueSale" to true,
+                        "rescueSaleEventId" to txId,
+                        "rescueListingId" to custody.firestoreListingId
+                    )).toString(),
+                    clientTransactionId = txId, originatingUserUid = actorUid
+                )
+                val rescueConfirmationOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "RESCUE_SALE",
+                    entityId = custody.firestoreListingId,
+                    operationType = "RESCUE_SALE_CONFIRM",
+                    payloadJson = org.json.JSONObject(mapOf(
+                        "listingId" to custody.firestoreListingId,
+                        "saleTransactionId" to txId,
+                        "claimantUid" to actorUid,
+                        "claimantBranchId" to branchId,
+                        "quantity" to qtyToSell,
+                        // The atomic remote transaction consumes from the
+                        // current destination batch. These expectations therefore refer
+                        // to the pre-sale remote state, not the post-sale local snapshot.
+                        "expectedBatchVersion" to batch.version,
+                        "expectedBatchStock" to batch.stockQuantity
+                    )).toString(),
+                    clientTransactionId = "$txId:RESCUE",
+                    originatingUserUid = actorUid
+                )
+                repository.recordRescueCustodySaleTransaction(custody, updatedCustody, batch, updatedBatch, item, updatedItem, sale, outbox, rescueConfirmationOutbox)
+                // Do not pre-write the post-sale inventory to Firestore here.
+                // recordRescueSale is the authoritative atomic transaction and must
+                // consume the pre-sale remote batch exactly once while creating the
+                // Rescue event and canonical medication sale. Pre-writing updated
+                // stock would either race that transaction or cause a double decrement.
+                val remote = repository.recordRescueSale(
+                    custody.firestoreListingId, txId, actorUid, branchId, qtyToSell,
+                    batch.version, batch.stockQuantity
+                )
+                onFinished(
+                    true,
+                    if (remote.isSuccess && remote.getOrNull() == true)
+                        "Rescue sale recorded."
+                    else
+                        "Sale recorded locally; Rescue confirmation is pending."
+                )
             } catch (e: Exception) {
-                e.printStackTrace()
+                onFinished(false, e.localizedMessage ?: "Could not record Rescue sale.")
             }
-            Result.success(log)
-        } catch (e: Exception) {
-            Result.failure(e)
+        }
+    }
+
+    suspend fun getRescueSaleEventsForListing(listingId: String): Result<List<Map<String, Any>>> =
+        repository.getRemoteDocumentsWhereEquals("rescue_sale_events", "listingId", listingId)
+
+    suspend fun getRescueSettlementAllocation(saleEventId: String): Result<Map<String, Any>?> =
+        repository.getRemoteDocument("rescue_settlement_allocations", saleEventId)
+
+    fun settleRescueSale(
+        listingId: String,
+        saleEventId: String,
+        settlementId: String,
+        onFinished: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            try {
+                val sourceBranchId = getActiveBranchId()
+                val actorUid = getCurrentUserUid()
+                require(sourceBranchId.isNotBlank() && actorUid.isNotBlank()) { "Authenticated source branch context is required" }
+                require(listingId.isNotBlank() && saleEventId.isNotBlank() && settlementId.isNotBlank()) {
+                    "Complete Rescue settlement identity is required"
+                }
+
+                val outbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = sourceBranchId,
+                    entityType = "RESCUE_SETTLEMENT",
+                    entityId = settlementId,
+                    operationType = "RESCUE_SETTLEMENT_CONFIRM",
+                    payloadJson = org.json.JSONObject(mapOf(
+                        "settlementId" to settlementId,
+                        "listingId" to listingId,
+                        "saleEventId" to saleEventId,
+                        "actorUid" to actorUid,
+                        "sourceBranchId" to sourceBranchId
+                    )).toString(),
+                    clientTransactionId = settlementId,
+                    originatingUserUid = actorUid
+                )
+                repository.insertRescueAuthoritativeOutboxIfAbsent(outbox)
+
+                val remote = repository.recordRescueSettlementAtomic(
+                    settlementId = settlementId,
+                    listingId = listingId,
+                    saleEventId = saleEventId,
+                    actorUid = actorUid,
+                    sourceBranchId = sourceBranchId
+                )
+                if (remote.isSuccess && remote.getOrNull() == true) {
+                    repository.getRescueSettlementOutbox(settlementId)?.let { queued ->
+                        repository.updateOutboxRecord(
+                            queued.copy(
+                                status = "SYNCED",
+                                lastAttemptAt = System.currentTimeMillis(),
+                                errorMessage = null
+                            )
+                        )
+                    }
+                }
+                onFinished(
+                    remote.isSuccess && remote.getOrNull() == true,
+                    if (remote.isSuccess && remote.getOrNull() == true)
+                        "Rescue settlement committed."
+                    else
+                        "Settlement queued locally; remote confirmation is pending."
+                )
+            } catch (e: Exception) {
+                onFinished(false, e.localizedMessage ?: "Could not create Rescue settlement.")
+            }
         }
     }
 

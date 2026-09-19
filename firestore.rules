@@ -83,6 +83,47 @@ service cloud.firestore {
     }
 
 
+    function isRescueHandoffSourceUpdate(targetBranchId) {
+      return isApprovedStaff() &&
+        getBranchId() != null &&
+        existsAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)) &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.claimantUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationBranchId == getBranchId() &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.sourceBranchId == targetBranchId &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.transferId == request.resource.data.rescueHandoffTransferId &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.listingId == request.resource.data.rescueHandoffListingId &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.sourceBatchGlobalId == request.resource.data.rescueHandoffSourceBatchGlobalId;
+    }
+
+    function isRescueHandoffSourceBatchUpdate(targetBranchId) {
+      return isRescueHandoffSourceUpdate(targetBranchId) &&
+        resource.data.entityType == 'INVENTORY_BATCH' &&
+        request.resource.data.entityType == resource.data.entityType &&
+        resource.data.globalId == request.resource.data.rescueHandoffSourceBatchGlobalId &&
+        request.resource.data.globalId == resource.data.globalId &&
+        request.resource.data.inventoryItemId == getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.sourceInventoryItemId &&
+        request.resource.data.branchId == targetBranchId &&
+        request.resource.data.stockQuantity == resource.data.stockQuantity -
+          getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity;
+    }
+
+    function isRescueHandoffDestinationBatchMutation() {
+      return isApprovedStaff() &&
+        getBranchId() != null &&
+        request.resource.data.entityType == 'INVENTORY_BATCH' &&
+        request.resource.data.branchId == getBranchId() &&
+        request.resource.data.rescueHandoffTransferId != null &&
+        existsAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)) &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.claimantUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationBranchId == getBranchId() &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.transferId == request.resource.data.rescueHandoffTransferId &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationInventoryItemId == request.resource.data.inventoryItemId &&
+        getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.sourceBatchGlobalId == request.resource.data.globalId &&
+        request.resource.data.rescueHandoffListingId == getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.listingId &&
+        request.resource.data.stockQuantity == getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity &&
+        request.resource.data.status == 'ACTIVE';
+    }
+
     // ============================================================
     // 1. PHARMACIST PROFILES
     // ============================================================
@@ -508,10 +549,74 @@ service cloud.firestore {
     // 5. BRANCH-SPECIFIC REAL-TIME COLLECTIONS
     // ============================================================
 
+    function isRescueSaleInventoryMutation() {
+      return isAuth() &&
+        getBranchId() != null &&
+        request.resource.data.rescueSaleEventId != null &&
+        request.resource.data.rescueListingId != null &&
+        request.resource.data.branchId == getBranchId() &&
+        !exists(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.rescueSaleEventId)) &&
+        existsAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.rescueSaleEventId)) &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.rescueSaleEventId)).data.listingId == request.resource.data.rescueListingId &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.rescueSaleEventId)).data.branchId == request.resource.data.branchId &&
+        request.resource.data.stockQuantity == resource.data.stockQuantity -
+          getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.rescueSaleEventId)).data.quantity &&
+        (
+          request.resource.data.entityType != 'INVENTORY_BATCH' ||
+          request.resource.data.version == (resource.data.version + 1)
+        );
+    }
+
     match /branch_inventory/{docId} {
       allow read: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
-      allow create: if isAuth() && (isAdmin() || (getBranchId() != null && request.resource.data.branchId == getBranchId()));
-      allow update: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId() && request.resource.data.branchId == resource.data.branchId));
+      allow create: if isAuth() && (
+        isAdmin() ||
+        (
+          getBranchId() != null &&
+          request.resource.data.branchId == getBranchId() &&
+          (
+            !('rescueHandoffTransferId' in request.resource.data) ||
+            isRescueHandoffDestinationBatchMutation()
+          )
+        )
+      );
+      allow update: if isAuth() && (
+        isAdmin() ||
+        (
+          getBranchId() != null &&
+          resource.data.branchId == getBranchId() &&
+          request.resource.data.branchId == resource.data.branchId &&
+          (
+            (
+              !('rescueHandoffTransferId' in request.resource.data) &&
+              !('rescueSaleEventId' in request.resource.data)
+            ) ||
+            isRescueSaleInventoryMutation() ||
+            (
+              request.resource.data.entityType != 'INVENTORY_BATCH' &&
+              existsAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)) &&
+              getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.destinationBranchId == request.resource.data.branchId &&
+              request.resource.data.stockQuantity == resource.data.stockQuantity +
+                getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity
+            ) ||
+            (
+              request.resource.data.entityType == 'INVENTORY_BATCH' &&
+              isRescueHandoffDestinationBatchMutation()
+            )
+          )
+        ) ||
+        (
+          request.resource.data.branchId == resource.data.branchId &&
+          isRescueHandoffSourceUpdate(resource.data.branchId) &&
+          request.resource.data.entityType != 'INVENTORY_BATCH' &&
+          request.resource.data.stockQuantity == resource.data.stockQuantity -
+            getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.rescueHandoffTransferId)).data.quantity
+        ) ||
+        (
+          request.resource.data.branchId == resource.data.branchId &&
+          isRescueHandoffSourceBatchUpdate(resource.data.branchId)
+        )
+      );
       allow delete: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
     }
 
@@ -571,10 +676,28 @@ service cloud.firestore {
       allow create: if isAuth() &&
         getBranchId() != null &&
         request.resource.data.branchId == getBranchId() &&
-        request.resource.data.clientTransactionId == saleId;
-      // Non-admins cannot modify existing sales after creation (append-only ledger)
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+        request.resource.data.clientTransactionId == saleId &&
+        (
+          request.resource.data.rescueSale != true ||
+          (
+            request.resource.data.rescueSaleEventId == saleId &&
+            existsAfter(/databases/$(database)/documents/rescue_sale_events/$(saleId)) &&
+            getAfter(/databases/$(database)/documents/rescue_sale_events/$(saleId)).data.listingId == request.resource.data.rescueListingId &&
+            getAfter(/databases/$(database)/documents/rescue_sale_events/$(saleId)).data.claimantUid == request.resource.data.originatingUserUid &&
+            getAfter(/databases/$(database)/documents/rescue_sale_events/$(saleId)).data.branchId == request.resource.data.branchId &&
+            getAfter(/databases/$(database)/documents/rescue_sale_events/$(saleId)).data.quantity == request.resource.data.quantitySold &&
+            getAfter(/databases/$(database)/documents/rescue_sale_events/$(saleId)).data.saleRevenue == request.resource.data.salePrice &&
+            getAfter(/databases/$(database)/documents/rescue_sale_events/$(saleId)).data.listingId != null
+          )
+        );
+      // Rescue canonical sales are immutable: their identity/economics are
+      // referenced by immutable rescue_sale_events and settlement records.
+      // Even admins must not mutate/delete the canonical Rescue ledger after
+      // creation, otherwise an already-committed Rescue settlement could be
+      // made inconsistent with its source sale.
+      // Ordinary medication sales retain the existing admin correction path.
+      allow update: if isAdmin() && resource.data.rescueSale != true;
+      allow delete: if isAdmin() && resource.data.rescueSale != true;
     }
 
     // System Administrative Audit Logs
@@ -648,41 +771,335 @@ service cloud.firestore {
 
     // B2B Expiry Rescue Listings (Nationwide Marketplace)
     match /expiry_rescue_listings/{listingId} {
-      allow read: if isAuth();
-      allow create: if isAuth() && getBranchId() != null && request.resource.data.branchId == getBranchId();
-      allow update: if isAuth() && (
+      allow read: if isAuth() && isApprovedStaff();
+
+      // Publication: the authenticated pharmacist must own the listing and
+      // publish it into their currently authorized branch.
+      allow create: if isAuth() && isApprovedStaff() &&
+        getBranchId() != null &&
+        request.resource.data.branchId == getBranchId() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.status == 'Available' &&
+        request.resource.data.quantity > 0 &&
+        request.resource.data.sellingPrice > 0 &&
+        request.resource.data.commissionPercentage >= 0 &&
+        request.resource.data.commissionPercentage <= 100 &&
+        request.resource.data.rescueDurationDays > 0 &&
+        request.resource.data.expiryDate > request.time.seconds * 1000 &&
+        request.resource.data.listedAt <= request.time.toMillis();
+
+      allow update: if isAuth() && isApprovedStaff() && (
         isAdmin() ||
+
+        // Originating owner may retract an active listing, but cannot mutate
+        // commercial, ownership, branch or inventory identity fields.
         (
-          (
-            resource.data.ownerUid == request.auth.uid ||
-            (isManager() && getBranchId() != null && resource.data.branchId == getBranchId())
-          ) &&
-          request.resource.data.ownerUid == resource.data.ownerUid &&
-          request.resource.data.branchId == resource.data.branchId &&
-          (!('listedAt' in resource.data) || request.resource.data.listedAt == resource.data.listedAt) &&
-          (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt)
+          resource.data.ownerUid == request.auth.uid &&
+          resource.data.branchId == getBranchId() &&
+          resource.data.status == 'Available' &&
+          request.resource.data.status == 'Retracted' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'retractedAt'
+          ])
         ) ||
+
+        // A claimant may only record a sale against stock they previously
+        // accepted. Quantity can only decrease and settlement cannot be forged
+        // backwards.
+        (
+          resource.data.status == 'In custody' &&
+          resource.data.claimantUid == request.auth.uid &&
+          resource.data.claimantBranchId == getBranchId() &&
+          request.resource.data.branchId == resource.data.branchId &&
+          request.resource.data.ownerUid == resource.data.ownerUid &&
+          request.resource.data.quantity >= 0 &&
+          request.resource.data.quantity <= resource.data.quantity &&
+          request.resource.data.profitShareAmount >= resource.data.profitShareAmount &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'quantity', 'soldAt', 'profitShareAmount'
+          ]) &&
+          (
+            request.resource.data.status == 'In custody' ||
+            request.resource.data.status == 'Sold'
+          )
+        ) ||
+
+        // The claimant may complete the physical handoff. Commercial terms,
+        // ownership and quantity remain immutable at this boundary.
+        (
+          resource.data.status == 'Accepted' &&
+          request.resource.data.status == 'In custody' &&
+          resource.data.claimantUid == request.auth.uid &&
+          resource.data.claimantBranchId == getBranchId() &&
+          request.resource.data.branchId == resource.data.branchId &&
+          request.resource.data.ownerUid == resource.data.ownerUid &&
+          request.resource.data.claimantUid == resource.data.claimantUid &&
+          request.resource.data.claimantBranchId == resource.data.claimantBranchId &&
+          request.resource.data.quantity == resource.data.quantity &&
+          request.resource.data.inventoryBatchGlobalId == resource.data.inventoryBatchGlobalId &&
+          request.resource.data.handoffTransferId != null &&
+          request.resource.data.handoffTransferId != '' &&
+          request.resource.data.handoffSourceBranchId == resource.data.branchId &&
+          request.resource.data.handoffDestinationBranchId == resource.data.claimantBranchId &&
+          existsAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.handoffTransferId)) &&
+          getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.handoffTransferId)).data.transferId == request.resource.data.handoffTransferId &&
+          getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.handoffTransferId)).data.listingId == listingId &&
+          getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.handoffTransferId)).data.claimantUid == request.auth.uid &&
+          getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.handoffTransferId)).data.sourceBranchId == resource.data.branchId &&
+          getAfter(/databases/$(database)/documents/rescue_transfer_events/$(request.resource.data.handoffTransferId)).data.destinationBranchId == resource.data.claimantBranchId &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'handoffTransferId', 'handoffAt',
+            'handoffSourceBranchId', 'handoffDestinationBranchId'
+          ])
+        ) ||
+
+        // Listing owner may transition an Available listing to Expired only
+        // after the listing window or underlying batch expiry has actually elapsed.
+        // The transaction re-checks these conditions server-side, preventing an
+        // expiry sweep from racing a legitimate claim.
         (
           resource.data.status == 'Available' &&
-          request.resource.data.status in ['Claimed', 'Accepted'] &&
+          request.resource.data.status == 'Expired' &&
+          resource.data.ownerUid == request.auth.uid &&
+          resource.data.branchId == getBranchId() &&
+          request.resource.data.ownerUid == resource.data.ownerUid &&
+          request.resource.data.branchId == resource.data.branchId &&
+          request.resource.data.quantity == resource.data.quantity &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'expiredAt'
+          ]) &&
+          (
+            request.time.seconds * 1000 >= resource.data.expiryDate ||
+            (
+              resource.data.listedAt > 0 &&
+              resource.data.rescueDurationDays > 0 &&
+              request.time.toMillis() >= resource.data.listedAt + resource.data.rescueDurationDays * 86400000
+            )
+          )
+        ) ||
+
+        // A one-time atomic claim. The claimant identity is bound to the
+        // authenticated user and authorized branch; ownership is immutable.
+        (
+          resource.data.status == 'Available' &&
+          request.resource.data.status == 'Accepted' &&
+          request.resource.data.ownerUid != request.auth.uid &&
           request.resource.data.branchId == resource.data.branchId &&
           request.resource.data.ownerUid == resource.data.ownerUid &&
-          (isAdmin() || (
-            getBranchId() != null &&
-            (!('claimantUid' in request.resource.data) || request.resource.data.claimantUid == request.auth.uid) &&
-            (!('claimantBranchId' in request.resource.data) || request.resource.data.claimantBranchId == getBranchId())
-          )) &&
+          request.resource.data.claimantUid == request.auth.uid &&
+          request.resource.data.claimantBranchId == getBranchId() &&
+          request.resource.data.quantity == resource.data.quantity &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'status', 'acceptedByDeviceId', 'acceptedByDeviceModel', 'acceptedAt', 'soldAt', 'quantity', 'profitShareAmount', 'claimantUid', 'claimedAt', 'claimantBranchId'
+            'status',
+            'acceptedByDeviceId',
+            'acceptedByDeviceModel',
+            'acceptedAt',
+            'claimantUid',
+            'claimantBranchId',
+            'claimedAt'
           ])
         )
       );
-      allow delete: if isAuth() && (
+
+      allow delete: if isAuth() && isApprovedStaff() && (
         isAdmin() ||
-        (isManager() && getBranchId() != null && resource.data.branchId == getBranchId()) ||
-        (resource.data.ownerUid == request.auth.uid)
+        (
+          resource.data.ownerUid == request.auth.uid &&
+          resource.data.branchId == getBranchId() &&
+          resource.data.status == 'Available'
+        )
       );
     }
+
+    // Immutable rescue sale event ledger used for idempotency and auditability.
+    // Clients cannot modify or delete a recorded rescue sale.
+    match /rescue_sale_events/{saleEventId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (resource.data.claimantUid == request.auth.uid && resource.data.branchId == getBranchId()) ||
+        (
+          exists(/databases/$(database)/documents/expiry_rescue_listings/$(resource.data.listingId)) &&
+          get(/databases/$(database)/documents/expiry_rescue_listings/$(resource.data.listingId)).data.ownerUid == request.auth.uid &&
+          get(/databases/$(database)/documents/expiry_rescue_listings/$(resource.data.listingId)).data.branchId == getBranchId()
+        )
+      );
+      allow create: if isAuth() && isApprovedStaff() &&
+        getBranchId() != null &&
+        request.resource.data.claimantUid == request.auth.uid &&
+        request.resource.data.branchId == getBranchId() &&
+        request.resource.data.listingId != null &&
+        request.resource.data.quantity > 0 &&
+        request.resource.data.remainingQuantity >= 0 &&
+        request.resource.data.remainingQuantity <= request.resource.data.quantity &&
+        request.resource.data.saleRevenue > 0 &&
+        request.resource.data.rescuerShare >= 0 &&
+        existsAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)) &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.claimantUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.claimantBranchId == getBranchId() &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.ownerUid != request.auth.uid &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.status in ["In custody", "Sold"] &&
+        get(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.status == "In custody" &&
+        get(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.quantity >= request.resource.data.quantity &&
+        get(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.expiryDate > request.time &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.quantity == request.resource.data.remainingQuantity &&
+        request.resource.data.inventoryBatchGlobalId ==
+          getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.inventoryBatchGlobalId &&
+        request.resource.data.inventoryBatchGlobalId != null &&
+        request.resource.data.inventoryBatchGlobalId != '' &&
+        request.resource.data.saleRevenue ==
+          getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.sellingPrice * request.resource.data.quantity &&
+        request.resource.data.rescuerShare ==
+          request.resource.data.saleRevenue *
+          (getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.commissionPercentage / 100) &&
+        existsAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)) &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.clientTransactionId == saleEventId &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.rescueSale == true &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.rescueSaleEventId == saleEventId &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.rescueListingId == request.resource.data.listingId &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.branchId == request.resource.data.branchId &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.originatingUserUid == request.resource.data.claimantUid &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.quantitySold == request.resource.data.quantity &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.salePrice == request.resource.data.saleRevenue &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(saleEventId)).data.batchNumber ==
+          getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.batchNumber &&
+        request.resource.data.inventoryBatchGlobalId ==
+          getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.inventoryBatchGlobalId &&
+        request.resource.data.destinationInventoryItemId > 0 &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_' + request.resource.data.destinationInventoryItemId)).data.globalId ==
+          getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.inventoryItemGlobalId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_' + request.resource.data.destinationInventoryItemId)).data.rescueSaleEventId == saleEventId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_' + request.resource.data.destinationInventoryItemId)).data.rescueListingId == request.resource.data.listingId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_' + request.resource.data.destinationInventoryItemId)).data.stockQuantity ==
+          get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_' + request.resource.data.destinationInventoryItemId)).data.stockQuantity - request.resource.data.quantity &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_batch_' + request.resource.data.inventoryBatchGlobalId)).data.globalId == request.resource.data.inventoryBatchGlobalId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_batch_' + request.resource.data.inventoryBatchGlobalId)).data.inventoryItemId == request.resource.data.destinationInventoryItemId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_batch_' + request.resource.data.inventoryBatchGlobalId)).data.rescueSaleEventId == saleEventId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_batch_' + request.resource.data.inventoryBatchGlobalId)).data.rescueListingId == request.resource.data.listingId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_batch_' + request.resource.data.inventoryBatchGlobalId)).data.stockQuantity ==
+          get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.branchId + '_batch_' + request.resource.data.inventoryBatchGlobalId)).data.stockQuantity - request.resource.data.quantity;
+      allow update, delete: if false;
+    }
+
+
+    // Immutable Rescue settlement events. One settlement consumes exactly one
+    // immutable sale event; the sale event ID is also the allocation document ID,
+    // preventing the same sale from being settled twice.
+    match /rescue_settlement_events/{settlementId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (resource.data.sourceBranchId == getBranchId()) ||
+        (resource.data.ownerUid == request.auth.uid)
+      );
+      allow create: if isAuth() && isApprovedStaff() &&
+        getBranchId() != null &&
+        request.resource.data.settlementId == settlementId &&
+        request.resource.data.listingId != null &&
+        request.resource.data.saleEventId != null &&
+        request.resource.data.ownerUid != null &&
+        request.resource.data.sourceBranchId == getBranchId() &&
+        request.resource.data.actorUid == request.auth.uid &&
+        request.resource.data.status == 'COMMITTED' &&
+        request.resource.data.settlementAmount >= 0 &&
+        request.resource.data.rescuerShare >= 0 &&
+        request.resource.data.settlementAmount == request.resource.data.rescuerShare &&
+        existsAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)) &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.ownerUid == request.resource.data.ownerUid &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.branchId == request.resource.data.sourceBranchId &&
+        existsAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)) &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.listingId == request.resource.data.listingId &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.saleRevenue == request.resource.data.grossSaleRevenue &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.rescuerShare == request.resource.data.rescuerShare &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.quantity > 0 &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.remainingQuantity >= 0 &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.remainingQuantity <= getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.quantity &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.claimantUid != request.resource.data.ownerUid &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.claimantUid == getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.claimantUid &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.claimantUid != null &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.claimantBranchId != null &&
+        getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.branchId == getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.claimantBranchId &&
+        existsAfter(/databases/$(database)/documents/medication_sales/$(request.resource.data.saleEventId)) &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(request.resource.data.saleEventId)).data.clientTransactionId == request.resource.data.saleEventId &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(request.resource.data.saleEventId)).data.branchId == getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.branchId &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(request.resource.data.saleEventId)).data.quantitySold == getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.quantity &&
+        getAfter(/databases/$(database)/documents/medication_sales/$(request.resource.data.saleEventId)).data.salePrice == getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.saleEventId)).data.saleRevenue;
+      allow update, delete: if false;
+    }
+
+    // A sale-event keyed allocation is write-once. Because saleEventId is the
+    // document ID, Firestore rejects a second settlement allocation for it.
+    match /rescue_settlement_allocations/{saleEventId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        resource.data.ownerUid == request.auth.uid ||
+        resource.data.sourceBranchId == getBranchId()
+      );
+      allow create: if isAuth() && isApprovedStaff() &&
+        getBranchId() != null &&
+        request.resource.data.saleEventId == saleEventId &&
+        request.resource.data.settlementId != null &&
+        request.resource.data.listingId != null &&
+        request.resource.data.ownerUid != null &&
+        request.resource.data.sourceBranchId == getBranchId() &&
+        request.resource.data.amount >= 0 &&
+        existsAfter(/databases/$(database)/documents/rescue_settlement_events/$(request.resource.data.settlementId)) &&
+        getAfter(/databases/$(database)/documents/rescue_settlement_events/$(request.resource.data.settlementId)).data.saleEventId == saleEventId &&
+        getAfter(/databases/$(database)/documents/rescue_settlement_events/$(request.resource.data.settlementId)).data.listingId == request.resource.data.listingId &&
+        getAfter(/databases/$(database)/documents/rescue_settlement_events/$(request.resource.data.settlementId)).data.ownerUid == request.resource.data.ownerUid &&
+        getAfter(/databases/$(database)/documents/rescue_settlement_events/$(request.resource.data.settlementId)).data.sourceBranchId == request.resource.data.sourceBranchId &&
+        getAfter(/databases/$(database)/documents/rescue_settlement_events/$(request.resource.data.settlementId)).data.settlementAmount == request.resource.data.amount;
+      allow update, delete: if false;
+    }
+
+
+    // Immutable physical rescue handoff events. The claimant branch creates
+    // the event; the document ID is the client transfer ID for idempotency.
+    match /rescue_transfer_events/{transferId} {
+      allow read: if isAuth() && isApprovedStaff() && (
+        isAdmin() ||
+        (resource.data.claimantUid == request.auth.uid && resource.data.destinationBranchId == getBranchId()) ||
+        (resource.data.sourceBranchId == getBranchId())
+      );
+      allow create: if isAuth() && isApprovedStaff() &&
+        getBranchId() != null &&
+        request.resource.data.claimantUid == request.auth.uid &&
+        request.resource.data.destinationBranchId == getBranchId() &&
+        request.resource.data.transferId == transferId &&
+        request.resource.data.sourceBranchId != request.resource.data.destinationBranchId &&
+        request.resource.data.listingId != null &&
+        request.resource.data.sourceInventoryItemId > 0 &&
+        request.resource.data.destinationInventoryItemId > 0 &&
+        request.resource.data.sourceBatchGlobalId != null &&
+        request.resource.data.quantity > 0 &&
+        existsAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)) &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.status == 'In custody' &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.handoffTransferId == request.resource.data.transferId &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.handoffSourceBranchId == request.resource.data.sourceBranchId &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.handoffDestinationBranchId == request.resource.data.destinationBranchId &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.inventoryBatchGlobalId == request.resource.data.sourceBatchGlobalId &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.quantity == request.resource.data.quantity &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_' + request.resource.data.sourceInventoryItemId)).data.rescueHandoffTransferId == request.resource.data.transferId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.rescueHandoffTransferId == request.resource.data.transferId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_' + request.resource.data.destinationInventoryItemId)).data.rescueHandoffTransferId == request.resource.data.transferId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.rescueHandoffTransferId == request.resource.data.transferId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_' + request.resource.data.sourceInventoryItemId)).data.stockQuantity ==
+          get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_' + request.resource.data.sourceInventoryItemId)).data.stockQuantity - request.resource.data.quantity &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.stockQuantity ==
+          get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.stockQuantity - request.resource.data.quantity &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.status ==
+          (get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.stockQuantity - request.resource.data.quantity == 0 ? 'DEPLETED' : get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.status) &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_' + request.resource.data.destinationInventoryItemId)).data.stockQuantity ==
+          get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_' + request.resource.data.destinationInventoryItemId)).data.stockQuantity + request.resource.data.quantity &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.stockQuantity == request.resource.data.quantity &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.globalId == request.resource.data.sourceBatchGlobalId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.inventoryItemId == request.resource.data.destinationInventoryItemId &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.batchNumber ==
+          get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.batchNumber &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.expiryDate ==
+          get(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.expiryDate &&
+        getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.destinationBranchId + '_batch_' + request.resource.data.sourceBatchGlobalId)).data.status == 'ACTIVE';
+      allow update, delete: if false;
+    }
+
 
     // Consent Handshakes (NDPA Clinical Consent)
     match /consent_handshakes/{handshakeId} {

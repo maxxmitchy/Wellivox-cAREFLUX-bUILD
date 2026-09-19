@@ -37,6 +37,7 @@ on:
           - PATIENTS_CLINICAL
           - PHASE_27_19A
           - PHASE_27_21
+          - RESCUE_MARKETPLACE
           - PHASE_27_22
           - ALL
 
@@ -69,7 +70,7 @@ jobs:
         with:
           python-version: '3.x'
       - name: Validate Selector Harness
-        run: python -m unittest discover -s .github/scripts -p 'test_ci_change_aware_selector.py' -v
+        run: PYTHONPATH=.github/scripts python -m unittest discover -s .github/scripts -p 'test_ci_change_aware_selector.py' -v
       - name: Select Relevant Test Suites
         id: selector
         env:
@@ -205,7 +206,7 @@ jobs:
         with:
           python-version: '3.x'
       - name: Validate Selector Harness
-        run: python -m unittest discover -s .github/scripts -p 'test_ci_change_aware_selector.py' -v
+        run: python .github/scripts/test_ci_change_aware_selector.py
       - name: Validate Workflow Structure
         shell: python
         run: |
