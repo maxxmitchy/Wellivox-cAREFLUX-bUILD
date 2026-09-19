@@ -754,6 +754,12 @@ class CloudSyncWorker(
                                         uploadResult = repository.upsertRemoteDocument("branch_interventions", docId, payloadMap)
                                     }
                                 }
+                                "TRIAGE_ENCOUNTER" -> {
+                                    val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_triage_encounters", docId, payloadMap)
+                                    }
+                                }
                                 "TASK" -> {
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
                                     if (payloadMap.isNotEmpty()) {
