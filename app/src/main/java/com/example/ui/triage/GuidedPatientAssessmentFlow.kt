@@ -430,18 +430,18 @@ private fun PatientAndProtocolSelectionStep(
             .verticalScroll(rememberScrollState())
             .padding(start = 4.dp, top = 6.dp, end = 4.dp, bottom = 96.dp)
             .testTag("patient_protocol_selection_screen"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
         // ==========================================
         // SECTION 1: PATIENT IDENTIFICATION
         // ==========================================
         Card(
-            colors = CardDefaults.cardColors(containerColor = TealSurface),
-            border = BorderStroke(1.dp, SlateBorderLight),
-            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            border = null,
+            shape = RoundedCornerShape(6.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -615,7 +615,7 @@ private fun PatientAndProtocolSelectionStep(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Hearing, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -695,7 +695,7 @@ private fun PatientAndProtocolSelectionStep(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -787,15 +787,15 @@ private fun PatientAndProtocolSelectionStep(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 220.dp)
+                                .heightIn(max = 190.dp)
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             filteredProtocols.forEach { protocol ->
                                 val qCount = remember(protocol.questionsJson) { parseProtocolQuestions(protocol.questionsJson).size }
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = TealSurface),
-                                    border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.7f)),
+                                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                    border = null,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .carefluxTappable { onSelectProtocol(protocol) }
