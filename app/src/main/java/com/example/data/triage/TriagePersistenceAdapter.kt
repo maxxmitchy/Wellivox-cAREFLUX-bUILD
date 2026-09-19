@@ -166,15 +166,18 @@ class TriagePersistenceAdapter(
                 outboxRecord = encounterOutbox
             )
 
-            val intervention = ClinicalIntervention(
-                customerId = patientId,
+            val existingIntervention = repository.getClinicalInterventionByClientTxId(clientTxId)
+            if (existingIntervention == null) {
+                val intervention = ClinicalIntervention(
+                    clientTransactionId = clientTxId,
+                    customerId = patientId,
                 presentation = "Triage: $conditionName",
                 testResults = checkedSymptoms,
                 recommendation = "${recommendationSummary.ifBlank { "Disposition: ${encounter.disposition?.label ?: "Clinical Review"}. Standard care plan" }}. Follow-up in $followUpDays days.",
                 branchId = branchId,
-                originatingUserUid = userUid
-            )
-            val interventionPayload = mapOf(
+                    originatingUserUid = userUid
+                )
+                val interventionPayload = mapOf(
                 "customerId" to intervention.customerId,
                 "presentation" to intervention.presentation,
                 "testResults" to intervention.testResults,
@@ -183,7 +186,7 @@ class TriagePersistenceAdapter(
                 "branchId" to branchId,
                 "originatingUserUid" to userUid
             )
-            val interventionOutbox = SyncOutboxRecord(
+                val interventionOutbox = SyncOutboxRecord(
                 branchId = branchId,
                 entityType = "INTERVENTION",
                 entityId = "0",
@@ -191,7 +194,8 @@ class TriagePersistenceAdapter(
                 payloadJson = org.json.JSONObject(interventionPayload).toString(),
                 originatingUserUid = userUid
             )
-            repository.insertClinicalInterventionAndOutbox(intervention, interventionOutbox)
+                repository.insertClinicalInterventionAndOutbox(intervention, interventionOutbox)
+            }
 
             // The completion workflow currently carries a clinical recommendation summary,
             // not a verified medication selection. Do not create a CustomerMedication record
@@ -200,7 +204,9 @@ class TriagePersistenceAdapter(
 
             val followUpTime = System.currentTimeMillis() + (followUpDays * 24L * 60 * 60 * 1000)
             val sdf = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
-            val followUpAlert = CustomerAlert(
+            val existingAlert = repository.getCustomerAlertByClientTxId(clientTxId)
+            if (existingAlert == null) {
+                val followUpAlert = CustomerAlert(
                 branchId = branchId,
                 originatingUserUid = userUid,
                 clientTransactionId = clientTxId,
@@ -234,7 +240,8 @@ class TriagePersistenceAdapter(
                 originatingUserUid = userUid,
                 clientTransactionId = clientTxId
             )
-            repository.insertCustomerAlertAndOutbox(followUpAlert, alertOutbox)
+                repository.insertCustomerAlertAndOutbox(followUpAlert, alertOutbox)
+            }
 
             triggerSync()
             TriagePersistenceResult(
