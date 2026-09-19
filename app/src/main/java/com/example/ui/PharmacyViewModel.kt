@@ -7483,13 +7483,35 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             if (listing.firestoreId.isEmpty()) return@launch
             try {
-                // Remove local Room record immediately
-                repository.deleteRescueListingByFirestoreId(listing.firestoreId)
-
-                // Trigger remote deletion
-                repository.deleteRemoteDocument("expiry_rescue_listings", listing.firestoreId)
+                // Firestore is authoritative for marketplace publication state.
+                // Never delete the local listing first: if the remote mutation
+                // fails, doing so creates a false local retraction and can hide
+                // a listing that is still claimable by another pharmacy.
+                val remoteResult = repository.deleteRemoteDocument(
+                    "expiry_rescue_listings",
+                    listing.firestoreId
+                )
+                remoteResult.fold(
+                    onSuccess = {
+                        // Only remove the local projection after the authoritative
+                        // remote delete succeeds. A retry is safe if the worker/UI
+                        // is interrupted after the remote delete.
+                        repository.deleteRescueListingByFirestoreId(listing.firestoreId)
+                    },
+                    onFailure = { error ->
+                        android.util.Log.w(
+                            "PharmacyViewModel",
+                            "Rescue listing retraction rejected; local listing retained",
+                            error
+                        )
+                    }
+                )
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.w(
+                    "PharmacyViewModel",
+                    "Rescue listing retraction failed; local listing retained",
+                    e
+                )
             }
         }
     }
