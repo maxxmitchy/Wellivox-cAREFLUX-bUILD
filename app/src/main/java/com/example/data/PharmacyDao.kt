@@ -4839,6 +4839,9 @@ interface PharmacyDao {
     @Query("SELECT * FROM rescue_custody WHERE recipientBranchId = :branchId AND status = 'IN_CUSTODY' ORDER BY receivedAt DESC")
     fun observeActiveRescueCustody(branchId: String): Flow<List<RescueCustody>>
 
+    @Query("SELECT * FROM rescue_custody WHERE recipientBranchId = :branchId ORDER BY receivedAt DESC")
+    suspend fun getRescueCustodyForBranchDirect(branchId: String): List<RescueCustody>
+
     @Query("SELECT * FROM rescue_custody WHERE id = :id LIMIT 1")
     suspend fun getRescueCustodyById(id: Int): RescueCustody?
 
