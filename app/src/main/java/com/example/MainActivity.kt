@@ -711,13 +711,34 @@ fun PharmacyRootScreen(
                 }
                 if (isMarketplaceEnabled) {
                     androidx.compose.material3.NavigationDrawerItem(
-                        label = { Text("Expiry Rescue Marketplace", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                        label = {
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    "Rescue Marketplace",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "Recover near-expiry stock",
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        },
                         selected = activeTab == "rescue_marketplace",
                         onClick = {
                             activeTab = "rescue_marketplace"
                             scope.launch { drawerState.close() }
                         },
-                        icon = { Icon(Icons.Filled.Storefront, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        icon = {
+                            Icon(
+                                Icons.Filled.Storefront,
+                                contentDescription = "Rescue Marketplace",
+                                tint = if (activeTab == "rescue_marketplace") TealPrimary else LocalContentColor.current,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
                         modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                     )
                 }
