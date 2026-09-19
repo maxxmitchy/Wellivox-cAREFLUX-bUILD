@@ -21,7 +21,8 @@ data class TriageCompletion(
     val conditionName: String,
     val findingsSummary: String,
     val recommendationSummary: String,
-    val followUpDays: Int
+    val followUpDays: Int,
+    val persistenceResult: TriagePersistenceResult
 )
 
 object CompleteTriage {
@@ -39,7 +40,7 @@ object CompleteTriage {
         followUpDays: Int,
         pharmacistNotes: String,
         evaluation: TriageEvaluationResult,
-        resolveCustomer: suspend (String, String, String) -> Customer,
+        persistencePort: TriagePersistencePort,
         completedAt: Long = System.currentTimeMillis()
     ): TriageCompletion {
         require(disposition != null) { "A disposition is required to complete the encounter" }
@@ -47,7 +48,7 @@ object CompleteTriage {
         require(encounterStartedAt > 0L) { "Valid encounter start timestamp is required" }
 
         val customer = existingCustomer?.takeIf { it.id > 0 }
-            ?: resolveCustomer(
+            ?: persistencePort.resolveCustomer(
                 patientDisplayName.ifBlank { "Walk-in Patient" },
                 patientDisplayPhone,
                 condition.conditionName
@@ -108,13 +109,22 @@ object CompleteTriage {
         val recommendationSummary =
             "Disposition: ${disposition.label}. Plan: $carePlanText. Pharmacist Notes: $pharmacistNotes"
 
+        val persistenceResult = persistencePort.persist(
+            encounter = encounter,
+            conditionName = condition.conditionName,
+            checkedSymptoms = findingsSummary,
+            recommendedMed = recommendationSummary,
+            followUpDays = followUpDays.coerceAtLeast(0)
+        )
+
         return TriageCompletion(
             encounter = encounter,
             customer = customer,
             conditionName = condition.conditionName,
             findingsSummary = findingsSummary,
             recommendationSummary = recommendationSummary,
-            followUpDays = followUpDays.coerceAtLeast(0)
+            followUpDays = followUpDays.coerceAtLeast(0),
+            persistenceResult = persistenceResult
         )
     }
 }
