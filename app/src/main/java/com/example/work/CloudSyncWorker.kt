@@ -507,6 +507,7 @@ class CloudSyncWorker(
                                 "PURCHASE_ORDER_LINE" -> "branch_purchase_order_lines"
                                 "PURCHASE_RECEIPT" -> "branch_purchase_receipts"
                                 "APP_NOTIFICATION" -> "branch_app_notifications"
+                                "CUSTOMER_ALERT" -> "branch_customer_alerts"
                                 else -> null
                             }
                             if (inProgressRecord.entityType == "ROSTER_REMOVE_STAFF" || inProgressRecord.entityType == "ROSTER_STAFF_ACCESS") {
