@@ -1099,6 +1099,50 @@ class CloudSyncWorker(
                 }
 
                 // ==========================================
+                // 3.5 Triage Encounters Sync (Remote Ingestion)
+                // ==========================================
+                try {
+                    val remoteTriageDocs = repository.getRemoteDocumentsWhereEquals("branch_triage_encounters", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteTriageDocs) {
+                        val docBranchId = doc["branchId"] as? String ?: continue
+                        if (docBranchId != branchId) continue
+                        val encounterId = doc["encounterId"] as? String ?: continue
+                        if (encounterId.isBlank()) continue
+                        val patientId = (doc["patientId"] as? Number)?.toInt()
+                        val protocolId = (doc["protocolId"] as? Number)?.toInt() ?: continue
+                        val startedAt = (doc["startedAt"] as? Number)?.toLong() ?: continue
+                        val completedAt = (doc["completedAt"] as? Number)?.toLong()
+                        val clientTxId = doc["clientTransactionId"] as? String ?: ""
+                        val dispositionName = doc["disposition"] as? String
+                        val disposition = dispositionName?.let { runCatching { com.example.data.triage.TriageDisposition.valueOf(it) }.getOrNull() }
+                        val incoming = com.example.data.triage.TriageEncounter(
+                            encounterId = encounterId,
+                            patientId = patientId,
+                            branchId = docBranchId,
+                            pharmacistUid = doc["pharmacistUid"] as? String ?: "",
+                            protocolId = protocolId,
+                            protocolVersion = (doc["protocolVersion"] as? Number)?.toLong() ?: 1L,
+                            protocolLastModifiedTimestamp = (doc["protocolLastModifiedTimestamp"] as? Number)?.toLong() ?: 0L,
+                            startedAt = startedAt,
+                            completedAt = completedAt,
+                            disposition = disposition,
+                            redFlagTriggered = doc["redFlagTriggered"] as? Boolean ?: false,
+                            findingsJson = doc["findingsJson"] as? String ?: "",
+                            pharmacistNotes = doc["pharmacistNotes"] as? String ?: "",
+                            clientTransactionId = clientTxId,
+                            dateAdded = (doc["dateAdded"] as? Number)?.toLong() ?: syncTime,
+                            syncStatus = "SYNCED"
+                        )
+                        val local = dao.getTriageEncounterById(encounterId)
+                        if (local == null || incoming.completedAt.orZero() >= local.completedAt.orZero()) {
+                            dao.insertTriageEncounter(incoming)
+                        }
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w("CloudSyncWorker", "Triage encounter ingestion failed", e)
+                }
+
+                // ==========================================
                 // 4. Bi-directional Inventory (Products & Batches) Sync (Remote Ingestion)
                 // ==========================================
                 try {
