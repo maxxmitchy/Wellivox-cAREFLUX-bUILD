@@ -1870,26 +1870,70 @@ interface PharmacyDao {
             require(existing.entityId == record.entityId) {
                 "Rescue authoritative outbox entity identity was reused"
             }
-            if (record.entityType == "RESCUE_SETTLEMENT") {
+            if (record.entityType == "RESCUE_SETTLEMENT" || record.entityType == "RESCUE_HANDOFF" || record.entityType == "RESCUE_SALE") {
                 val existingPayload = org.json.JSONObject(existing.payloadJson)
                 val requestedPayload = org.json.JSONObject(record.payloadJson)
-                require(existingPayload.optString("settlementId") == record.clientTransactionId) {
-                    "Existing Rescue settlement outbox has invalid settlement identity"
-                }
-                require(requestedPayload.optString("settlementId") == record.clientTransactionId) {
-                    "Rescue settlement payload identity is invalid"
-                }
-                require(existingPayload.optString("listingId") == requestedPayload.optString("listingId")) {
-                    "Rescue settlement outbox listing identity was reused"
-                }
-                require(existingPayload.optString("saleEventId") == requestedPayload.optString("saleEventId")) {
-                    "Rescue settlement outbox sale event identity was reused"
-                }
-                require(existingPayload.optString("actorUid") == requestedPayload.optString("actorUid")) {
-                    "Rescue settlement outbox actor payload identity was reused"
-                }
-                require(existingPayload.optString("sourceBranchId") == requestedPayload.optString("sourceBranchId")) {
-                    "Rescue settlement outbox branch payload identity was reused"
+                when (record.entityType) {
+                    "RESCUE_SETTLEMENT" -> {
+                        require(existingPayload.optString("settlementId") == record.clientTransactionId) {
+                            "Existing Rescue settlement outbox has invalid settlement identity"
+                        }
+                        require(requestedPayload.optString("settlementId") == record.clientTransactionId) {
+                            "Rescue settlement payload identity is invalid"
+                        }
+                        require(existingPayload.optString("listingId") == requestedPayload.optString("listingId")) {
+                            "Rescue settlement outbox listing identity was reused"
+                        }
+                        require(existingPayload.optString("saleEventId") == requestedPayload.optString("saleEventId")) {
+                            "Rescue settlement outbox sale event identity was reused"
+                        }
+                        require(existingPayload.optString("actorUid") == requestedPayload.optString("actorUid")) {
+                            "Rescue settlement outbox actor payload identity was reused"
+                        }
+                        require(existingPayload.optString("sourceBranchId") == requestedPayload.optString("sourceBranchId")) {
+                            "Rescue settlement outbox branch payload identity was reused"
+                        }
+                    }
+                    "RESCUE_HANDOFF" -> {
+                        require(existingPayload.optString("transferId") == record.clientTransactionId) {
+                            "Existing Rescue handoff outbox has invalid transfer identity"
+                        }
+                        require(requestedPayload.optString("transferId") == record.clientTransactionId) {
+                            "Rescue handoff payload identity is invalid"
+                        }
+                        require(existingPayload.optString("listingId") == requestedPayload.optString("listingId")) {
+                            "Rescue handoff outbox listing identity was reused"
+                        }
+                        require(existingPayload.optString("claimantUid") == requestedPayload.optString("claimantUid")) {
+                            "Rescue handoff outbox actor payload identity was reused"
+                        }
+                        require(existingPayload.optString("claimantBranchId") == requestedPayload.optString("claimantBranchId")) {
+                            "Rescue handoff outbox branch payload identity was reused"
+                        }
+                        require(existingPayload.optString("sourceBranchId") == requestedPayload.optString("sourceBranchId")) {
+                            "Rescue handoff outbox source branch identity was reused"
+                        }
+                        require(existingPayload.optString("sourceBatchGlobalId") == requestedPayload.optString("sourceBatchGlobalId")) {
+                            "Rescue handoff outbox batch identity was reused"
+                        }
+                    }
+                    "RESCUE_SALE" -> {
+                        require(existingPayload.optString("saleTransactionId") == record.clientTransactionId.removeSuffix(":RESCUE")) {
+                            "Existing Rescue sale outbox has invalid sale identity"
+                        }
+                        require(requestedPayload.optString("saleTransactionId") == record.clientTransactionId.removeSuffix(":RESCUE")) {
+                            "Rescue sale payload identity is invalid"
+                        }
+                        require(existingPayload.optString("listingId") == requestedPayload.optString("listingId")) {
+                            "Rescue sale outbox listing identity was reused"
+                        }
+                        require(existingPayload.optString("claimantUid") == requestedPayload.optString("claimantUid")) {
+                            "Rescue sale outbox actor payload identity was reused"
+                        }
+                        require(existingPayload.optString("claimantBranchId") == requestedPayload.optString("claimantBranchId")) {
+                            "Rescue sale outbox branch payload identity was reused"
+                        }
+                    }
                 }
             }
             return false
