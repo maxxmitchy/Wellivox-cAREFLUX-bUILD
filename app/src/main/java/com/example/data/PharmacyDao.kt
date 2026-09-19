@@ -1833,6 +1833,64 @@ interface PharmacyDao {
     suspend fun getRescueSettlementOutbox(settlementId: String): com.example.data.sync.SyncOutboxRecord?
 
     /**
+     * Inserts an authoritative Rescue outbox only when the exact transaction identity
+     * does not already exist. The check and insert execute in one Room transaction,
+     * preventing concurrent UI retries from creating sibling authoritative outboxes.
+     */
+    @Transaction
+    suspend fun insertRescueAuthoritativeOutboxIfAbsent(
+        record: com.example.data.sync.SyncOutboxRecord
+    ): Boolean {
+        require(record.clientTransactionId.isNotBlank()) {
+            "Rescue authoritative outbox transaction identity is required"
+        }
+        require(record.branchId.isNotBlank() && record.originatingUserUid.isNotBlank()) {
+            "Rescue authoritative outbox actor and branch are required"
+        }
+        require(
+            (record.entityType == "RESCUE_SETTLEMENT" && record.operationType == "RESCUE_SETTLEMENT_CONFIRM") ||
+                (record.entityType == "RESCUE_HANDOFF" && record.operationType == "RESCUE_HANDOFF_CONFIRM") ||
+                (record.entityType == "RESCUE_SALE" && record.operationType == "RESCUE_SALE_CONFIRM")
+        ) {
+            "Unsupported Rescue authoritative outbox identity"
+        }
+
+        val existing = getAuthoritativeRescueOutbox(
+            clientTransactionId = record.clientTransactionId,
+            entityType = record.entityType,
+            operationType = record.operationType
+        )
+        if (existing != null) {
+            require(existing.branchId == record.branchId) {
+                "Rescue authoritative outbox branch identity was reused"
+            }
+            require(existing.originatingUserUid == record.originatingUserUid) {
+                "Rescue authoritative outbox actor identity was reused"
+            }
+            require(existing.entityId == record.entityId) {
+                "Rescue authoritative outbox entity identity was reused"
+            }
+            return false
+        }
+
+        return insertOutboxRecord(record) != -1L
+    }
+
+    @Query("""
+        SELECT * FROM sync_outbox
+        WHERE clientTransactionId = :clientTransactionId
+          AND entityType = :entityType
+          AND operationType = :operationType
+        ORDER BY createdAt ASC
+        LIMIT 1
+    """)
+    suspend fun getAuthoritativeRescueOutbox(
+        clientTransactionId: String,
+        entityType: String,
+        operationType: String
+    ): com.example.data.sync.SyncOutboxRecord?
+
+    /**
      * A successful RESCUE_HANDOFF transaction is authoritative for the physical
      * source/destination inventory mutations it contains. Acknowledging the
      * related inventory outboxes prevents a later retry from being treated as a
