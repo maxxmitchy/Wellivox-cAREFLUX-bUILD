@@ -1550,29 +1550,49 @@ private fun EncounterCompleteStep(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(horizontal = 8.dp, vertical = 10.dp)
             .verticalScroll(rememberScrollState())
             .testTag("encounter_complete_screen"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                text = "Assessment complete",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "The clinical encounter has been recorded. Review the handoff below before leaving the encounter.",
-                style = MaterialTheme.typography.bodySmall,
-                color = SlateTextMedium
-            )
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("triage_completion_header"),
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(12.dp),
+            tonalElevation = 1.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = "ASSESSMENT COMPLETE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TealPrimary,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
+                )
+                Text(
+                    text = "Clinical encounter recorded",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Review the handoff below before leaving the encounter.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SlateTextMedium
+                )
+            }
         }
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = TealSurface,
-            shape = RoundedCornerShape(10.dp)
+            shape = RoundedCornerShape(12.dp),
+            tonalElevation = 1.dp
         ) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -1695,16 +1715,25 @@ private fun TriageCompletionSection(
     title: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("triage_completion_section_$number"),
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(12.dp),
+        tonalElevation = 1.dp
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(number, style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(9.dp))
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(number, style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(9.dp))
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            }
+            content()
         }
-        content()
     }
 }
 
