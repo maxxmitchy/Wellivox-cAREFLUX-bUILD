@@ -302,7 +302,10 @@ class CloudSyncWorker(
                         "RESCUE_SALE_CONFIRM",
                         "RESCUE_SETTLEMENT_CONFIRM"
                     )
-                    if (isAuthoritativeRescueOutbox && !isSystemAdmin) {
+                    if (isAuthoritativeRescueOutbox) {
+                        // Rescue transaction actor identity is immutable. System Administrator
+                        // authority may cross branch boundaries, but it must never impersonate
+                        // the user who originated an authoritative Rescue mutation.
                         if (currentUserUid != record.originatingUserUid) {
                             dao.updateOutboxRecord(
                                 record.copy(
@@ -313,7 +316,7 @@ class CloudSyncWorker(
                             )
                             continue
                         }
-                        if (branchId.isNullOrBlank() || branchId != record.branchId) {
+                        if (!isSystemAdmin && (branchId.isNullOrBlank() || branchId != record.branchId)) {
                             dao.updateOutboxRecord(
                                 record.copy(
                                     status = "BLOCKED",
