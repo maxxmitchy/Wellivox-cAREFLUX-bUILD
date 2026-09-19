@@ -527,12 +527,20 @@ class CloudSyncWorker(
                                     // These are pre-sale expectations. The atomic
                                     // Rescue transaction consumes the remote batch exactly
                                     // once; it must not first be overwritten with post-sale stock.
-                                    val expectedBatchVersion = (payloadMap["expectedBatchVersion"] as? Number)?.toLong() ?: 0L
+                                    val expectedBatchVersion = (payloadMap["expectedBatchVersion"] as? Number)?.toLong() ?: -1L
                                     val expectedBatchStock = (payloadMap["expectedBatchStock"] as? Number)?.toInt() ?: -1
-                                    // The Rescue sale transaction owns the remote
-                                    // inventory mutation. Do not pre-upsert the post-sale
-                                    // payload: that would decrement the batch twice.
-                                    uploadResult = repository.recordRescueSale(
+                                    if (listingId.isBlank() || saleTransactionId.isBlank() || claimantUid.isBlank() ||
+                                        claimantBranchId.isBlank() || quantity <= 0 || expectedBatchVersion < 0L ||
+                                        expectedBatchStock < quantity
+                                    ) {
+                                        uploadResult = kotlin.Result.failure(
+                                            IllegalArgumentException("Malformed RESCUE_SALE payload: required identity, quantity, and pre-sale batch expectations are missing or invalid")
+                                        )
+                                    } else {
+                                        // The Rescue sale transaction owns the remote
+                                        // inventory mutation. Do not pre-upsert the post-sale
+                                        // payload: that would decrement the batch twice.
+                                        uploadResult = repository.recordRescueSale(
                                         listingId = listingId,
                                         saleTransactionId = saleTransactionId,
                                         claimantUid = claimantUid,
@@ -554,6 +562,7 @@ class CloudSyncWorker(
                                         },
                                         onFailure = { error -> kotlin.Result.failure(error) }
                                     )
+                                    }
                                 }
                                 "CUSTOMER" -> {
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
