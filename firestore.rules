@@ -1075,6 +1075,7 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.handoffTransferId == request.resource.data.transferId &&
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.handoffSourceBranchId == request.resource.data.sourceBranchId &&
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.handoffDestinationBranchId == request.resource.data.destinationBranchId &&
+        getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.claimantBranchId == request.resource.data.destinationBranchId &&
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.inventoryBatchGlobalId == request.resource.data.sourceBatchGlobalId &&
         getAfter(/databases/$(database)/documents/expiry_rescue_listings/$(request.resource.data.listingId)).data.quantity == request.resource.data.quantity &&
         getAfter(/databases/$(database)/documents/branch_inventory/$(request.resource.data.sourceBranchId + '_' + request.resource.data.sourceInventoryItemId)).data.rescueHandoffTransferId == request.resource.data.transferId &&
