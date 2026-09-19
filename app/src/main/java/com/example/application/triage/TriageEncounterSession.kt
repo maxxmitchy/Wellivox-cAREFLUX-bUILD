@@ -1,5 +1,7 @@
 package com.example.application.triage
 
+import com.example.data.TriageCondition
+import com.example.data.TriageQuestion
 import com.example.data.triage.TriageAnswer
 import com.example.data.triage.TriageDisposition
 import com.example.data.triage.TriageEvaluationResult
