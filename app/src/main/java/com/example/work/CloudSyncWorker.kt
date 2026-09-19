@@ -72,6 +72,59 @@ class CloudSyncWorker(
             val pinnedBranch = devicePrefs?.getString("device_owner_branch_id", null)?.takeIf { it.isNotBlank() }
 
             // ==========================================
+            // 0. Rescue Projection Reconciliation
+            // ==========================================
+            // A source-branch Rescue handoff projection may be BLOCKED on this
+            // terminal because the active user belongs to the destination branch.
+            // The atomic handoff confirmation is authoritative, so once its event
+            // exists remotely the local projection no longer needs to remain BLOCKED.
+            try {
+                if (currentUserUid != null) {
+                    val blockedRescueProjections = dao.getBlockedRescueHandoffInventoryOutboxes()
+                    for (record in blockedRescueProjections) {
+                        try {
+                            val payload = org.json.JSONObject(record.payloadJson)
+                            val transferId = payload.optString("rescueHandoffTransferId")
+                            val listingId = payload.optString("rescueHandoffListingId")
+                            val sourceBatchGlobalId = payload.optString("rescueHandoffSourceBatchGlobalId")
+                            if (transferId.isBlank() || listingId.isBlank() || sourceBatchGlobalId.isBlank()) continue
+
+                            val remoteEvent = repository.getRemoteDocument(
+                                "rescue_transfer_events",
+                                transferId
+                            ).getOrNull() ?: continue
+
+                            val remoteTransferId = (remoteEvent["transferId"] as? String).orEmpty()
+                            val remoteListingId = (remoteEvent["listingId"] as? String).orEmpty()
+                            val remoteBatchId = (remoteEvent["sourceBatchGlobalId"] as? String).orEmpty()
+
+                            if (
+                                remoteTransferId == transferId &&
+                                remoteListingId == listingId &&
+                                remoteBatchId == sourceBatchGlobalId
+                            ) {
+                                dao.updateOutboxRecord(
+                                    record.copy(
+                                        status = "SYNCED",
+                                        lastAttemptAt = System.currentTimeMillis(),
+                                        errorMessage = null
+                                    )
+                                )
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Rescue handoff projection reconciliation skipped for outbox " + record.id,
+                                e
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("CloudSyncWorker", "Rescue projection reconciliation failed", e)
+            }
+
+            // ==========================================
             // 0. Drain Durable Outbox
             // ==========================================
             try {
