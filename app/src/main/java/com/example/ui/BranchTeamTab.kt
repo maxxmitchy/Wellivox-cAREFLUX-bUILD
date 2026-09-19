@@ -782,6 +782,7 @@ fun BranchTeamTab(
         val uid = staff["uid"]?.toString() ?: staff["id"]?.toString() ?: ""
         val email = staff["email"]?.toString()
         val dispName = staff["displayName"]?.toString() ?: "Staff Member"
+        val isPendingJoinRequest = staff["requestStatus"]?.toString() == "PENDING"
         var selectedRoleState by remember { mutableStateOf(staff["role"]?.toString() ?: "Pharmacist") }
         var isApprovedState by remember { mutableStateOf(staff["isApproved"] as? Boolean ?: true) }
         var showConfirmDelete by remember { mutableStateOf(false) }
@@ -790,7 +791,7 @@ fun BranchTeamTab(
             onDismissRequest = { showRoleDialogForStaff = null },
             title = {
                 Text(
-                    text = "Configure Staff: $dispName",
+                    text = if (isPendingJoinRequest) "Approve Join Request: $dispName" else "Configure Staff: $dispName",
                     style = CarefluxTheme.typography.cardTitle,
                     fontWeight = FontWeight.Bold,
                     color = CarefluxTheme.colors.onSurface
@@ -801,7 +802,7 @@ fun BranchTeamTab(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text(
-                        text = if (staff["requestStatus"]?.toString() == "PENDING") "Review this branch enrollment request. Approving it grants the requester authoritative access to this branch." else "Fine-tune local workspace authorizations and functional permissions below:",
+                        text = if (isPendingJoinRequest) "Review this branch enrollment request. Approval grants the requester authoritative access to this branch and activates the terminal for this node." else "Fine-tune local workspace authorizations and functional permissions below:",
                         style = CarefluxTheme.typography.bodySecondary,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
@@ -933,13 +934,24 @@ fun BranchTeamTab(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.updateStaffRoleOrApproval(uid, selectedRoleState, isApprovedState, email)
+                        if (isPendingJoinRequest) {
+                            viewModel.approveBranchJoinRequest(uid, selectedRoleState, email) { _, msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            viewModel.updateStaffRoleOrApproval(uid, selectedRoleState, isApprovedState, email)
+                        }
                         showRoleDialogForStaff = null
                     },
                     shape = CarefluxTheme.shapes.button,
                     colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary)
                 ) {
-                    Text("Apply Parameters", color = Color.White, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (isPendingJoinRequest) "Approve Join Request" else "Apply Parameters",
+                        color = Color.White,
+                        style = CarefluxTheme.typography.bodySecondary,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             },
             dismissButton = {
