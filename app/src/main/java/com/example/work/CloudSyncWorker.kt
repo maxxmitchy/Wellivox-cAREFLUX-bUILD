@@ -303,6 +303,50 @@ class CloudSyncWorker(
                         "RESCUE_SETTLEMENT_CONFIRM"
                     )
                     if (isAuthoritativeRescueOutbox) {
+                        val payloadActor = try {
+                            org.json.JSONObject(record.payloadJson).optString(
+                                when (record.entityType) {
+                                    "RESCUE_HANDOFF" -> "claimantUid"
+                                    "RESCUE_SALE" -> "claimantUid"
+                                    "RESCUE_SETTLEMENT" -> "actorUid"
+                                    else -> ""
+                                }
+                            )
+                        } catch (_: Exception) {
+                            ""
+                        }
+                        val payloadBranch = try {
+                            org.json.JSONObject(record.payloadJson).optString(
+                                when (record.entityType) {
+                                    "RESCUE_HANDOFF" -> "claimantBranchId"
+                                    "RESCUE_SALE" -> "claimantBranchId"
+                                    "RESCUE_SETTLEMENT" -> "sourceBranchId"
+                                    else -> ""
+                                }
+                            )
+                        } catch (_: Exception) {
+                            ""
+                        }
+
+                        if (payloadActor.isBlank() || payloadActor != record.originatingUserUid) {
+                            dao.updateOutboxRecord(
+                                record.copy(
+                                    status = "BLOCKED",
+                                    errorMessage = "Rescue transaction payload actor does not match immutable outbox originator"
+                                )
+                            )
+                            continue
+                        }
+                        if (payloadBranch.isBlank() || payloadBranch != record.branchId) {
+                            dao.updateOutboxRecord(
+                                record.copy(
+                                    status = "BLOCKED",
+                                    errorMessage = "Rescue transaction payload branch does not match immutable outbox branch"
+                                )
+                            )
+                            continue
+                        }
+
                         // Rescue transaction actor identity is immutable. System Administrator
                         // authority may cross branch boundaries, but it must never impersonate
                         // the user who originated an authoritative Rescue mutation.
