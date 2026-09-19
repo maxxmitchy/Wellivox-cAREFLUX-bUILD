@@ -111,8 +111,26 @@ interface PharmacyDao {
         alert: CustomerAlert,
         outbox: com.example.data.sync.SyncOutboxRecord
     ): Long {
+        if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage missing")
+        }
+        val existing = alert.clientTransactionId
+            .takeIf { it.isNotBlank() }
+            ?.let { getCustomerAlertByClientTxId(it) }
+        if (existing != null) return existing.id
+
         val alertId = insertCustomerAlert(alert)
-        insertCustomerAlertOutbox(outbox.copy(entityId = alertId.toString()))
+        val payload = org.json.JSONObject(outbox.payloadJson)
+        payload.put("id", alertId)
+        payload.put("globalId", alert.globalId)
+        payload.put("clientTransactionId", alert.clientTransactionId)
+        insertCustomerAlertOutbox(
+            outbox.copy(
+                entityId = alertId.toString(),
+                clientTransactionId = alert.clientTransactionId,
+                payloadJson = payload.toString()
+            )
+        )
         return alertId
     }
 
@@ -1511,12 +1529,20 @@ interface PharmacyDao {
     @Transaction
     suspend fun insertClinicalInterventionAndOutbox(intervention: ClinicalIntervention, outbox: com.example.data.sync.SyncOutboxRecord): Long {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
+        val existing = intervention.clientTransactionId
+            .takeIf { it.isNotBlank() }
+            ?.let { getClinicalInterventionByClientTxId(it) }
+        if (existing != null) return existing.id
+
         val jsonObj = org.json.JSONObject(outbox.payloadJson)
         val id = insertClinicalIntervention(intervention)
         jsonObj.put("id", id)
+        jsonObj.put("globalId", intervention.globalId)
+        jsonObj.put("clientTransactionId", intervention.clientTransactionId)
         val updatedOutbox = outbox.copy(
             entityId = if (outbox.entityId.isBlank() || outbox.entityId == "0") id.toString() else outbox.entityId,
-            payloadJson = jsonObj.toString()
+            payloadJson = jsonObj.toString(),
+            clientTransactionId = intervention.clientTransactionId
         )
         insertOutboxRecord(updatedOutbox)
         return id
