@@ -1537,16 +1537,16 @@ fun PharmacyRootScreen(
         }
 
         // --- Dynamic Content Zone ---
+        //
+        // The bottom navigation is laid out as a sibling below this weighted
+        // content area rather than overlaid on top of it. CarefluxBottomBar
+        // owns the system navigation-bar inset, so the content receives the
+        // full usable viewport without relying on a hard-coded bottom offset.
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = 60.dp)
-            ) {
                 when (activeTab) {
                     "home" -> PharmacyHomeScreen(
                         viewModel = viewModel,
@@ -1724,25 +1724,24 @@ fun PharmacyRootScreen(
                     "rescue_marketplace" -> com.example.ui.RescueMarketplaceScreen(viewModel = viewModel)
                 }
             }
-
-            // --- Bottom Navigation Bar Overlay ---
-            Box(
-                modifier = Modifier.align(Alignment.BottomCenter)
-            ) {
-                CarefluxBottomBar(
-                    activeTab = activeTab,
-                    onTabSelected = { tab ->
-                        if (tab == "more") {
-                            scope.launch { drawerState.open() }
-                        } else {
-                            activeTab = tab
-                        }
-                    },
-                    cartItemCount = cartItems.sumOf { it.quantity },
-                    pendingTasksCount = operationTasks.count { !it.isCompleted }
-                )
-            }
         }
+
+        // --- Bottom Navigation ---
+        //
+        // Keep the bar in normal layout flow so its 64dp content height plus
+        // navigationBarsPadding() is fully reserved by the parent Column.
+        CarefluxBottomBar(
+            activeTab = activeTab,
+            onTabSelected = { tab ->
+                if (tab == "more") {
+                    scope.launch { drawerState.open() }
+                } else {
+                    activeTab = tab
+                }
+            },
+            cartItemCount = cartItems.sumOf { it.quantity },
+            pendingTasksCount = operationTasks.count { !it.isCompleted }
+        )
     }
     } // End of ModalNavigationDrawer
 
