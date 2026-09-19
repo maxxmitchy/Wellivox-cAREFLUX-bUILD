@@ -99,7 +99,7 @@ class TriagePersistenceAdapter(
         encounter: com.example.data.triage.TriageEncounter,
         conditionName: String,
         checkedSymptoms: String,
-        recommendedMed: String,
+        recommendationSummary: String,
         followUpDays: Int
     ): TriagePersistenceResult {
         return try {
@@ -164,7 +164,7 @@ class TriagePersistenceAdapter(
                 customerId = patientId,
                 presentation = "Triage: $conditionName",
                 testResults = checkedSymptoms,
-                recommendation = "Disposition: ${encounter.disposition?.label ?: "Clinical Review"}. Recommended Care: ${recommendedMed.ifBlank { "Standard care plan" }}. Follow-up in $followUpDays days.",
+                recommendation = "Disposition: ${encounter.disposition?.label ?: "Clinical Review"}. Recommended Care: ${recommendationSummary.ifBlank { "Standard care plan" }}. Follow-up in $followUpDays days.",
                 branchId = branchId,
                 originatingUserUid = userUid
             )
@@ -187,45 +187,18 @@ class TriagePersistenceAdapter(
             )
             repository.insertClinicalInterventionAndOutbox(intervention, interventionOutbox)
 
-            if (recommendedMed.isNotBlank()) {
-                val nextRefill = System.currentTimeMillis() + (followUpDays * 24L * 60 * 60 * 1000)
-                val medication = CustomerMedication(
-                    customerId = patientId,
-                    inventoryItemId = 0,
-                    medicationName = recommendedMed,
-                    customDosage = "As directed by pharmacist",
-                    cost = 0.0,
-                    cycleDays = followUpDays,
-                    nextRefillDate = nextRefill,
-                    branchId = branchId,
-                    originatingUserUid = userUid
-                )
-                val medicationPayload = mapOf(
-                    "customerId" to medication.customerId,
-                    "inventoryItemId" to medication.inventoryItemId,
-                    "medicationName" to medication.medicationName,
-                    "customDosage" to medication.customDosage,
-                    "cost" to medication.cost,
-                    "cycleDays" to medication.cycleDays,
-                    "nextRefillDate" to medication.nextRefillDate,
-                    "branchId" to branchId,
-                    "originatingUserUid" to userUid
-                )
-                val medicationOutbox = SyncOutboxRecord(
-                    branchId = branchId,
-                    entityType = "CUSTOMER_MEDICATION",
-                    entityId = "0",
-                    operationType = "UPSERT",
-                    payloadJson = org.json.JSONObject(medicationPayload).toString(),
-                    originatingUserUid = userUid
-                )
-                repository.insertCustomerMedicationAndOutbox(medication, medicationOutbox)
-            }
+            // The completion workflow currently carries a clinical recommendation summary,
+            // not a verified medication selection. Do not create a CustomerMedication record
+            // from free-text clinical guidance; medication persistence belongs behind an
+            // explicit medication-selection workflow with an inventory item and dosage.
 
             val followUpTime = System.currentTimeMillis() + (followUpDays * 24L * 60 * 60 * 1000)
             val sdf = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
             repository.insertCustomerAlert(
                 CustomerAlert(
+                    branchId = branchId,
+                    originatingUserUid = userUid,
+                    clientTransactionId = clientTxId,
                     customerName = customer.name,
                     phoneNumber = customer.phoneNumber,
                     medicationName = "Clinical Triage Follow-up ($conditionName)",
