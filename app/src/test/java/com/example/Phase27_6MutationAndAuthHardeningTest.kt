@@ -15,6 +15,9 @@ import com.example.data.sync.SyncOutboxRecord
 import com.example.ui.PharmacyViewModel
 import com.example.work.CloudSyncWorker
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -440,6 +443,35 @@ class Phase27_6MutationAndAuthHardeningTest {
         val processed = dao.getOutboxRecordsForBranch("BRANCH_TEST").first().first { it.id == 110 }
         assertEquals("BLOCKED", processed.status)
         assertTrue(processed.errorMessage?.contains("payload actor") == true)
+    }
+
+    @Test
+    fun testConcurrentAuthoritativeRescueOutboxInsertionCreatesSingleRecord() = runBlocking {
+        val dao = db.pharmacyDao()
+        val records = coroutineScope {
+            (1..8).map {
+                async {
+                    dao.insertRescueAuthoritativeOutboxIfAbsent(
+                        SyncOutboxRecord(
+                            branchId = "BRANCH_TEST",
+                            entityType = "RESCUE_SETTLEMENT",
+                            entityId = "SETTLEMENT_CONCURRENT",
+                            operationType = "RESCUE_SETTLEMENT_CONFIRM",
+                            payloadJson = """{"settlementId":"SETTLEMENT_CONCURRENT","listingId":"LISTING_CONCURRENT","saleEventId":"SALE_CONCURRENT","actorUid":"USER_TEST","sourceBranchId":"BRANCH_TEST"}""",
+                            clientTransactionId = "SETTLEMENT_CONCURRENT",
+                            originatingUserUid = "USER_TEST"
+                        )
+                    )
+                }
+            }.awaitAll()
+        }
+
+        assertEquals(1, records.count { it })
+        assertEquals(
+            1,
+            dao.getOutboxRecordsForBranch("BRANCH_TEST").first()
+                .count { it.clientTransactionId == "SETTLEMENT_CONCURRENT" }
+        )
     }
 
     @Test
