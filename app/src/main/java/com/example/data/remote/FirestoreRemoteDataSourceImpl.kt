@@ -1459,7 +1459,9 @@ class FirestoreRemoteDataSourceImpl(
         staffEmail: String?,
         newRole: String,
         isApproved: Boolean
-    ): Result<Unit> = updateStaffCredentials(staffUid, staffEmail, newRole, isApproved, null)
+    ): Result<Unit> {
+        return updateStaffCredentials(staffUid, staffEmail, newRole, isApproved, null)
+    }
 
     override suspend fun updateStaffCredentials(
         staffUid: String,
@@ -1472,35 +1474,77 @@ class FirestoreRemoteDataSourceImpl(
         if (newRole !in validRoles) {
             return Result.failure(IllegalArgumentException("Invalid staff role: $newRole"))
         }
+        if (staffUid.isBlank()) {
+            return Result.failure(IllegalArgumentException("Staff identity required."))
+        }
+
         return try {
-            val updates = mapOf(
-                "role" to newRole,
-                "isApproved" to isApproved
-            )
-            if (!branchId.isNullOrBlank() && staffUid.isNotBlank()) {
-                firestore.collection("registered_pharmacists").document(staffUid)
-                    .collection("branch_access").document(branchId)
-                    .set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
-            }
-            if (staffUid.isNotBlank()) {
-                val userDoc = firestore.collection("registered_pharmacists").document(staffUid).get().await()
-                val currentBranch = (userDoc.data?.get("activeBranchId") as? String)
-                    ?: (userDoc.data?.get("branchId") as? String)
-                if (branchId.isNullOrBlank() || currentBranch == branchId) {
-                    firestore.collection("registered_pharmacists").document(staffUid)
-                        .set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
+            val userRef = firestore.collection("registered_pharmacists").document(staffUid)
+            val userDoc = userRef.get().await()
+            val currentData = userDoc.data ?: emptyMap<String, Any>()
+            val currentBranch = (currentData["activeBranchId"] as? String)
+                ?: (currentData["branchId"] as? String)
+
+            if (!branchId.isNullOrBlank()) {
+                val accessRef = userRef.collection("branch_access").document(branchId)
+                accessRef.set(
+                    mapOf(
+                        "role" to newRole,
+                        "isApproved" to isApproved,
+                        "requestStatus" to if (isApproved) "APPROVED" else "PENDING",
+                        "grantedBy" to if (isApproved) (auth.currentUser?.uid ?: "") else null,
+                        "approvedAt" to if (isApproved) System.currentTimeMillis() else null
+                    ),
+                    com.google.firebase.firestore.SetOptions.merge()
+                ).await()
+
+                // A pending requester has no authoritative branch membership yet.
+                // Approval establishes it atomically at the profile level after the
+                // branch_access authorization mutation has succeeded.
+                if (isApproved && currentBranch.isNullOrBlank()) {
+                    val branchDoc = firestore.collection("branches").document(branchId).get().await()
+                    val branchName = branchDoc.getString("name").orEmpty()
+                    userRef.set(
+                        mapOf(
+                            "uid" to staffUid,
+                            "email" to (currentData["email"] ?: staffEmail.orEmpty()),
+                            "displayName" to (currentData["displayName"] ?: staffEmail?.substringBefore("@").orEmpty()),
+                            "phoneNumber" to (currentData["phoneNumber"] ?: ""),
+                            "branchId" to branchId,
+                            "branchName" to branchName,
+                            "activeBranchId" to branchId,
+                            "activeBranchName" to branchName,
+                            "role" to newRole,
+                            "isApproved" to true,
+                            "lastLoginAt" to System.currentTimeMillis()
+                        ),
+                        com.google.firebase.firestore.SetOptions.merge()
+                    ).await()
+                } else if (currentBranch == branchId || branchId.isBlank()) {
+                    userRef.set(
+                        mapOf(
+                            "role" to newRole,
+                            "isApproved" to isApproved
+                        ),
+                        com.google.firebase.firestore.SetOptions.merge()
+                    ).await()
                 }
-                if (!branchId.isNullOrBlank()) {
-                    firestore.collection("registered_pharmacists").document(staffUid)
-                        .collection("branch_access").document(branchId)
-                        .set(updates, com.google.firebase.firestore.SetOptions.merge()).await()
-                }
+            } else {
+                userRef.set(
+                    mapOf(
+                        "role" to newRole,
+                        "isApproved" to isApproved
+                    ),
+                    com.google.firebase.firestore.SetOptions.merge()
+                ).await()
             }
+
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
+
 
     override suspend fun joinBranch(
         uid: String,
