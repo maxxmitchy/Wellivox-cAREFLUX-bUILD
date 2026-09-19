@@ -1468,7 +1468,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     }
 
                     // Step 2: Insert or update newly fetched/updated documents
+                    // Expiry is a lifecycle transition, not a client-side filter.
+                    // Ask the listing owner to atomically mark due Available listings as
+                    // Expired; claimRescueListing independently enforces the same deadline.
                     for (itemMap in list) {
+                        val remoteId = itemMap["firestoreId"] as? String ?: itemMap["id"] as? String ?: continue
+                        val status = itemMap["status"] as? String ?: "Available"
+                        val ownerUid = itemMap["ownerUid"] as? String ?: ""
+                        val ownerBranchId = itemMap["branchId"] as? String ?: ""
+                        if (status == "Available" && ownerUid == getCurrentUserUid() && ownerBranchId == getActiveBranchId()) {
+                            repository.expireRescueListingIfDue(remoteId, ownerUid, ownerBranchId)
+                        }
                         val remoteId = itemMap["firestoreId"] as? String ?: itemMap["id"] as? String ?: continue
                         val name = itemMap["productName"] as? String ?: ""
                         val batch = itemMap["batchNumber"] as? String ?: ""
