@@ -166,6 +166,12 @@ class OperationsWorkspaceFoundationTest {
         // 3. Sub-tabs container exists
         composeTestRule.onNodeWithTag("operations_sub_tabs").assertExists()
 
+        // Workspace content must reach the workspace edges; only vertical inset remains.
+        val workspaceBounds = composeTestRule.onNodeWithTag("operations_workspace").fetchSemanticsNode().boundsInRoot
+        val contentBounds = composeTestRule.onNodeWithTag("operations_workspace_content").fetchSemanticsNode().boundsInRoot
+        assertEquals(0f, contentBounds.left, 0.5f)
+        assertEquals(workspaceBounds.width, contentBounds.width, 0.5f)
+
         // 4. Default sub-tab is Overview
         composeTestRule.onNodeWithTag("operations_overview_view").assertExists()
     }
