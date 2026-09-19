@@ -997,7 +997,10 @@ class FirestoreRemoteDataSourceImpl(
                                 medicationSaleSnapshot.getString("originatingUserUid") == claimantUid &&
                                 medicationSaleSnapshot.getLong("quantitySold") == quantity.toLong() &&
                                 medicationSaleSnapshot.getDouble("salePrice") == saleRevenue &&
-                                medicationSaleSnapshot.getString("batchNumber") == listingSnapshot.getString("batchNumber")
+                                medicationSaleSnapshot.getString("batchNumber") == listingSnapshot.getString("batchNumber") &&
+                                medicationSaleSnapshot.getString("rescueListingId") == listingId &&
+                                medicationSaleSnapshot.getString("rescueSaleEventId") == saleTransactionId &&
+                                medicationSaleSnapshot.getBoolean("rescueSale") == true
                         if (!ledgerMatches) return@runTransaction false
                     }
 
