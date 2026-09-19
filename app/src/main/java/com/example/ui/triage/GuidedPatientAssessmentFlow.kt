@@ -1582,104 +1582,68 @@ private fun EncounterCompleteStep(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .background(TealPrimary.copy(alpha = 0.15f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Filled.Verified,
-                contentDescription = null,
-                tint = TealPrimary,
-                modifier = Modifier.size(48.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = "Assessment complete",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "The clinical encounter has been recorded. Review the handoff below before leaving the encounter.",
+                style = MaterialTheme.typography.bodySmall,
+                color = SlateTextMedium
             )
         }
 
-        Text(
-            text = "Triage Encounter Completed",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = TealPrimary
-        )
-
-        Text(
-            text = "Clinical assessment and triage encounter saved locally and queued for branch synchronization.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = SlateTextMedium,
-            textAlign = TextAlign.Center
-        )
-
-        // Summary Card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = TealSurface),
-            border = BorderStroke(1.dp, SlateBorderLight),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = TealSurface,
+            shape = RoundedCornerShape(10.dp)
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.size(40.dp).background(TealPrimary.copy(alpha = 0.12f), CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("Encounter ID:", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
-                    Text(encounter?.encounterId ?: "enc-completed", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Filled.CheckCircle, contentDescription = "Completed", tint = TealPrimary)
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Patient:", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
-                    Text(patientName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Protocol:", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
-                    Text("${protocol.conditionName} (v${encounter?.protocolVersion ?: protocol.version})", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Pharmacist Disposition:", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(patientName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                     Text(
-                        disposition?.label ?: "Completed",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = TealPrimary
+                        protocol.conditionName + " • " + (disposition?.label ?: "Completed"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SlateTextMedium
                     )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Red Flags Triggered:", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
-                    Text(
-                        if (encounter?.redFlagTriggered == true) "YES (Urgent)" else "NO",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (encounter?.redFlagTriggered == true) WarningRed else OKGreenText
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Follow-Up Scheduled:", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
-                    Text("$followUpDays Days", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Sync Status:", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
-                    Text("Saved Locally / Outbox Queued", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = TealPrimary)
                 }
             }
+        }
+
+        TriageCompletionSection("01", "Clinical outcome") {
+            TriageCompletionRow("Disposition", disposition?.label ?: "Completed", emphasized = true)
+            TriageCompletionRow(
+                "Safety",
+                if (encounter?.redFlagTriggered == true) "Red flag identified" else "No red flag identified",
+                warning = encounter?.redFlagTriggered == true
+            )
+            TriageCompletionRow("Follow-up", followUpDays.toString() + " days")
+        }
+
+        TriageCompletionSection("02", "Care plan") {
+            if (carePlan.isBlank()) {
+                Text("No care plan text was recorded.", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
+            } else {
+                Text(carePlan, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+
+        TriageCompletionSection("03", "Record & sync") {
+            TriageCompletionRow("Encounter", encounter?.encounterId ?: "Saved")
+            TriageCompletionRow(
+                "Protocol",
+                protocol.conditionName + " • v" + (encounter?.protocolVersion ?: protocol.version)
+            )
+            TriageCompletionRow("Sync", "Saved locally • queued for branch synchronization")
         }
 
         // WhatsApp Share Button
