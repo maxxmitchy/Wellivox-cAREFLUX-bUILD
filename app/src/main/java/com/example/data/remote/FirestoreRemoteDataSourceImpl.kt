@@ -728,7 +728,9 @@ class FirestoreRemoteDataSourceImpl(
         saleTransactionId: String,
         claimantUid: String,
         claimantBranchId: String,
-        quantity: Int
+        quantity: Int,
+        expectedBatchVersion: Long,
+        expectedBatchStock: Int
     ): Result<Boolean> {
         if (listingId.isBlank() || saleTransactionId.isBlank() ||
             claimantUid.isBlank() || claimantBranchId.isBlank() || quantity <= 0
@@ -905,7 +907,9 @@ class FirestoreRemoteDataSourceImpl(
                     destinationBatchSnapshot.getString("rescueHandoffTransferId") != handoffTransferId ||
                     destinationBatchSnapshot.getString("rescueHandoffListingId") != listingId ||
                     destinationBatchSnapshot.getLong("expiryDate") != expiryDate ||
-                    (destinationBatchSnapshot.getLong("stockQuantity") ?: 0L) < quantity.toLong()
+                    (destinationBatchSnapshot.getLong("stockQuantity") ?: 0L) < quantity.toLong() ||
+                    (expectedBatchVersion > 0L && (destinationBatchSnapshot.getLong("version") ?: 0L) != expectedBatchVersion) ||
+                    (expectedBatchStock >= 0 && (destinationBatchSnapshot.getLong("stockQuantity") ?: 0L) != expectedBatchStock.toLong())
                 ) {
                     false
                 } else {
