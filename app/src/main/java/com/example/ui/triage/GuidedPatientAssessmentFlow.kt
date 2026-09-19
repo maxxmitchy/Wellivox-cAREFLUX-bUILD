@@ -371,20 +371,22 @@ private fun PatientAndProtocolSelectionStep(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 4.dp, top = 6.dp, end = 4.dp, bottom = 96.dp)
+            .padding(horizontal = 8.dp, vertical = 8.dp)
             .testTag("patient_protocol_selection_screen"),
-        verticalArrangement = Arrangement.spacedBy(11.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // ==========================================
         // SECTION 1: PATIENT IDENTIFICATION
         // ==========================================
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-            border = null,
-            shape = RoundedCornerShape(6.dp),
-            modifier = Modifier.fillMaxWidth()
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(12.dp),
+            tonalElevation = 1.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("triage_patient_section")
         ) {
-            Column(modifier = Modifier.padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -552,13 +554,15 @@ private fun PatientAndProtocolSelectionStep(
         // ==========================================
         // SECTION 2: PRESENTING COMPLAINT
         // ==========================================
-        Card(
-            colors = CardDefaults.cardColors(containerColor = TealSurface),
-            border = BorderStroke(1.dp, SlateBorderLight),
+        Surface(
+            color = TealSurface.copy(alpha = 0.78f),
             shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
+            tonalElevation = 1.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("triage_complaint_section")
         ) {
-            Column(modifier = Modifier.padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Hearing, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -632,13 +636,15 @@ private fun PatientAndProtocolSelectionStep(
         // ==========================================
         // SECTION 3: RELEVANT PROTOCOL SELECTION
         // ==========================================
-        Card(
-            colors = CardDefaults.cardColors(containerColor = TealSurface),
-            border = BorderStroke(1.dp, SlateBorderLight),
+        Surface(
+            color = TealSurface.copy(alpha = 0.78f),
             shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
+            tonalElevation = 1.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("triage_protocol_section")
         ) {
-            Column(modifier = Modifier.padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -791,13 +797,15 @@ private fun PatientAndProtocolSelectionStep(
         // START ASSESSMENT ACTION
         // ==========================================
         Surface(
-            color = TealSurface,
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, SlateBorderLight),
-            modifier = Modifier.fillMaxWidth()
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(12.dp),
+            tonalElevation = 2.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("triage_start_assessment")
         ) {
             Column(
-                modifier = Modifier.padding(10.dp),
+                modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Button(
