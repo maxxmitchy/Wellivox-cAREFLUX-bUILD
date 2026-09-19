@@ -97,11 +97,33 @@ class CloudSyncWorker(
                             val remoteTransferId = (remoteEvent["transferId"] as? String).orEmpty()
                             val remoteListingId = (remoteEvent["listingId"] as? String).orEmpty()
                             val remoteBatchId = (remoteEvent["sourceBatchGlobalId"] as? String).orEmpty()
+                            val remoteSourceBranchId = (remoteEvent["sourceBranchId"] as? String).orEmpty()
+                            val remoteDestinationBranchId = (remoteEvent["destinationBranchId"] as? String).orEmpty()
+                            val remoteClaimantUid = (remoteEvent["claimantUid"] as? String).orEmpty()
+                            val remoteQuantity = (remoteEvent["quantity"] as? Number)?.toInt() ?: -1
+                            val remoteListing = repository.getRemoteDocument(
+                                "expiry_rescue_listings",
+                                listingId
+                            ).getOrNull()
+                            val remoteListingStatus = (remoteListing?.get("status") as? String).orEmpty()
+                            val remoteListingQuantity = (remoteListing?.get("quantity") as? Number)?.toInt() ?: -1
+                            val remoteListingSourceBranchId = (remoteListing?.get("handoffSourceBranchId") as? String).orEmpty()
+                            val remoteListingDestinationBranchId = (remoteListing?.get("handoffDestinationBranchId") as? String).orEmpty()
+                            val remoteListingTransferId = (remoteListing?.get("handoffTransferId") as? String).orEmpty()
 
                             if (
                                 remoteTransferId == transferId &&
                                 remoteListingId == listingId &&
-                                remoteBatchId == sourceBatchGlobalId
+                                remoteBatchId == sourceBatchGlobalId &&
+                                remoteSourceBranchId == record.branchId &&
+                                remoteDestinationBranchId.isNotBlank() &&
+                                remoteClaimantUid.isNotBlank() &&
+                                remoteQuantity > 0 &&
+                                remoteListingStatus.equals("In custody", ignoreCase = true) &&
+                                remoteListingTransferId == transferId &&
+                                remoteListingSourceBranchId == remoteSourceBranchId &&
+                                remoteListingDestinationBranchId == remoteDestinationBranchId &&
+                                remoteListingQuantity == remoteQuantity
                             ) {
                                 dao.updateOutboxRecord(
                                     record.copy(
