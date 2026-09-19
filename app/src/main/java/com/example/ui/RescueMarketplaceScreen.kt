@@ -326,12 +326,6 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    TextButton(
-                                        onClick = { viewModel.seedSimulationNodesAndSales() },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                                    ) {
-                                        Text("Seed demo data")
-                                    }
                                 }
                             }
                         }
