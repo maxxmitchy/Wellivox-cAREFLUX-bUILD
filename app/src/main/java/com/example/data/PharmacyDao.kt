@@ -5005,6 +5005,55 @@ interface PharmacyDao {
         // Generic inventory projections are optional and must remain gated from the sync
         // worker; the coordinator intentionally passes null for them so a stale generic
         // UPSERT cannot race the atomic Rescue handoff.
+        require(handoffConfirmationOutbox != null) {
+            "Rescue handoff requires an authoritative confirmation outbox"
+        }
+        handoffConfirmationOutbox.let { confirmation ->
+            require(confirmation.clientTransactionId == transferId) {
+                "Rescue handoff confirmation transaction mismatch"
+            }
+            require(confirmation.branchId == listing.claimantBranchId) {
+                "Rescue handoff confirmation branch mismatch"
+            }
+            require(confirmation.entityId == listing.firestoreId) {
+                "Rescue handoff confirmation listing mismatch"
+            }
+            require(confirmation.operationType == "RESCUE_HANDOFF_CONFIRM") {
+                "Rescue handoff confirmation operation mismatch"
+            }
+            require(confirmation.originatingUserUid == listing.claimantUid) {
+                "Rescue handoff confirmation actor mismatch"
+            }
+            val confirmationPayload = org.json.JSONObject(confirmation.payloadJson)
+            require(confirmationPayload.optString("listingId") == listing.firestoreId) {
+                "Rescue handoff confirmation payload listing mismatch"
+            }
+            require(confirmationPayload.optString("transferId") == transferId) {
+                "Rescue handoff confirmation payload transfer mismatch"
+            }
+            require(confirmationPayload.optString("claimantUid") == listing.claimantUid) {
+                "Rescue handoff confirmation payload actor mismatch"
+            }
+            require(confirmationPayload.optString("claimantBranchId") == listing.claimantBranchId) {
+                "Rescue handoff confirmation payload branch mismatch"
+            }
+            require(confirmationPayload.optString("sourceBranchId") == listing.branchId) {
+                "Rescue handoff confirmation payload source branch mismatch"
+            }
+            require(confirmationPayload.optString("sourceBatchGlobalId") == sourceBatch.globalId) {
+                "Rescue handoff confirmation payload batch mismatch"
+            }
+            require(confirmationPayload.optInt("sourceInventoryItemId") == sourceItem.id) {
+                "Rescue handoff confirmation payload source item mismatch"
+            }
+            require(confirmationPayload.optInt("destinationInventoryItemId") == recipientItem.id) {
+                "Rescue handoff confirmation payload destination item mismatch"
+            }
+            require(confirmationPayload.optInt("quantity") == qty) {
+                "Rescue handoff confirmation payload quantity mismatch"
+            }
+        }
+
         sourceOutbox?.let {
             require(it.branchId == listing.branchId && it.payloadJson.isNotBlank()) {
                 "Rescue source outbox lineage mismatch"
@@ -5140,7 +5189,16 @@ interface PharmacyDao {
                 )
             )
         }
-        handoffConfirmationOutbox?.let { insertOutboxRecord(it) }
+        val insertedAuthoritative = insertRescueAuthoritativeOutboxIfAbsent(handoffConfirmationOutbox)
+        require(
+            insertedAuthoritative || getAuthoritativeRescueOutbox(
+                clientTransactionId = handoffConfirmationOutbox.clientTransactionId,
+                entityType = handoffConfirmationOutbox.entityType,
+                operationType = handoffConfirmationOutbox.operationType
+            ) != null
+        ) {
+            "Rescue handoff authoritative outbox could not be persisted"
+        }
         sourceBatchOutbox?.let { insertOutboxRecord(it.copy(payloadJson = authoritativeSourceBatchPayload ?: it.payloadJson)) }
         recipientBatchOutbox?.let { insertOutboxRecord(it.copy(payloadJson = authoritativeRecipientBatchPayload ?: it.payloadJson)) }
         return custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now)
