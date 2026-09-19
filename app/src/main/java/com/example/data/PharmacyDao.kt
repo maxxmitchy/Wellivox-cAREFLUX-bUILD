@@ -2303,6 +2303,18 @@ interface PharmacyDao {
                 if (authoritativeBatch.expiryDate <= now) {
                     throw IllegalArgumentException("Cannot sell from expired batch ${authoritativeBatch.id} (expiryDate=${authoritativeBatch.expiryDate}, now=$now)")
                 }
+                // An active Rescue custody reserves this exact physical batch.
+                // Generic checkout must never consume custody stock.
+                val activeRescueCustody = getRescueCustodyByBatchGlobalId(authoritativeBatch.globalId)
+                if (activeRescueCustody != null &&
+                    activeRescueCustody.status == "IN_CUSTODY" &&
+                    activeRescueCustody.recipientBranchId == saleTransaction.branchId
+                ) {
+                    throw IllegalStateException(
+                        "Generic checkout is blocked for Rescue batch ${authoritativeBatch.globalId}; " +
+                            "use the Rescue sale transaction while custody is active"
+                    )
+                }
 
                 batchDeductionQuantities[alloc.inventoryBatchId] = (batchDeductionQuantities[alloc.inventoryBatchId] ?: 0) + alloc.quantity
             }
