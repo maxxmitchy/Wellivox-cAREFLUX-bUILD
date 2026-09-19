@@ -7811,7 +7811,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         reason: String
     ): Result<Unit> {
         return try {
+            val actorUid = repository.getCurrentUserUid()?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("Authenticated actor is required for admin audit logging"))
             val payload = mapOf(
+                "actorUid" to actorUid,
                 "admin" to admin,
                 "action" to action,
                 "nodeId" to nodeId,
