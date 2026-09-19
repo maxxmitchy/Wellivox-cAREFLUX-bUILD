@@ -101,7 +101,20 @@ interface PharmacyDao {
     suspend fun getCustomerAlertsByBranchDirect(branchId: String): List<CustomerAlert>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertCustomerAlert(alert: CustomerAlert)
+    suspend fun insertCustomerAlert(alert: CustomerAlert): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCustomerAlertOutbox(outbox: com.example.data.sync.SyncOutboxRecord): Long
+
+    @Transaction
+    suspend fun insertCustomerAlertAndOutbox(
+        alert: CustomerAlert,
+        outbox: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        val alertId = insertCustomerAlert(alert)
+        insertCustomerAlertOutbox(outbox.copy(entityId = alertId.toString()))
+        return alertId
+    }
 
     @Update
     suspend fun updateCustomerAlert(alert: CustomerAlert)
