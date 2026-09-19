@@ -48,6 +48,7 @@ fun TriageWorkspaceShell(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("triage_workspace_shell"),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
