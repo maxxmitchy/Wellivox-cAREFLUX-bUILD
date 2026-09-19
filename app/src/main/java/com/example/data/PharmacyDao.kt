@@ -5053,7 +5053,7 @@ interface PharmacyDao {
             "Rescue handoff requires an authoritative confirmation outbox"
         }
         handoffConfirmationOutbox.let { confirmation ->
-            require(confirmation.clientTransactionId == transferId) {
+            require(confirmation.clientTransactionId == custody.clientTransactionId) {
                 "Rescue handoff confirmation transaction mismatch"
             }
             require(confirmation.branchId == listing.claimantBranchId) {
@@ -5072,7 +5072,7 @@ interface PharmacyDao {
             require(confirmationPayload.optString("listingId") == listing.firestoreId) {
                 "Rescue handoff confirmation payload listing mismatch"
             }
-            require(confirmationPayload.optString("transferId") == transferId) {
+            require(confirmationPayload.optString("transferId") == custody.clientTransactionId) {
                 "Rescue handoff confirmation payload transfer mismatch"
             }
             require(confirmationPayload.optString("claimantUid") == listing.claimantUid) {

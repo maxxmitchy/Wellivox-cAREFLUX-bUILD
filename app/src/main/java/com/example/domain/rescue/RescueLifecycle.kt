@@ -1,5 +1,7 @@
 package com.example.domain.rescue
 
+import com.example.domain.rescue.RescueLifecycle.*
+
 /**
  * Canonical lifecycle for a Rescue Marketplace offer.
  *

@@ -70,5 +70,20 @@ object RescueEligibilityEngine {
         return Result(true, remainingDays = remainingDays)
     }
 
+    fun evaluateInventory(
+        item: InventoryItem,
+        now: Long = System.currentTimeMillis(),
+        policy: Policy = Policy()
+    ): Result {
+        if (item.name.isBlank()) return Result(false, IneligibilityReason.INVALID_PRODUCT)
+        if (item.stockQuantity <= 0) return Result(false, IneligibilityReason.NO_QUANTITY)
+        if (item.expiryDate <= 0L) return Result(false, IneligibilityReason.MISSING_EXPIRY)
+        val remainingMillis = item.expiryDate - now
+        if (remainingMillis <= 0L) return Result(false, IneligibilityReason.ALREADY_EXPIRED, 0L)
+        val remainingDays = remainingMillis / MILLIS_PER_DAY
+        if (remainingDays < policy.minimumRemainingDays) return Result(false, IneligibilityReason.ALREADY_EXPIRED, remainingDays)
+        return Result(true, remainingDays = remainingDays)
+    }
+
     private const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
 }

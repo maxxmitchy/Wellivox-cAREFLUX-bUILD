@@ -7803,6 +7803,29 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private suspend fun recordAdminAction(
+        admin: String,
+        action: String,
+        nodeId: String,
+        nodeModel: String,
+        reason: String
+    ): Result<Unit> {
+        return try {
+            val payload = mapOf(
+                "admin" to admin,
+                "action" to action,
+                "nodeId" to nodeId,
+                "nodeModel" to nodeModel,
+                "reason" to reason,
+                "timestamp" to System.currentTimeMillis()
+            )
+            repository.upsertRemoteDocument("admin_audit_logs", java.util.UUID.randomUUID().toString(), payload)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     fun logAdminAction(admin: String, action: String, nodeId: String, nodeModel: String, reason: String) {
         viewModelScope.launch {
             recordAdminAction(admin, action, nodeId, nodeModel, reason)

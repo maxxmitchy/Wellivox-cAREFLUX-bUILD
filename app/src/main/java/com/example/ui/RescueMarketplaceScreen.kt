@@ -45,10 +45,10 @@ import com.example.data.InventoryItem
 import com.example.data.RescueListing
 import com.example.domain.rescue.RescueEligibilityEngine
 import com.example.ui.theme.*
-import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
 
+@Composable
 fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
     val listings by viewModel.rescueListings.collectAsStateWithLifecycle()
     val rescueCustody by viewModel.activeRescueCustody.collectAsStateWithLifecycle()
@@ -134,7 +134,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 960.dp)
-                .align(Alignment.CenterHorizontally)
+                .align(Alignment.TopCenter)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -1337,9 +1337,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             }
                         }
                     }
-
-
-    }
+        }
     }
 
     // Checkout / Sell rescued stock dialog
@@ -1439,7 +1437,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             ) { _, msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
                         } ?: Toast.makeText(context, "Rescue custody is no longer available.", Toast.LENGTH_LONG).show()
                         Toast.makeText(context, "Rescue sale recorded.", Toast.LENGTH_SHORT).show()
-                        listingToSell = null
+                        custodyToSell = null
                     },
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black)
@@ -1448,7 +1446,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { listingToSell = null }) {
+                TextButton(onClick = { custodyToSell = null }) {
                     Text("Cancel")
                 }
             }
@@ -2418,18 +2416,8 @@ private fun RescueNetworkRow(
 
 // Static pharmacies list moved to StaticPharmacies.kt for performance and clean architecture
 
-private fun formatRescuePrice(price: Double): String {
+internal fun formatRescuePrice(price: Double): String {
     val format = NumberFormat.getCurrencyInstance(Locale("en", "NG"))
     format.maximumFractionDigits = 0
     return format.format(price).replace("NGN", "₦").replace("NG", "₦").replace("¤", "₦")
 }
-
-@Serializable
-internal data class VerifiedPharmacy(
-    val name: String,
-    val phone: String,
-    val address: String,
-    val category: String,
-    val state: String,
-    val lga: String
-)
