@@ -167,9 +167,14 @@ class CloudSyncWorker(
                             val remoteStatus = (remoteListing["status"] as? String).orEmpty()
                             if (remoteClaimant != custody.claimantUid || remoteBranch != custody.recipientBranchId) continue
                             if (remoteQty < 0 || remoteQty > custody.quantityReceived) continue
+                            // Reconciliation may only converge local custody toward an
+                            // already-authoritative remote sale. It must never reopen a locally
+                            // SOLD custody or increase quantity from a stale remote projection.
                             val expectedStatus = when {
                                 remoteStatus.equals("Sold", ignoreCase = true) && remoteQty == 0 -> "SOLD"
-                                remoteStatus.equals("In custody", ignoreCase = true) -> "IN_CUSTODY"
+                                remoteStatus.equals("In custody", ignoreCase = true) &&
+                                    custody.status != "SOLD" &&
+                                    remoteQty <= custody.quantityRemaining -> "IN_CUSTODY"
                                 else -> null
                             }
                             if (expectedStatus != null &&
