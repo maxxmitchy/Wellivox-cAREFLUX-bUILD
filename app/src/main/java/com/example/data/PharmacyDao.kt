@@ -1912,6 +1912,19 @@ interface PharmacyDao {
         operationType: String
     ): com.example.data.sync.SyncOutboxRecord?
 
+    @Query("""
+        SELECT * FROM sync_outbox
+        WHERE clientTransactionId = :clientTransactionId
+          AND entityType = :entityType
+          AND operationType = :operationType
+        ORDER BY createdAt ASC
+    """)
+    suspend fun getAuthoritativeRescueOutboxes(
+        clientTransactionId: String,
+        entityType: String,
+        operationType: String
+    ): List<com.example.data.sync.SyncOutboxRecord>
+
     /**
      * A successful RESCUE_HANDOFF transaction is authoritative for the physical
      * source/destination inventory mutations it contains. Acknowledging the
