@@ -813,6 +813,21 @@ interface PharmacyDao {
         if (updatedBatches.isEmpty()) {
             throw IllegalArgumentException("No batches provided for physical inventory mutation")
         }
+        // Active Rescue custody reserves its physical batch for the dedicated
+        // Rescue sale transaction. Generic mutations must fail closed.
+        for (batch in updatedBatches) {
+            if (batch.id <= 0 || batch.globalId.isBlank()) continue
+            val activeCustody = getRescueCustodyByBatchGlobalId(batch.globalId)
+            if (activeCustody != null &&
+                activeCustody.status == "IN_CUSTODY" &&
+                activeCustody.recipientBranchId == updatedItem.branchId
+            ) {
+                throw IllegalStateException(
+                    "Generic inventory mutation is blocked for Rescue batch " +
+                        batch.globalId + "; use the Rescue sale transaction while custody is active"
+                )
+            }
+        }
         val now = System.currentTimeMillis()
         for (batch in updatedBatches) {
             if (batch.stockQuantity < 0) {
