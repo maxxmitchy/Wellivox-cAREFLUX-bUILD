@@ -446,6 +446,37 @@ class Phase27_6MutationAndAuthHardeningTest {
     }
 
     @Test
+    fun testRescueSaleAcknowledgementRequiresExactLineageMarkers() = runBlocking {
+        val dao = db.pharmacyDao()
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                id = 111,
+                branchId = "BRANCH_TEST",
+                entityType = "SALE",
+                entityId = "SALE_TEST_111",
+                operationType = "SALE_SYNC",
+                payloadJson = """{"id":"SALE_TEST_111","notes":"LISTING_TEST SALE_TEST_111 USER_TEST BRANCH_TEST"}""",
+                clientTransactionId = "SALE_TEST_111",
+                originatingUserUid = "USER_TEST"
+            )
+        )
+
+        assertEquals(
+            0,
+            dao.acknowledgeRescueSaleCanonicalOutbox(
+                saleTransactionId = "SALE_TEST_111",
+                listingId = "LISTING_TEST",
+                claimantUid = "USER_TEST",
+                claimantBranchId = "BRANCH_TEST",
+                syncedAt = System.currentTimeMillis()
+            )
+        )
+
+        val unchanged = dao.getOutboxRecordsForBranch("BRANCH_TEST").first().first { it.id == 111 }
+        assertEquals("PENDING", unchanged.status)
+    }
+
+    @Test
     fun testConcurrentAuthoritativeRescueOutboxInsertionCreatesSingleRecord() = runBlocking {
         val dao = db.pharmacyDao()
         val records = coroutineScope {
