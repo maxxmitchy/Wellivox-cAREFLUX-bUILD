@@ -48,6 +48,7 @@ import com.example.ui.theme.*
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -236,7 +237,7 @@ fun GuidedPatientAssessmentFlow(
                     },
                     onCompleteEncounter = {
                         isSaving = true
-                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate).launch {
+                        coroutineScope.launch {
                             try {
                                 val condition = selectedProtocol ?: conditions.first()
                                 val completion = CompleteTriage(
