@@ -327,6 +327,36 @@ class Phase27_6MutationAndAuthHardeningTest {
     }
 
     @Test
+    fun testMalformedRescueHandoffConfirmFailsClosed() = runBlocking {
+        val dao = db.pharmacyDao()
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putString("cached_uid", "USER_TEST")
+            .putString("cached_role", "Pharmacist")
+            .putString("cached_branch_id", "BRANCH_TEST")
+            .apply()
+
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                id = 106,
+                branchId = "BRANCH_TEST",
+                entityType = "RESCUE_HANDOFF",
+                entityId = "TRANSFER_TEST_106",
+                operationType = "RESCUE_HANDOFF_CONFIRM",
+                payloadJson = """{"listingId":"LISTING_TEST","transferId":"TRANSFER_TEST_106","claimantUid":"USER_TEST","claimantBranchId":"BRANCH_TEST","sourceBatchGlobalId":"BATCH_TEST","sourceBranchId":"BRANCH_SOURCE","destinationBranchId":"BRANCH_TEST","sourceInventoryItemId":0,"destinationInventoryItemId":42,"quantity":2}""",
+                clientTransactionId = "TRANSFER_TEST_106",
+                originatingUserUid = "USER_TEST"
+            )
+        )
+
+        TestListenableWorkerBuilder<CloudSyncWorker>(context).build().doWork()
+
+        val processed = dao.getOutboxRecordsForBranch("BRANCH_TEST").first().first { it.id == 106 }
+        assertEquals("FAILED", processed.status)
+        assertTrue(processed.errorMessage?.contains("Malformed RESCUE_HANDOFF_CONFIRM payload") == true)
+    }
+
+    @Test
     fun testDirectFirestoreSyncNoOpVerification() = runBlocking {
         val vm = PharmacyViewModel(ApplicationProvider.getApplicationContext())
         vm.syncEntityToFirestore("branch_inventory", "999", mapOf("testKey" to "testVal"))
