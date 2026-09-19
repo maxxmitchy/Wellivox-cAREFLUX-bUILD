@@ -7721,8 +7721,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "claimantUid" to actorUid,
                         "claimantBranchId" to branchId,
                         "quantity" to qtyToSell,
-                        "expectedBatchVersion" to updatedBatch.version,
-                        "expectedBatchStock" to updatedBatch.stockQuantity,
+                        // The atomic remote transaction consumes from the
+                        // current destination batch. These expectations therefore refer
+                        // to the pre-sale remote state, not the post-sale local snapshot.
+                        "expectedBatchVersion" to batch.version,
+                        "expectedBatchStock" to batch.stockQuantity,
                         "inventoryItemPayload" to org.json.JSONObject(rescueInventoryItemPayload).toString(),
                         "inventoryBatchPayload" to org.json.JSONObject(rescueInventoryBatchPayload).toString()
                     )).toString(),
@@ -7730,23 +7733,22 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     originatingUserUid = actorUid
                 )
                 repository.recordRescueCustodySaleTransaction(custody, updatedCustody, batch, updatedBatch, item, updatedItem, sale, outbox, rescueConfirmationOutbox)
-                val itemSync = repository.upsertInventoryWithTimestampCheck(
-                    "branch_inventory", branchId + "_" + updatedItem.id,
-                    rescueInventoryItemPayload, updatedItem.lastUpdated
+                // Do not pre-write the post-sale inventory to Firestore here.
+                // recordRescueSale is the authoritative atomic transaction and must
+                // consume the pre-sale remote batch exactly once while creating the
+                // Rescue event and canonical medication sale. Pre-writing updated
+                // stock would either race that transaction or cause a double decrement.
+                val remote = repository.recordRescueSale(
+                    custody.firestoreListingId, txId, actorUid, branchId, qtyToSell,
+                    batch.version, batch.stockQuantity
                 )
-                val batchSync = repository.upsertBatchWithVersionCheck(
-                    "branch_inventory", branchId + "_batch_" + updatedBatch.globalId,
-                    rescueInventoryBatchPayload, updatedBatch.version
+                onFinished(
+                    true,
+                    if (remote.isSuccess && remote.getOrNull() == true)
+                        "Rescue sale recorded."
+                    else
+                        "Sale recorded locally; Rescue confirmation is pending."
                 )
-                val remote = if (itemSync.isSuccess && batchSync.isSuccess) {
-                    repository.recordRescueSale(
-                        custody.firestoreListingId, txId, actorUid, branchId, qtyToSell,
-                        updatedBatch.version, updatedBatch.stockQuantity
-                    )
-                } else {
-                    Result.failure(IllegalStateException("Remote inventory is behind the authoritative local Rescue sale"))
-                }
-                onFinished(true, if (remote.isSuccess && remote.getOrNull() == true) "Rescue sale recorded." else "Sale recorded locally; Rescue settlement confirmation is pending.")
             } catch (e: Exception) {
                 onFinished(false, e.localizedMessage ?: "Could not record Rescue sale.")
             }
