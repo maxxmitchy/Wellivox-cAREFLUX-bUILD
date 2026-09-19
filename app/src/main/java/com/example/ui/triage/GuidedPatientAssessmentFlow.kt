@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.application.triage.CompleteTriage
+import com.example.application.triage.TriageEncounterSession
 import com.example.data.Customer
 import com.example.data.TriageCondition
 import com.example.data.TriageQuestion
@@ -107,19 +108,7 @@ fun GuidedPatientAssessmentFlow(
         }
     }
 
-    // Active Encounter state
-    var encounterId by remember { mutableStateOf("") }
-    var encounterStartedAt by remember { mutableStateOf(0L) }
-    var currentQuestionIndex by remember { mutableStateOf(0) }
-    var answers by remember { mutableStateOf(mapOf<Int, TriageAnswer>()) }
-
-    // Final disposition & completion state
-    var selectedDisposition by remember { mutableStateOf<TriageDisposition?>(null) }
-    var carePlanText by remember { mutableStateOf("") }
-    var followUpDays by remember { mutableStateOf(7) }
-    var pharmacistNotes by remember { mutableStateOf("") }
-    var completedEncounter by remember { mutableStateOf<TriageEncounter?>(null) }
-    var isSaving by remember { mutableStateOf(false) }
+    var session by remember { mutableStateOf(TriageEncounterSession()) }
 
     val activeBranchId = remember { viewModel.getActiveBranchId() }
     val pharmacistUid = remember { viewModel.getCurrentUserUid() }
@@ -136,16 +125,15 @@ fun GuidedPatientAssessmentFlow(
     }
 
     // Current deterministic evaluation
-    val evalResult = remember(parsedQuestions, answers) {
-        DeterministicTriageEvaluator.evaluate(parsedQuestions, answers)
-    }
+    val evalResult = if (session.isStarted) session.evaluation
+    else DeterministicTriageEvaluator.evaluate(parsedQuestions, emptyMap())
 
     TriageWorkspaceShell(
         step = currentStep,
         patient = selectedCustomer,
         patientDisplayName = patientDisplayName,
         hasRedFlag = evalResult.redFlagTriggered,
-        isSaving = isSaving,
+        isSaving = session.isSaving,
         modifier = Modifier.testTag("guided_assessment_container")
     ) {
         when (currentStep) {
@@ -174,14 +162,18 @@ fun GuidedPatientAssessmentFlow(
                     onProtocolSearchQueryChange = { protocolSearchQuery = it },
                     activeBranchId = activeBranchId,
                     onStartAssessment = {
-                        encounterId = "enc-" + UUID.randomUUID().toString().take(8)
-                        encounterStartedAt = System.currentTimeMillis()
-                        currentQuestionIndex = 0
-                        answers = emptyMap()
-                        carePlanText = selectedProtocol?.recommendedOtcs ?: ""
-                        followUpDays = 7
-                        selectedDisposition = null
-                        pharmacistNotes = ""
+                        val protocol = selectedProtocol ?: return@PatientAndProtocolSelectionStep
+                        session = session.copy(
+                            selectedCustomer = selectedCustomer,
+                            isNewCustomerMode = isNewCustomerMode,
+                            newCustomerName = newCustomerName,
+                            newCustomerPhone = newCustomerPhone,
+                            presentingComplaint = presentingComplaint
+                        ).start(
+                            protocol = protocol,
+                            encounterId = "enc-" + UUID.randomUUID().toString().take(8),
+                            startedAt = System.currentTimeMillis()
+                        )
                         currentStep = AssessmentStep.STRUCTURED_QUESTIONS
                     },
                     onBrowseLibrary = onBrowseLibrary
@@ -195,12 +187,14 @@ fun GuidedPatientAssessmentFlow(
                     presentingComplaint = presentingComplaint,
                     protocol = selectedProtocol ?: conditions.first(),
                     questions = parsedQuestions,
-                    currentQuestionIndex = currentQuestionIndex,
-                    answers = answers,
+                    currentQuestionIndex = session.currentQuestionIndex,
+                    answers = session.answers,
                     onAnswerSelected = { qIdx, answer ->
-                        answers = answers + (qIdx to answer)
+                        session = session.answerQuestion(qIdx, answer)
                     },
-                    onQuestionIndexChange = { currentQuestionIndex = it },
+                    onQuestionIndexChange = { index ->
+                        session = session.moveToQuestion(index)
+                    },
                     onProceedToReview = {
                         currentStep = AssessmentStep.PHARMACIST_REVIEW
                     },
@@ -219,40 +213,40 @@ fun GuidedPatientAssessmentFlow(
                     questions = parsedQuestions,
                     answers = answers,
                     evalResult = evalResult,
-                    selectedDisposition = selectedDisposition,
-                    onSelectDisposition = { selectedDisposition = it },
-                    carePlanText = carePlanText,
-                    onCarePlanTextChange = { carePlanText = it },
-                    followUpDays = followUpDays,
-                    onFollowUpDaysChange = { followUpDays = it },
-                    pharmacistNotes = pharmacistNotes,
-                    onPharmacistNotesChange = { pharmacistNotes = it },
+                    selectedDisposition = session.disposition,
+                    onSelectDisposition = { session = session.selectDisposition(it) },
+                    carePlanText = session.carePlan,
+                    onCarePlanTextChange = { session = session.updateCarePlan(it) },
+                    followUpDays = session.followUpDays,
+                    onFollowUpDaysChange = { session = session.updateFollowUpDays(it) },
+                    pharmacistNotes = session.pharmacistNotes,
+                    onPharmacistNotesChange = { session = session.updatePharmacistNotes(it) },
                     activeBranchId = activeBranchId,
                     pharmacistUid = pharmacistUid,
-                    encounterStartedAt = encounterStartedAt,
-                    isSaving = isSaving,
+                    encounterStartedAt = session.startedAt,
+                    isSaving = session.isSaving,
                     onJumpToQuestion = { qIdx ->
-                        currentQuestionIndex = qIdx
+                        session = session.moveToQuestion(qIdx)
                         currentStep = AssessmentStep.STRUCTURED_QUESTIONS
                     },
                     onCompleteEncounter = {
-                        isSaving = true
+                        session = session.markSaving(true)
                         coroutineScope.launch {
                             try {
                                 val condition = selectedProtocol ?: conditions.first()
                                 val completion = CompleteTriage(
-                                    encounterId = encounterId,
-                                    encounterStartedAt = encounterStartedAt,
-                                    existingCustomer = selectedCustomer,
+                                    encounterId = session.encounterId,
+                                    encounterStartedAt = session.startedAt,
+                                    existingCustomer = session.selectedCustomer,
                                     patientDisplayName = patientDisplayName,
                                     patientDisplayPhone = patientDisplayPhone,
                                     condition = condition,
                                     branchId = activeBranchId,
                                     pharmacistUid = pharmacistUid,
                                     disposition = selectedDisposition,
-                                    carePlanText = carePlanText,
-                                    followUpDays = followUpDays,
-                                    pharmacistNotes = pharmacistNotes,
+                                    carePlanText = session.carePlan,
+                                    followUpDays = session.followUpDays,
+                                    pharmacistNotes = session.pharmacistNotes,
                                     evaluation = evalResult,
                                     resolveCustomer = { name, phone, conditionName ->
                                         viewModel.getOrCreateCustomerForTriage(
@@ -263,6 +257,7 @@ fun GuidedPatientAssessmentFlow(
                                     }
                                 )
                                 selectedCustomer = completion.customer
+                                session = session.copy(selectedCustomer = completion.customer)
 
                                 val (success, message) = viewModel.persistTriageEncounterAwait(
                                     encounter = completion.encounter,
@@ -273,10 +268,10 @@ fun GuidedPatientAssessmentFlow(
                                     followUpDays = completion.followUpDays
                                 )
 
-                                isSaving = false
+                                session = session.markSaving(false)
                                 if (success) {
                                     viewModel.incrementTriageUsage(condition)
-                                    completedEncounter = completion.encounter
+                                    session = session.complete(completion.encounter)
                                     currentStep = AssessmentStep.COMPLETE
                                     Toast.makeText(
                                         context,
@@ -291,7 +286,7 @@ fun GuidedPatientAssessmentFlow(
                                     ).show()
                                 }
                             } catch (e: Exception) {
-                                isSaving = false
+                                session = session.markSaving(false)
                                 Toast.makeText(
                                     context,
                                     "Failed to complete triage: ${e.localizedMessage}",
@@ -308,13 +303,13 @@ fun GuidedPatientAssessmentFlow(
 
             AssessmentStep.COMPLETE -> {
                 EncounterCompleteStep(
-                    encounter = completedEncounter,
-                    patientName = patientDisplayName,
-                    patientPhone = patientDisplayPhone,
-                    protocol = selectedProtocol ?: conditions.first(),
-                    carePlan = carePlanText,
-                    disposition = selectedDisposition,
-                    followUpDays = followUpDays,
+                    encounter = session.completedEncounter,
+                    patientName = session.patientDisplayName,
+                    patientPhone = session.patientDisplayPhone,
+                    protocol = session.protocol ?: selectedProtocol ?: conditions.first(),
+                    carePlan = session.carePlan,
+                    disposition = session.disposition,
+                    followUpDays = session.followUpDays,
                     onStartNewAssessment = {
                         selectedCustomer = null
                         isNewCustomerMode = false
@@ -322,12 +317,7 @@ fun GuidedPatientAssessmentFlow(
                         newCustomerPhone = ""
                         presentingComplaint = ""
                         selectedProtocol = null
-                        currentQuestionIndex = 0
-                        answers = emptyMap()
-                        selectedDisposition = null
-                        carePlanText = ""
-                        pharmacistNotes = ""
-                        completedEncounter = null
+                        session = TriageEncounterSession()
                         currentStep = AssessmentStep.PATIENT_AND_PROTOCOL
                     },
                     onBrowseLibrary = onBrowseLibrary
@@ -898,3 +888,830 @@ private fun StructuredQuestionsStep(
     val answeredCount = answers.size
     val total = questions.size
     val progress = (safeIndex + 1).toFloat() / total.toFloat()
+    val isLast = safeIndex == questions.lastIndex
+
+    Column(
+        modifier = Modifier.fillMaxSize().testTag("structured_questions_screen"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = protocol.conditionName,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TealPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Clinical assessment",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            TextButton(onClick = onCancelAssessment) { Text("Exit") }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Question ${safeIndex + 1} of ${total}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${answeredCount} answered",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SlateTextMedium
+                )
+            }
+            LinearProgressIndicator(
+                progress = { progress },
+                color = TealPrimary,
+                trackColor = SlateBackgroundLight,
+                modifier = Modifier.fillMaxWidth().height(4.dp)
+            )
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            color = Color.Transparent
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        if (question.isRedFlag) {
+                            Icon(
+                                Icons.Filled.WarningAmber,
+                                contentDescription = "Safety-critical question",
+                                tint = WarningRed,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Text(
+                                text = "SAFETY CHECK",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WarningRed,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Text(
+                                text = "CLINICAL FINDING",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SlateTextMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (question.required) {
+                            Text(
+                                text = "Required",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SlateTextMedium
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = question.question,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag("active_question_text")
+                    )
+
+                    if (question.isRedFlag) {
+                        Text(
+                            text = "Check this finding carefully before continuing.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WarningRedTitle
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Record finding",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SlateTextMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    TriageAnswerOption(
+                        label = "Yes",
+                        supportingText = "Present / confirmed",
+                        selected = answer == TriageAnswer.YES,
+                        emphasis = if (question.isRedFlag) AnswerEmphasis.CRITICAL else AnswerEmphasis.NORMAL,
+                        onClick = { onAnswerSelected(safeIndex, TriageAnswer.YES) },
+                        testTag = "answer_yes_button"
+                    )
+                    TriageAnswerOption(
+                        label = "No",
+                        supportingText = "Absent / denied",
+                        selected = answer == TriageAnswer.NO,
+                        emphasis = AnswerEmphasis.NORMAL,
+                        onClick = { onAnswerSelected(safeIndex, TriageAnswer.NO) },
+                        testTag = "answer_no_button"
+                    )
+                    TriageAnswerOption(
+                        label = "Uncertain",
+                        supportingText = "Cannot be established reliably",
+                        selected = answer == TriageAnswer.UNCERTAIN,
+                        emphasis = AnswerEmphasis.UNCERTAIN,
+                        onClick = { onAnswerSelected(safeIndex, TriageAnswer.UNCERTAIN) },
+                        testTag = "answer_uncertain_button"
+                    )
+                }
+
+                when (answer) {
+                    TriageAnswer.YES -> {
+                        Surface(
+                            color = if (question.isRedFlag) WarningRedContainerSoft else TealPrimary.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = if (question.isRedFlag) BorderStroke(1.dp, WarningRed.copy(alpha = 0.65f)) else null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    if (question.isRedFlag) Icons.Filled.WarningAmber else Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = if (question.isRedFlag) WarningRed else TealPrimary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (question.isRedFlag)
+                                        "Safety finding triggered. Review this finding before final disposition."
+                                    else
+                                        "Finding recorded as present.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (question.isRedFlag) WarningRedTitle else TealTertiary
+                                )
+                            }
+                        }
+                    }
+                    TriageAnswer.NO -> {
+                        Text(
+                            text = "Finding recorded as absent.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SlateTextMedium
+                        )
+                    }
+                    TriageAnswer.UNCERTAIN -> {
+                        Surface(
+                            color = Color(0xFFFEF3C7),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Uncertain finding will remain visible for pharmacist review.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF78350F),
+                                modifier = Modifier.padding(11.dp)
+                            )
+                        }
+                    }
+                    null -> {}
+                }
+
+                Text(
+                    text = presentingComplaint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SlateTextMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = { if (safeIndex > 0) onQuestionIndexChange(safeIndex - 1) else onCancelAssessment() },
+                modifier = Modifier.weight(0.85f).height(46.dp)
+            ) {
+                Text(if (safeIndex > 0) "Back" else "Exit")
+            }
+
+            Button(
+                onClick = {
+                    if (!isLast) onQuestionIndexChange(safeIndex + 1) else onProceedToReview()
+                },
+                enabled = answer != null,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = TealPrimary,
+                    contentColor = Color.Black
+                ),
+                modifier = Modifier
+                    .weight(1.35f)
+                    .height(46.dp)
+                    .testTag(if (isLast) "proceed_to_review_button" else "next_question_button")
+            ) {
+                Text(if (isLast) "Review assessment" else "Next", fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(5.dp))
+                Icon(Icons.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+private enum class AnswerEmphasis { NORMAL, CRITICAL, UNCERTAIN }
+
+@Composable
+private fun TriageAnswerOption(
+    label: String,
+    supportingText: String,
+    selected: Boolean,
+    emphasis: AnswerEmphasis,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val selectedColor = when (emphasis) {
+        AnswerEmphasis.CRITICAL -> WarningRed
+        AnswerEmphasis.UNCERTAIN -> Color(0xFFF59E0B)
+        AnswerEmphasis.NORMAL -> TealPrimary
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
+            .testTag(testTag)
+            .carefluxTappable(onClick),
+        color = if (selected) selectedColor.copy(alpha = 0.12f) else SlateBackgroundLight,
+        shape = RoundedCornerShape(9.dp),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) selectedColor else SlateBorderLight
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .border(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) selectedColor else SlateTextMedium,
+                        shape = CircleShape
+                    )
+                    .padding(4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(selectedColor, CircleShape)
+                    )
+                }
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                Text(supportingText, style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+            }
+            if (selected) {
+                Icon(Icons.Filled.CheckCircle, contentDescription = "Selected", tint = selectedColor, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PharmacistReviewStep(
+    patientName: String,
+    patientPhone: String,
+    presentingComplaint: String,
+    protocol: TriageCondition,
+    questions: List<TriageQuestion>,
+    answers: Map<Int, TriageAnswer>,
+    evalResult: TriageEvaluationResult,
+    selectedDisposition: TriageDisposition?,
+    onSelectDisposition: (TriageDisposition) -> Unit,
+    carePlanText: String,
+    onCarePlanTextChange: (String) -> Unit,
+    followUpDays: Int,
+    onFollowUpDaysChange: (Int) -> Unit,
+    pharmacistNotes: String,
+    onPharmacistNotesChange: (String) -> Unit,
+    activeBranchId: String,
+    pharmacistUid: String,
+    encounterStartedAt: Long,
+    isSaving: Boolean,
+    onJumpToQuestion: (Int) -> Unit,
+    onCompleteEncounter: () -> Unit,
+    onBackToQuestions: () -> Unit
+) {
+    val canComplete = evalResult.canCompleteEncounter && selectedDisposition != null
+    val answeredCount = answers.size
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("pharmacist_review_screen"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("Review assessment", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(
+                "Confirm the clinical findings, resolve uncertainty, then record your professional disposition.",
+                style = MaterialTheme.typography.bodySmall,
+                color = SlateTextMedium
+            )
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = if (evalResult.redFlagTriggered) WarningRedContainerSoft else TealSurface,
+            shape = RoundedCornerShape(10.dp),
+            border = if (evalResult.redFlagTriggered) BorderStroke(1.dp, WarningRed.copy(alpha = 0.65f)) else null
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(patientName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    listOfNotNull(patientPhone.takeIf { it.isNotBlank() }, protocol.conditionName).joinToString(" • "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SlateTextMedium
+                )
+                Text(
+                    presentingComplaint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SlateTextMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        TriageReviewSection("01", "Safety & clinical signals") {
+            if (evalResult.redFlagTriggered) {
+                Text(
+                    "${evalResult.triggeredRedFlags.size} safety-critical finding(s) require pharmacist review.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = WarningRedTitle,
+                    fontWeight = FontWeight.Bold
+                )
+                evalResult.triggeredRedFlags.forEach { finding ->
+                    TriageReviewFinding(
+                        text = finding.question,
+                        state = "RED FLAG",
+                        emphasis = ReviewFindingEmphasis.CRITICAL,
+                        onClick = {
+                            questions.indexOfFirst { it.question == finding.question }
+                                .takeIf { it >= 0 }?.let(onJumpToQuestion)
+                        }
+                    )
+                }
+            } else {
+                Text(
+                    "No red-flag criteria were triggered by the deterministic assessment.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TealTertiary
+                )
+            }
+
+            if (evalResult.uncertainQuestions.isNotEmpty()) {
+                Text(
+                    "${evalResult.uncertainQuestions.size} uncertain finding(s) need review.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF92400E),
+                    fontWeight = FontWeight.Bold
+                )
+                evalResult.uncertainQuestions.forEach { finding ->
+                    TriageReviewFinding(
+                        text = finding.question,
+                        state = "UNCERTAIN",
+                        emphasis = ReviewFindingEmphasis.UNCERTAIN,
+                        onClick = {
+                            questions.indexOfFirst { it.question == finding.question }
+                                .takeIf { it >= 0 }?.let(onJumpToQuestion)
+                        }
+                    )
+                }
+            }
+
+            if (!evalResult.canCompleteEncounter) {
+                Surface(color = WarningRedContainerSoft, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "${evalResult.unansweredRequiredQuestions.size} required question(s) remain unanswered.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WarningRed,
+                            fontWeight = FontWeight.Bold
+                        )
+                        TextButton(onClick = onBackToQuestions, contentPadding = PaddingValues(0.dp)) {
+                            Text("Return to assessment", color = WarningRed)
+                        }
+                    }
+                }
+            }
+        }
+
+        TriageReviewSection("02", "Assessment findings") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    "${answeredCount} of ${questions.size} questions answered",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text("Tap a finding to review", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+            }
+
+            questions.forEachIndexed { index, question ->
+                val answer = answers[index]
+                TriageReviewFinding(
+                    text = question.question,
+                    state = answer?.name ?: "UNANSWERED",
+                    emphasis = when {
+                        answer == TriageAnswer.YES && question.isRedFlag -> ReviewFindingEmphasis.CRITICAL
+                        answer == TriageAnswer.UNCERTAIN -> ReviewFindingEmphasis.UNCERTAIN
+                        answer == null -> ReviewFindingEmphasis.MISSING
+                        else -> ReviewFindingEmphasis.NORMAL
+                    },
+                    onClick = { onJumpToQuestion(index) }
+                )
+            }
+        }
+
+        TriageReviewSection("03", "Pharmacist disposition") {
+            Text("Your professional clinical determination", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
+
+            TriageDisposition.values().forEach { disposition ->
+                val selected = selectedDisposition == disposition
+                val critical = disposition == TriageDisposition.EMERGENCY_ESCALATION
+                val referral = disposition == TriageDisposition.REFERRAL
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("disposition_${disposition.name.lowercase()}")
+                        .carefluxTappable { onSelectDisposition(disposition) },
+                    color = when {
+                        selected && critical -> WarningRedContainerSoft
+                        selected && referral -> Color(0xFFFEF3C7)
+                        selected -> TealPrimary.copy(alpha = 0.09f)
+                        else -> Color.Transparent
+                    },
+                    shape = RoundedCornerShape(9.dp),
+                    border = BorderStroke(
+                        if (selected) 1.5.dp else 1.dp,
+                        when {
+                            selected && critical -> WarningRed
+                            selected && referral -> Color(0xFFF59E0B)
+                            selected -> TealPrimary
+                            else -> SlateBorderLight
+                        }
+                    )
+                ) {
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = { onSelectDisposition(disposition) },
+                            colors = RadioButtonDefaults.colors(selectedColor = if (critical) WarningRed else TealPrimary)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(disposition.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            Text(disposition.description, style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+                        }
+                    }
+                }
+            }
+        }
+
+        TriageReviewSection("04", "Care plan & follow-up") {
+            OutlinedTextField(
+                value = carePlanText,
+                onValueChange = onCarePlanTextChange,
+                label = { Text("Care plan") },
+                placeholder = { Text("Treatment, counselling, monitoring or referral instructions") },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Text("Follow-up", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                items(listOf(3 to "3 days", 7 to "7 days", 14 to "14 days", 30 to "30 days")) { (days, label) ->
+                    FilterChip(selected = followUpDays == days, onClick = { onFollowUpDaysChange(days) }, label = { Text(label) })
+                }
+            }
+
+            OutlinedTextField(
+                value = pharmacistNotes,
+                onValueChange = onPharmacistNotesChange,
+                label = { Text("Clinical notes") },
+                placeholder = { Text("Additional observations or rationale") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        TriageReviewSection("05", "Encounter record") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text("Branch", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+                    Text(activeBranchId, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Encounter", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+                    Text("In progress", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = TealPrimary)
+                }
+            }
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onBackToQuestions, modifier = Modifier.weight(0.9f).height(48.dp)) {
+                Text("Back")
+            }
+            Button(
+                onClick = onCompleteEncounter,
+                enabled = canComplete && !isSaving,
+                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
+                modifier = Modifier.weight(1.5f).height(48.dp).testTag("complete_encounter_button")
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(Modifier.size(19.dp), color = Color.Black)
+                } else {
+                    Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Complete encounter", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        if (!canComplete) {
+            val reasons = buildList {
+                if (!evalResult.canCompleteEncounter) add("required questions")
+                if (selectedDisposition == null) add("disposition")
+            }
+            Text(
+                "Required before completion: ${reasons.joinToString(" • ")}",
+                style = MaterialTheme.typography.labelSmall,
+                color = WarningRed,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+private enum class ReviewFindingEmphasis { NORMAL, CRITICAL, UNCERTAIN, MISSING }
+
+@Composable
+private fun TriageReviewSection(
+    number: String,
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(number, style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(9.dp))
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun TriageReviewFinding(
+    text: String,
+    state: String,
+    emphasis: ReviewFindingEmphasis,
+    onClick: () -> Unit
+) {
+    val stateColor = when (emphasis) {
+        ReviewFindingEmphasis.CRITICAL -> WarningRed
+        ReviewFindingEmphasis.UNCERTAIN -> Color(0xFFB45309)
+        ReviewFindingEmphasis.MISSING -> WarningRed
+        ReviewFindingEmphasis.NORMAL -> TealPrimary
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().carefluxTappable(onClick).padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(8.dp).background(stateColor, CircleShape))
+        Spacer(Modifier.width(9.dp))
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.width(8.dp))
+        Text(state.replace('_', ' '), style = MaterialTheme.typography.labelSmall, color = stateColor, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun EncounterCompleteStep(
+    encounter: TriageEncounter?,
+    patientName: String,
+    patientPhone: String,
+    protocol: TriageCondition,
+    carePlan: String,
+    disposition: TriageDisposition?,
+    followUpDays: Int,
+    onStartNewAssessment: () -> Unit,
+    onBrowseLibrary: () -> Unit
+) {
+    val context = LocalContext.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+            .verticalScroll(rememberScrollState())
+            .testTag("encounter_complete_screen"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = "Assessment complete",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "The clinical encounter has been recorded. Review the handoff below before leaving the encounter.",
+                style = MaterialTheme.typography.bodySmall,
+                color = SlateTextMedium
+            )
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = TealSurface,
+            shape = RoundedCornerShape(10.dp)
+        ) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.size(40.dp).background(TealPrimary.copy(alpha = 0.12f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.CheckCircle, contentDescription = "Completed", tint = TealPrimary)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(patientName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        protocol.conditionName + " • " + (disposition?.label ?: "Completed"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SlateTextMedium
+                    )
+                }
+            }
+        }
+
+        TriageCompletionSection("01", "Clinical outcome") {
+            TriageCompletionRow("Disposition", disposition?.label ?: "Completed", emphasized = true)
+            TriageCompletionRow(
+                "Safety",
+                if (encounter?.redFlagTriggered == true) "Red flag identified" else "No red flag identified",
+                warning = encounter?.redFlagTriggered == true
+            )
+            TriageCompletionRow("Follow-up", followUpDays.toString() + " days")
+        }
+
+        TriageCompletionSection("02", "Care plan") {
+            if (carePlan.isBlank()) {
+                Text("No care plan text was recorded.", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
+            } else {
+                Text(carePlan, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+
+        TriageCompletionSection("03", "Record & sync") {
+            TriageCompletionRow("Encounter", encounter?.encounterId ?: "Saved")
+            TriageCompletionRow(
+                "Protocol",
+                protocol.conditionName + " • v" + (encounter?.protocolVersion ?: protocol.version)
+            )
+            TriageCompletionRow("Sync", "Saved locally • queued for branch synchronization")
+        }
+
+        // WhatsApp Share Button
+        if (patientPhone.isNotBlank()) {
+            Button(
+                onClick = {
+                    val message = "Hello $patientName,\n\n" +
+                            "This is a follow-up regarding your consultation for ${protocol.conditionName}.\n\n" +
+                            "Clinical Assessment: ${disposition?.label}\n" +
+                            "Recommended Care: $carePlan\n" +
+                            "Follow-up scheduled in $followUpDays days.\n\n" +
+                            "Please contact our pharmacy if your symptoms worsen or if you experience any urgent changes."
+                    val encoded = Uri.encode(message)
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        data = Uri.parse("https://api.whatsapp.com/send?phone=$patientPhone&text=$encoded")
+                    }
+                    try {
+                        context.startActivity(intent)
+                    } catch (e: Exception) {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Triage advice", message))
+                        Toast.makeText(context, "WhatsApp not available. Advice copied to clipboard.", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+            ) {
+                Icon(Icons.Filled.Share, contentDescription = null, tint = Color.White)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Share Care Plan via WhatsApp", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // Return Actions
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = onBrowseLibrary,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp)
+            ) {
+                Text("Protocol Library")
+            }
+
+            Button(
+                onClick = onStartNewAssessment,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = TealPrimary,
+                    contentColor = Color.Black
+                ),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .weight(1.2f)
+                    .height(46.dp)
+                    .testTag("start_new_assessment_button")
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("New Assessment", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TriageCompletionSection(
+    number: String,
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(number, style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(9.dp))
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun TriageCompletionRow(
+    label: String,
+    value: String,
+    emphasized: Boolean = false,
+    warning: Boolean = false
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+        Spacer(Modifier.width(16.dp))
+        Text(
+            value,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (emphasized) FontWeight.Bold else FontWeight.SemiBold,
+            color = if (warning) WarningRed else MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
