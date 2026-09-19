@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.cancelAndJoin
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -5832,6 +5833,28 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             } catch (e: Exception) {
                 e.printStackTrace()
                 onFinished(false, "Failed to save dossier: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    suspend fun persistTriageEncounterAwait(
+        encounter: TriageEncounter,
+        customerName: String,
+        conditionName: String,
+        checkedSymptoms: String,
+        recommendedMed: String,
+        followUpDays: Int
+    ): Pair<Boolean, String> = suspendCancellableCoroutine { continuation ->
+        persistTriageEncounter(
+            encounter = encounter,
+            customerName = customerName,
+            conditionName = conditionName,
+            checkedSymptoms = checkedSymptoms,
+            recommendedMed = recommendedMed,
+            followUpDays = followUpDays
+        ) { success, message ->
+            if (continuation.isActive) {
+                continuation.resume(success to message) {}
             }
         }
     }
