@@ -697,6 +697,11 @@ class PharmacyRepository(
         pharmacyDao.insertCustomerAlert(alert)
     }
 
+    suspend fun insertCustomerAlertAndOutbox(
+        alert: CustomerAlert,
+        outbox: com.example.data.sync.SyncOutboxRecord
+    ): Long = pharmacyDao.insertCustomerAlertAndOutbox(alert, outbox)
+
     suspend fun updateCustomerAlert(alert: CustomerAlert) {
         pharmacyDao.updateCustomerAlert(alert)
     }
