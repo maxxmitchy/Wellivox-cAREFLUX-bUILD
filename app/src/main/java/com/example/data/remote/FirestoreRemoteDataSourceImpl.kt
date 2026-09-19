@@ -714,6 +714,9 @@ class FirestoreRemoteDataSourceImpl(
         if (listingId.isBlank() || claimantUid.isBlank() || claimantBranchId.isBlank() || deviceId.isBlank()) {
             return Result.failure(IllegalArgumentException("Complete rescue claim identity is required."))
         }
+        if (auth.currentUser?.uid != claimantUid) {
+            return Result.failure(IllegalArgumentException("Rescue claim actor must be the authenticated claimant."))
+        }
         return try {
             val docRef = firestore.collection("expiry_rescue_listings").document(listingId)
             val success = firestore.runTransaction { transaction ->
