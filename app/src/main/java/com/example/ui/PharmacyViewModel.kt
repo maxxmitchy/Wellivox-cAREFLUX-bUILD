@@ -10186,7 +10186,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         newRole: String,
         isApproved: Boolean,
         staffEmail: String? = null,
-        onFinished: ((Boolean, String) -> Unit)? = null
+        onFinished: ((Boolean, String) -> Unit)? = null,
+        auditAction: String = "CONFIGURE_STAFF_ROLE"
     ) {
         val currentAuthUser = authRepository.getCurrentUser()
         if (currentAuthUser == null) {
@@ -10298,8 +10299,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
 
                 logAuditTrail(
-                    action = "CONFIGURE_STAFF_ROLE",
-                    details = "Updated permissions for staff $staffUid ($targetEmail) in branch $activeBranchId: Role=$newRole, Approved=$isApproved",
+                    action = auditAction,
+                    details = if (auditAction == "APPROVE_BRANCH_JOIN_REQUEST") {
+                        "Approved branch enrollment request for staff $staffUid ($targetEmail) in branch $activeBranchId: Role=$newRole"
+                    } else {
+                        "Updated permissions for staff $staffUid ($targetEmail) in branch $activeBranchId: Role=$newRole, Approved=$isApproved"
+                    },
                     affectedId = staffUid
                 )
                 android.widget.Toast.makeText(getApplication(), "Staff credentials configured successfully", android.widget.Toast.LENGTH_SHORT).show()
@@ -10311,6 +10316,29 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 onFinished?.invoke(false, msg)
             }
         }
+    }
+
+    /**
+     * Explicit approval operation for a pending branch enrollment request.
+     *
+     * This deliberately remains separate from generic staff configuration at the
+     * presentation layer so a pending request is treated as an enrollment event,
+     * not merely a role edit.
+     */
+    fun approveBranchJoinRequest(
+        staffUid: String,
+        requestedRole: String,
+        staffEmail: String? = null,
+        onFinished: ((Boolean, String) -> Unit)? = null
+    ) {
+        updateStaffRoleOrApproval(
+            staffUid = staffUid,
+            newRole = requestedRole,
+            isApproved = true,
+            staffEmail = staffEmail,
+            onFinished = onFinished,
+            auditAction = "APPROVE_BRANCH_JOIN_REQUEST"
+        )
     }
 
     // --- Ad-hoc Profile Branch Enrollment and Setup ---
