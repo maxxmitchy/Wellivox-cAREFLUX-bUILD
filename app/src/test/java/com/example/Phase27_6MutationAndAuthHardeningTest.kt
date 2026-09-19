@@ -327,6 +327,62 @@ class Phase27_6MutationAndAuthHardeningTest {
     }
 
     @Test
+    fun testStaleOutboxLeaseCanBeReclaimedButOldTokenCannotComplete() = runBlocking {
+        val dao = db.pharmacyDao()
+        val now = System.currentTimeMillis()
+        val staleToken = "STALE_TOKEN"
+        val freshToken = "FRESH_TOKEN"
+
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                id = 107,
+                branchId = "BRANCH_TEST",
+                entityType = "CUSTOMER",
+                entityId = "107",
+                operationType = "UPSERT",
+                payloadJson = """{"id":107,"name":"Lease Test"}""",
+                clientTransactionId = "LEASE_TEST_107",
+                originatingUserUid = "USER_TEST",
+                status = "IN_PROGRESS",
+                lastAttemptAt = now - 10 * 60 * 1000L,
+                processingToken = staleToken
+            )
+        )
+
+        assertEquals(
+            1,
+            dao.tryClaimOutboxRecord(
+                id = 107,
+                attemptAt = now,
+                stuckThresholdMs = now - 5 * 60 * 1000L,
+                processingToken = freshToken
+            )
+        )
+
+        assertEquals(
+            0,
+            dao.completeOutboxRecord(
+                id = 107,
+                processingToken = staleToken,
+                syncedAt = now + 1
+            )
+        )
+
+        assertEquals(
+            1,
+            dao.completeOutboxRecord(
+                id = 107,
+                processingToken = freshToken,
+                syncedAt = now + 2
+            )
+        )
+
+        val processed = dao.getOutboxRecordsForBranch("BRANCH_TEST").first().first { it.id == 107 }
+        assertEquals("SYNCED", processed.status)
+        assertEquals(freshToken, processed.processingToken)
+    }
+
+    @Test
     fun testMalformedRescueHandoffConfirmFailsClosed() = runBlocking {
         val dao = db.pharmacyDao()
         context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
