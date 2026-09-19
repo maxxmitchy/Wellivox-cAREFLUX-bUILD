@@ -79,6 +79,18 @@ interface RemoteDataSource {
     suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean): Result<Unit> = Result.success(Unit)
     suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean, branchId: String?): Result<Unit> = updateStaffCredentials(staffUid, staffEmail, newRole, isApproved)
     suspend fun joinBranch(uid: String, email: String, displayName: String, phoneNumber: String, branchCode: String, deviceId: String, deviceModel: String, requestedRole: String = "Pharmacist"): Result<Pair<String, String>>
+    suspend fun joinBranchWithOutcome(
+        uid: String,
+        email: String,
+        displayName: String,
+        phoneNumber: String,
+        branchCode: String,
+        deviceId: String,
+        deviceModel: String,
+        requestedRole: String = "Pharmacist"
+    ): Result<BranchJoinOutcome> =
+        joinBranch(uid, email, displayName, phoneNumber, branchCode, deviceId, deviceModel, requestedRole)
+            .map { (branchName, role) -> BranchJoinOutcome(branchName, role, BranchJoinStatus.REQUEST_SUBMITTED) }
     suspend fun registerBranch(uid: String, email: String, displayName: String, phoneNumber: String, name: String, lga: String, state: String, deviceId: String, deviceModel: String): Result<String>
     suspend fun registerBranch(uid: String, email: String, displayName: String, phoneNumber: String, name: String, lga: String, state: String, deviceId: String, deviceModel: String, branchCode: String?): Result<String> =
         registerBranch(uid, email, displayName, phoneNumber, name, lga, state, deviceId, deviceModel)
