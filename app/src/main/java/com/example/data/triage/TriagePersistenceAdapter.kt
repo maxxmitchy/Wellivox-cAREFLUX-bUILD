@@ -200,19 +200,41 @@ class TriagePersistenceAdapter(
 
             val followUpTime = System.currentTimeMillis() + (followUpDays * 24L * 60 * 60 * 1000)
             val sdf = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
-            repository.insertCustomerAlert(
-                CustomerAlert(
-                    branchId = branchId,
-                    originatingUserUid = userUid,
-                    clientTransactionId = clientTxId,
-                    customerName = customer.name,
-                    phoneNumber = customer.phoneNumber,
-                    medicationName = "Clinical Triage Follow-up ($conditionName)",
-                    alertType = "Check-in",
-                    status = "Pending",
-                    scheduledTime = sdf.format(Date(followUpTime))
-                )
+            val followUpAlert = CustomerAlert(
+                branchId = branchId,
+                originatingUserUid = userUid,
+                clientTransactionId = clientTxId,
+                customerName = customer.name,
+                phoneNumber = customer.phoneNumber,
+                medicationName = "Clinical Triage Follow-up ($conditionName)",
+                alertType = "Check-in",
+                status = "Pending",
+                scheduledTime = sdf.format(Date(followUpTime))
             )
+            val alertPayload = mapOf(
+                "globalId" to followUpAlert.globalId,
+                "clientTransactionId" to clientTxId,
+                "branchId" to branchId,
+                "originatingUserUid" to userUid,
+                "customerName" to followUpAlert.customerName,
+                "phoneNumber" to followUpAlert.phoneNumber,
+                "medicationName" to followUpAlert.medicationName,
+                "alertType" to followUpAlert.alertType,
+                "status" to followUpAlert.status,
+                "scheduledTime" to followUpAlert.scheduledTime,
+                "timestamp" to followUpAlert.timestamp,
+                "version" to followUpAlert.version
+            )
+            val alertOutbox = SyncOutboxRecord(
+                branchId = branchId,
+                entityType = "CUSTOMER_ALERT",
+                entityId = "0",
+                operationType = "UPSERT",
+                payloadJson = org.json.JSONObject(alertPayload).toString(),
+                originatingUserUid = userUid,
+                clientTransactionId = clientTxId
+            )
+            repository.insertCustomerAlertAndOutbox(followUpAlert, alertOutbox)
 
             triggerSync()
             TriagePersistenceResult(
