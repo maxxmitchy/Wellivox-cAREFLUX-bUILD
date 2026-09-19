@@ -6,12 +6,26 @@ import com.example.data.TriageQuestion
 import com.example.data.triage.TriageAnswer
 import com.example.data.triage.TriageDisposition
 import com.example.data.triage.DeterministicTriageEvaluator
+import com.example.data.triage.TriageEncounter
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CompleteTriageTest {
+    private fun persistencePort(resolver: (String, String, String) -> Customer = { _, _, _ -> customer }): TriagePersistencePort = object : TriagePersistencePort {
+        override suspend fun resolveCustomer(customerName: String, customerPhone: String, conditionName: String): Customer =
+            resolver(customerName, customerPhone, conditionName)
+
+        override suspend fun persist(
+            encounter: TriageEncounter,
+            conditionName: String,
+            checkedSymptoms: String,
+            recommendedMed: String,
+            followUpDays: Int
+        ): TriagePersistenceResult = TriagePersistenceResult(true, "queued")
+    }
+
     private val condition = TriageCondition(
         id = 17,
         conditionName = "Cough",
@@ -51,7 +65,7 @@ class CompleteTriageTest {
             followUpDays = 7,
             pharmacistNotes = "No red flags.",
             evaluation = evaluation,
-            resolveCustomer = { error("Existing customer should not be resolved") },
+            persistencePort = persistencePort { _, _, _ -> error("Existing customer should not be resolved") },
             completedAt = 2000L
         )
 
@@ -83,7 +97,7 @@ class CompleteTriageTest {
             followUpDays = 3,
             pharmacistNotes = "",
             evaluation = evaluation,
-            resolveCustomer = { name, phone, conditionName ->
+            persistencePort = persistencePort { name, phone, conditionName ->
                 resolverCalled = true
                 assertEquals("Walk-in Patient", name)
                 assertEquals("08011111111", phone)
