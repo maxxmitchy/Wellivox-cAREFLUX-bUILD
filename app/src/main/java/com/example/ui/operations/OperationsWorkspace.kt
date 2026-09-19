@@ -415,7 +415,8 @@ fun OperationsWorkspace(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(vertical = 12.dp)
+                .testTag("operations_workspace_content")
         ) {
             when (activeSubTab) {
                 OperationsSubTab.OVERVIEW -> {
