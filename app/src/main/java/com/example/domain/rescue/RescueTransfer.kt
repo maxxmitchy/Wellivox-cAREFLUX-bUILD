@@ -103,6 +103,7 @@ object RescueSaleReplayRules {
             state.listingClaimantUid == claimantUid &&
             state.listingClaimantBranchId == claimantBranchId &&
             state.listingStatus in setOf("In custody", "Sold") &&
-            state.listingQuantity == state.saleEventRemainingQuantity &&
-            (state.listingQuantity ?: -1L) >= 0L
+            (state.saleEventRemainingQuantity ?: -1L) >= 0L &&
+            (state.listingQuantity ?: -1L) >= 0L &&
+            state.listingQuantity!! <= state.saleEventRemainingQuantity!!
 }
