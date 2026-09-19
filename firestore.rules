@@ -1056,7 +1056,8 @@ service cloud.firestore {
     match /rescue_transfer_events/{transferId} {
       allow read: if isAuth() && isApprovedStaff() && (
         isAdmin() ||
-        (resource.data.claimantUid == request.auth.uid && resource.data.destinationBranchId == getBranchId())
+        (resource.data.claimantUid == request.auth.uid && resource.data.destinationBranchId == getBranchId()) ||
+        (resource.data.sourceBranchId == getBranchId())
       );
       allow create: if isAuth() && isApprovedStaff() &&
         getBranchId() != null &&
