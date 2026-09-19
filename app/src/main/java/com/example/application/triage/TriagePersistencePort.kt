@@ -14,7 +14,7 @@ interface TriagePersistencePort {
         encounter: TriageEncounter,
         conditionName: String,
         checkedSymptoms: String,
-        recommendedMed: String,
+        recommendationSummary: String,
         followUpDays: Int
     ): TriagePersistenceResult
 }
