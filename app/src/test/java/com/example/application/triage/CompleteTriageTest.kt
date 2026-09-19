@@ -111,4 +111,52 @@ class CompleteTriageTest {
         assertEquals(42, completion.encounter.patientId)
         assertEquals(3, completion.followUpDays)
     }
+
+
+    @Test
+    fun completionWorkflow_delegatesThroughPersistencePort() = runBlocking {
+        var persistedEncounterId = ""
+        val port = object : TriagePersistencePort {
+            override suspend fun resolveCustomer(
+                customerName: String,
+                customerPhone: String,
+                conditionName: String
+            ): Customer = customer
+
+            override suspend fun persist(
+                encounter: TriageEncounter,
+                conditionName: String,
+                checkedSymptoms: String,
+                recommendedMed: String,
+                followUpDays: Int
+            ): TriagePersistenceResult {
+                persistedEncounterId = encounter.encounterId
+                return TriagePersistenceResult(true, "queued")
+            }
+        }
+
+        val workflow = CompleteTriageWorkflow(port)
+        val completion = workflow(
+            TriageCompletionRequest(
+                encounterId = "enc-workflow-01",
+                encounterStartedAt = 1000L,
+                existingCustomer = customer,
+                patientDisplayName = customer.name,
+                patientDisplayPhone = customer.phoneNumber,
+                condition = condition,
+                branchId = "BRANCH-01",
+                pharmacistUid = "STAFF-01",
+                disposition = TriageDisposition.FOLLOW_UP_REQUIRED,
+                carePlanText = "Review",
+                followUpDays = 7,
+                pharmacistNotes = "",
+                evaluation = DeterministicTriageEvaluator.evaluate(emptyList(), emptyMap()),
+                completedAt = 2000L
+            )
+        )
+
+        assertEquals("enc-workflow-01", persistedEncounterId)
+        assertEquals("enc-workflow-01", completion.encounter.encounterId)
+        assertTrue(completion.persistenceResult.success)
+    }
 }
