@@ -1244,12 +1244,13 @@ private fun PharmacistReviewStep(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-            Text("Review assessment", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(
-                "Confirm the clinical findings, resolve uncertainty, then record your professional disposition.",
-                style = MaterialTheme.typography.bodySmall,
-                color = SlateTextMedium
-            )
+                Text("Review assessment", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "Confirm the clinical findings, resolve uncertainty, then record your professional disposition.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SlateTextMedium
+                )
+            }
         }
 
         Surface(
