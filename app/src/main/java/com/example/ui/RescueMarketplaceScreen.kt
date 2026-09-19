@@ -178,11 +178,16 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 item.expiryDate <= System.currentTimeMillis() + (30L * 24L * 60L * 60L * 1000L)
         }
 
-        RescueOverviewStrip(
-            opportunities = activeOpportunities,
-            custody = custodyCount,
-            nearExpiry = nearExpiryCount
-        )
+        // The Network workspace is a directory-first task. Keep the global
+        // rescue KPIs out of this mode so the actual pharmacy directory gets
+        // the majority of the available viewport.
+        if (selectedSection != 3) {
+            RescueOverviewStrip(
+                opportunities = activeOpportunities,
+                custody = custodyCount,
+                nearExpiry = nearExpiryCount
+            )
+        }
 
         // Marketplace mode selector
         SingleChoiceSegmentedButtonRow(
@@ -563,7 +568,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         Box(modifier = Modifier.fillMaxWidth()) {
                             OutlinedButton(
                                 onClick = { isPostingDropdownExpanded = true },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(
                                     1.dp,
@@ -836,7 +841,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
 
                 Column(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     RescueSectionHeader(
                         eyebrow = "NETWORK",
@@ -864,9 +869,15 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     )
 
+                    // Keep all directory filters on one horizontal rail. Two stacked
+                    // filter rows consumed valuable vertical space and left the
+                    // directory with an unnecessarily small scroll viewport.
                     Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         listOf("All", "Wholesalers", "Retailers").forEach { type ->
                             FilterChip(
@@ -875,12 +886,6 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 label = { Text(type) }
                             )
                         }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
                         dynamicStates.forEach { stateName ->
                             FilterChip(
                                 selected = networkFilterState == stateName,
