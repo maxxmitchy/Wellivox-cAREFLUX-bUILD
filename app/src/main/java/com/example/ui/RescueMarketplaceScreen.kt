@@ -248,19 +248,19 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 ) {
                     Box(modifier = Modifier.testTag("rescue_feed_header")) {
                         RescueSectionHeader(
-                        eyebrow = "COMMUNITY FEED",
-                        title = "Find stock to rescue",
-                        subtitle = "Near-expiry opportunities matched to your network.",
-                        actionLabel = "Request stock",
-                        actionTestTag = "proximity_broadcaster_fab",
-                        onAction = { showBroadcasterDialog = true }
+                            eyebrow = "COMMUNITY FEED",
+                            title = "Find stock to rescue",
+                            subtitle = "Near-expiry opportunities matched to your network.",
+                            actionLabel = "Request stock",
+                            actionTestTag = "proximity_broadcaster_fab",
+                            onAction = { showBroadcasterDialog = true }
                         )
                     }
 
                     Surface(
-                        modifier = Modifier.testTag("rescue_feed_reach_control")
                         modifier = Modifier
                             .fillMaxWidth()
+                            .testTag("rescue_feed_reach_control")
                             .clickable(
                                 role = Role.Button,
                                 onClickLabel = if (isSimControlExpanded) "Collapse feed reach controls" else "Expand feed reach controls"
