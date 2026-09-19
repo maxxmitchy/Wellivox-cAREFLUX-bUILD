@@ -861,15 +861,37 @@ class FirestoreRemoteDataSourceImpl(
                             replayPhysicalLineageValid
                     if (!eventIsComplete) return@runTransaction false
 
+                    val eventRemainingQuantity = saleSnapshot.getLong("remainingQuantity") ?: -1L
+                    val listingQuantityAfterReplay = listing.getLong("quantity") ?: -1L
+                    val eventCreatedAt = saleSnapshot.getLong("createdAt") ?: 0L
+                    val eventIdentityMatches =
+                        saleSnapshot.getString("listingId") == listingId &&
+                            saleSnapshot.getString("claimantUid") == claimantUid &&
+                            saleSnapshot.getString("branchId") == claimantBranchId &&
+                            saleSnapshot.getLong("quantity") == quantity.toLong() &&
+                            eventRemainingQuantity >= 0L &&
+                            eventRemainingQuantity <= quantity.toLong() &&
+                            listingQuantityAfterReplay == eventRemainingQuantity &&
+                            (
+                                (listing.getString("status") == "Sold" && eventRemainingQuantity == 0L) ||
+                                    (listing.getString("status") == "In custody" && eventRemainingQuantity > 0L)
+                            ) &&
+                            saleSnapshot.getString("inventoryBatchGlobalId") == listing.getString("inventoryBatchGlobalId") &&
+                            saleSnapshot.getLong("destinationInventoryItemId") == replayDestinationInventoryItemId &&
+                            eventCreatedAt > 0L
                     val ledgerMatches =
                         medicationSaleSnapshot.exists() &&
                             medicationSaleSnapshot.getString("clientTransactionId") == saleTransactionId &&
                             medicationSaleSnapshot.getString("branchId") == claimantBranchId &&
+                            medicationSaleSnapshot.getString("originatingUserUid") == claimantUid &&
                             medicationSaleSnapshot.getLong("quantitySold") == quantity.toLong() &&
                             medicationSaleSnapshot.getDouble("salePrice") == eventRevenue &&
-                            medicationSaleSnapshot.getString("batchNumber") == listing.getString("batchNumber")
+                            medicationSaleSnapshot.getString("batchNumber") == listing.getString("batchNumber") &&
+                            medicationSaleSnapshot.getString("rescueListingId") == listingId &&
+                            medicationSaleSnapshot.getString("rescueSaleEventId") == saleTransactionId &&
+                            medicationSaleSnapshot.getBoolean("rescueSale") == true
 
-                    if (medicationSaleSnapshot.exists() && !ledgerMatches) {
+                    if (!eventIdentityMatches || (medicationSaleSnapshot.exists() && !ledgerMatches)) {
                         return@runTransaction false
                     }
 
