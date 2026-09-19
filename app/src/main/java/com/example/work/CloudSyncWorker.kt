@@ -772,6 +772,12 @@ class CloudSyncWorker(
                                         uploadResult = repository.upsertRemoteDocument("branch_app_notifications", docId, payloadMap)
                                     }
                                 }
+                                "CUSTOMER_ALERT" -> {
+                                    val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_customer_alerts", docId, payloadMap)
+                                    }
+                                }
                                 "ROSTER_APPOINT_MANAGER" -> {
                                     val branchName = payloadMap["branchName"] as? String ?: "Careflux Rx"
                                     val pharmacistUid = payloadMap["pharmacistUid"] as? String ?: inProgressRecord.entityId
