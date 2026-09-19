@@ -82,6 +82,21 @@ service cloud.firestore {
         );
     }
 
+    // A pending enrollment requester has no authoritative branchId on their
+    // root profile yet. Managers still need to read that profile in order to
+    // review/approve the enrollment request.
+    function isPendingJoinRequester(targetUid, targetBranchId) {
+      return isAuth() &&
+        isManager() &&
+        targetBranchId != null &&
+        targetBranchId != "" &&
+        getBranchId() == targetBranchId &&
+        exists(/databases/$(database)/documents/registered_pharmacists/$(targetUid)/branch_access/$(targetBranchId)) &&
+        get(/databases/$(database)/documents/registered_pharmacists/$(targetUid)/branch_access/$(targetBranchId)).data.branchId == targetBranchId &&
+        get(/databases/$(database)/documents/registered_pharmacists/$(targetUid)/branch_access/$(targetBranchId)).data.isApproved == false &&
+        get(/databases/$(database)/documents/registered_pharmacists/$(targetUid)/branch_access/$(targetBranchId)).data.requestStatus == 'PENDING';
+    }
+
 
     function isRescueHandoffSourceUpdate(targetBranchId) {
       return isApprovedStaff() &&
@@ -133,7 +148,8 @@ service cloud.firestore {
       allow read: if isAuth() && (
         isAdmin() ||
         request.auth.uid == uid ||
-        (userExists() && getBranchId() != null && resource.data.branchId == getBranchId())
+        (userExists() && getBranchId() != null && resource.data.branchId == getBranchId()) ||
+        isPendingJoinRequester(uid, getBranchId())
       );
 
       // Creation (Sign up / Initial registration)
