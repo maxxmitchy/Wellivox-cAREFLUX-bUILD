@@ -383,7 +383,7 @@ class Phase27_6MutationAndAuthHardeningTest {
     }
 
     @Test
-    fun testSystemAdminMayReplayAuthoritativeRescueOutboxAcrossBranch() = runBlocking {
+    fun testSystemAdminCannotImpersonateAuthoritativeRescueActor() = runBlocking {
         val dao = db.pharmacyDao()
         context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
             .edit()
@@ -408,7 +408,8 @@ class Phase27_6MutationAndAuthHardeningTest {
         TestListenableWorkerBuilder<CloudSyncWorker>(context).build().doWork()
 
         val processed = dao.getOutboxRecordsForBranch("BRANCH_RESCUE").first().first { it.id == 109 }
-        assertNotEquals("System Admin must not be blocked by ordinary branch/actor gate", "BLOCKED", processed.status)
+        assertEquals("BLOCKED", processed.status)
+        assertTrue(processed.errorMessage?.contains("actor mismatch") == true)
     }
 
     @Test
