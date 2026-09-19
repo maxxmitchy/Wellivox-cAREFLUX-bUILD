@@ -870,12 +870,8 @@ class FirestoreRemoteDataSourceImpl(
                             saleSnapshot.getString("branchId") == claimantBranchId &&
                             saleSnapshot.getLong("quantity") == quantity.toLong() &&
                             eventRemainingQuantity >= 0L &&
-                            eventRemainingQuantity <= quantity.toLong() &&
-                            listingQuantityAfterReplay == eventRemainingQuantity &&
-                            (
-                                (listing.getString("status") == "Sold" && eventRemainingQuantity == 0L) ||
-                                    (listing.getString("status") == "In custody" && eventRemainingQuantity > 0L)
-                            ) &&
+                            listingQuantityAfterReplay >= 0L &&
+                            listingQuantityAfterReplay <= eventRemainingQuantity &&
                             saleSnapshot.getString("inventoryBatchGlobalId") == listing.getString("inventoryBatchGlobalId") &&
                             saleSnapshot.getLong("destinationInventoryItemId") == replayDestinationInventoryItemId &&
                             eventCreatedAt > 0L
