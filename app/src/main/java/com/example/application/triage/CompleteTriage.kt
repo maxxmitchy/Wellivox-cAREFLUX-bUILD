@@ -113,7 +113,7 @@ object CompleteTriage {
             encounter = encounter,
             conditionName = condition.conditionName,
             checkedSymptoms = findingsSummary,
-            recommendedMed = recommendationSummary,
+            recommendationSummary = recommendationSummary,
             followUpDays = followUpDays.coerceAtLeast(0)
         )
 
