@@ -765,12 +765,46 @@ class FirestoreRemoteDataSourceImpl(
                         saleEventQuantity = saleSnapshot.getLong("quantity"),
                         saleEventRemainingQuantity = saleSnapshot.getLong("remainingQuantity")
                     )
+                    val replayHandoffTransferId = listing.getString("handoffTransferId") ?: ""
+                    val replayHandoffEvent = if (replayHandoffTransferId.isNotBlank()) {
+                        transaction.get(firestore.collection("rescue_transfer_events").document(replayHandoffTransferId))
+                    } else null
+                    val replayDestinationInventoryItemId = saleSnapshot.getLong("destinationInventoryItemId") ?: -1L
+                    val replayDestinationItemRef = if (replayDestinationInventoryItemId > 0L) {
+                        firestore.collection("branch_inventory").document(claimantBranchId + "_" + replayDestinationInventoryItemId)
+                    } else null
+                    val replayDestinationBatchRef = firestore.collection("branch_inventory").document(
+                        claimantBranchId + "_batch_" + (saleSnapshot.getString("inventoryBatchGlobalId") ?: "")
+                    )
+                    val replayDestinationItem = replayDestinationItemRef?.let { transaction.get(it) }
+                    val replayDestinationBatch = if (replayDestinationItemRef != null) transaction.get(replayDestinationBatchRef) else null
                     val listingPrice = listing.getDouble("sellingPrice") ?: -1.0
                     val listingCommission = listing.getDouble("commissionPercentage") ?: -1.0
                     val eventRevenue = saleSnapshot.getDouble("saleRevenue") ?: -1.0
                     val eventShare = saleSnapshot.getDouble("rescuerShare") ?: -1.0
                     val expectedRevenue = listingPrice * quantity
                     val expectedShare = expectedRevenue * (listingCommission / 100.0)
+                    val replayPhysicalLineageValid =
+                        replayHandoffEvent != null &&
+                            replayHandoffEvent.getString("listingId") == listingId &&
+                            replayHandoffEvent.getString("transferId") == replayHandoffTransferId &&
+                            replayHandoffEvent.getString("claimantUid") == claimantUid &&
+                            replayHandoffEvent.getString("destinationBranchId") == claimantBranchId &&
+                            replayHandoffEvent.getString("sourceBatchGlobalId") == saleSnapshot.getString("inventoryBatchGlobalId") &&
+                            replayDestinationItem != null &&
+                            replayDestinationItem.getString("branchId") == claimantBranchId &&
+                            replayDestinationItem.getLong("id") == replayDestinationInventoryItemId &&
+                            replayDestinationItem.getString("globalId") == listing.getString("inventoryItemGlobalId") &&
+                            replayDestinationItem.getString("rescueHandoffTransferId") == replayHandoffTransferId &&
+                            replayDestinationBatch != null &&
+                            replayDestinationBatch.getString("branchId") == claimantBranchId &&
+                            replayDestinationBatch.getString("globalId") == saleSnapshot.getString("inventoryBatchGlobalId") &&
+                            replayDestinationBatch.getLong("inventoryItemId") == replayDestinationInventoryItemId &&
+                            replayDestinationBatch.getString("rescueHandoffTransferId") == replayHandoffTransferId &&
+                            replayDestinationBatch.getString("rescueHandoffListingId") == listingId &&
+                            replayDestinationBatch.getString("batchNumber") == listing.getString("batchNumber") &&
+                            replayDestinationBatch.getLong("expiryDate") == listing.getLong("expiryDate")
+
                     val eventIsComplete =
                         RescueSaleReplayRules.isComplete(
                             replayState, listingId, claimantUid, claimantBranchId, quantity
@@ -778,7 +812,8 @@ class FirestoreRemoteDataSourceImpl(
                             listingPrice > 0.0 &&
                             listingCommission in 0.0..100.0 &&
                             eventRevenue == expectedRevenue &&
-                            eventShare == expectedShare
+                            eventShare == expectedShare &&
+                            replayPhysicalLineageValid
                     if (!eventIsComplete) return@runTransaction false
 
                     val ledgerMatches =
