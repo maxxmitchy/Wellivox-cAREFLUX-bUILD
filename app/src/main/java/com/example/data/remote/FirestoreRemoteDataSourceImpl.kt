@@ -1487,7 +1487,10 @@ class FirestoreRemoteDataSourceImpl(
 
             if (!branchId.isNullOrBlank()) {
                 val accessRef = userRef.collection("branch_access").document(branchId)
-                accessRef.set(
+                val batch = firestore.batch()
+
+                batch.set(
+                    accessRef,
                     mapOf(
                         "role" to newRole,
                         "isApproved" to isApproved,
@@ -1496,15 +1499,18 @@ class FirestoreRemoteDataSourceImpl(
                         "approvedAt" to if (isApproved) System.currentTimeMillis() else null
                     ),
                     com.google.firebase.firestore.SetOptions.merge()
-                ).await()
+                )
 
-                // A pending requester has no authoritative branch membership yet.
-                // Approval establishes it atomically at the profile level after the
-                // branch_access authorization mutation has succeeded.
+                // Pending request -> authoritative membership. Both writes are committed
+                // together so approval cannot leave branch_access and the root profile split.
                 if (isApproved && currentBranch.isNullOrBlank()) {
                     val branchDoc = firestore.collection("branches").document(branchId).get().await()
                     val branchName = branchDoc.getString("name").orEmpty()
-                    userRef.set(
+                    if (branchName.isBlank()) {
+                        return Result.failure(IllegalStateException("Target branch has no valid registered name."))
+                    }
+                    batch.set(
+                        userRef,
                         mapOf(
                             "uid" to staffUid,
                             "email" to (currentData["email"] ?: staffEmail.orEmpty()),
@@ -1519,16 +1525,19 @@ class FirestoreRemoteDataSourceImpl(
                             "lastLoginAt" to System.currentTimeMillis()
                         ),
                         com.google.firebase.firestore.SetOptions.merge()
-                    ).await()
-                } else if (currentBranch == branchId || branchId.isBlank()) {
-                    userRef.set(
+                    )
+                } else if (currentBranch == branchId) {
+                    batch.set(
+                        userRef,
                         mapOf(
                             "role" to newRole,
                             "isApproved" to isApproved
                         ),
                         com.google.firebase.firestore.SetOptions.merge()
-                    ).await()
+                    )
                 }
+
+                batch.commit().await()
             } else {
                 userRef.set(
                     mapOf(
