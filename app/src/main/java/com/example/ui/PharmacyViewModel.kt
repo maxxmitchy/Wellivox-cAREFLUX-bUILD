@@ -8320,15 +8320,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 .mapNotNull { (it["branchId"] as? String)?.trim() }
                                 .filter { it.isNotBlank() }
                                 .toSet()
-                            if (remoteBranchIds.isNotEmpty()) {
-                                val currentLocalAccess = repository.getUserBranchAccessDirect(localUser.id)
-                                for (access in currentLocalAccess) {
-                                    if (access.branchId !in remoteBranchIds) {
-                                        repository.deleteUserBranchAccess(localUser.id, access.branchId)
-                                    }
+                            val currentLocalAccess = repository.getUserBranchAccessDirect(localUser.id)
+                            for (access in currentLocalAccess) {
+                                if (access.branchId !in remoteBranchIds) {
+                                    repository.deleteUserBranchAccess(localUser.id, access.branchId)
                                 }
                             }
-                            for (item in list) {
+                            for (item in list.filter { it["isApproved"] as? Boolean ?: false }) {
                                 val bId = (item["branchId"] as? String)?.trim() ?: ""
                                 if (bId.isNotBlank()) {
                                     val isPrimary = item["isPrimary"] as? Boolean ?: false
@@ -8363,7 +8361,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 accessChanged = true
                             }
                         }
-                        for (item in remoteList) {
+                        for (item in remoteList.filter { it["isApproved"] as? Boolean ?: false }) {
                             val bId = (item["branchId"] as? String)?.trim() ?: ""
                             if (bId.isNotBlank()) {
                                 val isPrimary = item["isPrimary"] as? Boolean ?: false
