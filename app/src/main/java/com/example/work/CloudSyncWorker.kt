@@ -290,6 +290,41 @@ class CloudSyncWorker(
                         continue
                     }
 
+                    // Authoritative Rescue mutations are actor-bound: an offline Rescue
+                    // transaction must never be replayed by a different user, even if that
+                    // user is otherwise authorized for the same branch.
+                    val isAuthoritativeRescueOutbox = record.entityType in setOf(
+                        "RESCUE_HANDOFF",
+                        "RESCUE_SALE",
+                        "RESCUE_SETTLEMENT"
+                    ) && record.operationType in setOf(
+                        "RESCUE_HANDOFF_CONFIRM",
+                        "RESCUE_SALE_CONFIRM",
+                        "RESCUE_SETTLEMENT_CONFIRM"
+                    )
+                    if (isAuthoritativeRescueOutbox && !isSystemAdmin) {
+                        if (currentUserUid != record.originatingUserUid) {
+                            dao.updateOutboxRecord(
+                                record.copy(
+                                    status = "BLOCKED",
+                                    errorMessage = "Rescue transaction actor mismatch: current user " + currentUserUid +
+                                        " cannot replay record owned by " + record.originatingUserUid
+                                )
+                            )
+                            continue
+                        }
+                        if (branchId.isNullOrBlank() || branchId != record.branchId) {
+                            dao.updateOutboxRecord(
+                                record.copy(
+                                    status = "BLOCKED",
+                                    errorMessage = "Rescue transaction branch mismatch: active branch " +
+                                        (branchId ?: "<unknown>") + " cannot replay record for " + record.branchId
+                                )
+                            )
+                            continue
+                        }
+                    }
+
                     // User authority check for cross-user offline records
                     if (!isSystemAdmin && currentUserUid != record.originatingUserUid) {
                         val isAuthorized = try {
