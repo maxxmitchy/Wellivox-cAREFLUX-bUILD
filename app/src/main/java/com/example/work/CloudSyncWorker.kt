@@ -78,7 +78,13 @@ class CloudSyncWorker(
                 val stuckThreshold = System.currentTimeMillis() - (5 * 60 * 1000L)
                 val pendingOutbox = dao.getPendingOutboxRecords(stuckThreshold)
                 for (record in pendingOutbox) {
-                    val isRescueSourceInventoryOutbox = record.entityType == "INVENTORY" &&
+                    // Rescue handoff inventory mutations are owned by the
+                    // RESCUE_HANDOFF_CONFIRM atomic transaction. The related generic
+                    // inventory outboxes are projections of that transaction, not
+                    // independent mutations. Keep them BLOCKED until the confirmation
+                    // succeeds, otherwise an inventory UPSERT can race the atomic
+                    // handoff and apply the source/destination stock change twice.
+                    val isRescueHandoffInventoryOutbox = record.entityType in setOf("INVENTORY", "INVENTORY_BATCH") &&
                         record.operationType == "UPSERT" &&
                         try {
                             val rescuePayload = org.json.JSONObject(record.payloadJson)
@@ -124,7 +130,7 @@ class CloudSyncWorker(
                             )
                             continue
                         }
-                        if (branchId != record.branchId && !isRescueSourceInventoryOutbox) {
+                        if (branchId != record.branchId && !isRescueHandoffInventoryOutbox) {
                             android.util.Log.w(
                                 "CloudSyncWorker",
                                 "Outbox record ${record.id} branch (${record.branchId}) differs from active user branch ($branchId). Marking BLOCKED."
@@ -140,7 +146,7 @@ class CloudSyncWorker(
                     }
 
                     // Terminal pin enforcement: if physical terminal is pinned, reject cross-branch outbox operations
-                    if (isPinned && !pinnedBranch.isNullOrBlank() && pinnedBranch != record.branchId && !isSystemAdmin && !isRescueSourceInventoryOutbox) {
+                    if (isPinned && !pinnedBranch.isNullOrBlank() && pinnedBranch != record.branchId && !isSystemAdmin && !isRescueHandoffInventoryOutbox) {
                         android.util.Log.w(
                             "CloudSyncWorker",
                             "Outbox record ${record.id} branch (${record.branchId}) differs from terminal pinned branch ($pinnedBranch). Marking BLOCKED."
@@ -170,6 +176,16 @@ class CloudSyncWorker(
                             )
                             continue
                         }
+                    }
+
+                    if (isRescueHandoffInventoryOutbox) {
+                        dao.updateOutboxRecord(
+                            record.copy(
+                                status = "BLOCKED",
+                                errorMessage = "Rescue handoff inventory projection is gated by RESCUE_HANDOFF_CONFIRM"
+                            )
+                        )
+                        continue
                     }
 
                     // Atomically claim the record before attempting network I/O.
