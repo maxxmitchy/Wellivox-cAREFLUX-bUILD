@@ -21,6 +21,7 @@ object RescueEligibilityEngine {
         NO_QUANTITY,
         MISSING_EXPIRY,
         ALREADY_EXPIRED,
+        INSUFFICIENT_REMAINING_DAYS,
         LISTING_WINDOW_EXPIRED,
         INVALID_RESCUE_DURATION,
         NOT_AVAILABLE
@@ -81,7 +82,9 @@ object RescueEligibilityEngine {
         val remainingMillis = item.expiryDate - now
         if (remainingMillis <= 0L) return Result(false, IneligibilityReason.ALREADY_EXPIRED, 0L)
         val remainingDays = remainingMillis / MILLIS_PER_DAY
-        if (remainingDays < policy.minimumRemainingDays) return Result(false, IneligibilityReason.ALREADY_EXPIRED, remainingDays)
+        if (remainingDays < policy.minimumRemainingDays) {
+            return Result(false, IneligibilityReason.INSUFFICIENT_REMAINING_DAYS, remainingDays)
+        }
         return Result(true, remainingDays = remainingDays)
     }
 
