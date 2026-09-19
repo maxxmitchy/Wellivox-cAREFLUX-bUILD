@@ -703,15 +703,17 @@ service cloud.firestore {
     // System Administrative Audit Logs
     match /admin_audit_logs/{logId} {
       allow read: if isAdmin();
-      allow create: if isAuth() && userExists() && (
-        isAdmin() ||
+      allow create: if isAuth() && userExists() &&
+        'actorUid' in request.resource.data &&
+        request.resource.data.actorUid == request.auth.uid &&
         (
-          (!('actorUid' in request.resource.data) || request.resource.data.actorUid == request.auth.uid) &&
-          (!('adminUid' in request.resource.data) || request.resource.data.adminUid == request.auth.uid) &&
-          (!('adminName' in request.resource.data) || request.resource.data.adminName == request.auth.uid) &&
-          (!('isSystemAdmin' in request.resource.data) || request.resource.data.isSystemAdmin == false)
-        )
-      );
+          isAdmin() ||
+          (
+            (!('adminUid' in request.resource.data) || request.resource.data.adminUid == request.auth.uid) &&
+            (!('adminName' in request.resource.data) || request.resource.data.adminName == request.auth.uid) &&
+            (!('isSystemAdmin' in request.resource.data) || request.resource.data.isSystemAdmin == false)
+          )
+        );
       allow update, delete: if false;
     }
 
