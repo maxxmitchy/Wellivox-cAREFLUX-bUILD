@@ -506,7 +506,14 @@ class CloudSyncWorker(
                                     val saleEventId = payloadMap["saleEventId"] as? String ?: ""
                                     val actorUid = payloadMap["actorUid"] as? String ?: inProgressRecord.originatingUserUid
                                     val sourceBranchId = payloadMap["sourceBranchId"] as? String ?: inProgressRecord.branchId
-                                    uploadResult = repository.recordRescueSettlementAtomic(
+                                    if (settlementId.isBlank() || listingId.isBlank() || saleEventId.isBlank() ||
+                                        actorUid.isBlank() || sourceBranchId.isBlank()
+                                    ) {
+                                        uploadResult = kotlin.Result.failure(
+                                            IllegalArgumentException("Malformed RESCUE_SETTLEMENT payload: required settlement, sale, actor, and branch identity is missing")
+                                        )
+                                    } else {
+                                        uploadResult = repository.recordRescueSettlementAtomic(
                                         settlementId = settlementId,
                                         listingId = listingId,
                                         saleEventId = saleEventId,
@@ -516,6 +523,7 @@ class CloudSyncWorker(
                                         onSuccess = { ok -> if (ok) kotlin.Result.success(Unit) else kotlin.Result.failure(Exception("Remote Rescue settlement was rejected")) },
                                         onFailure = { error -> kotlin.Result.failure(error) }
                                     )
+                                    }
                                 }
                                 "RESCUE_SALE" -> {
                                     val listingId = payloadMap["listingId"] as? String ?: ""
