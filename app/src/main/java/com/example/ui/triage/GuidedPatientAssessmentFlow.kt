@@ -248,28 +248,13 @@ fun GuidedPatientAssessmentFlow(
                                     followUpDays = session.followUpDays,
                                     pharmacistNotes = session.pharmacistNotes,
                                     evaluation = evalResult,
-                                    resolveCustomer = { name, phone, conditionName ->
-                                        viewModel.getOrCreateCustomerForTriage(
-                                            customerName = name,
-                                            customerPhone = phone,
-                                            conditionName = conditionName
-                                        )
-                                    }
+                                    persistencePort = viewModel.triagePersistencePort
                                 )
                                 selectedCustomer = completion.customer
                                 session = session.copy(selectedCustomer = completion.customer)
 
-                                val (success, message) = viewModel.persistTriageEncounterAwait(
-                                    encounter = completion.encounter,
-                                    customerName = completion.customer.name,
-                                    conditionName = completion.conditionName,
-                                    checkedSymptoms = completion.findingsSummary,
-                                    recommendedMed = completion.recommendationSummary,
-                                    followUpDays = completion.followUpDays
-                                )
-
                                 session = session.markSaving(false)
-                                if (success) {
+                                if (completion.persistenceResult.success) {
                                     viewModel.incrementTriageUsage(condition)
                                     session = session.complete(completion.encounter)
                                     currentStep = AssessmentStep.COMPLETE
@@ -281,7 +266,7 @@ fun GuidedPatientAssessmentFlow(
                                 } else {
                                     Toast.makeText(
                                         context,
-                                        "Failed to record encounter: $message",
+                                        "Failed to record encounter: ${completion.persistenceResult.message}",
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }
