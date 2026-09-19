@@ -202,6 +202,52 @@ class CloudSyncWorker(
             }
 
             // ==========================================
+            // 0.5 Reconcile legacy duplicate authoritative Rescue outboxes
+            // ==========================================
+            try {
+                val authoritativeGroups = dao.getPendingOutboxRecords(
+                    System.currentTimeMillis() - (5 * 60 * 1000L)
+                )
+                    .filter {
+                        it.entityType in setOf("RESCUE_HANDOFF", "RESCUE_SALE", "RESCUE_SETTLEMENT") &&
+                            it.operationType in setOf(
+                                "RESCUE_HANDOFF_CONFIRM",
+                                "RESCUE_SALE_CONFIRM",
+                                "RESCUE_SETTLEMENT_CONFIRM"
+                            ) &&
+                            it.clientTransactionId.isNotBlank()
+                    }
+                    .groupBy { Triple(it.clientTransactionId, it.entityType, it.operationType) }
+
+                for ((identity, records) in authoritativeGroups) {
+                    if (records.size <= 1) continue
+                    val canonical = records.minWithOrNull(compareBy<com.example.data.sync.SyncOutboxRecord> { it.createdAt }.thenBy { it.id })
+                        ?: continue
+
+                    // Legacy devices could create sibling authoritative records because
+                    // clientTransactionId was not historically unique. Never silently
+                    // choose between divergent records: preserve the oldest canonical
+                    // record and quarantine every later sibling for explicit review.
+                    records.filter { it.id != canonical.id }.forEach { duplicate ->
+                        dao.updateOutboxRecord(
+                            duplicate.copy(
+                                status = "BLOCKED",
+                                errorMessage = "Duplicate Rescue authoritative outbox identity: " +
+                                    identity.first + " / " + identity.second + " / " + identity.third +
+                                    ". Canonical record is " + canonical.id
+                            )
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w(
+                    "CloudSyncWorker",
+                    "Legacy Rescue authoritative outbox reconciliation failed",
+                    e
+                )
+            }
+
+            // ==========================================
             // 0. Drain Durable Outbox
             // ==========================================
             try {
