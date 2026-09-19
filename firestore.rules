@@ -853,6 +853,24 @@ service cloud.firestore {
           ])
         ) ||
 
+        // Listing owner may transition an Available listing to Expired only
+        // after the listing window or underlying batch expiry has actually elapsed.
+        // The transaction re-checks these conditions server-side, preventing an
+        // expiry sweep from racing a legitimate claim.
+        (
+          resource.data.status == 'Available' &&
+          request.resource.data.status == 'Expired' &&
+          resource.data.ownerUid == request.auth.uid &&
+          resource.data.branchId == getBranchId() &&
+          request.resource.data.ownerUid == resource.data.ownerUid &&
+          request.resource.data.branchId == resource.data.branchId &&
+          request.resource.data.quantity == resource.data.quantity &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'expiredAt'
+          ]) &&
+          request.time.seconds * 1000 >= resource.data.expiryDate
+        ) ||
+
         // A one-time atomic claim. The claimant identity is bound to the
         // authenticated user and authorized branch; ownership is immutable.
         (
