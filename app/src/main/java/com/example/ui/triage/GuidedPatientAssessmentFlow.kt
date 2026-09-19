@@ -909,487 +909,329 @@ private fun StructuredQuestionsStep(
 ) {
     if (questions.isEmpty()) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
+            modifier = Modifier.fillMaxSize().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text("No structured questions are defined for protocol: ${protocol.conditionName}")
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onCancelAssessment) {
-                Text("Return to Protocol Selection")
+            Text(
+                text = "No structured questions are defined for ${protocol.conditionName}.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Spacer(Modifier.height(14.dp))
+            OutlinedButton(onClick = onCancelAssessment) {
+                Text("Return to protocol selection")
             }
         }
         return
     }
 
-    val currentQuestion = questions.getOrElse(currentQuestionIndex) { questions.first() }
-    val currentAnswer = answers[currentQuestionIndex]
-    val totalQuestions = questions.size
-    val remainingCount = totalQuestions - (currentQuestionIndex + 1)
+    val safeIndex = currentQuestionIndex.coerceIn(0, questions.lastIndex)
+    val question = questions[safeIndex]
+    val answer = answers[safeIndex]
+    val answeredCount = answers.size
+    val total = questions.size
+    val progress = (safeIndex + 1).toFloat() / total.toFloat()
+    val isLast = safeIndex == questions.lastIndex
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp, vertical = 6.dp)
-            .testTag("structured_questions_screen"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize().testTag("structured_questions_screen"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Top Context Banner (Persistent Information)
-        Surface(
-            color = TealSurface,
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, SlateBorderLight),
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Person, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = protocol.conditionName,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TealPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Clinical assessment",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            TextButton(onClick = onCancelAssessment) { Text("Exit") }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Question ${safeIndex + 1} of ${total}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${answeredCount} answered",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SlateTextMedium
+                )
+            }
+            LinearProgressIndicator(
+                progress = { progress },
+                color = TealPrimary,
+                trackColor = SlateBackgroundLight,
+                modifier = Modifier.fillMaxWidth().height(4.dp)
+            )
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            color = Color.Transparent
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        if (question.isRedFlag) {
+                            Icon(
+                                Icons.Filled.WarningAmber,
+                                contentDescription = "Safety-critical question",
+                                tint = WarningRed,
+                                modifier = Modifier.size(19.dp)
+                            )
                             Text(
-                                text = patientName,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TealPrimary
+                                text = "SAFETY CHECK",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WarningRed,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Text(
+                                text = "CLINICAL FINDING",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SlateTextMedium,
+                                fontWeight = FontWeight.Bold
                             )
                         }
+                        if (question.required) {
+                            Text(
+                                text = "Required",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SlateTextMedium
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = question.question,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag("active_question_text")
+                    )
+
+                    if (question.isRedFlag) {
                         Text(
-                            text = "Presentation: ${presentingComplaint.take(50)}${if (presentingComplaint.length > 50) "..." else ""}",
+                            text = "Check this finding carefully before continuing.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = SlateTextMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Surface(
-                        color = TealPrimary.copy(alpha = 0.1f),
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = protocol.conditionName,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = TealPrimary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            color = WarningRedTitle
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Progress Indicator
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Question ${currentQuestionIndex + 1} of $totalQuestions",
-                        fontWeight = FontWeight.Bold,
+                        text = "Record finding",
                         style = MaterialTheme.typography.labelMedium,
-                        color = TealTertiary
+                        color = SlateTextMedium,
+                        fontWeight = FontWeight.Bold
                     )
-                    Text(
-                        text = if (remainingCount > 0) "$remainingCount remaining" else "Final Question",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SlateTextMedium
+
+                    TriageAnswerOption(
+                        label = "Yes",
+                        supportingText = "Present / confirmed",
+                        selected = answer == TriageAnswer.YES,
+                        emphasis = if (question.isRedFlag) AnswerEmphasis.CRITICAL else AnswerEmphasis.NORMAL,
+                        onClick = { onAnswerSelected(safeIndex, TriageAnswer.YES) },
+                        testTag = "answer_yes_button"
+                    )
+                    TriageAnswerOption(
+                        label = "No",
+                        supportingText = "Absent / denied",
+                        selected = answer == TriageAnswer.NO,
+                        emphasis = AnswerEmphasis.NORMAL,
+                        onClick = { onAnswerSelected(safeIndex, TriageAnswer.NO) },
+                        testTag = "answer_no_button"
+                    )
+                    TriageAnswerOption(
+                        label = "Uncertain",
+                        supportingText = "Cannot be established reliably",
+                        selected = answer == TriageAnswer.UNCERTAIN,
+                        emphasis = AnswerEmphasis.UNCERTAIN,
+                        onClick = { onAnswerSelected(safeIndex, TriageAnswer.UNCERTAIN) },
+                        testTag = "answer_uncertain_button"
                     )
                 }
-                LinearProgressIndicator(
-                    progress = (currentQuestionIndex + 1).toFloat() / totalQuestions.toFloat(),
-                    color = TealPrimary,
-                    trackColor = SlateBorderLight,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
+
+                when (answer) {
+                    TriageAnswer.YES -> {
+                        Surface(
+                            color = if (question.isRedFlag) WarningRedContainerSoft else TealPrimary.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = if (question.isRedFlag) BorderStroke(1.dp, WarningRed.copy(alpha = 0.65f)) else null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    if (question.isRedFlag) Icons.Filled.WarningAmber else Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = if (question.isRedFlag) WarningRed else TealPrimary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (question.isRedFlag)
+                                        "Safety finding triggered. Review this finding before final disposition."
+                                    else
+                                        "Finding recorded as present.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (question.isRedFlag) WarningRedTitle else TealTertiary
+                                )
+                            }
+                        }
+                    }
+                    TriageAnswer.NO -> {
+                        Text(
+                            text = "Finding recorded as absent.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SlateTextMedium
+                        )
+                    }
+                    TriageAnswer.UNCERTAIN -> {
+                        Surface(
+                            color = Color(0xFFFEF3C7),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Uncertain finding will remain visible for pharmacist review.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF78350F),
+                                modifier = Modifier.padding(11.dp)
+                            )
+                        }
+                    }
+                    null -> {}
+                }
+
+                Text(
+                    text = presentingComplaint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SlateTextMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
-        // Active Question Focus Card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = TealSurface),
-            border = BorderStroke(
-                1.5.dp,
-                if (currentQuestion.isRedFlag) WarningRed.copy(alpha = 0.8f) else TealPrimary.copy(alpha = 0.5f)
-            ),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(18.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // Badges
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            color = TealPrimary.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = "QUESTION ${currentQuestionIndex + 1}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = TealPrimary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-
-                        if (currentQuestion.required) {
-                            Surface(
-                                color = TealSecondary,
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = "REQUIRED",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = SlateTextMedium,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-
-                        if (currentQuestion.isRedFlag) {
-                            Surface(
-                                color = WarningRedContainerSoft,
-                                shape = RoundedCornerShape(6.dp),
-                                border = BorderStroke(1.dp, WarningRed.copy(alpha = 0.5f))
-                            ) {
-                                Text(
-                                    text = "⚠️ RED FLAG CRITERION",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = WarningRed,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    // Question Text
-                    Text(
-                        text = currentQuestion.question,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .padding(vertical = 12.dp)
-                            .testTag("active_question_text")
-                    )
-
-                    // Structured Answer Controls (YES / NO / UNCERTAIN)
-                    Text(
-                        text = "Pharmacist Structured Finding:",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = SlateTextMedium
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // YES Control
-                        val isYes = currentAnswer == TriageAnswer.YES
-                        val yesContainerColor = when {
-                            isYes && currentQuestion.isRedFlag -> WarningRed
-                            isYes -> TealPrimary
-                            else -> SlateBackgroundLight
-                        }
-                        val yesContentColor = when {
-                            isYes && currentQuestion.isRedFlag -> Color.White
-                            isYes -> Color.Black
-                            else -> SlateTextMedium
-                        }
-
-                        Button(
-                            onClick = { onAnswerSelected(currentQuestionIndex, TriageAnswer.YES) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = yesContainerColor,
-                                contentColor = yesContentColor
-                            ),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isYes) Color.Transparent else SlateBorderLight
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("answer_yes_button")
-                        ) {
-                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("YES", fontWeight = FontWeight.Bold)
-                        }
-
-                        // NO Control
-                        val isNo = currentAnswer == TriageAnswer.NO
-                        Button(
-                            onClick = { onAnswerSelected(currentQuestionIndex, TriageAnswer.NO) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isNo) SlateTextMedium else SlateBackgroundLight,
-                                contentColor = if (isNo) Color.White else SlateTextMedium
-                            ),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isNo) Color.Transparent else SlateBorderLight
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("answer_no_button")
-                        ) {
-                            Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("NO", fontWeight = FontWeight.Bold)
-                        }
-
-                        // UNCERTAIN Control
-                        val isUncertain = currentAnswer == TriageAnswer.UNCERTAIN
-                        Button(
-                            onClick = { onAnswerSelected(currentQuestionIndex, TriageAnswer.UNCERTAIN) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isUncertain) Color(0xFFF59E0B) else SlateBackgroundLight,
-                                contentColor = if (isUncertain) Color.Black else SlateTextMedium
-                            ),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isUncertain) Color.Transparent else SlateBorderLight
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .weight(1.1f)
-                                .height(48.dp)
-                                .testTag("answer_uncertain_button")
-                        ) {
-                            Icon(Icons.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("UNCERTAIN", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                    }
-
-                    // Real-time Deterministic Feedback Banner
-                    AnimatedVisibility(
-                        visible = currentAnswer != null,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
-                    ) {
-                        when (currentAnswer) {
-                            TriageAnswer.YES -> {
-                                if (currentQuestion.isRedFlag) {
-                                    Surface(
-                                        color = WarningRedContainerSoft,
-                                        shape = RoundedCornerShape(8.dp),
-                                        border = BorderStroke(1.dp, WarningRed),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(10.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(Icons.Filled.Warning, contentDescription = null, tint = WarningRed, modifier = Modifier.size(20.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = "🚨 Red-Flag Finding Triggered: This positive symptom satisfies clinical referral / escalation criteria.",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = WarningRedTitle,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    Surface(
-                                        color = TealPrimary.copy(alpha = 0.08f),
-                                        shape = RoundedCornerShape(8.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = "✓ Positive clinical presentation confirmed.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = TealTertiary,
-                                            modifier = Modifier.padding(10.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            TriageAnswer.NO -> {
-                                Surface(
-                                    color = SlateBackgroundLight,
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = "✓ Negative finding recorded (symptom denied).",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = SlateTextMedium,
-                                        modifier = Modifier.padding(10.dp)
-                                    )
-                                }
-                            }
-
-                            TriageAnswer.UNCERTAIN -> {
-                                Surface(
-                                    color = Color(0xFFFEF3C7),
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, Color(0xFFF59E0B)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Filled.Help, contentDescription = null, tint = Color(0xFFB45309), modifier = Modifier.size(20.dp))
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "❓ Uncertain Criterion: Preserved as uncertain. Will be highlighted during final pharmacist review.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = Color(0xFF78350F),
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-                                }
-                            }
-
-                            null -> {}
-                        }
-                    }
-                }
-
-                // Question Quick Jump Navigator
-                Column(modifier = Modifier.padding(top = 16.dp)) {
-                    Text(
-                        text = "Question Navigator (Tap to jump):",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SlateTextMedium,
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        itemsIndexed(questions) { idx, q ->
-                            val ans = answers[idx]
-                            val isCurrent = idx == currentQuestionIndex
-                            val navBg = when {
-                                ans == TriageAnswer.YES && q.isRedFlag -> WarningRed
-                                ans == TriageAnswer.UNCERTAIN -> Color(0xFFF59E0B)
-                                ans != null -> TealPrimary
-                                else -> SlateBackgroundLight
-                            }
-                            val navText = when {
-                                ans == TriageAnswer.YES && q.isRedFlag -> Color.White
-                                ans == TriageAnswer.UNCERTAIN -> Color.Black
-                                ans != null -> Color.Black
-                                else -> SlateTextMedium
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(navBg)
-                                    .border(
-                                        if (isCurrent) 2.dp else 1.dp,
-                                        if (isCurrent) Color.White else SlateBorderLight,
-                                        CircleShape
-                                    )
-                                    .carefluxTappable { onQuestionIndexChange(idx) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "${idx + 1}",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
-                                    color = navText
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Bottom Navigation Controls
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Button(
-                onClick = { if (currentQuestionIndex > 0) onQuestionIndexChange(currentQuestionIndex - 1) },
-                enabled = currentQuestionIndex > 0,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = SlateBackgroundLight,
-                    contentColor = SlateTextMedium
-                ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .testTag("previous_question_button")
+            OutlinedButton(
+                onClick = { if (safeIndex > 0) onQuestionIndexChange(safeIndex - 1) else onCancelAssessment() },
+                modifier = Modifier.weight(0.85f).height(46.dp)
             ) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Previous")
+                Text(if (safeIndex > 0) "Back" else "Exit")
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Button(
+                onClick = {
+                    if (!isLast) onQuestionIndexChange(safeIndex + 1) else onProceedToReview()
+                },
+                enabled = answer != null,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = TealPrimary,
+                    contentColor = Color.Black
+                ),
+                modifier = Modifier
+                    .weight(1.35f)
+                    .height(46.dp)
+                    .testTag(if (isLast) "proceed_to_review_button" else "next_question_button")
+            ) {
+                Text(if (isLast) "Review assessment" else "Next", fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(5.dp))
+                Icon(Icons.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
 
-            if (currentQuestionIndex < totalQuestions - 1) {
-                Button(
-                    onClick = { onQuestionIndexChange(currentQuestionIndex + 1) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = TealPrimary,
-                        contentColor = Color.Black
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .weight(1.2f)
-                        .height(44.dp)
-                        .testTag("next_question_button")
-                ) {
-                    Text("Next Question", fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(Icons.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+private enum class AnswerEmphasis { NORMAL, CRITICAL, UNCERTAIN }
+
+@Composable
+private fun TriageAnswerOption(
+    label: String,
+    supportingText: String,
+    selected: Boolean,
+    emphasis: AnswerEmphasis,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val selectedColor = when (emphasis) {
+        AnswerEmphasis.CRITICAL -> WarningRed
+        AnswerEmphasis.UNCERTAIN -> Color(0xFFF59E0B)
+        AnswerEmphasis.NORMAL -> TealPrimary
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
+            .testTag(testTag)
+            .carefluxTappable(onClick),
+        color = if (selected) selectedColor.copy(alpha = 0.12f) else SlateBackgroundLight,
+        shape = RoundedCornerShape(9.dp),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) selectedColor else SlateBorderLight
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .border(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) selectedColor else SlateTextMedium,
+                        shape = CircleShape
+                    )
+                    .padding(4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(selectedColor, CircleShape)
+                    )
                 }
-            } else {
-                Button(
-                    onClick = onProceedToReview,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = TealPrimary,
-                        contentColor = Color.Black
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .weight(1.4f)
-                        .height(44.dp)
-                        .testTag("proceed_to_review_button")
-                ) {
-                    Icon(Icons.Filled.AssignmentTurnedIn, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Proceed to Review", fontWeight = FontWeight.Bold)
-                }
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                Text(supportingText, style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+            }
+            if (selected) {
+                Icon(Icons.Filled.CheckCircle, contentDescription = "Selected", tint = selectedColor, modifier = Modifier.size(20.dp))
             }
         }
     }
