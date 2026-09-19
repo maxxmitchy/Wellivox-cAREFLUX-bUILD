@@ -38,7 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.application.triage.CompleteTriage
+import com.example.application.triage.TriageCompletionRequest
 import com.example.application.triage.TriageEncounterSession
 import com.example.data.Customer
 import com.example.data.TriageCondition
@@ -234,21 +234,22 @@ fun GuidedPatientAssessmentFlow(
                         coroutineScope.launch {
                             try {
                                 val condition = selectedProtocol ?: conditions.first()
-                                val completion = CompleteTriage(
-                                    encounterId = session.encounterId,
-                                    encounterStartedAt = session.startedAt,
-                                    existingCustomer = session.selectedCustomer,
-                                    patientDisplayName = patientDisplayName,
-                                    patientDisplayPhone = patientDisplayPhone,
-                                    condition = condition,
-                                    branchId = activeBranchId,
-                                    pharmacistUid = pharmacistUid,
-                                    disposition = selectedDisposition,
-                                    carePlanText = session.carePlan,
-                                    followUpDays = session.followUpDays,
-                                    pharmacistNotes = session.pharmacistNotes,
-                                    evaluation = evalResult,
-                                    persistencePort = viewModel.triagePersistencePort
+                                val completion = viewModel.completeTriage(
+                                    TriageCompletionRequest(
+                                        encounterId = session.encounterId,
+                                        encounterStartedAt = session.startedAt,
+                                        existingCustomer = session.selectedCustomer,
+                                        patientDisplayName = patientDisplayName,
+                                        patientDisplayPhone = patientDisplayPhone,
+                                        condition = condition,
+                                        branchId = activeBranchId,
+                                        pharmacistUid = pharmacistUid,
+                                        disposition = selectedDisposition,
+                                        carePlanText = session.carePlan,
+                                        followUpDays = session.followUpDays,
+                                        pharmacistNotes = session.pharmacistNotes,
+                                        evaluation = evalResult
+                                    )
                                 )
                                 selectedCustomer = completion.customer
                                 session = session.copy(selectedCustomer = completion.customer)
