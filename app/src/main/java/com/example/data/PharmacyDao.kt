@@ -1807,6 +1807,18 @@ interface PharmacyDao {
     @Query("SELECT * FROM sync_outbox WHERE branchId = :branchId AND (status = 'PENDING' OR status = 'IN_PROGRESS' OR status = 'FAILED')")
     suspend fun getPendingOutboxForBranchDirect(branchId: String): List<com.example.data.sync.SyncOutboxRecord>
 
+    @Query("""
+        SELECT * FROM sync_outbox
+        WHERE status = 'BLOCKED'
+          AND entityType IN ('INVENTORY', 'INVENTORY_BATCH')
+          AND operationType = 'UPSERT'
+          AND payloadJson LIKE '%rescueHandoffTransferId%'
+          AND payloadJson LIKE '%rescueHandoffListingId%'
+          AND payloadJson LIKE '%rescueHandoffSourceBatchGlobalId%'
+        ORDER BY createdAt ASC
+    """)
+    suspend fun getBlockedRescueHandoffInventoryOutboxes(): List<com.example.data.sync.SyncOutboxRecord>
+
     @Query("SELECT * FROM sync_outbox WHERE clientTransactionId = :clientTxId LIMIT 1")
     suspend fun getOutboxRecordByClientTxId(clientTxId: String): com.example.data.sync.SyncOutboxRecord?
 
