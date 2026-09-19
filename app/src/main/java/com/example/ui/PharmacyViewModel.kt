@@ -10368,13 +10368,53 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             )
 
             result.fold(
-                onSuccess = { (branchName, finalRole) ->
-                    // Membership is intentionally NOT activated here. The request remains
-                    // pending until the branch manager/admin approves it.
-                    onFinished(
-                        true,
-                        "Join request submitted for $branchName ($cleanCode) as $finalRole. A Branch Manager must approve access before this terminal can enter the branch."
-                    )
+                onSuccess = { outcome ->
+                    when (outcome.status) {
+                        com.example.data.remote.BranchJoinStatus.ALREADY_MEMBER -> {
+                            // The remote record is already authoritative and approved.
+                            // Activate the existing membership locally without attempting
+                            // another Firestore membership write.
+                            val localUser = repository.getOrCreateLocalUser(
+                                uid = user.uid,
+                                email = user.email.orEmpty(),
+                                displayName = user.displayName ?: user.email?.substringBefore("@") ?: "Staff Pharmacist",
+                                phoneNumber = _currentPharmacistPhone.value.orEmpty()
+                            )
+                            repository.ensureUserBranchAccess(
+                                localUser.id,
+                                cleanCode,
+                                isPrimary = false
+                            )
+                            startObservingAuthorizedBranches()
+                            _currentPharmacistBranchId.value = cleanCode
+                            _currentPharmacistBranchName.value = outcome.branchName
+                            _currentPharmacistRole.value = outcome.role
+                            prefs.edit()
+                                .putString("cached_branch_id", cleanCode)
+                                .putString("cached_branch_name", outcome.branchName)
+                                .putString("cached_role", outcome.role)
+                                .apply()
+                            setupBranchRealtimeSync(cleanCode)
+                            onFinished(
+                                true,
+                                "You are already a member of undefined ($cleanCode) as undefined."
+                            )
+                        }
+
+                        com.example.data.remote.BranchJoinStatus.REQUEST_ALREADY_PENDING -> {
+                            onFinished(
+                                true,
+                                "A join request for undefined ($cleanCode) is already pending approval as undefined."
+                            )
+                        }
+
+                        com.example.data.remote.BranchJoinStatus.REQUEST_SUBMITTED -> {
+                            onFinished(
+                                true,
+                                "Join request submitted for undefined ($cleanCode) as undefined. A Branch Manager must approve access before this terminal can enter the branch."
+                            )
+                        }
+                    }
                 },
                 onFailure = { e ->
                     onFinished(false, e.localizedMessage ?: "Failed to submit branch join request.")
