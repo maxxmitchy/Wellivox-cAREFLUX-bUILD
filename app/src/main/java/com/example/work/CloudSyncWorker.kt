@@ -299,8 +299,27 @@ class CloudSyncWorker(
                                 }
                                 "SALE" -> {
                                     val saleDocId = if (inProgressRecord.clientTransactionId.isNotBlank()) inProgressRecord.clientTransactionId else inProgressRecord.entityId
-                                    if (saleDocId.isNotBlank() && payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("medication_sales", saleDocId, payloadMap)
+                                    val isRescueSale = payloadMap["rescueSale"] == true ||
+                                        (payloadMap["rescueSaleEventId"] as? String).orEmpty().isNotBlank() ||
+                                        (payloadMap["rescueListingId"] as? String).orEmpty().isNotBlank() ||
+                                        saleDocId.startsWith("RESCUE_SALE_")
+
+                                    // Rescue sales have a dedicated atomic remote transaction.
+                                    // A generic SALE_SYNC must never create the canonical
+                                    // medication sale first, because doing so can race the
+                                    // Rescue transaction and leave a non-Rescue canonical
+                                    // document that cannot satisfy Rescue lineage rules.
+                                    uploadResult = if (isRescueSale) {
+                                        kotlin.Result.failure(
+                                            IllegalStateException(
+                                                "Generic SALE_SYNC is blocked for Rescue sale $saleDocId; " +
+                                                    "use RESCUE_SALE_CONFIRM"
+                                            )
+                                        )
+                                    } else if (saleDocId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        repository.upsertRemoteDocument("medication_sales", saleDocId, payloadMap)
+                                    } else {
+                                        kotlin.Result.failure(IllegalArgumentException("SALE_SYNC is missing sale identity or payload"))
                                     }
                                 }
                                 "RESCUE_HANDOFF" -> {
