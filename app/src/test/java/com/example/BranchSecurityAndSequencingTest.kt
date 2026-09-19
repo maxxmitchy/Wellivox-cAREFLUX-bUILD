@@ -679,6 +679,41 @@ class RecordingRemoteDataSource : RemoteDataSource {
 
 
     @Test
+    fun testJoinBranchPreservesExistingApprovedOrPendingAccess() {
+        val implFile = if (File("../main/java/com/example/data/remote/FirestoreRemoteDataSourceImpl.kt").exists()) {
+            File("../main/java/com/example/data/remote/FirestoreRemoteDataSourceImpl.kt")
+        } else {
+            File("app/src/main/java/com/example/data/remote/FirestoreRemoteDataSourceImpl.kt")
+        }
+        assertTrue(implFile.exists())
+        val source = implFile.readText()
+
+        // The enrollment flow must inspect branch_access before attempting a write.
+        assertTrue(source.contains("val existingAccessDoc = accessRef.get().await()"))
+        // Approved access must short-circuit as an existing membership.
+        assertTrue(source.contains("BranchJoinStatus.ALREADY_MEMBER"))
+        // Pending access must not be rewritten as a new request.
+        assertTrue(source.contains("BranchJoinStatus.REQUEST_ALREADY_PENDING"))
+        assertTrue(source.contains("accessStatus == \"PENDING\""))
+        // Only a genuinely new enrollment should create REQUEST_SUBMITTED.
+        assertTrue(source.contains("BranchJoinStatus.REQUEST_SUBMITTED"))
+    }
+
+    @Test
+    fun testJoinBranchOutcomeIsExplicitAtTheRemoteBoundary() {
+        val outcomeFile = if (File("../main/java/com/example/data/remote/BranchJoinOutcome.kt").exists()) {
+            File("../main/java/com/example/data/remote/BranchJoinOutcome.kt")
+        } else {
+            File("app/src/main/java/com/example/data/remote/BranchJoinOutcome.kt")
+        }
+        assertTrue(outcomeFile.exists())
+        val source = outcomeFile.readText()
+        assertTrue(source.contains("ALREADY_MEMBER"))
+        assertTrue(source.contains("REQUEST_SUBMITTED"))
+        assertTrue(source.contains("REQUEST_ALREADY_PENDING"))
+    }
+
+    @Test
     fun testPendingRemoteBranchAccessIsNotMirroredIntoLocalAuthorization() {
         val viewModelFile = if (File("../main/java/com/example/ui/PharmacyViewModel.kt").exists()) {
             File("../main/java/com/example/ui/PharmacyViewModel.kt")
