@@ -298,6 +298,7 @@ service cloud.firestore {
           (
             (isBranchManager(branchId) || (isManager() && getBranchId() == branchId)) &&
             request.auth.uid != uid &&
+            request.resource.data.branchId == branchId &&
             request.resource.data.role != 'Branch Manager' &&
             request.resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier']
           )
@@ -314,6 +315,8 @@ service cloud.firestore {
           (
             (isBranchManager(branchId) || (isManager() && getBranchId() == branchId)) &&
             request.auth.uid != uid &&
+            resource.data.branchId == branchId &&
+            request.resource.data.branchId == branchId &&
             resource.data.role != 'Branch Manager' &&
             resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier'] &&
             request.resource.data.role != 'Branch Manager' &&
@@ -329,6 +332,7 @@ service cloud.firestore {
           (
             (isBranchManager(branchId) || (isManager() && getBranchId() == branchId)) &&
             request.auth.uid != uid &&
+            resource.data.branchId == branchId &&
             resource.data.role != 'Branch Manager' &&
             resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier']
           )
