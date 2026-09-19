@@ -7692,7 +7692,22 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 )
                 val outbox = com.example.data.sync.SyncOutboxRecord(
                     branchId = branchId, entityType = "SALE", entityId = txId, operationType = "SALE_SYNC",
-                    payloadJson = org.json.JSONObject(mapOf("productName" to sale.productName, "quantitySold" to sale.quantitySold, "dateSold" to sale.dateSold, "salePrice" to sale.salePrice, "batchNumber" to sale.batchNumber, "clientTransactionId" to txId, "branchId" to branchId, "originatingUserUid" to actorUid)).toString(),
+                    payloadJson = org.json.JSONObject(mapOf(
+                        "productName" to sale.productName,
+                        "quantitySold" to sale.quantitySold,
+                        "dateSold" to sale.dateSold,
+                        "salePrice" to sale.salePrice,
+                        "batchNumber" to sale.batchNumber,
+                        "clientTransactionId" to txId,
+                        "branchId" to branchId,
+                        "originatingUserUid" to actorUid,
+                        // Explicitly mark the sibling generic outbox as Rescue.
+                        // CloudSyncWorker must route this sale through the dedicated
+                        // atomic RESCUE_SALE transaction instead of generic upsert.
+                        "rescueSale" to true,
+                        "rescueSaleEventId" to txId,
+                        "rescueListingId" to custody.firestoreListingId
+                    )).toString(),
                     clientTransactionId = txId, originatingUserUid = actorUid
                 )
                 val rescueConfirmationOutbox = com.example.data.sync.SyncOutboxRecord(
