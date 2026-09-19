@@ -23,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
@@ -40,6 +42,7 @@ fun CarefluxSearchField(
     placeholder: String = "Search medications, batches, tasks...",
     onScanClick: (() -> Unit)? = null,
     onSearchSubmit: (() -> Unit)? = null,
+    focusRequester: FocusRequester? = null,
     testTag: String = "careflux_search_field"
 ) {
     Box(
@@ -84,6 +87,7 @@ fun CarefluxSearchField(
                     keyboardActions = KeyboardActions(onSearch = { onSearchSubmit?.invoke() }),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                         .testTag("${testTag}_input")
                 )
             }
