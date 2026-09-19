@@ -1479,7 +1479,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         if (status == "Available" && ownerUid == getCurrentUserUid() && ownerBranchId == getActiveBranchId()) {
                             repository.expireRescueListingIfDue(remoteId, ownerUid, ownerBranchId)
                         }
-                        val remoteId = itemMap["firestoreId"] as? String ?: itemMap["id"] as? String ?: continue
                         val name = itemMap["productName"] as? String ?: ""
                         val batch = itemMap["batchNumber"] as? String ?: ""
                         val qty = (itemMap["quantity"] as? Number)?.toInt() ?: 0
