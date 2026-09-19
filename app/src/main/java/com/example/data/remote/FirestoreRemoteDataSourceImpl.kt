@@ -1220,6 +1220,9 @@ class FirestoreRemoteDataSourceImpl(
                     ledgerOriginatingUid != saleEventClaimantUid ||
                     ledgerQuantity != saleQuantity ||
                     ledgerSalePrice != saleRevenue ||
+                    medicationSale.getString("rescueListingId") != listingId ||
+                    medicationSale.getString("rescueSaleEventId") != saleEventId ||
+                    medicationSale.getBoolean("rescueSale") != true ||
                     ownerUid.isBlank() ||
                     claimantUid.isBlank() ||
                     claimantBranchId.isBlank() ||
