@@ -181,7 +181,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
         // The Network workspace is a directory-first task. Keep the global
         // rescue KPIs out of this mode so the actual pharmacy directory gets
         // the majority of the available viewport.
-        if (selectedSection != 3) {
+        if (selectedSection != 0 && selectedSection != 3) {
             RescueOverviewStrip(
                 opportunities = activeOpportunities,
                 custody = custodyCount,
@@ -244,91 +244,98 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
 
                 Column(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    RescueSectionHeader(
+                    Box(modifier = Modifier.testTag("rescue_feed_header")) {
+                        RescueSectionHeader(
                         eyebrow = "COMMUNITY FEED",
                         title = "Find stock to rescue",
-                        subtitle = "Near-expiry stock matched to your pharmacy network.",
-                        actionLabel = "Broadcast request",
+                        subtitle = "Near-expiry opportunities matched to your network.",
+                        actionLabel = "Request stock",
                         actionTestTag = "proximity_broadcaster_fab",
                         onAction = { showBroadcasterDialog = true }
-                    )
+                        )
+                    }
 
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f))
+                        modifier = Modifier.testTag("rescue_feed_reach_control")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = if (isSimControlExpanded) "Collapse feed reach controls" else "Expand feed reach controls"
+                            ) { isSimControlExpanded = !isSimControlExpanded },
+                        color = Color.Transparent
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(
-                                        role = Role.Button,
-                                        onClickLabel = if (isSimControlExpanded) "Collapse routing preview" else "Expand routing preview"
-                                    ) { isSimControlExpanded = !isSimControlExpanded },
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Routing preview", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Tune,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                     Text(
-                                        "Simulate how opportunities enter the network",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        "Network reach",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        "Hour $simulatedTimelineHour",
+                                        "$simulatedTimelineHour hr",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = TealPrimary,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Icon(
                                         if (isSimControlExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                        contentDescription = if (isSimControlExpanded) "Collapse routing preview" else "Expand routing preview",
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
 
                             if (isSimControlExpanded) {
-                                Text(
-                                    "Listings move from nearby matches to the wider network as time passes.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    listOf(0, 24, 48).forEach { hour ->
-                                        val selected = simulatedTimelineHour == hour
-                                        FilterChip(
-                                            selected = selected,
-                                            onClick = { simulatedTimelineHour = hour },
-                                            label = { Text("Hr $hour") },
-                                            modifier = Modifier.weight(1f)
-                                        )
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        "How far the feed searches across the pharmacy network.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        listOf(0, 24, 48).forEach { hour ->
+                                            val selected = simulatedTimelineHour == hour
+                                            FilterChip(
+                                                selected = selected,
+                                                onClick = { simulatedTimelineHour = hour },
+                                                label = { Text("$hour hr") },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
                                     }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
                                     Text(
                                         "$currentLga, $currentState",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -2013,15 +2020,18 @@ private fun RescueSectionHeader(
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 16.sp)
         }
         if (actionLabel != null && onAction != null) {
-            OutlinedButton(
+            TextButton(
                 onClick = onAction,
-                modifier = Modifier.heightIn(min = 48.dp).then(
-                    if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier
-                ),
-                shape = RoundedCornerShape(9.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .then(if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
             ) {
-                Text(actionLabel, fontWeight = FontWeight.SemiBold)
+                Text(
+                    actionLabel,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TealPrimary
+                )
             }
         }
     }
