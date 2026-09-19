@@ -5001,11 +5001,22 @@ interface PharmacyDao {
         if (custody.rescueSaleUnitPrice != listing.sellingPrice || custody.rescueCommissionPercentage != listing.commissionPercentage) throw IllegalArgumentException("Custody settlement terms do not match Rescue listing")
         val rescueReferencePrefix = "RESCUE_HANDOFF:" + listing.firestoreId + ":"
         if (sourceLedger.referenceId != rescueReferencePrefix + "SOURCE" || recipientLedger.referenceId != rescueReferencePrefix + "DESTINATION") throw IllegalArgumentException("Rescue ledger reference mismatch")
-        if (sourceOutbox == null || recipientOutbox == null) throw IllegalArgumentException("Rescue inventory outboxes are required")
-        if (sourceOutbox.branchId != listing.branchId || sourceOutbox.payloadJson.isBlank()) throw IllegalArgumentException("Rescue source outbox lineage mismatch")
-        org.json.JSONObject(sourceOutbox.payloadJson)
-        if (recipientOutbox.branchId != listing.claimantBranchId || recipientOutbox.payloadJson.isBlank()) throw IllegalArgumentException("Rescue recipient outbox lineage mismatch")
-        org.json.JSONObject(recipientOutbox.payloadJson)
+        // The authoritative RESCUE_HANDOFF_CONFIRM owns the cloud-side inventory mutation.
+        // Generic inventory projections are optional and must remain gated from the sync
+        // worker; the coordinator intentionally passes null for them so a stale generic
+        // UPSERT cannot race the atomic Rescue handoff.
+        sourceOutbox?.let {
+            require(it.branchId == listing.branchId && it.payloadJson.isNotBlank()) {
+                "Rescue source outbox lineage mismatch"
+            }
+            org.json.JSONObject(it.payloadJson)
+        }
+        recipientOutbox?.let {
+            require(it.branchId == listing.claimantBranchId && it.payloadJson.isNotBlank()) {
+                "Rescue recipient outbox lineage mismatch"
+            }
+            org.json.JSONObject(it.payloadJson)
+        }
         sourceBatchOutbox?.let { org.json.JSONObject(it.payloadJson) }
         recipientBatchOutbox?.let { org.json.JSONObject(it.payloadJson) }
 
@@ -5060,18 +5071,22 @@ interface PharmacyDao {
         // The outbox is part of the same Room transaction as the physical mutation.
         // Never persist a pre-transaction aggregate snapshot: another local mutation
         // may have changed either branch after the coordinator read its inputs.
-        val authoritativeSourcePayload = org.json.JSONObject(sourceOutbox.payloadJson).apply {
-            put("stockQuantity", sourceTotal)
-            put("lastUpdated", now)
-            put("branchId", listing.branchId)
-        }.toString()
-        val authoritativeRecipientPayload = org.json.JSONObject(recipientOutbox.payloadJson).apply {
-            put("id", effectiveRecipientItem.id)
-            put("stockQuantity", recipientTotal)
-            put("lastUpdated", now)
-            put("branchId", effectiveRecipientItem.branchId)
-            put("globalId", effectiveRecipientItem.globalId)
-        }.toString()
+        val authoritativeSourcePayload = sourceOutbox?.let {
+            org.json.JSONObject(it.payloadJson).apply {
+                put("stockQuantity", sourceTotal)
+                put("lastUpdated", now)
+                put("branchId", listing.branchId)
+            }.toString()
+        }
+        val authoritativeRecipientPayload = recipientOutbox?.let {
+            org.json.JSONObject(it.payloadJson).apply {
+                put("id", effectiveRecipientItem.id)
+                put("stockQuantity", recipientTotal)
+                put("lastUpdated", now)
+                put("branchId", effectiveRecipientItem.branchId)
+                put("globalId", effectiveRecipientItem.globalId)
+            }.toString()
+        }
 
         val authoritativeSourceBatchPayload = sourceBatchOutbox?.let {
             org.json.JSONObject(it.payloadJson).apply {
@@ -5116,11 +5131,14 @@ interface PharmacyDao {
         )
         require(insertedRecipientLedger != -1L) { "Rescue destination handoff ledger could not be recorded" }
         insertRescueCustody(custody.copy(inventoryBatchId = newBatchId, receivedAt = now, updatedAt = now))
-        insertOutboxRecord(sourceOutbox.copy(payloadJson = authoritativeSourcePayload))
-        insertOutboxRecord(recipientOutbox.copy(
-                entityId = effectiveRecipientItem.id.toString(),
-                payloadJson = authoritativeRecipientPayload
-            ))
+        sourceOutbox?.let { insertOutboxRecord(it.copy(payloadJson = authoritativeSourcePayload ?: it.payloadJson)) }
+        recipientOutbox?.let {
+            insertOutboxRecord(
+                it.copy(
+                    entityId = effectiveRecipientItem.id.toString(),
+                    payloadJson = authoritativeRecipientPayload ?: it.payloadJson
+                )
+            )
         }
         handoffConfirmationOutbox?.let { insertOutboxRecord(it) }
         sourceBatchOutbox?.let { insertOutboxRecord(it.copy(payloadJson = authoritativeSourceBatchPayload ?: it.payloadJson)) }
