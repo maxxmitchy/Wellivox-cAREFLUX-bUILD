@@ -1264,467 +1264,298 @@ private fun PharmacistReviewStep(
     onBackToQuestions: () -> Unit
 ) {
     val canComplete = evalResult.canCompleteEncounter && selectedDisposition != null
+    val answeredCount = answers.size
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 4.dp, vertical = 6.dp)
-            .testTag("pharmacist_review_screen"),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("pharmacist_review_screen"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Review Header Banner
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("Review assessment", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(
+                "Confirm the clinical findings, resolve uncertainty, then record your professional disposition.",
+                style = MaterialTheme.typography.bodySmall,
+                color = SlateTextMedium
+            )
+        }
+
         Surface(
-            color = TealSurface,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, SlateBorderLight),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            color = if (evalResult.redFlagTriggered) WarningRedContainerSoft else TealSurface,
+            shape = RoundedCornerShape(10.dp),
+            border = if (evalResult.redFlagTriggered) BorderStroke(1.dp, WarningRed.copy(alpha = 0.65f)) else null
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(patientName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                 Text(
-                    text = "Pharmacist Review & Final Disposition",
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TealPrimary
-                )
-                Text(
-                    text = "Patient: $patientName ($patientPhone) • Presentation: $presentingComplaint",
-                    style = MaterialTheme.typography.bodySmall,
+                    listOfNotNull(patientPhone.takeIf { it.isNotBlank() }, protocol.conditionName).joinToString(" • "),
+                    style = MaterialTheme.typography.labelSmall,
                     color = SlateTextMedium
                 )
                 Text(
-                    text = "Protocol: ${protocol.conditionName} • ${protocol.category}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TealTertiary
-                )
-            }
-        }
-
-        // ==========================================
-        // 1. DETERMINISTIC ASSESSMENT FINDINGS
-        // ==========================================
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = if (evalResult.redFlagTriggered) WarningRedContainerSoft else TealSurface
-            ),
-            border = BorderStroke(
-                1.dp,
-                if (evalResult.redFlagTriggered) WarningRed else SlateBorderLight
-            ),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = if (evalResult.redFlagTriggered) Icons.Filled.Warning else Icons.Filled.Verified,
-                        contentDescription = null,
-                        tint = if (evalResult.redFlagTriggered) WarningRed else TealPrimary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (evalResult.redFlagTriggered) {
-                            "⚠️ Critical Red Flags Identified (${evalResult.triggeredRedFlags.size})"
-                        } else {
-                            "Deterministic Findings: No Red Flags"
-                        },
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (evalResult.redFlagTriggered) WarningRedTitle else TealTertiary
-                    )
-                }
-
-                if (evalResult.redFlagTriggered) {
-                    Text(
-                        text = "The deterministic engine identified symptoms meeting urgent referral criteria. The pharmacist retains final decision authority over the disposition.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = WarningRedTitle
-                    )
-                    evalResult.triggeredRedFlags.forEach { rf ->
-                        Surface(
-                            color = WarningRedContainer,
-                            shape = RoundedCornerShape(6.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Emergency, contentDescription = null, tint = WarningRed, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = rf.question,
-                                    fontWeight = FontWeight.SemiBold,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = WarningRedTitle
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (evalResult.uncertainQuestions.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "❓ Uncertain Findings (${evalResult.uncertainQuestions.size}) requiring pharmacist clinical scrutiny:",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFB45309)
-                    )
-                    evalResult.uncertainQuestions.forEach { uq ->
-                        Surface(
-                            color = Color(0xFFFEF3C7),
-                            shape = RoundedCornerShape(6.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "• ${uq.question}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF78350F),
-                                modifier = Modifier.padding(8.dp)
-                            )
-                        }
-                    }
-                }
-
-                // Incomplete warnings
-                if (!evalResult.canCompleteEncounter) {
-                    Surface(
-                        color = WarningRedContainerSoft,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, WarningRed),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Text(
-                                text = "⛔ Missing Required Questions (${evalResult.unansweredRequiredQuestions.size}):",
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = WarningRed
-                            )
-                            evalResult.unansweredRequiredQuestions.forEach { rq ->
-                                Text(
-                                    text = "• ${rq.question}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = WarningRedTitle
-                                )
-                            }
-                            TextButton(
-                                onClick = onBackToQuestions,
-                                contentPadding = PaddingValues(0.dp)
-                            ) {
-                                Text("Return to Answer Questions", color = WarningRed, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // ==========================================
-        // 2. ALL QUESTION FINDINGS SUMMARY TABLE
-        // ==========================================
-        Card(
-            colors = CardDefaults.cardColors(containerColor = TealSurface),
-            border = BorderStroke(1.dp, SlateBorderLight),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Structured Findings Summary",
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TealTertiary
-                )
-                questions.forEachIndexed { idx, q ->
-                    val ans = answers[idx]
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .carefluxTappable { onJumpToQuestion(idx) }
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${idx + 1}. ${q.question}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Surface(
-                            color = when (ans) {
-                                TriageAnswer.YES -> if (q.isRedFlag) WarningRedContainerSoft else TealPrimary.copy(alpha = 0.15f)
-                                TriageAnswer.NO -> SlateBackgroundLight
-                                TriageAnswer.UNCERTAIN -> Color(0xFFFEF3C7)
-                                null -> WarningRedContainerSoft
-                            },
-                            shape = RoundedCornerShape(4.dp)
-                        ) {
-                            Text(
-                                text = ans?.name ?: "UNANSWERED",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = when (ans) {
-                                    TriageAnswer.YES -> if (q.isRedFlag) WarningRed else TealPrimary
-                                    TriageAnswer.NO -> SlateTextMedium
-                                    TriageAnswer.UNCERTAIN -> Color(0xFFB45309)
-                                    null -> WarningRed
-                                },
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // ==========================================
-        // 3. PHARMACIST FINAL DISPOSITION
-        // ==========================================
-        Card(
-            colors = CardDefaults.cardColors(containerColor = TealSurface),
-            border = BorderStroke(1.dp, SlateBorderLight),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Gavel, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Pharmacist Final Clinical Disposition *",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TealTertiary
-                    )
-                }
-
-                Text(
-                    text = "Select your professional clinical determination based on the structured assessment:",
+                    presentingComplaint,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SlateTextMedium
-                )
-
-                TriageDisposition.values().forEach { disposition ->
-                    val isSelected = selectedDisposition == disposition
-                    val cardBorder = if (isSelected) {
-                        when (disposition) {
-                            TriageDisposition.EMERGENCY_ESCALATION -> BorderStroke(2.dp, WarningRed)
-                            TriageDisposition.REFERRAL -> BorderStroke(2.dp, Color(0xFFF59E0B))
-                            else -> BorderStroke(2.dp, TealPrimary)
-                        }
-                    } else BorderStroke(1.dp, SlateBorderLight)
-
-                    val cardBg = if (isSelected) {
-                        when (disposition) {
-                            TriageDisposition.EMERGENCY_ESCALATION -> WarningRedContainerSoft
-                            TriageDisposition.REFERRAL -> Color(0xFFFEF3C7)
-                            else -> TealPrimary.copy(alpha = 0.12f)
-                        }
-                    } else SlateBackgroundLight
-
-                    Surface(
-                        color = cardBg,
-                        border = cardBorder,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .carefluxTappable { onSelectDisposition(disposition) }
-                            .testTag("disposition_${disposition.name.lowercase()}")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = { onSelectDisposition(disposition) },
-                                colors = RadioButtonDefaults.colors(
-                                    selectedColor = if (disposition == TriageDisposition.EMERGENCY_ESCALATION) WarningRed else TealPrimary
-                                )
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = disposition.label,
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (isSelected && disposition == TriageDisposition.EMERGENCY_ESCALATION) WarningRed else MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = disposition.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = SlateTextMedium
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // ==========================================
-        // 4. CARE PLAN, FOLLOW-UP, & NOTES
-        // ==========================================
-        Card(
-            colors = CardDefaults.cardColors(containerColor = TealSurface),
-            border = BorderStroke(1.dp, SlateBorderLight),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Care Plan & Follow-Up Schedule",
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TealTertiary
-                )
-
-                OutlinedTextField(
-                    value = carePlanText,
-                    onValueChange = onCarePlanTextChange,
-                    label = { Text("Recommended Care Plan & OTCs") },
-                    placeholder = { Text("e.g. Paracetamol 1g TDS, Honey & Lemon linctus...") },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text(
-                    text = "Scheduled Follow-Up Timeline:",
-                    style = MaterialTheme.typography.labelSmall,
                     color = SlateTextMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val presets = listOf(
-                        3 to "3 Days (Acute)",
-                        7 to "7 Days (Standard)",
-                        14 to "14 Days",
-                        30 to "30 Days (Chronic)"
-                    )
-                    presets.forEach { (days, label) ->
-                        FilterChip(
-                            selected = followUpDays == days,
-                            onClick = { onFollowUpDaysChange(days) },
-                            label = { Text(label, fontSize = 11.sp) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = pharmacistNotes,
-                    onValueChange = onPharmacistNotesChange,
-                    label = { Text("Pharmacist Clinical Rationale & Notes (Optional)") },
-                    placeholder = { Text("Record patient response, referral recipient, or additional clinical observations...") },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth()
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
-        // ==========================================
-        // 5. PROVENANCE & AUDIT INFO
-        // ==========================================
-        Surface(
-            color = SlateBackgroundLight,
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        TriageReviewSection("01", "Safety & clinical signals") {
+            if (evalResult.redFlagTriggered) {
+                Text(
+                    "${evalResult.triggeredRedFlags.size} safety-critical finding(s) require pharmacist review.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = WarningRedTitle,
+                    fontWeight = FontWeight.Bold
+                )
+                evalResult.triggeredRedFlags.forEach { finding ->
+                    TriageReviewFinding(
+                        text = finding.question,
+                        state = "RED FLAG",
+                        emphasis = ReviewFindingEmphasis.CRITICAL,
+                        onClick = {
+                            questions.indexOfFirst { it.question == finding.question }
+                                .takeIf { it >= 0 }?.let(onJumpToQuestion)
+                        }
+                    )
+                }
+            } else {
+                Text(
+                    "No red-flag criteria were triggered by the deterministic assessment.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TealTertiary
+                )
+            }
+
+            if (evalResult.uncertainQuestions.isNotEmpty()) {
+                Text(
+                    "${evalResult.uncertainQuestions.size} uncertain finding(s) need review.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF92400E),
+                    fontWeight = FontWeight.Bold
+                )
+                evalResult.uncertainQuestions.forEach { finding ->
+                    TriageReviewFinding(
+                        text = finding.question,
+                        state = "UNCERTAIN",
+                        emphasis = ReviewFindingEmphasis.UNCERTAIN,
+                        onClick = {
+                            questions.indexOfFirst { it.question == finding.question }
+                                .takeIf { it >= 0 }?.let(onJumpToQuestion)
+                        }
+                    )
+                }
+            }
+
+            if (!evalResult.canCompleteEncounter) {
+                Surface(color = WarningRedContainerSoft, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "${evalResult.unansweredRequiredQuestions.size} required question(s) remain unanswered.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WarningRed,
+                            fontWeight = FontWeight.Bold
+                        )
+                        TextButton(onClick = onBackToQuestions, contentPadding = PaddingValues(0.dp)) {
+                            Text("Return to assessment", color = WarningRed)
+                        }
+                    }
+                }
+            }
+        }
+
+        TriageReviewSection("02", "Assessment findings") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    "${answeredCount} of ${questions.size} questions answered",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text("Tap a finding to review", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+            }
+
+            questions.forEachIndexed { index, question ->
+                val answer = answers[index]
+                TriageReviewFinding(
+                    text = question.question,
+                    state = answer?.name ?: "UNANSWERED",
+                    emphasis = when {
+                        answer == TriageAnswer.YES && question.isRedFlag -> ReviewFindingEmphasis.CRITICAL
+                        answer == TriageAnswer.UNCERTAIN -> ReviewFindingEmphasis.UNCERTAIN
+                        answer == null -> ReviewFindingEmphasis.MISSING
+                        else -> ReviewFindingEmphasis.NORMAL
+                    },
+                    onClick = { onJumpToQuestion(index) }
+                )
+            }
+        }
+
+        TriageReviewSection("03", "Pharmacist disposition") {
+            Text("Your professional clinical determination", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
+
+            TriageDisposition.values().forEach { disposition ->
+                val selected = selectedDisposition == disposition
+                val critical = disposition == TriageDisposition.EMERGENCY_ESCALATION
+                val referral = disposition == TriageDisposition.REFERRAL
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("disposition_${disposition.name.lowercase()}")
+                        .carefluxTappable { onSelectDisposition(disposition) },
+                    color = when {
+                        selected && critical -> WarningRedContainerSoft
+                        selected && referral -> Color(0xFFFEF3C7)
+                        selected -> TealPrimary.copy(alpha = 0.09f)
+                        else -> Color.Transparent
+                    },
+                    shape = RoundedCornerShape(9.dp),
+                    border = BorderStroke(
+                        if (selected) 1.5.dp else 1.dp,
+                        when {
+                            selected && critical -> WarningRed
+                            selected && referral -> Color(0xFFF59E0B)
+                            selected -> TealPrimary
+                            else -> SlateBorderLight
+                        }
+                    )
+                ) {
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = { onSelectDisposition(disposition) },
+                            colors = RadioButtonDefaults.colors(selectedColor = if (critical) WarningRed else TealPrimary)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(disposition.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            Text(disposition.description, style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+                        }
+                    }
+                }
+            }
+        }
+
+        TriageReviewSection("04", "Care plan & follow-up") {
+            OutlinedTextField(
+                value = carePlanText,
+                onValueChange = onCarePlanTextChange,
+                label = { Text("Care plan") },
+                placeholder = { Text("Treatment, counselling, monitoring or referral instructions") },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Text("Follow-up", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                items(listOf(3 to "3 days", 7 to "7 days", 14 to "14 days", 30 to "30 days")) { (days, label) ->
+                    FilterChip(selected = followUpDays == days, onClick = { onFollowUpDaysChange(days) }, label = { Text(label) })
+                }
+            }
+
+            OutlinedTextField(
+                value = pharmacistNotes,
+                onValueChange = onPharmacistNotesChange,
+                label = { Text("Clinical notes") },
+                placeholder = { Text("Additional observations or rationale") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        TriageReviewSection("05", "Encounter record") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Text(
-                        text = "Branch: $activeBranchId",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SlateTextMedium
-                    )
-                    Text(
-                        text = "Pharmacist UID: ${pharmacistUid.take(16)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SlateTextMedium
-                    )
+                    Text("Branch", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+                    Text(activeBranchId, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "Encounter: In-Progress",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = TealPrimary
-                    )
-                    Text(
-                        text = "Started: ${SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(encounterStartedAt))}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SlateTextMedium
-                    )
+                    Text("Encounter", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
+                    Text("In progress", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = TealPrimary)
                 }
             }
         }
 
-        // Actions
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            OutlinedButton(
-                onClick = onBackToQuestions,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-            ) {
-                Text("Back to Questions")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onBackToQuestions, modifier = Modifier.weight(0.9f).height(48.dp)) {
+                Text("Back")
             }
-
             Button(
                 onClick = onCompleteEncounter,
                 enabled = canComplete && !isSaving,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = TealPrimary,
-                    contentColor = Color.Black
-                ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .weight(1.5f)
-                    .height(48.dp)
-                    .testTag("complete_encounter_button")
+                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
+                modifier = Modifier.weight(1.5f).height(48.dp).testTag("complete_encounter_button")
             ) {
                 if (isSaving) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.Black)
+                    CircularProgressIndicator(Modifier.size(19.dp), color = Color.Black)
                 } else {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Complete Encounter", fontWeight = FontWeight.Bold)
+                    Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Complete encounter", fontWeight = FontWeight.Bold)
                 }
             }
         }
 
         if (!canComplete) {
-            val reasons = mutableListOf<String>()
-            if (!evalResult.canCompleteEncounter) reasons.add("unanswered required questions")
-            if (selectedDisposition == null) reasons.add("pharmacist disposition selection")
+            val reasons = buildList {
+                if (!evalResult.canCompleteEncounter) add("required questions")
+                if (selectedDisposition == null) add("disposition")
+            }
             Text(
-                text = "Required before completion: ${reasons.joinToString(", ")}",
+                "Required before completion: ${reasons.joinToString(" • ")}",
                 style = MaterialTheme.typography.labelSmall,
                 color = WarningRed,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
         }
+    }
+}
+
+private enum class ReviewFindingEmphasis { NORMAL, CRITICAL, UNCERTAIN, MISSING }
+
+@Composable
+private fun TriageReviewSection(
+    number: String,
+    title: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(number, style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(9.dp))
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun TriageReviewFinding(
+    text: String,
+    state: String,
+    emphasis: ReviewFindingEmphasis,
+    onClick: () -> Unit
+) {
+    val stateColor = when (emphasis) {
+        ReviewFindingEmphasis.CRITICAL -> WarningRed
+        ReviewFindingEmphasis.UNCERTAIN -> Color(0xFFB45309)
+        ReviewFindingEmphasis.MISSING -> WarningRed
+        ReviewFindingEmphasis.NORMAL -> TealPrimary
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().carefluxTappable(onClick).padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(8.dp).background(stateColor, CircleShape))
+        Spacer(Modifier.width(9.dp))
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.width(8.dp))
+        Text(state.replace('_', ' '), style = MaterialTheme.typography.labelSmall, color = stateColor, fontWeight = FontWeight.Bold)
     }
 }
 
