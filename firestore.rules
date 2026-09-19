@@ -196,14 +196,14 @@ service cloud.firestore {
           isManager() &&
           request.auth.uid != uid &&
           getBranchId() != null &&
-          resource.data.branchId == null &&
+          (!('branchId' in resource.data) || resource.data.branchId == null || resource.data.branchId == "") &&
           getBranchId() == request.resource.data.branchId &&
           request.resource.data.isApproved == true &&
           request.resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier'] &&
-          exists(/databases/$(database)/documents/registered_pharmacists/$(uid)/branch_access/$(getBranchId())) &&
-          get(/databases/$(database)/documents/registered_pharmacists/$(uid)/branch_access/$(getBranchId())).data.branchId == getBranchId() &&
-          get(/databases/$(database)/documents/registered_pharmacists/$(uid)/branch_access/$(getBranchId())).data.isApproved == true &&
-          get(/databases/$(database)/documents/registered_pharmacists/$(uid)/branch_access/$(getBranchId())).data.role == request.resource.data.role &&
+          existsAfter(/databases/$(database)/documents/registered_pharmacists/$(uid)/branch_access/$(getBranchId())) &&
+          getAfter(/databases/$(database)/documents/registered_pharmacists/$(uid)/branch_access/$(getBranchId())).data.branchId == getBranchId() &&
+          getAfter(/databases/$(database)/documents/registered_pharmacists/$(uid)/branch_access/$(getBranchId())).data.isApproved == true &&
+          getAfter(/databases/$(database)/documents/registered_pharmacists/$(uid)/branch_access/$(getBranchId())).data.role == request.resource.data.role &&
           (!('isSystemAdmin' in resource.data) || resource.data.isSystemAdmin == false)
         ) ||
 
