@@ -378,6 +378,9 @@ class CloudSyncWorker(
                                     val claimantUid = payloadMap["claimantUid"] as? String ?: inProgressRecord.originatingUserUid
                                     val claimantBranchId = payloadMap["claimantBranchId"] as? String ?: inProgressRecord.branchId
                                     val quantity = (payloadMap["quantity"] as? Number)?.toInt() ?: 0
+                                    // These are pre-sale expectations. The atomic
+                                    // Rescue transaction consumes the remote batch exactly
+                                    // once; it must not first be overwritten with post-sale stock.
                                     val expectedBatchVersion = (payloadMap["expectedBatchVersion"] as? Number)?.toLong() ?: 0L
                                     val expectedBatchStock = (payloadMap["expectedBatchStock"] as? Number)?.toInt() ?: -1
                                     val itemPayload = (payloadMap["inventoryItemPayload"] as? String)?.let { raw ->
@@ -406,30 +409,10 @@ class CloudSyncWorker(
                                             map
                                         } catch (_: Exception) { emptyMap() }
                                     } ?: emptyMap()
-                                    val itemSync = if (itemPayload.isNotEmpty()) {
-                                        val lastUpdated = (itemPayload["lastUpdated"] as? Number)?.toLong() ?: 0L
-                                        repository.upsertInventoryWithTimestampCheck(
-                                            "branch_inventory",
-                                            claimantBranchId + "_" + ((itemPayload["id"] as? Number)?.toInt() ?: 0),
-                                            itemPayload,
-                                            lastUpdated
-                                        )
-                                    } else {
-                                        kotlin.Result.failure(IllegalArgumentException("Rescue confirmation is missing authoritative inventory item payload"))
-                                    }
-                                    val batchSync = if (batchPayload.isNotEmpty()) {
-                                        val version = (batchPayload["version"] as? Number)?.toLong() ?: 0L
-                                        repository.upsertBatchWithVersionCheck(
-                                            "branch_inventory",
-                                            claimantBranchId + "_batch_" + (batchPayload["globalId"] as? String).orEmpty(),
-                                            batchPayload,
-                                            version
-                                        )
-                                    } else {
-                                        kotlin.Result.failure(IllegalArgumentException("Rescue confirmation is missing authoritative batch payload"))
-                                    }
-                                    uploadResult = if (itemSync.isSuccess && batchSync.isSuccess) {
-                                        repository.recordRescueSale(
+                                    // The Rescue sale transaction owns the remote
+                                    // inventory mutation. Do not pre-upsert the post-sale
+                                    // payload: that would decrement the batch twice.
+                                    uploadResult = repository.recordRescueSale(
                                         listingId = listingId,
                                         saleTransactionId = saleTransactionId,
                                         claimantUid = claimantUid,
