@@ -1564,7 +1564,28 @@ class FirestoreRemoteDataSourceImpl(
         deviceId: String,
         deviceModel: String,
         requestedRole: String
-    ): Result<Pair<String, String>> {
+    ): Result<Pair<String, String>> =
+        joinBranchWithOutcome(
+            uid = uid,
+            email = email,
+            displayName = displayName,
+            phoneNumber = phoneNumber,
+            branchCode = branchCode,
+            deviceId = deviceId,
+            deviceModel = deviceModel,
+            requestedRole = requestedRole
+        ).map { outcome -> outcome.branchName to outcome.role }
+
+    override suspend fun joinBranchWithOutcome(
+        uid: String,
+        email: String,
+        displayName: String,
+        phoneNumber: String,
+        branchCode: String,
+        deviceId: String,
+        deviceModel: String,
+        requestedRole: String
+    ): Result<BranchJoinOutcome> {
         val cleanCode = branchCode.trim().uppercase()
         if (cleanCode.isBlank() || !cleanCode.matches(Regex("^[A-Za-z0-9_-]{3,32}$"))) {
             return Result.failure(IllegalArgumentException("Invalid branch enrollment code format."))
@@ -1591,16 +1612,6 @@ class FirestoreRemoteDataSourceImpl(
             val existingData = if (pharmacistDoc.exists()) pharmacistDoc.data ?: emptyMap() else emptyMap()
             val existingBranchId = existingData["branchId"] as? String
 
-            // Joining an existing branch is an authorization request, not a self-approval operation.
-            // The requester may create/update only a pending branch_access record (isApproved=false).
-            // A Branch Manager/Admin must approve it before authoritative profile membership is granted.
-            if (!existingBranchId.isNullOrBlank() && existingBranchId == cleanCode) {
-                val alreadyApproved = existingData["isApproved"] as? Boolean ?: true
-                if (alreadyApproved) {
-                    return Result.success(Pair(branchName, existingData["role"] as? String ?: "Pharmacist"))
-                }
-            }
-
             val finalRole = when (requestedRole.trim()) {
                 "Intern Pharmacist" -> "Intern Pharmacist"
                 "Technician", "Pharmacy Technician" -> "Technician"
@@ -1610,6 +1621,29 @@ class FirestoreRemoteDataSourceImpl(
 
             val accessRef = firestore.collection("registered_pharmacists").document(uid)
                 .collection("branch_access").document(cleanCode)
+            val existingAccessDoc = accessRef.get().await()
+
+            // Never overwrite an authoritative approved membership with a pending request.
+            // This also covers the legacy/desynchronised case where the root pharmacist
+            // profile no longer carries branchId but branch_access still grants access.
+            if (existingAccessDoc.exists()) {
+                val accessData = existingAccessDoc.data ?: emptyMap()
+                val accessApproved = accessData["isApproved"] as? Boolean ?: false
+                val accessStatus = accessData["requestStatus"] as? String
+                val accessRole = accessData["role"] as? String ?: "Pharmacist"
+
+                if (accessApproved) {
+                    return Result.success(
+                        BranchJoinOutcome(branchName, accessRole, BranchJoinStatus.ALREADY_MEMBER)
+                    )
+                }
+
+                if (accessStatus == "PENDING" || accessData.containsKey("isApproved")) {
+                    return Result.success(
+                        BranchJoinOutcome(branchName, accessRole, BranchJoinStatus.REQUEST_ALREADY_PENDING)
+                    )
+                }
+            }
 
             val requestData = hashMapOf<String, Any?>(
                 "branchId" to cleanCode,
@@ -1633,7 +1667,9 @@ class FirestoreRemoteDataSourceImpl(
                 com.google.firebase.firestore.SetOptions.merge()
             ).await()
 
-            Result.success(Pair(branchName, finalRole))
+            Result.success(
+                BranchJoinOutcome(branchName, finalRole, BranchJoinStatus.REQUEST_SUBMITTED)
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }
