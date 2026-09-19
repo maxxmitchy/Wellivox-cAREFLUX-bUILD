@@ -1134,7 +1134,7 @@ class CloudSyncWorker(
                             syncStatus = "SYNCED"
                         )
                         val local = dao.getTriageEncounterById(encounterId)
-                        if (local == null || incoming.completedAt.orZero() >= local.completedAt.orZero()) {
+                        if (local == null || (incoming.completedAt ?: incoming.startedAt) >= (local.completedAt ?: local.startedAt)) {
                             dao.insertTriageEncounter(incoming)
                         }
                     }
