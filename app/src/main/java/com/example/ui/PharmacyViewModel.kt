@@ -7706,9 +7706,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         // current destination batch. These expectations therefore refer
                         // to the pre-sale remote state, not the post-sale local snapshot.
                         "expectedBatchVersion" to batch.version,
-                        "expectedBatchStock" to batch.stockQuantity,
-                        "inventoryItemPayload" to org.json.JSONObject(rescueInventoryItemPayload).toString(),
-                        "inventoryBatchPayload" to org.json.JSONObject(rescueInventoryBatchPayload).toString()
+                        "expectedBatchStock" to batch.stockQuantity
                     )).toString(),
                     clientTransactionId = "$txId:RESCUE",
                     originatingUserUid = actorUid
