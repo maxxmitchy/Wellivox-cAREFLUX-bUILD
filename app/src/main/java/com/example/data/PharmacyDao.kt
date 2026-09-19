@@ -117,7 +117,7 @@ interface PharmacyDao {
         val existing = alert.clientTransactionId
             .takeIf { it.isNotBlank() }
             ?.let { getCustomerAlertByClientTxId(it) }
-        if (existing != null) return existing.id
+        if (existing != null) return existing.id.toLong()
 
         val alertId = insertCustomerAlert(alert)
         val payload = org.json.JSONObject(outbox.payloadJson)
@@ -1532,7 +1532,7 @@ interface PharmacyDao {
         val existing = intervention.clientTransactionId
             .takeIf { it.isNotBlank() }
             ?.let { getClinicalInterventionByClientTxId(it) }
-        if (existing != null) return existing.id
+        if (existing != null) return existing.id.toLong()
 
         val jsonObj = org.json.JSONObject(outbox.payloadJson)
         val id = insertClinicalIntervention(intervention)

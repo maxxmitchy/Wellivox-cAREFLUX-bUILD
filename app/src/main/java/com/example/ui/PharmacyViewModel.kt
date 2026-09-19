@@ -503,6 +503,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val authorizedBranches: StateFlow<List<Map<String, Any>>> = _authorizedBranches.asStateFlow()
 
     // Sync and Connection Monitor State Flows
+    sealed class SyncState {
+        object Synced : SyncState()
+        object Syncing : SyncState()
+        data class Error(val message: String) : SyncState()
+    }
+
     private val _syncState = kotlinx.coroutines.flow.MutableStateFlow<SyncState>(SyncState.Synced)
     val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
@@ -1038,6 +1044,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 escalationTier = tier
             )
         }.sortedByDescending { it.score }
+    }
+
+    private fun isNetworkAvailable(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return false
+        val activeNetwork = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(activeNetwork) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     init {
@@ -9946,8 +9959,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         newRole: String,
         isApproved: Boolean,
         staffEmail: String? = null,
-        onFinished: ((Boolean, String) -> Unit)? = null,
-        auditAction: String = "CONFIGURE_STAFF_ROLE"
+        auditAction: String = "CONFIGURE_STAFF_ROLE",
+        onFinished: ((Boolean, String) -> Unit)? = null
     ) {
         val currentAuthUser = authRepository.getCurrentUser()
         if (currentAuthUser == null) {
@@ -10157,21 +10170,21 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             setupBranchRealtimeSync(cleanCode)
                             onFinished(
                                 true,
-                                "You are already a member of undefined ($cleanCode) as undefined."
+                                "You are already a member of ${outcome.branchName} ($cleanCode) as ${outcome.role}."
                             )
                         }
 
                         com.example.data.remote.BranchJoinStatus.REQUEST_ALREADY_PENDING -> {
                             onFinished(
                                 true,
-                                "A join request for undefined ($cleanCode) is already pending approval as undefined."
+                                "A join request for ${outcome.branchName} ($cleanCode) is already pending approval as ${outcome.role}."
                             )
                         }
 
                         com.example.data.remote.BranchJoinStatus.REQUEST_SUBMITTED -> {
                             onFinished(
                                 true,
-                                "Join request submitted for undefined ($cleanCode) as undefined. A Branch Manager must approve access before this terminal can enter the branch."
+                                "Join request submitted for ${outcome.branchName} ($cleanCode) as ${outcome.role}. A Branch Manager must approve access before this terminal can enter the branch."
                             )
                         }
                     }
@@ -10179,6 +10192,240 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 onFailure = { e ->
                     onFinished(false, e.localizedMessage ?: "Failed to submit branch join request.")
                 }
+            )
+        }
+    }
+
+    fun registerBranch(
+        storeName: String,
+        storeLga: String,
+        storeState: String,
+        onFinished: (Boolean, String) -> Unit
+    ) {
+        val user = authRepository.getCurrentUser()
+        if (user == null) {
+            onFinished(false, "Authentication required.")
+            return
+        }
+        val cleanName = storeName.trim()
+        val cleanLga = storeLga.trim()
+        val cleanState = storeState.trim()
+        if (cleanName.isBlank()) {
+            onFinished(false, "Branch name cannot be blank.")
+            return
+        }
+
+        val deviceModelStr = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+        viewModelScope.launch {
+            val result = repository.registerBranch(
+                uid = user.uid,
+                email = user.email.orEmpty(),
+                displayName = user.displayName ?: user.email?.substringBefore("@") ?: "Branch Manager",
+                phoneNumber = _currentPharmacistPhone.value?.ifBlank { "+2348000000000" } ?: "+2348000000000",
+                name = cleanName,
+                lga = cleanLga,
+                state = cleanState,
+                deviceId = deviceId,
+                deviceModel = deviceModelStr
+            )
+            result.fold(
+                onSuccess = { branchCode ->
+                    val localUser = repository.getOrCreateLocalUser(
+                        globalId = user.uid,
+                        fullName = user.displayName ?: user.email?.substringBefore("@") ?: "Branch Manager",
+                        phoneNumber = _currentPharmacistPhone.value.orEmpty(),
+                        role = "Branch Manager"
+                    )
+                    repository.ensureUserBranchAccess(
+                        localUser.id,
+                        branchCode,
+                        isPrimary = true
+                    )
+                    startObservingAuthorizedBranches()
+                    _currentPharmacistBranchId.value = branchCode
+                    _currentPharmacistBranchName.value = cleanName
+                    _currentPharmacistRole.value = "Branch Manager"
+                    prefs.edit()
+                        .putString("cached_branch_id", branchCode)
+                        .putString("cached_branch_name", cleanName)
+                        .putString("cached_role", "Branch Manager")
+                        .apply()
+                    setupBranchRealtimeSync(branchCode)
+                    onFinished(true, "Branch registered successfully! Code: $branchCode")
+                },
+                onFailure = { e ->
+                    onFinished(false, e.localizedMessage ?: "Failed to register branch.")
+                }
+            )
+        }
+    }
+
+    fun switchActiveBranch(
+        targetBranchId: String,
+        targetBranchName: String,
+        onFinished: ((Boolean, String) -> Unit)? = null
+    ) {
+        val cleanId = targetBranchId.trim().uppercase()
+        if (cleanId.isBlank()) {
+            onFinished?.invoke(false, "Branch ID cannot be empty.")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val user = authRepository.getCurrentUser()
+                if (user != null) {
+                    repository.switchActiveBranch(user.uid, cleanId, targetBranchName)
+                }
+                _currentPharmacistBranchId.value = cleanId
+                _currentPharmacistBranchName.value = targetBranchName
+                prefs.edit()
+                    .putString("cached_branch_id", cleanId)
+                    .putString("cached_branch_name", targetBranchName)
+                    .apply()
+                setupBranchRealtimeSync(cleanId)
+                onFinished?.invoke(true, "Switched to $targetBranchName ($cleanId)")
+            } catch (e: Exception) {
+                onFinished?.invoke(false, e.localizedMessage ?: "Failed to switch active branch.")
+            }
+        }
+    }
+
+    fun updatePharmacistProfile(
+        fullName: String,
+        phoneNumber: String,
+        onFinished: (Boolean, String) -> Unit
+    ) {
+        val user = authRepository.getCurrentUser()
+        if (user == null) {
+            onFinished(false, "Authentication required.")
+            return
+        }
+        val cleanName = fullName.trim()
+        val cleanPhone = phoneNumber.trim()
+        viewModelScope.launch {
+            try {
+                val uid = user.uid
+                val updates = mapOf<String, Any>(
+                    "displayName" to cleanName,
+                    "phoneNumber" to cleanPhone
+                )
+                repository.upsertRemoteDocument("registered_pharmacists", uid, updates)
+                _currentPharmacistName.value = cleanName
+                _currentPharmacistPhone.value = cleanPhone
+                prefs.edit()
+                    .putString("cached_name", cleanName)
+                    .putString("cached_phone", cleanPhone)
+                    .apply()
+                onFinished(true, "Profile updated successfully.")
+            } catch (e: Exception) {
+                onFinished(false, e.localizedMessage ?: "Failed to update profile.")
+            }
+        }
+    }
+
+    fun updateBranchFeatures(
+        branchId: String,
+        features: Map<String, Any>,
+        onFinished: (Boolean, String) -> Unit
+    ) {
+        val cleanBranchId = branchId.trim().uppercase()
+        val booleanFeatures = features.mapValues { it.value as? Boolean ?: false }
+        viewModelScope.launch {
+            val result = repository.updateBranchFeatures(cleanBranchId, booleanFeatures)
+            result.fold(
+                onSuccess = { onFinished(true, "Branch features updated.") },
+                onFailure = { e -> onFinished(false, e.localizedMessage ?: "Failed to update features.") }
+            )
+        }
+    }
+
+    fun deleteBranch(
+        branchId: String,
+        onFinished: (Boolean, String) -> Unit
+    ) {
+        val cleanBranchId = branchId.trim().uppercase()
+        val user = authRepository.getCurrentUser()
+        val callerUid = user?.uid.orEmpty()
+        viewModelScope.launch {
+            val result = repository.deleteBranch(callerUid, cleanBranchId)
+            result.fold(
+                onSuccess = { onFinished(true, "Branch deleted successfully.") },
+                onFailure = { e -> onFinished(false, e.localizedMessage ?: "Failed to delete branch.") }
+            )
+        }
+    }
+
+    fun updateBranchDetails(
+        branchId: String,
+        name: String,
+        lga: String,
+        state: String,
+        onFinished: (Boolean, String) -> Unit
+    ) {
+        val cleanBranchId = branchId.trim().uppercase()
+        val user = authRepository.getCurrentUser()
+        val callerUid = user?.uid.orEmpty()
+        viewModelScope.launch {
+            val result = repository.updateBranchDetails(callerUid, cleanBranchId, name.trim(), lga.trim(), state.trim())
+            result.fold(
+                onSuccess = { onFinished(true, "Branch details updated.") },
+                onFailure = { e -> onFinished(false, e.localizedMessage ?: "Failed to update branch details.") }
+            )
+        }
+    }
+
+    fun appointManager(
+        branchId: String,
+        branchName: String,
+        pharmacistUid: String,
+        pharmacistName: String,
+        pharmacistEmail: String,
+        onFinished: (Boolean, String) -> Unit
+    ) {
+        val cleanBranchId = branchId.trim().uppercase()
+        val user = authRepository.getCurrentUser()
+        val callerUid = user?.uid.orEmpty()
+        viewModelScope.launch {
+            val result = repository.appointManager(
+                callerUid = callerUid,
+                branchId = cleanBranchId,
+                branchName = branchName,
+                pharmacistUid = pharmacistUid,
+                pharmacistName = pharmacistName,
+                pharmacistEmail = pharmacistEmail
+            )
+            result.fold(
+                onSuccess = { onFinished(true, "Manager appointed successfully.") },
+                onFailure = { e -> onFinished(false, e.localizedMessage ?: "Failed to appoint manager.") }
+            )
+        }
+    }
+
+    fun deletePharmacist(
+        staffUid: String,
+        staffName: String,
+        branchId: String?,
+        role: String?,
+        onFinished: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = repository.deletePharmacist(staffUid, branchId, role)
+            result.fold(
+                onSuccess = { onFinished(true, "Pharmacist $staffName removed.") },
+                onFailure = { e -> onFinished(false, e.localizedMessage ?: "Failed to delete pharmacist.") }
+            )
+        }
+    }
+
+    fun deleteDeviceConfig(
+        nodeId: String,
+        onFinished: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = repository.deleteDeviceNode(nodeId)
+            result.fold(
+                onSuccess = { onFinished(true, "Device node removed from network.") },
+                onFailure = { e -> onFinished(false, e.localizedMessage ?: "Failed to remove device node.") }
             )
         }
     }

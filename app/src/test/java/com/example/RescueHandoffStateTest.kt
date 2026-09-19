@@ -2,6 +2,10 @@ package com.example
 
 import com.example.domain.rescue.RescueTransfer
 import com.example.domain.rescue.RescueTransferRules
+import com.example.domain.rescue.RescueHandoffReplayState
+import com.example.domain.rescue.RescueHandoffReplayRules
+import com.example.domain.rescue.RescueSaleReplayState
+import com.example.domain.rescue.RescueSaleReplayRules
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -96,7 +100,7 @@ class RescueHandoffStateTest {
                 "physical-batch-replay-3"
             )
         )
-    )
+    }
 
     @Test
     fun lostResponseSaleReplay_converges_with_matching_event_and_listing() {
@@ -140,5 +144,5 @@ class RescueHandoffStateTest {
                 state, "listing-sale", "claimant", "branch-destination", 2
             )
         )
-    )
+    }
 }

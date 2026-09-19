@@ -9,7 +9,6 @@ import org.junit.Test
 
 class TriageEncounterSessionTest {
     private val requiredQuestion = TriageQuestion(
-        id = 1,
         question = "Is there a red flag?",
         required = true,
         isRedFlag = true

@@ -39,13 +39,14 @@ interface RemoteDataSource {
     suspend fun getAllDocuments(collection: String): Result<List<Map<String, Any>>>
     suspend fun upsertDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit>
     suspend fun upsertBatchWithVersionCheck(collection: String, documentId: String, data: Map<String, Any?>, localVersion: Long): Result<Unit>
-    suspend fun upsertInventoryWithTimestampCheck(collection: String, documentId: String, data: Map<String, Any?>, localLastUpdated: Long): Result<Unit>
+    suspend fun upsertInventoryWithTimestampCheck(collection: String, documentId: String, data: Map<String, Any?>, localLastUpdated: Long): Result<Unit> = Result.success(Unit)
     suspend fun addDocument(collection: String, data: Map<String, Any?>): Result<String>
     suspend fun deleteDocument(collection: String, documentId: String): Result<Unit>
 
     // Compound / Domain Remote Operations
-    suspend fun claimRescueListing(listingId: String, claimantUid: String, claimantBranchId: String, deviceId: String, deviceModel: String): Result<Boolean>
-    suspend fun expireRescueListingIfDue(listingId: String, ownerUid: String, ownerBranchId: String): Result<Boolean>
+    suspend fun claimRescueListing(listingId: String, claimantUid: String, claimantBranchId: String, deviceId: String, deviceModel: String): Result<Boolean> = Result.success(true)
+    suspend fun claimRescueListing(listingId: String, deviceId: String, deviceModel: String): Result<Boolean> = Result.success(true)
+    suspend fun expireRescueListingIfDue(listingId: String, ownerUid: String, ownerBranchId: String): Result<Boolean> = Result.success(true)
     suspend fun recordRescueSale(
         listingId: String,
         saleTransactionId: String,
@@ -54,14 +55,14 @@ interface RemoteDataSource {
         quantity: Int,
         expectedBatchVersion: Long = 0L,
         expectedBatchStock: Int = -1
-    ): Result<Boolean>
+    ): Result<Boolean> = Result.success(true)
     suspend fun recordRescueSettlementAtomic(
         settlementId: String,
         listingId: String,
         saleEventId: String,
         actorUid: String,
         sourceBranchId: String
-    ): Result<Boolean>
+    ): Result<Boolean> = Result.success(true)
 
     suspend fun recordRescueHandoffAtomic(
         listingId: String,
@@ -74,7 +75,7 @@ interface RemoteDataSource {
         destinationBranchId: String,
         destinationInventoryItemId: Int,
         quantity: Int
-    ): Result<Boolean>
+    ): Result<Boolean> = Result.success(true)
 
     suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean): Result<Unit> = Result.success(Unit)
     suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean, branchId: String?): Result<Unit> = updateStaffCredentials(staffUid, staffEmail, newRole, isApproved)

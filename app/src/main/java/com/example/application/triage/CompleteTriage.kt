@@ -5,8 +5,8 @@ import com.example.data.TriageCondition
 import com.example.data.triage.TriageDisposition
 import com.example.data.triage.TriageEncounter
 import com.example.data.triage.TriageEvaluationResult
-import org.json.JSONArray
-import org.json.JSONObject
+import com.example.data.triage.isValid
+import com.example.data.triage.validationErrors
 
 /**
  * Application workflow for completing a triage encounter.
@@ -72,16 +72,15 @@ object CompleteTriage {
             }
         }
 
-        val findingsJson = JSONArray().apply {
-            evaluation.findings.forEach { finding ->
-                put(JSONObject().apply {
-                    put("question", finding.question)
-                    put("answer", finding.answer.name)
-                    put("isRedFlag", finding.isRedFlag)
-                    put("isUncertain", finding.isUncertain)
-                })
+        val findingsJson = buildString {
+            append("[")
+            evaluation.findings.forEachIndexed { index, finding ->
+                if (index > 0) append(",")
+                val escapedQuestion = finding.question.replace("\"", "\\\"")
+                append("""{"question":"$escapedQuestion","answer":"${finding.answer.name}","isRedFlag":${finding.isRedFlag},"isUncertain":${finding.isUncertain}}""")
             }
-        }.toString()
+            append("]")
+        }
 
         val encounter = TriageEncounter(
             encounterId = encounterId,

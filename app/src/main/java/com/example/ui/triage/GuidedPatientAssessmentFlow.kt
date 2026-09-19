@@ -244,7 +244,7 @@ fun GuidedPatientAssessmentFlow(
                                         condition = condition,
                                         branchId = activeBranchId,
                                         pharmacistUid = pharmacistUid,
-                                        disposition = selectedDisposition,
+                                        disposition = session.disposition,
                                         carePlanText = session.carePlan,
                                         followUpDays = session.followUpDays,
                                         pharmacistNotes = session.pharmacistNotes,
@@ -1156,7 +1156,7 @@ private fun TriageAnswerOption(
             .fillMaxWidth()
             .heightIn(min = 58.dp)
             .testTag(testTag)
-            .carefluxTappable(onClick),
+            .carefluxTappable(onClick = onClick),
         color = if (selected) selectedColor.copy(alpha = 0.12f) else SlateBackgroundLight,
         shape = RoundedCornerShape(9.dp),
         border = BorderStroke(
@@ -1522,7 +1522,7 @@ private fun TriageReviewFinding(
     }
 
     Row(
-        modifier = Modifier.fillMaxWidth().carefluxTappable(onClick).padding(vertical = 7.dp),
+        modifier = Modifier.fillMaxWidth().carefluxTappable(onClick = onClick).padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(8.dp).background(stateColor, CircleShape))
@@ -1703,7 +1703,7 @@ private fun EncounterCompleteStep(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("New Assessment", fontWeight = FontWeight.Bold)
+                Text("New assessment", fontWeight = FontWeight.Bold)
             }
         }
     }

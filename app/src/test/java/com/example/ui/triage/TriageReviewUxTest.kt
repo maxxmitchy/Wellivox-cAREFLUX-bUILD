@@ -7,6 +7,7 @@ import org.junit.Test
 class TriageReviewUxTest {
     private fun source(): String {
         val candidates = listOf(
+            File("src/main/java/com/example/ui/triage/GuidedPatientAssessmentFlow.kt"),
             File("../main/java/com/example/ui/triage/GuidedPatientAssessmentFlow.kt"),
             File("app/src/main/java/com/example/ui/triage/GuidedPatientAssessmentFlow.kt")
         )

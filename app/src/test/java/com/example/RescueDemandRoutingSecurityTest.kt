@@ -164,7 +164,7 @@ class RescueDemandRoutingSecurityTest {
             result.failure
         )
     }
-}
+
     @Test
     fun security_rejectsZeroAndNegativeRescueQuantities() {
         val inventory = InventoryItem(

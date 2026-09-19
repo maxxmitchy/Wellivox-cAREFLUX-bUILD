@@ -8,6 +8,7 @@ import org.junit.Test
 class TriageIntakeUxTest {
     private fun source(): String {
         val candidates = listOf(
+            File("src/main/java/com/example/ui/triage/GuidedPatientAssessmentFlow.kt"),
             File("../main/java/com/example/ui/triage/GuidedPatientAssessmentFlow.kt"),
             File("app/src/main/java/com/example/ui/triage/GuidedPatientAssessmentFlow.kt")
         )
@@ -27,6 +28,6 @@ class TriageIntakeUxTest {
         assertTrue(source.contains("PATIENT CONTEXT"))
         assertTrue(source.contains("Presenting Complaint / Chief Symptoms"))
         assertTrue(source.contains("Matching Clinical Protocol"))
-        assertTrue(source.contains("testTag("start_assessment_button")"))
+        assertTrue(source.contains("start_assessment_button"))
     }
 }

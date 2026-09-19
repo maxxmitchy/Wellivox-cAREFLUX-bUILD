@@ -7,6 +7,7 @@ import com.example.data.triage.TriageAnswer
 import com.example.data.triage.TriageDisposition
 import com.example.data.triage.DeterministicTriageEvaluator
 import com.example.data.triage.TriageEncounter
+import com.example.data.triage.isValid
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

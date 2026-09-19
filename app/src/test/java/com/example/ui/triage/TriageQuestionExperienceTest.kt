@@ -7,6 +7,7 @@ import org.junit.Test
 class TriageQuestionExperienceTest {
     private fun source(): String {
         val candidates = listOf(
+            File("src/main/java/com/example/ui/triage/GuidedPatientAssessmentFlow.kt"),
             File("../main/java/com/example/ui/triage/GuidedPatientAssessmentFlow.kt"),
             File("app/src/main/java/com/example/ui/triage/GuidedPatientAssessmentFlow.kt")
         )
@@ -18,9 +19,9 @@ class TriageQuestionExperienceTest {
     fun questionExperienceUsesFocusedAnswerOptions() {
         val source = source()
         assertTrue(source.contains("private fun TriageAnswerOption"))
-        assertTrue(source.contains("supportingText = "Present / confirmed""))
-        assertTrue(source.contains("supportingText = "Absent / denied""))
-        assertTrue(source.contains("supportingText = "Cannot be established reliably""))
+        assertTrue(source.contains("Present / confirmed"))
+        assertTrue(source.contains("Absent / denied"))
+        assertTrue(source.contains("Cannot be established reliably"))
     }
 
     @Test

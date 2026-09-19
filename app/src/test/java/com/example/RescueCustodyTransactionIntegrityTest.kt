@@ -170,7 +170,12 @@ class RescueCustodyTransactionIntegrityTest {
         executeSale()
         assertEquals(5, dao.getInventoryItemById(item.id)!!.stockQuantity)
         assertEquals(3, dao.getRescueCustodyById(persistedCustody.id)!!.quantityRemaining)
-        assertFailsWith<Exception> { executeSale() }
+        try {
+            executeSale()
+            org.junit.Assert.fail("Expected exception when re-executing sale")
+        } catch (_: Exception) {
+            // Expected
+        }
         assertEquals(5, dao.getInventoryItemById(item.id)!!.stockQuantity)
         assertEquals(5, dao.getBatchByIdAndBranchDirect(persistedBatch.id, branchId)!!.stockQuantity)
         assertEquals(3, dao.getRescueCustodyById(persistedCustody.id)!!.quantityRemaining)
@@ -278,6 +283,15 @@ class RescueCustodyTransactionIntegrityTest {
             totalValue = qty * listing.sellingPrice,
             referenceId = destinationRef, actorName = claimantUid,
             notes = "Rescue handoff destination", branchId = recipientBranch
+        )
+        val confirmationOutbox = SyncOutboxRecord(
+            branchId = recipientBranch,
+            entityType = "RESCUE_HANDOFF",
+            entityId = listingId,
+            operationType = "RESCUE_HANDOFF_CONFIRM",
+            payloadJson = "{}",
+            clientTransactionId = "transfer-rescue-602",
+            originatingUserUid = claimantUid
         )
         val first = dao.executeRescueHandoffTransaction(
             listing, sourceItem, persistedSourceBatch, persistedRecipientItem,

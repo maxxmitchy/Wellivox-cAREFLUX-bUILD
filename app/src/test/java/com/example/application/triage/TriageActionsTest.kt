@@ -13,7 +13,7 @@ class TriageActionsTest {
         id = 1,
         conditionName = "Test protocol",
         category = "General",
-        description = "",
+        briefDescription = "",
         questionsJson = "[]",
         recommendedOtcs = "",
         version = 1L,
@@ -21,7 +21,6 @@ class TriageActionsTest {
     )
 
     private val question = TriageQuestion(
-        id = 1,
         question = "Required question",
         required = true,
         isRedFlag = false

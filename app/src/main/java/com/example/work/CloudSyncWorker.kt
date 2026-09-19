@@ -71,6 +71,54 @@ class CloudSyncWorker(
             val isPinned = devicePrefs?.getBoolean("device_owner_branch_pinned", false) ?: false
             val pinnedBranch = devicePrefs?.getString("device_owner_branch_id", null)?.takeIf { it.isNotBlank() }
 
+
+            reconcileRescueProjections(dao, repository, currentUserUid, branchId)
+
+            drainDurableOutbox(
+                dao = dao,
+                repository = repository,
+                deviceId = deviceId,
+                deviceModel = deviceModel,
+                branchId = branchId,
+                currentUserUid = currentUserUid,
+                isSystemAdmin = isSystemAdmin,
+                isPinned = isPinned,
+                pinnedBranch = pinnedBranch
+            )
+
+            val isUserAuthorized = if (currentUserUid.isNullOrBlank() || branchId.isNullOrBlank()) {
+                false
+            } else {
+                isSystemAdmin || try {
+                    repository.isUserAuthorizedForBranch(currentUserUid, branchId)
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            val isTerminalBranchValid = !isPinned || pinnedBranch.isNullOrBlank() || pinnedBranch == branchId || isSystemAdmin
+
+
+            // If branchId is resolved and user is authenticated & authorized, execute bi-directional synchronization
+            if (!branchId.isNullOrBlank() && currentUserUid != null && isUserAuthorized && isTerminalBranchValid) {
+                syncBranchCustomersAndClinical(dao, repository, branchId, syncTime)
+                syncBranchInventoryAndTasks(dao, repository, branchId, syncTime)
+                syncBranchSalesAndReceipts(dao, repository, branchId, syncTime)
+                syncBranchProcurement(dao, repository, branchId, syncTime)
+            }
+
+            Result.success()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.retry()
+        }
+    }
+
+    private suspend fun reconcileRescueProjections(
+        dao: com.example.data.PharmacyDao,
+        repository: PharmacyRepository,
+        currentUserUid: String?,
+        branchId: String?
+    ) {
             // ==========================================
             // 0. Rescue Projection Reconciliation
             // ==========================================
@@ -247,6 +295,19 @@ class CloudSyncWorker(
                 )
             }
 
+    }
+
+    private suspend fun drainDurableOutbox(
+        dao: com.example.data.PharmacyDao,
+        repository: PharmacyRepository,
+        deviceId: String,
+        deviceModel: String,
+        branchId: String?,
+        currentUserUid: String?,
+        isSystemAdmin: Boolean,
+        isPinned: Boolean,
+        pinnedBranch: String?
+    ) {
             // ==========================================
             // 0. Drain Durable Outbox
             // ==========================================
@@ -473,7 +534,6 @@ class CloudSyncWorker(
 
                     // Process Outbox Record based on entityType and operationType
                     try {
-                        var uploadResult: kotlin.Result<Unit> = kotlin.Result.failure(Exception("Unknown entityType"))
                         val payloadMap = try {
                             val jsonObject = org.json.JSONObject(inProgressRecord.payloadJson)
                             val map = mutableMapOf<String, Any?>()
@@ -488,6 +548,130 @@ class CloudSyncWorker(
                             emptyMap<String, Any?>()
                         }
 
+
+                        val uploadResult = executeOutboxUpload(
+                            inProgressRecord = inProgressRecord,
+                            payloadMap = payloadMap,
+                            repository = repository,
+                            dao = dao,
+                            deviceId = deviceId,
+                            deviceModel = deviceModel
+                        )
+                        uploadResult.fold(
+                            onSuccess = {
+                                val syncedAt = System.currentTimeMillis()
+                                val completed = dao.completeOutboxRecord(
+                                    id = inProgressRecord.id,
+                                    processingToken = inProgressRecord.processingToken,
+                                    syncedAt = syncedAt
+                                )
+                                if (completed != 1) {
+                                    android.util.Log.w(
+                                        "CloudSyncWorker",
+                                        "Outbox ${inProgressRecord.id} completion ignored because its processing lease is no longer owned by this worker"
+                                    )
+                                }
+
+                                if (completed == 1 &&
+                                    inProgressRecord.entityType == "RESCUE_SALE"
+                                ) {
+                                    val saleTransactionId = (
+                                        payloadMap["saleTransactionId"] as? String
+                                    )?.takeIf { it.isNotBlank() }
+                                        ?: inProgressRecord.clientTransactionId.removeSuffix(":RESCUE")
+                                    val listingId = (payloadMap["listingId"] as? String).orEmpty()
+                                    val claimantUid = (payloadMap["claimantUid"] as? String).orEmpty()
+                                    val claimantBranchId = (payloadMap["claimantBranchId"] as? String).orEmpty()
+                                    if (
+                                        saleTransactionId.isNotBlank() &&
+                                        listingId.isNotBlank() &&
+                                        claimantUid.isNotBlank() &&
+                                        claimantBranchId.isNotBlank()
+                                    ) {
+                                        dao.acknowledgeRescueSaleCanonicalOutbox(
+                                            saleTransactionId = saleTransactionId,
+                                            listingId = listingId,
+                                            claimantUid = claimantUid,
+                                            claimantBranchId = claimantBranchId,
+                                            syncedAt = syncedAt
+                                        )
+                                    }
+                                }
+
+                                // RESCUE_HANDOFF_CONFIRM is an atomic remote transaction:
+                                // it already applies the source/destination inventory and
+                                // batch mutations. A successful confirmation therefore
+                                // acknowledges the physical inventory outboxes that were
+                                // created alongside the local Room transaction. This is
+                                // essential when the source-branch outbox was blocked on
+                                // this terminal because the active user belongs to the
+                                // destination branch.
+                                if (
+                                    completed == 1 &&
+                                    inProgressRecord.entityType == "RESCUE_HANDOFF" &&
+                                    inProgressRecord.operationType == "RESCUE_HANDOFF_CONFIRM"
+                                ) {
+                                    val transferId = (
+                                        payloadMap["transferId"] as? String
+                                    )?.takeIf { it.isNotBlank() }
+                                        ?: inProgressRecord.clientTransactionId
+                                    if (transferId.isNotBlank()) {
+                                        dao.acknowledgeRescueHandoffInventoryOutboxes(
+                                            transferId = transferId,
+                                            listingId = (payloadMap["listingId"] as? String).orEmpty(),
+                                            sourceBatchGlobalId = (payloadMap["sourceBatchGlobalId"] as? String).orEmpty(),
+                                            syncedAt = syncedAt
+                                        )
+                                    }
+                                }
+                            },
+                            onFailure = { err ->
+                                val failedAt = System.currentTimeMillis()
+                                val failed = dao.failOutboxRecord(
+                                    id = inProgressRecord.id,
+                                    processingToken = inProgressRecord.processingToken,
+                                    failedAt = failedAt,
+                                    errorMessage = err.localizedMessage
+                                )
+                                if (failed != 1) {
+                                    android.util.Log.w(
+                                        "CloudSyncWorker",
+                                        "Outbox ${inProgressRecord.id} failure ignored because its processing lease is no longer owned by this worker"
+                                    )
+                                }
+                            }
+                        )
+                    } catch (ex: Exception) {
+                        val failedAt = System.currentTimeMillis()
+                        val failed = dao.failOutboxRecord(
+                            id = inProgressRecord.id,
+                            processingToken = inProgressRecord.processingToken,
+                            failedAt = failedAt,
+                            errorMessage = ex.localizedMessage
+                        )
+                        if (failed != 1) {
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Outbox ${inProgressRecord.id} exception ignored because its processing lease is no longer owned by this worker"
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+
+    }
+
+    private suspend fun executeOutboxUpload(
+        inProgressRecord: com.example.data.sync.SyncOutboxRecord,
+        payloadMap: Map<String, Any?>,
+        repository: PharmacyRepository,
+        dao: com.example.data.PharmacyDao,
+        deviceId: String,
+        deviceModel: String
+    ): kotlin.Result<Unit> {
+        var uploadResult: kotlin.Result<Unit> = kotlin.Result.failure(Exception("Unknown entityType"))
                         if (inProgressRecord.operationType == "DELETE") {
                             val targetCollection = when (inProgressRecord.entityType) {
                                 "CUSTOMER" -> "branch_customers"
@@ -831,124 +1015,16 @@ class CloudSyncWorker(
                             }
                         }
 
-                        uploadResult.fold(
-                            onSuccess = {
-                                val syncedAt = System.currentTimeMillis()
-                                val completed = dao.completeOutboxRecord(
-                                    id = inProgressRecord.id,
-                                    processingToken = inProgressRecord.processingToken,
-                                    syncedAt = syncedAt
-                                )
-                                if (completed != 1) {
-                                    android.util.Log.w(
-                                        "CloudSyncWorker",
-                                        "Outbox ${inProgressRecord.id} completion ignored because its processing lease is no longer owned by this worker"
-                                    )
-                                }
 
-                                if (completed == 1 &&
-                                    inProgressRecord.entityType == "RESCUE_SALE"
-                                ) {
-                                    val saleTransactionId = (
-                                        payloadMap["saleTransactionId"] as? String
-                                    )?.takeIf { it.isNotBlank() }
-                                        ?: inProgressRecord.clientTransactionId.removeSuffix(":RESCUE")
-                                    val listingId = (payloadMap["listingId"] as? String).orEmpty()
-                                    val claimantUid = (payloadMap["claimantUid"] as? String).orEmpty()
-                                    val claimantBranchId = (payloadMap["claimantBranchId"] as? String).orEmpty()
-                                    if (
-                                        saleTransactionId.isNotBlank() &&
-                                        listingId.isNotBlank() &&
-                                        claimantUid.isNotBlank() &&
-                                        claimantBranchId.isNotBlank()
-                                    ) {
-                                        dao.acknowledgeRescueSaleCanonicalOutbox(
-                                            saleTransactionId = saleTransactionId,
-                                            listingId = listingId,
-                                            claimantUid = claimantUid,
-                                            claimantBranchId = claimantBranchId,
-                                            syncedAt = syncedAt
-                                        )
-                                    }
-                                }
+        return uploadResult
+    }
 
-                                // RESCUE_HANDOFF_CONFIRM is an atomic remote transaction:
-                                // it already applies the source/destination inventory and
-                                // batch mutations. A successful confirmation therefore
-                                // acknowledges the physical inventory outboxes that were
-                                // created alongside the local Room transaction. This is
-                                // essential when the source-branch outbox was blocked on
-                                // this terminal because the active user belongs to the
-                                // destination branch.
-                                if (
-                                    completed == 1 &&
-                                    inProgressRecord.entityType == "RESCUE_HANDOFF" &&
-                                    inProgressRecord.operationType == "RESCUE_HANDOFF_CONFIRM"
-                                ) {
-                                    val transferId = (
-                                        payloadMap["transferId"] as? String
-                                    )?.takeIf { it.isNotBlank() }
-                                        ?: inProgressRecord.clientTransactionId
-                                    if (transferId.isNotBlank()) {
-                                        dao.acknowledgeRescueHandoffInventoryOutboxes(
-                                            transferId = transferId,
-                                            listingId = (payloadMap["listingId"] as? String).orEmpty(),
-                                            sourceBatchGlobalId = (payloadMap["sourceBatchGlobalId"] as? String).orEmpty(),
-                                            syncedAt = syncedAt
-                                        )
-                                    }
-                                }
-                            },
-                            onFailure = { err ->
-                                val failedAt = System.currentTimeMillis()
-                                val failed = dao.failOutboxRecord(
-                                    id = inProgressRecord.id,
-                                    processingToken = inProgressRecord.processingToken,
-                                    failedAt = failedAt,
-                                    errorMessage = err.localizedMessage
-                                )
-                                if (failed != 1) {
-                                    android.util.Log.w(
-                                        "CloudSyncWorker",
-                                        "Outbox ${inProgressRecord.id} failure ignored because its processing lease is no longer owned by this worker"
-                                    )
-                                }
-                            }
-                        )
-                    } catch (ex: Exception) {
-                        val failedAt = System.currentTimeMillis()
-                        val failed = dao.failOutboxRecord(
-                            id = inProgressRecord.id,
-                            processingToken = inProgressRecord.processingToken,
-                            failedAt = failedAt,
-                            errorMessage = ex.localizedMessage
-                        )
-                        if (failed != 1) {
-                            android.util.Log.w(
-                                "CloudSyncWorker",
-                                "Outbox ${inProgressRecord.id} exception ignored because its processing lease is no longer owned by this worker"
-                            )
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-            
-            val isUserAuthorized = if (currentUserUid.isNullOrBlank() || branchId.isNullOrBlank()) {
-                false
-            } else {
-                isSystemAdmin || try {
-                    repository.isUserAuthorizedForBranch(currentUserUid, branchId)
-                } catch (e: Exception) {
-                    false
-                }
-            }
-            val isTerminalBranchValid = !isPinned || pinnedBranch.isNullOrBlank() || pinnedBranch == branchId || isSystemAdmin
-
-            // If branchId is resolved and user is authenticated & authorized, execute bi-directional synchronization
-            if (!branchId.isNullOrBlank() && currentUserUid != null && isUserAuthorized && isTerminalBranchValid) {
-                
+    private suspend fun syncBranchCustomersAndClinical(
+        dao: com.example.data.PharmacyDao,
+        repository: PharmacyRepository,
+        branchId: String,
+        syncTime: Long
+    ) {
                 // ==========================================
                 // 1. Bi-directional Customer Sync
                 // ==========================================
@@ -1093,6 +1169,14 @@ class CloudSyncWorker(
                     e.printStackTrace()
                 }
 
+    }
+
+    private suspend fun syncBranchInventoryAndTasks(
+        dao: com.example.data.PharmacyDao,
+        repository: PharmacyRepository,
+        branchId: String,
+        syncTime: Long
+    ) {
                 // ==========================================
                 // 3.5 Triage Encounters Sync (Remote Ingestion)
                 // ==========================================
@@ -1427,6 +1511,14 @@ class CloudSyncWorker(
                     e.printStackTrace()
                 }
 
+    }
+
+    private suspend fun syncBranchSalesAndReceipts(
+        dao: com.example.data.PharmacyDao,
+        repository: PharmacyRepository,
+        branchId: String,
+        syncTime: Long
+    ) {
                 // ==========================================
                 // 6. Bi-directional Receipt Sync (Remote Ingestion)
                 // ==========================================
@@ -1591,8 +1683,19 @@ class CloudSyncWorker(
                             }
                         }
                     }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+    }
 
-                    // Phase 27.16: Ingest suppliers (Tenant Isolation & Fail-Closed Lineage)
+    private suspend fun syncBranchProcurement(
+        dao: com.example.data.PharmacyDao,
+        repository: PharmacyRepository,
+        branchId: String,
+        syncTime: Long
+    ) {
+        try {
+            // Phase 27.16: Ingest suppliers (Tenant Isolation & Fail-Closed Lineage)
                     val remoteSupplierDocs = repository.getRemoteDocumentsWhereEquals("suppliers", "branchId", branchId).getOrDefault(emptyList())
                     for (doc in remoteSupplierDocs) {
                         val docBranchId = doc["branchId"] as? String
@@ -1785,12 +1888,7 @@ class CloudSyncWorker(
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
-            }
-            
-            Result.success()
-        } catch (e: Exception) {
-            e.printStackTrace()
-            Result.retry()
-        }
+
     }
+
 }

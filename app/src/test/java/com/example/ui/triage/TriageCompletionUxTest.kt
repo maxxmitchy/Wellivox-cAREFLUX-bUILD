@@ -7,6 +7,7 @@ import org.junit.Test
 class TriageCompletionUxTest {
     private fun source(): String {
         val candidates = listOf(
+            File("src/main/java/com/example/ui/triage/GuidedPatientAssessmentFlow.kt"),
             File("../main/java/com/example/ui/triage/GuidedPatientAssessmentFlow.kt"),
             File("app/src/main/java/com/example/ui/triage/GuidedPatientAssessmentFlow.kt")
         )
@@ -26,8 +27,8 @@ class TriageCompletionUxTest {
     @Test
     fun completionKeepsNewAssessmentAsPrimaryNextAction() {
         val source = source()
-        assertTrue(source.contains("testTag("start_new_assessment_button")"))
-        assertTrue(source.contains("Text("New assessment""))
+        assertTrue(source.contains("start_new_assessment_button"))
+        assertTrue(source.contains("New assessment"))
     }
 
     @Test

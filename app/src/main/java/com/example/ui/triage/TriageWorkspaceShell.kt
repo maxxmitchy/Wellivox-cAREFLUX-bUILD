@@ -34,7 +34,7 @@ fun TriageWorkspaceShell(
     hasRedFlag: Boolean = false,
     isSaving: Boolean = false,
     modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit
+    content: @Composable () -> Unit
 ) {
     val stepIndex = when (step) {
         AssessmentStep.PATIENT_AND_PROTOCOL -> 0
