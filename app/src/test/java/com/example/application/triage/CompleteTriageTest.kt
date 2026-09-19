@@ -61,7 +61,7 @@ class CompleteTriageTest {
         assertEquals(TriageDisposition.SELF_CARE_COUNSELLING, completion.encounter.disposition)
         assertTrue(completion.encounter.isValid())
         assertTrue(completion.findingsSummary.contains("Shortness of breath?"))
-        assertTrue(completion.encounter.findingsJson.contains(""answer":"NO""))
+        assertTrue(completion.encounter.findingsJson.contains("""answer":"NO""" ))
     }
 
     @Test
