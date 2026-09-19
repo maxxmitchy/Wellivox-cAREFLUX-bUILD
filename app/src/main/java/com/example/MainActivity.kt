@@ -300,8 +300,7 @@ class MainActivity : ComponentActivity() {
                                         viewModel.handleUserLoggedOut()
                                         authRepository.signOut()
                                         currentUser = null
-                                    },
-                                    modifier = Modifier.padding(innerPadding)
+                                    }
                                 )
                             }
                         } else {
