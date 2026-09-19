@@ -359,12 +359,65 @@ class CloudSyncWorker(
                                     val claimantUid = payloadMap["claimantUid"] as? String ?: inProgressRecord.originatingUserUid
                                     val claimantBranchId = payloadMap["claimantBranchId"] as? String ?: inProgressRecord.branchId
                                     val quantity = (payloadMap["quantity"] as? Number)?.toInt() ?: 0
-                                    uploadResult = repository.recordRescueSale(
+                                    val expectedBatchVersion = (payloadMap["expectedBatchVersion"] as? Number)?.toLong() ?: 0L
+                                    val expectedBatchStock = (payloadMap["expectedBatchStock"] as? Number)?.toInt() ?: -1
+                                    val itemPayload = (payloadMap["inventoryItemPayload"] as? String)?.let { raw ->
+                                        try {
+                                            val obj = org.json.JSONObject(raw)
+                                            val map = mutableMapOf<String, Any?>()
+                                            val keys = obj.keys()
+                                            while (keys.hasNext()) {
+                                                val key = keys.next()
+                                                val value = obj.get(key)
+                                                map[key] = if (value == org.json.JSONObject.NULL) null else value
+                                            }
+                                            map
+                                        } catch (_: Exception) { emptyMap() }
+                                    } ?: emptyMap()
+                                    val batchPayload = (payloadMap["inventoryBatchPayload"] as? String)?.let { raw ->
+                                        try {
+                                            val obj = org.json.JSONObject(raw)
+                                            val map = mutableMapOf<String, Any?>()
+                                            val keys = obj.keys()
+                                            while (keys.hasNext()) {
+                                                val key = keys.next()
+                                                val value = obj.get(key)
+                                                map[key] = if (value == org.json.JSONObject.NULL) null else value
+                                            }
+                                            map
+                                        } catch (_: Exception) { emptyMap() }
+                                    } ?: emptyMap()
+                                    val itemSync = if (itemPayload.isNotEmpty()) {
+                                        val lastUpdated = (itemPayload["lastUpdated"] as? Number)?.toLong() ?: 0L
+                                        repository.upsertInventoryWithTimestampCheck(
+                                            "branch_inventory",
+                                            claimantBranchId + "_" + ((itemPayload["id"] as? Number)?.toInt() ?: 0),
+                                            itemPayload,
+                                            lastUpdated
+                                        )
+                                    } else {
+                                        kotlin.Result.failure(IllegalArgumentException("Rescue confirmation is missing authoritative inventory item payload"))
+                                    }
+                                    val batchSync = if (batchPayload.isNotEmpty()) {
+                                        val version = (batchPayload["version"] as? Number)?.toLong() ?: 0L
+                                        repository.upsertBatchWithVersionCheck(
+                                            "branch_inventory",
+                                            claimantBranchId + "_batch_" + (batchPayload["globalId"] as? String).orEmpty(),
+                                            batchPayload,
+                                            version
+                                        )
+                                    } else {
+                                        kotlin.Result.failure(IllegalArgumentException("Rescue confirmation is missing authoritative batch payload"))
+                                    }
+                                    uploadResult = if (itemSync.isSuccess && batchSync.isSuccess) {
+                                        repository.recordRescueSale(
                                         listingId = listingId,
                                         saleTransactionId = saleTransactionId,
                                         claimantUid = claimantUid,
                                         claimantBranchId = claimantBranchId,
-                                        quantity = quantity
+                                        quantity = quantity,
+                                        expectedBatchVersion = expectedBatchVersion,
+                                        expectedBatchStock = expectedBatchStock
                                     ).fold(
                                         onSuccess = { ok ->
                                             if (ok) {
