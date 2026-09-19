@@ -1870,6 +1870,28 @@ interface PharmacyDao {
             require(existing.entityId == record.entityId) {
                 "Rescue authoritative outbox entity identity was reused"
             }
+            if (record.entityType == "RESCUE_SETTLEMENT") {
+                val existingPayload = org.json.JSONObject(existing.payloadJson)
+                val requestedPayload = org.json.JSONObject(record.payloadJson)
+                require(existingPayload.optString("settlementId") == record.clientTransactionId) {
+                    "Existing Rescue settlement outbox has invalid settlement identity"
+                }
+                require(requestedPayload.optString("settlementId") == record.clientTransactionId) {
+                    "Rescue settlement payload identity is invalid"
+                }
+                require(existingPayload.optString("listingId") == requestedPayload.optString("listingId")) {
+                    "Rescue settlement outbox listing identity was reused"
+                }
+                require(existingPayload.optString("saleEventId") == requestedPayload.optString("saleEventId")) {
+                    "Rescue settlement outbox sale event identity was reused"
+                }
+                require(existingPayload.optString("actorUid") == requestedPayload.optString("actorUid")) {
+                    "Rescue settlement outbox actor payload identity was reused"
+                }
+                require(existingPayload.optString("sourceBranchId") == requestedPayload.optString("sourceBranchId")) {
+                    "Rescue settlement outbox branch payload identity was reused"
+                }
+            }
             return false
         }
 
