@@ -375,21 +375,14 @@ class PharmacyRepository(
         if (cleanCode.isBlank()) {
             return Result.failure(IllegalArgumentException("Branch code cannot be blank."))
         }
-        val remoteResult = remoteDataSource.joinBranch(uid, email, displayName, phoneNumber, cleanCode, deviceId, deviceModel, requestedRole)
-        if (remoteResult.isSuccess) {
-            val (branchName, resolvedRole) = remoteResult.getOrThrow()
-            val localUser = getOrCreateLocalUser(
-                globalId = uid,
-                fullName = displayName.ifBlank { email.substringBefore("@") },
-                phoneNumber = phoneNumber,
-                role = resolvedRole
-            )
-            val existingAccess = pharmacyDao.getUserBranchAccessDirect(localUser.id)
-            val isPrimary = existingAccess.isEmpty()
-            ensureUserBranchAccess(localUser.id, cleanCode, isPrimary = isPrimary)
-        }
-        return remoteResult
+
+        // Remote joinBranch creates a pending request. Do not mirror it into local
+        // authorized access until a manager/admin has approved the membership.
+        return remoteDataSource.joinBranch(
+            uid, email, displayName, phoneNumber, cleanCode, deviceId, deviceModel, requestedRole
+        )
     }
+
 
     suspend fun registerBranch(
         uid: String,
