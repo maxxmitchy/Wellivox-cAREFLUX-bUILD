@@ -383,6 +383,35 @@ class Phase27_6MutationAndAuthHardeningTest {
     }
 
     @Test
+    fun testSystemAdminMayReplayAuthoritativeRescueOutboxAcrossBranch() = runBlocking {
+        val dao = db.pharmacyDao()
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putString("cached_uid", "USER_ADMIN")
+            .putString("cached_role", "System Administrator")
+            .putString("cached_branch_id", "BRANCH_ADMIN")
+            .apply()
+
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                id = 109,
+                branchId = "BRANCH_RESCUE",
+                entityType = "RESCUE_SETTLEMENT",
+                entityId = "SETTLEMENT_TEST_109",
+                operationType = "RESCUE_SETTLEMENT_CONFIRM",
+                payloadJson = """{"settlementId":"SETTLEMENT_TEST_109","listingId":"LISTING_TEST","saleEventId":"SALE_TEST","actorUid":"USER_OWNER","sourceBranchId":"BRANCH_RESCUE"}""",
+                clientTransactionId = "SETTLEMENT_TEST_109",
+                originatingUserUid = "USER_OWNER"
+            )
+        )
+
+        TestListenableWorkerBuilder<CloudSyncWorker>(context).build().doWork()
+
+        val processed = dao.getOutboxRecordsForBranch("BRANCH_RESCUE").first().first { it.id == 109 }
+        assertNotEquals("System Admin must not be blocked by ordinary branch/actor gate", "BLOCKED", processed.status)
+    }
+
+    @Test
     fun testAuthoritativeRescueOutboxBlocksCrossUserReplay() = runBlocking {
         val dao = db.pharmacyDao()
         context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
