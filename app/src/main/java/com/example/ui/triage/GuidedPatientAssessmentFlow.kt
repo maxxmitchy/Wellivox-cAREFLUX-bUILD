@@ -139,10 +139,13 @@ fun GuidedPatientAssessmentFlow(
         DeterministicTriageEvaluator.evaluate(parsedQuestions, answers)
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("guided_assessment_container")
+    TriageWorkspaceShell(
+        step = currentStep,
+        patient = selectedCustomer,
+        patientDisplayName = patientDisplayName,
+        hasRedFlag = evalResult.redFlagTriggered,
+        isSaving = isSaving,
+        modifier = Modifier.testTag("guided_assessment_container")
     ) {
         when (currentStep) {
             AssessmentStep.PATIENT_AND_PROTOCOL -> {
@@ -429,42 +432,6 @@ private fun PatientAndProtocolSelectionStep(
             .testTag("patient_protocol_selection_screen"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Step Banner
-        Surface(
-            color = TealPrimary.copy(alpha = 0.08f),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.3f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(TealPrimary, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.PersonSearch, contentDescription = null, tint = Color.Black)
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Clinical Triage Assessment",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TealPrimary
-                    )
-                    Text(
-                        text = "Step 1 of 3: Identify patient, record presenting complaint, and select protocol",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SlateTextMedium
-                    )
-                }
-            }
-        }
-
         // ==========================================
         // SECTION 1: PATIENT IDENTIFICATION
         // ==========================================
