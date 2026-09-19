@@ -301,6 +301,13 @@ class PharmacyRepository(
             listingId, saleTransactionId, claimantUid, claimantBranchId, quantity,
             expectedBatchVersion, expectedBatchStock
         )
+    suspend fun getRescueSettlementOutbox(settlementId: String): com.example.data.sync.SyncOutboxRecord? =
+        pharmacyDao.getRescueSettlementOutbox(settlementId)
+
+    suspend fun insertRescueAuthoritativeOutboxIfAbsent(
+        record: com.example.data.sync.SyncOutboxRecord
+    ): Boolean = pharmacyDao.insertRescueAuthoritativeOutboxIfAbsent(record)
+
     suspend fun recordRescueSettlementAtomic(
         settlementId: String,
         listingId: String,
