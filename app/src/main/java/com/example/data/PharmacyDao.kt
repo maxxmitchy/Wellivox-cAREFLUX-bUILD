@@ -5222,12 +5222,21 @@ interface PharmacyDao {
         require(outbox.operationType == "SALE_SYNC") { "Rescue sale outbox operation mismatch" }
         require(outbox.entityId == sale.clientTransactionId) { "Rescue sale outbox entity mismatch" }
         require(outbox.originatingUserUid.isNotBlank()) { "Rescue sale outbox actor is required" }
-        rescueConfirmationOutbox?.let { confirmation ->
+        require(rescueConfirmationOutbox != null) {
+            "Rescue sale requires an authoritative confirmation outbox"
+        }
+        rescueConfirmationOutbox.let { confirmation ->
             require(confirmation.clientTransactionId == "${sale.clientTransactionId}:RESCUE") { "Rescue confirmation outbox transaction mismatch" }
             require(confirmation.branchId == sale.branchId) { "Rescue confirmation outbox branch mismatch" }
             require(confirmation.entityId == custody.firestoreListingId) { "Rescue confirmation outbox listing mismatch" }
             require(confirmation.operationType == "RESCUE_SALE_CONFIRM") { "Rescue confirmation outbox operation mismatch" }
             require(confirmation.originatingUserUid == outbox.originatingUserUid) { "Rescue confirmation outbox actor mismatch" }
+            val confirmationPayload = org.json.JSONObject(confirmation.payloadJson)
+            require(confirmationPayload.optString("listingId") == custody.firestoreListingId) { "Rescue confirmation payload listing mismatch" }
+            require(confirmationPayload.optString("saleTransactionId") == sale.clientTransactionId) { "Rescue confirmation payload sale mismatch" }
+            require(confirmationPayload.optString("claimantUid") == outbox.originatingUserUid) { "Rescue confirmation payload actor mismatch" }
+            require(confirmationPayload.optString("claimantBranchId") == sale.branchId) { "Rescue confirmation payload branch mismatch" }
+            require(confirmationPayload.optInt("quantity") == sale.quantitySold) { "Rescue confirmation payload quantity mismatch" }
         }
 
         require(updatedCustody.quantityRemaining == currentCustody.quantityRemaining - sale.quantitySold) { "Custody quantity mismatch" }
@@ -5287,7 +5296,16 @@ interface PharmacyDao {
         updateRescueCustody(updatedCustody)
         insertMedicationSale(sale)
         insertOutboxRecord(outbox)
-        rescueConfirmationOutbox?.let { insertOutboxRecord(it) }
+        val insertedAuthoritative = insertRescueAuthoritativeOutboxIfAbsent(rescueConfirmationOutbox)
+        require(
+            insertedAuthoritative || getAuthoritativeRescueOutbox(
+                clientTransactionId = rescueConfirmationOutbox.clientTransactionId,
+                entityType = rescueConfirmationOutbox.entityType,
+                operationType = rescueConfirmationOutbox.operationType
+            ) != null
+        ) {
+            "Rescue sale authoritative outbox could not be persisted"
+        }
     }
 
 }
