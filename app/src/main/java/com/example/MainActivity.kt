@@ -1547,7 +1547,6 @@ fun PharmacyRootScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(bottom = 60.dp)
-                    .padding(horizontal = 8.dp)
             ) {
                 when (activeTab) {
                     "home" -> PharmacyHomeScreen(
