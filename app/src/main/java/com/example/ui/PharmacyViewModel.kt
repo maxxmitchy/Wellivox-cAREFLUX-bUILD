@@ -8315,7 +8315,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 fullName = user.displayName ?: "Staff Pharmacist",
                                 role = "Pharmacist"
                             )
-                            val remoteBranchIds = list.mapNotNull { (it["branchId"] as? String)?.trim() }.filter { it.isNotBlank() }.toSet()
+                            val remoteBranchIds = list
+                                .filter { it["isApproved"] as? Boolean ?: false }
+                                .mapNotNull { (it["branchId"] as? String)?.trim() }
+                                .filter { it.isNotBlank() }
+                                .toSet()
                             if (remoteBranchIds.isNotEmpty()) {
                                 val currentLocalAccess = repository.getUserBranchAccessDirect(localUser.id)
                                 for (access in currentLocalAccess) {
@@ -8346,7 +8350,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             fullName = user.displayName ?: "Staff Pharmacist",
                             role = "Pharmacist"
                         )
-                        val remoteBranchIds = remoteList.mapNotNull { (it["branchId"] as? String)?.trim() }.filter { it.isNotBlank() }.toSet()
+                        val remoteBranchIds = remoteList
+                            .filter { it["isApproved"] as? Boolean ?: false }
+                            .mapNotNull { (it["branchId"] as? String)?.trim() }
+                            .filter { it.isNotBlank() }
+                            .toSet()
                         val currentLocalAccess = repository.getUserBranchAccessDirect(localUser.id)
                         var accessChanged = false
                         for (access in currentLocalAccess) {
