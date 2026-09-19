@@ -10375,10 +10375,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             // Activate the existing membership locally without attempting
                             // another Firestore membership write.
                             val localUser = repository.getOrCreateLocalUser(
-                                uid = user.uid,
-                                email = user.email.orEmpty(),
-                                displayName = user.displayName ?: user.email?.substringBefore("@") ?: "Staff Pharmacist",
-                                phoneNumber = _currentPharmacistPhone.value.orEmpty()
+                                globalId = user.uid,
+                                fullName = user.displayName ?: user.email?.substringBefore("@") ?: "Staff Pharmacist",
+                                phoneNumber = _currentPharmacistPhone.value.orEmpty(),
+                                role = outcome.role
                             )
                             repository.ensureUserBranchAccess(
                                 localUser.id,
