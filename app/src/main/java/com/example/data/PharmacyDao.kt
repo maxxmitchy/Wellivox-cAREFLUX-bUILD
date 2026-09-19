@@ -1848,8 +1848,9 @@ interface PharmacyDao {
           AND entityType IN ('INVENTORY', 'INVENTORY_BATCH')
           AND operationType = 'UPSERT'
           AND clientTransactionId = :transferId
-          AND payloadJson LIKE '%' || :listingId || '%'
-          AND payloadJson LIKE '%' || :sourceBatchGlobalId || '%'
+          AND payloadJson LIKE '%"rescueHandoffTransferId":"' || :transferId || '"%'
+          AND payloadJson LIKE '%"rescueHandoffListingId":"' || :listingId || '"%'
+          AND payloadJson LIKE '%"rescueHandoffSourceBatchGlobalId":"' || :sourceBatchGlobalId || '"%'
     """)
     suspend fun acknowledgeRescueHandoffInventoryOutboxes(
         transferId: String,
