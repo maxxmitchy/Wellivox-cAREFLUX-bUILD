@@ -413,6 +413,36 @@ class Phase27_6MutationAndAuthHardeningTest {
     }
 
     @Test
+    fun testAuthoritativeRescuePayloadCannotOverrideOutboxIdentity() = runBlocking {
+        val dao = db.pharmacyDao()
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putString("cached_uid", "USER_OWNER")
+            .putString("cached_role", "Pharmacist")
+            .putString("cached_branch_id", "BRANCH_TEST")
+            .apply()
+
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                id = 110,
+                branchId = "BRANCH_TEST",
+                entityType = "RESCUE_SETTLEMENT",
+                entityId = "SETTLEMENT_TEST_110",
+                operationType = "RESCUE_SETTLEMENT_CONFIRM",
+                payloadJson = """{"settlementId":"SETTLEMENT_TEST_110","listingId":"LISTING_TEST","saleEventId":"SALE_TEST","actorUid":"USER_OTHER","sourceBranchId":"BRANCH_OTHER"}""",
+                clientTransactionId = "SETTLEMENT_TEST_110",
+                originatingUserUid = "USER_OWNER"
+            )
+        )
+
+        TestListenableWorkerBuilder<CloudSyncWorker>(context).build().doWork()
+
+        val processed = dao.getOutboxRecordsForBranch("BRANCH_TEST").first().first { it.id == 110 }
+        assertEquals("BLOCKED", processed.status)
+        assertTrue(processed.errorMessage?.contains("payload actor") == true)
+    }
+
+    @Test
     fun testAuthoritativeRescueOutboxBlocksCrossUserReplay() = runBlocking {
         val dao = db.pharmacyDao()
         context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
