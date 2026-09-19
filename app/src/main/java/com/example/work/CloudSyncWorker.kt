@@ -125,6 +125,56 @@ class CloudSyncWorker(
             }
 
             // ==========================================
+            // 0. Rescue custody projection reconciliation
+            // ==========================================
+            // Re-read remote Rescue listing quantity/status so a device resuming
+            // after an interrupted sale can converge its local custody projection.
+            try {
+                if (!branchId.isNullOrBlank()) {
+                    val localCustody = dao.getRescueCustodyForBranchDirect(branchId)
+                    for (custody in localCustody) {
+                        if (custody.firestoreListingId.isBlank()) continue
+                        try {
+                            val remoteListing = repository.getRemoteDocument(
+                                "expiry_rescue_listings",
+                                custody.firestoreListingId
+                            ).getOrNull() ?: continue
+                            val remoteClaimant = (remoteListing["claimantUid"] as? String).orEmpty()
+                            val remoteBranch = (remoteListing["claimantBranchId"] as? String).orEmpty()
+                            val remoteQty = (remoteListing["quantity"] as? Number)?.toInt() ?: continue
+                            val remoteStatus = (remoteListing["status"] as? String).orEmpty()
+                            if (remoteClaimant != custody.claimantUid || remoteBranch != custody.recipientBranchId) continue
+                            if (remoteQty < 0 || remoteQty > custody.quantityReceived) continue
+                            val expectedStatus = when {
+                                remoteStatus.equals("Sold", ignoreCase = true) && remoteQty == 0 -> "SOLD"
+                                remoteStatus.equals("In custody", ignoreCase = true) -> "IN_CUSTODY"
+                                else -> null
+                            }
+                            if (expectedStatus != null &&
+                                (custody.quantityRemaining != remoteQty || custody.status != expectedStatus)
+                            ) {
+                                dao.updateRescueCustody(
+                                    custody.copy(
+                                        quantityRemaining = remoteQty,
+                                        status = expectedStatus,
+                                        updatedAt = System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Rescue custody reconciliation skipped for listing " + custody.firestoreListingId,
+                                e
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("CloudSyncWorker", "Rescue custody reconciliation failed", e)
+            }
+
+            // ==========================================
             // 0. Drain Durable Outbox
             // ==========================================
             try {
