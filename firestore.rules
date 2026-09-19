@@ -868,7 +868,14 @@ service cloud.firestore {
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status', 'expiredAt'
           ]) &&
-          request.time.seconds * 1000 >= resource.data.expiryDate
+          (
+            request.time.seconds * 1000 >= resource.data.expiryDate ||
+            (
+              resource.data.listedAt > 0 &&
+              resource.data.rescueDurationDays > 0 &&
+              request.time.toMillis() >= resource.data.listedAt + resource.data.rescueDurationDays * 86400000
+            )
+          )
         ) ||
 
         // A one-time atomic claim. The claimant identity is bound to the
