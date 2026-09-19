@@ -1378,6 +1378,7 @@ class FirestoreRemoteDataSourceImpl(
                 if ((listing.getString("status") ?: "") != "Accepted" ||
                     listing.getString("claimantUid") != claimantUid ||
                     listing.getString("claimantBranchId") != claimantBranchId ||
+                    claimantBranchId != destinationBranchId ||
                     listing.getString("branchId") != sourceBranchId ||
                     listing.getString("inventoryBatchGlobalId") != sourceBatchGlobalId ||
                     storedQuantity != quantity.toLong() || expired ||
