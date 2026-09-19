@@ -664,6 +664,46 @@ class FirestoreRemoteDataSourceImpl(
         awaitClose { listener?.remove() }
     }
 
+    override suspend fun expireRescueListingIfDue(
+        listingId: String,
+        ownerUid: String,
+        ownerBranchId: String
+    ): Result<Boolean> {
+        if (listingId.isBlank() || ownerUid.isBlank() || ownerBranchId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Complete Rescue expiry identity is required."))
+        }
+        if (auth.currentUser?.uid != ownerUid) {
+            return Result.failure(IllegalArgumentException("Rescue expiry actor must be the listing owner."))
+        }
+        return try {
+            val listingRef = firestore.collection("expiry_rescue_listings").document(listingId)
+            val expired = firestore.runTransaction { transaction ->
+                val snapshot = transaction.get(listingRef)
+                if (!snapshot.exists()) return@runTransaction false
+                val status = snapshot.getString("status") ?: "Unavailable"
+                val storedOwnerUid = snapshot.getString("ownerUid") ?: ""
+                val storedBranchId = snapshot.getString("branchId") ?: ""
+                val expiryDate = snapshot.getLong("expiryDate") ?: 0L
+                val listedAt = snapshot.getLong("listedAt") ?: 0L
+                val durationDays = snapshot.getLong("rescueDurationDays") ?: 0L
+                val quantity = snapshot.getLong("quantity") ?: 0L
+                val now = System.currentTimeMillis()
+                val durationExpired = listedAt > 0L && durationDays > 0L && now >= listedAt + durationDays * RESCUE_MILLIS_PER_DAY
+                val stockExpired = expiryDate > 0L && expiryDate <= now
+                if (status != "Available" || storedOwnerUid != ownerUid || storedBranchId != ownerBranchId ||
+                    quantity <= 0L || (!durationExpired && !stockExpired)) {
+                    false
+                } else {
+                    transaction.update(listingRef, mapOf("status" to "Expired", "expiredAt" to now))
+                    true
+                }
+            }.await()
+            Result.success(expired)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun claimRescueListing(
         listingId: String,
         claimantUid: String,
