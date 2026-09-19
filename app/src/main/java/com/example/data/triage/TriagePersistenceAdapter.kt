@@ -104,6 +104,13 @@ class TriagePersistenceAdapter(
         return try {
             val branchId = requireBranchId()
             val userUid = requireUserUid()
+            require(encounter.branchId == branchId) {
+                "Encounter branch does not match the active branch"
+            }
+            require(encounter.pharmacistUid == userUid) {
+                "Encounter pharmacist does not match the authenticated pharmacist"
+            }
+
             val patientId = encounter.patientId
                 ?: throw IllegalArgumentException("Valid patient ID is required")
             if (patientId <= 0) throw IllegalArgumentException("Valid patient ID is required")
@@ -163,7 +170,7 @@ class TriagePersistenceAdapter(
                 customerId = patientId,
                 presentation = "Triage: $conditionName",
                 testResults = checkedSymptoms,
-                recommendation = "Disposition: ${encounter.disposition?.label ?: "Clinical Review"}. Recommended Care: ${recommendationSummary.ifBlank { "Standard care plan" }}. Follow-up in $followUpDays days.",
+                recommendation = "${recommendationSummary.ifBlank { "Disposition: ${encounter.disposition?.label ?: "Clinical Review"}. Standard care plan" }}. Follow-up in $followUpDays days.",
                 branchId = branchId,
                 originatingUserUid = userUid
             )
