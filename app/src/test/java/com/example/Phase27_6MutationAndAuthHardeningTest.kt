@@ -293,6 +293,40 @@ class Phase27_6MutationAndAuthHardeningTest {
     }
 
     @Test
+    fun testRescueHandoffInventoryProjectionIsGated() = runBlocking {
+        val dao = db.pharmacyDao()
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putString("cached_uid", "USER_TEST")
+            .putString("cached_role", "Pharmacist")
+            .putString("cached_branch_id", "BRANCH_TEST")
+            .apply()
+
+        val transferId = "TRANSFER_TEST_1234"
+        val listingId = "LISTING_TEST_1234"
+        val sourceBatchGlobalId = "BATCH_GLOBAL_TEST_1234"
+
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                id = 105,
+                branchId = "BRANCH_TEST",
+                entityType = "INVENTORY",
+                entityId = "42",
+                operationType = "UPSERT",
+                payloadJson = """{"id":42,"branchId":"BRANCH_TEST","stockQuantity":7,"lastUpdated":123456,"rescueHandoffTransferId":"$transferId","rescueHandoffListingId":"$listingId","rescueHandoffSourceBatchGlobalId":"$sourceBatchGlobalId"}""",
+                clientTransactionId = transferId,
+                originatingUserUid = "USER_TEST"
+            )
+        )
+
+        TestListenableWorkerBuilder<CloudSyncWorker>(context).build().doWork()
+
+        val processed = dao.getOutboxRecordsForBranch("BRANCH_TEST").first().first { it.id == 105 }
+        assertEquals("BLOCKED", processed.status)
+        assertTrue(processed.errorMessage?.contains("RESCUE_HANDOFF_CONFIRM") == true)
+    }
+
+    @Test
     fun testDirectFirestoreSyncNoOpVerification() = runBlocking {
         val vm = PharmacyViewModel(ApplicationProvider.getApplicationContext())
         vm.syncEntityToFirestore("branch_inventory", "999", mapOf("testKey" to "testVal"))
