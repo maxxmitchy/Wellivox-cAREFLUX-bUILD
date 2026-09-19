@@ -629,4 +629,52 @@ class RecordingRemoteDataSource : RemoteDataSource {
         )
         return Result.success(Unit)
     }
+
+    @Test
+    fun testBranchJoinIsPendingAndCannotSelfApprove() {
+        val rulesFile = if (File("firestore.rules").exists()) File("firestore.rules") else File("../firestore.rules")
+        assertTrue(rulesFile.exists())
+        val rules = rulesFile.readText()
+
+        // Requester may create branch_access only while unapproved.
+        assertTrue(rules.contains("(!('isApproved' in request.resource.data) || request.resource.data.isApproved == false)"))
+        // Root profile cannot be self-promoted into an approved branch membership.
+        assertTrue(rules.contains("request.resource.data.isApproved == false"))
+        // Manager approval is a separate authoritative path.
+        assertTrue(rules.contains("Branch Manager approving a pending join request"))
+        assertTrue(rules.contains("getAfter(/databases/$(database)/documents/registered_pharmacists/$(uid)/branch_access/$(getBranchId()))"))
+    }
+
+    @Test
+    fun testBranchAccessMutationCannotCrossItsDocumentPath() {
+        val rulesFile = if (File("firestore.rules").exists()) File("firestore.rules") else File("../firestore.rules")
+        assertTrue(rulesFile.exists())
+        val rules = rulesFile.readText()
+
+        // Manager-created and manager-updated access records must bind the data branchId
+        // to the branch_access document path.
+        assertTrue(rules.contains("request.resource.data.branchId == branchId"))
+        assertTrue(rules.contains("resource.data.branchId == branchId"))
+    }
+
+    @Test
+    fun testJoinBranchClientDoesNotActivateMembershipBeforeApproval() {
+        val viewModelFile = if (File("../main/java/com/example/ui/PharmacyViewModel.kt").exists()) {
+            File("../main/java/com/example/ui/PharmacyViewModel.kt")
+        } else {
+            File("app/src/main/java/com/example/ui/PharmacyViewModel.kt")
+        }
+        assertTrue(viewModelFile.exists())
+        val source = viewModelFile.readText()
+        val joinStart = source.indexOf("fun joinBranch(branchCode: String")
+        assertTrue("joinBranch must exist", joinStart >= 0)
+        val joinEnd = source.indexOf("\n    //", joinStart)
+        val joinBlock = source.substring(joinStart, if (joinEnd > joinStart) joinEnd else source.length)
+
+        assertTrue(joinBlock.contains("Join request submitted"))
+        assertFalse(joinBlock.contains("_currentPharmacistBranchId.value = cleanCode"))
+        assertFalse(joinBlock.contains("setupBranchRealtimeSync(cleanCode)"))
+        assertFalse(joinBlock.contains("ensureUserBranchAccess(localUser.id, cleanCode"))
+    }
+
 }
