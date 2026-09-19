@@ -65,3 +65,58 @@ class RescueLifecycleTest {
         assertFalse(RescueLifecycleRules.requireValidTransition("Sold", "Available"))
     }
 }
+
+
+    @Test
+    fun rescueSaleReplay_allowsLaterSalesToReduceListingQuantity() {
+        val replay = RescueSaleReplayState(
+            listingExists = true,
+            listingClaimantUid = "claimant-1",
+            listingClaimantBranchId = "branch-1",
+            listingStatus = "In custody",
+            listingQuantity = 2L,
+            saleEventExists = true,
+            saleEventListingId = "listing-1",
+            saleEventClaimantUid = "claimant-1",
+            saleEventBranchId = "branch-1",
+            saleEventQuantity = 3L,
+            saleEventRemainingQuantity = 3L
+        )
+
+        assertTrue(
+            RescueSaleReplayRules.isComplete(
+                replay,
+                listingId = "listing-1",
+                claimantUid = "claimant-1",
+                claimantBranchId = "branch-1",
+                quantity = 3
+            )
+        )
+    }
+
+    @Test
+    fun rescueSaleReplay_rejectsQuantityGreaterThanAuthoritativeEventRemaining() {
+        val replay = RescueSaleReplayState(
+            listingExists = true,
+            listingClaimantUid = "claimant-1",
+            listingClaimantBranchId = "branch-1",
+            listingStatus = "In custody",
+            listingQuantity = 4L,
+            saleEventExists = true,
+            saleEventListingId = "listing-1",
+            saleEventClaimantUid = "claimant-1",
+            saleEventBranchId = "branch-1",
+            saleEventQuantity = 3L,
+            saleEventRemainingQuantity = 3L
+        )
+
+        assertFalse(
+            RescueSaleReplayRules.isComplete(
+                replay,
+                listingId = "listing-1",
+                claimantUid = "claimant-1",
+                claimantBranchId = "branch-1",
+                quantity = 3
+            )
+        )
+    }
