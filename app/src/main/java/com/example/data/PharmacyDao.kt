@@ -1819,8 +1819,18 @@ interface PharmacyDao {
     """)
     suspend fun getBlockedRescueHandoffInventoryOutboxes(): List<com.example.data.sync.SyncOutboxRecord>
 
-    @Query("SELECT * FROM sync_outbox WHERE clientTransactionId = :clientTxId LIMIT 1")
+    @Query("SELECT * FROM sync_outbox WHERE clientTransactionId = :clientTxId ORDER BY createdAt ASC LIMIT 1")
     suspend fun getOutboxRecordByClientTxId(clientTxId: String): com.example.data.sync.SyncOutboxRecord?
+
+    /** Exact Rescue settlement outbox lookup; avoids accidentally reusing a generic outbox identity. */
+    @Query("""
+        SELECT * FROM sync_outbox
+        WHERE clientTransactionId = :settlementId
+          AND entityType = 'RESCUE_SETTLEMENT'
+          AND operationType = 'RESCUE_SETTLEMENT_CONFIRM'
+        ORDER BY createdAt ASC LIMIT 1
+    """)
+    suspend fun getRescueSettlementOutbox(settlementId: String): com.example.data.sync.SyncOutboxRecord?
 
     /**
      * A successful RESCUE_HANDOFF transaction is authoritative for the physical
