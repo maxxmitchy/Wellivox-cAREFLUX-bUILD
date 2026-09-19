@@ -2,6 +2,7 @@ package com.example.ui.triage
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -80,55 +81,101 @@ private fun TriageProgressHeader(
     labels: List<String>,
     isSaving: Boolean
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+    val activeLabel = labels.getOrElse(currentIndex) { "Assessment" }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("triage_progress_header"),
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Column {
-                Text(
-                    text = "CLINICAL TRIAGE",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TealPrimary,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp
-                )
-                Text(
-                    text = labels.getOrElse(currentIndex) { "Assessment" },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "CLINICAL ASSESSMENT",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TealPrimary,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+                    Text(
+                        text = activeLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Surface(
+                    color = if (isSaving) TealSurface else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = if (isSaving) "Saving…" else currentIndex.plus(1).toString() + "/" + labels.size,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isSaving) TealPrimary else SlateTextMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                    )
+                }
             }
 
-            Text(
-                text = if (isSaving) "Saving…" else (currentIndex + 1).toString() + " of " + labels.size,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (isSaving) TealPrimary else SlateTextMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            labels.indices.forEach { index ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .background(
-                            color = if (index <= currentIndex) TealPrimary
-                            else MaterialTheme.colorScheme.outline.copy(alpha = 0.18f),
-                            shape = RoundedCornerShape(4.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("triage_progress_steps"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                labels.forEachIndexed { index, label ->
+                    val active = index <= currentIndex
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .background(
+                                        if (active) TealPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                                        CircleShape
+                                    )
+                            )
+                            if (index < labels.lastIndex) {
+                                Spacer(Modifier.width(4.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(2.dp)
+                                        .background(
+                                            if (index < currentIndex) TealPrimary
+                                            else MaterialTheme.colorScheme.outline.copy(alpha = 0.18f),
+                                            RoundedCornerShape(2.dp)
+                                        )
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (index == currentIndex) TealPrimary else SlateTextMedium,
+                            fontWeight = if (index == currentIndex) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1
                         )
-                )
+                    }
+                }
             }
         }
     }
