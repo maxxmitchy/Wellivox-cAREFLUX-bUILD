@@ -5062,6 +5062,8 @@ interface PharmacyDao {
             "Rescue sale ledger exists without its canonical medication sale"
         }
 
+        val now = System.currentTimeMillis()
+
         val currentCustody = getRescueCustodyById(custody.id)
             ?: throw IllegalStateException("Rescue custody no longer exists")
         require(currentCustody.globalId == custody.globalId) { "Rescue custody identity changed" }
@@ -5131,7 +5133,6 @@ interface PharmacyDao {
             ?: throw IllegalStateException("Rescue inventory item no longer exists")
         require(authoritativeItem.branchId == custody.recipientBranchId) { "Rescue inventory item branch changed" }
         require(authoritativeItem.globalId == item.globalId) { "Rescue inventory item identity changed" }
-        val now = System.currentTimeMillis()
         val authoritativeBatches = getBatchesForItemAndBranchDirect(item.id, custody.recipientBranchId)
         val authoritativeStock = authoritativeBatches
             .filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
