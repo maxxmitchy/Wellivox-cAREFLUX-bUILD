@@ -1143,6 +1143,43 @@ class CloudSyncWorker(
                 }
 
                 // ==========================================
+                // 3.75 Customer Alert Sync (Remote Ingestion)
+                // ==========================================
+                try {
+                    val remoteAlertDocs = repository.getRemoteDocumentsWhereEquals("branch_customer_alerts", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteAlertDocs) {
+                        val docBranchId = doc["branchId"] as? String ?: continue
+                        if (docBranchId != branchId) continue
+                        val globalId = doc["globalId"] as? String ?: continue
+                        val customerName = doc["customerName"] as? String ?: continue
+                        val phoneNumber = doc["phoneNumber"] as? String ?: ""
+                        val alertType = doc["alertType"] as? String ?: continue
+                        val status = doc["status"] as? String ?: continue
+                        val scheduledTime = doc["scheduledTime"] as? String ?: continue
+                        if (globalId.isBlank() || customerName.isBlank() || alertType.isBlank() || status.isBlank()) continue
+
+                        val incoming = com.example.data.CustomerAlert(
+                            id = 0,
+                            globalId = globalId,
+                            clientTransactionId = doc["clientTransactionId"] as? String ?: "",
+                            branchId = docBranchId,
+                            originatingUserUid = doc["originatingUserUid"] as? String ?: "",
+                            customerName = customerName,
+                            phoneNumber = phoneNumber,
+                            medicationName = doc["medicationName"] as? String ?: "",
+                            alertType = alertType,
+                            status = status,
+                            scheduledTime = scheduledTime,
+                            timestamp = (doc["timestamp"] as? Number)?.toLong() ?: syncTime,
+                            version = (doc["version"] as? Number)?.toLong() ?: 1L
+                        )
+                        repository.executeRemoteCustomerAlertIngestionTransaction(incoming, syncTime)
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w("CloudSyncWorker", "Customer alert ingestion failed", e)
+                }
+
+                // ==========================================
                 // 4. Bi-directional Inventory (Products & Batches) Sync (Remote Ingestion)
                 // ==========================================
                 try {
