@@ -262,6 +262,37 @@ class Phase27_6MutationAndAuthHardeningTest {
     }
 
     @Test
+    fun testSaleSyncRejectsProtectedSale() = runBlocking {
+        val dao = db.pharmacyDao()
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putString("cached_uid", "USER_TEST")
+            .putString("cached_role", "Pharmacist")
+            .putString("cached_branch_id", "BRANCH_TEST")
+            .apply()
+
+        val tx = "RESCUE_SALE_BRANCH_TEST_1234"
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                id = 104,
+                branchId = "BRANCH_TEST",
+                entityType = "SALE",
+                entityId = tx,
+                operationType = "SALE_SYNC",
+                payloadJson = """{"clientTransactionId":"$tx","branchId":"BRANCH_TEST","originatingUserUid":"USER_TEST","rescueSale":true,"rescueSaleEventId":"$tx","rescueListingId":"listing-test"}""",
+                clientTransactionId = tx,
+                originatingUserUid = "USER_TEST"
+            )
+        )
+
+        TestListenableWorkerBuilder<CloudSyncWorker>(context).build().doWork()
+
+        val processed = dao.getOutboxRecordsForBranch("BRANCH_TEST").first().first { it.id == 104 }
+        assertEquals("FAILED", processed.status)
+        assertTrue(processed.errorMessage?.contains("Generic SALE_SYNC is blocked for Rescue sale") == true)
+    }
+
+    @Test
     fun testDirectFirestoreSyncNoOpVerification() = runBlocking {
         val vm = PharmacyViewModel(ApplicationProvider.getApplicationContext())
         vm.syncEntityToFirestore("branch_inventory", "999", mapOf("testKey" to "testVal"))
