@@ -763,6 +763,14 @@ class PharmacyRepository(
         return pharmacyDao.getClinicalInterventionById(id)
     }
 
+    suspend fun getClinicalInterventionByClientTxId(clientTransactionId: String): ClinicalIntervention? {
+        return pharmacyDao.getClinicalInterventionByClientTxId(clientTransactionId)
+    }
+
+    suspend fun getCustomerAlertByClientTxId(clientTransactionId: String): CustomerAlert? {
+        return pharmacyDao.getCustomerAlertByClientTxId(clientTransactionId)
+    }
+
     suspend fun insertClinicalIntervention(intervention: ClinicalIntervention): Int {
         return pharmacyDao.insertClinicalIntervention(intervention).toInt()
     }
