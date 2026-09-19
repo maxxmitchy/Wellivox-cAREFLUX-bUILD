@@ -2,6 +2,8 @@ package com.example
 
 import com.example.domain.rescue.RescueLifecycle
 import com.example.domain.rescue.RescueLifecycleRules
+import com.example.domain.rescue.RescueSaleReplayRules
+import com.example.domain.rescue.RescueSaleReplayState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
