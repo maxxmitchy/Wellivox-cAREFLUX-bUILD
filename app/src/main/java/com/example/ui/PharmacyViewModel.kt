@@ -96,14 +96,21 @@ data class WhatsAppTemplate(
 class PharmacyViewModel(application: Application) : AndroidViewModel(application) {
 
     val repository: PharmacyRepository = PharmacyRepository(PharmacyDatabase.getDatabase(application).pharmacyDao())
-    val triagePersistencePort: com.example.application.triage.TriagePersistencePort by lazy {
-        TriagePersistenceAdapter(
-            repository = repository,
-            branchIdProvider = ::getActiveBranchId,
-            userUidProvider = ::getCurrentUserUid,
-            triggerSync = ::triggerImmediateSync
+    private val triageCompletionWorkflow: com.example.application.triage.CompleteTriageWorkflow by lazy {
+        com.example.application.triage.CompleteTriageWorkflow(
+            persistencePort = TriagePersistenceAdapter(
+                repository = repository,
+                branchIdProvider = ::getActiveBranchId,
+                userUidProvider = ::getCurrentUserUid,
+                triggerSync = ::triggerImmediateSync
+            )
         )
     }
+
+    suspend fun completeTriage(
+        request: com.example.application.triage.TriageCompletionRequest
+    ): com.example.application.triage.TriageCompletion =
+        triageCompletionWorkflow(request)
     val authRepository: com.example.data.auth.AuthRepository = com.example.data.auth.AuthRepository()
     val deviceRepository: com.example.data.device.DeviceRepository = com.example.data.device.DeviceRepository(application)
     private val prefs = application.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
