@@ -54,7 +54,7 @@ object CompleteTriage {
                 condition.conditionName
             )
 
-        val clientTransactionId = "triage_tx_${encounterId}_$completedAt"
+        val clientTransactionId = "triage_tx_$encounterId"
 
         val findingsSummary = buildString {
             appendLine("TRIAGE ASSESSMENT FINDINGS:")
