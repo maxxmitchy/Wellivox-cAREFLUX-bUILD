@@ -1064,35 +1064,29 @@ class CloudSyncWorker(
                             android.util.Log.w("CloudSyncWorker", "Skipping intervention doc ingestion: branchId mismatch ($docBranchId vs $branchId)")
                             continue
                         }
-                        val id = (doc["id"] as? Number)?.toInt() ?: continue
+                        val globalId = doc["globalId"] as? String ?: continue
                         val customerId = (doc["customerId"] as? Number)?.toInt() ?: continue
-                        val presentation = doc["presentation"] as? String ?: ""
-                        val testResults = doc["testResults"] as? String ?: ""
-                        val recommendation = doc["recommendation"] as? String ?: ""
-                        val currentStatus = doc["currentStatus"] as? String ?: "Pending"
-                        val followUpDay3Sent = doc["followUpDay3Sent"] as? Boolean ?: false
-                        val followUpDay7Sent = doc["followUpDay7Sent"] as? Boolean ?: false
-                        val followUpDay14Sent = doc["followUpDay14Sent"] as? Boolean ?: false
-                        val dateAdded = (doc["dateAdded"] as? Number)?.toLong() ?: 0L
-
-                        val localInt = dao.getClinicalInterventionById(id)
-                        if (localInt == null || dateAdded >= localInt.dateAdded) {
-                            val newLocalInt = com.example.data.ClinicalIntervention(
-                                id = id,
-                                customerId = customerId,
-                                presentation = presentation,
-                                testResults = testResults,
-                                recommendation = recommendation,
-                                currentStatus = currentStatus,
-                                followUpDay3Sent = followUpDay3Sent,
-                                followUpDay7Sent = followUpDay7Sent,
-                                followUpDay14Sent = followUpDay14Sent,
-                                dateAdded = if (dateAdded > 0L) dateAdded else syncTime,
-                                branchId = docBranchId,
-                                originatingUserUid = doc["originatingUserUid"] as? String ?: ""
-                            )
-                            dao.insertClinicalIntervention(newLocalInt)
-                        }
+                        val incoming = com.example.data.ClinicalIntervention(
+                            id = 0,
+                            globalId = globalId,
+                            clientTransactionId = doc["clientTransactionId"] as? String ?: "",
+                            customerId = customerId,
+                            presentation = doc["presentation"] as? String ?: "",
+                            testResults = doc["testResults"] as? String ?: "",
+                            recommendation = doc["recommendation"] as? String ?: "",
+                            currentStatus = doc["currentStatus"] as? String ?: "Pending",
+                            followUpDay3Sent = doc["followUpDay3Sent"] as? Boolean ?: false,
+                            followUpDay7Sent = doc["followUpDay7Sent"] as? Boolean ?: false,
+                            followUpDay14Sent = doc["followUpDay14Sent"] as? Boolean ?: false,
+                            interventionType = doc["interventionType"] as? String ?: "CONSULTATION",
+                            actionTaken = doc["actionTaken"] as? String ?: "",
+                            outcome = doc["outcome"] as? String ?: "",
+                            dateAdded = (doc["dateAdded"] as? Number)?.toLong() ?: syncTime,
+                            branchId = docBranchId,
+                            originatingUserUid = doc["originatingUserUid"] as? String ?: "",
+                            version = (doc["version"] as? Number)?.toLong() ?: 1L
+                        )
+                        repository.executeRemoteClinicalInterventionIngestionTransaction(incoming, syncTime)
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
