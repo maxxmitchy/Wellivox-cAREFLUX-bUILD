@@ -7649,6 +7649,25 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val updatedBatch = batch.copy(stockQuantity = updatedBatchQty, status = if (updatedBatchQty == 0) com.example.data.BatchStatus.DEPLETED else batch.status, version = batch.version + 1L, updatedAt = now)
                 val activeTotal = repository.getBatchesForItemAndBranchDirect(item.id, branchId).filter { it.status == com.example.data.BatchStatus.ACTIVE && it.id != batch.id }.sumOf { it.stockQuantity } + updatedBatchQty
                 val updatedItem = item.copy(stockQuantity = activeTotal, totalSoldQuantity = item.totalSoldQuantity + qtyToSell, lastSoldDate = now, lastUpdated = now)
+                val rescueInventoryItemPayload = mapOf<String, Any?>(
+                    "id" to updatedItem.id, "name" to updatedItem.name, "dosage" to updatedItem.dosage,
+                    "stockQuantity" to updatedItem.stockQuantity, "minRequiredStock" to updatedItem.minRequiredStock,
+                    "category" to updatedItem.category, "price" to updatedItem.price, "expiryDate" to updatedItem.expiryDate,
+                    "batchNumber" to updatedItem.batchNumber, "supplier" to updatedItem.supplier,
+                    "unitForm" to updatedItem.unitForm, "lastSoldDate" to updatedItem.lastSoldDate,
+                    "totalSoldQuantity" to updatedItem.totalSoldQuantity, "lastUpdated" to updatedItem.lastUpdated,
+                    "globalId" to updatedItem.globalId, "branchId" to updatedItem.branchId, "originatingUserUid" to actorUid
+                )
+                val rescueInventoryBatchPayload = mapOf<String, Any?>(
+                    "globalId" to updatedBatch.globalId, "inventoryItemId" to updatedBatch.inventoryItemId,
+                    "batchNumber" to updatedBatch.batchNumber, "stockQuantity" to updatedBatch.stockQuantity,
+                    "expiryDate" to updatedBatch.expiryDate, "dateReceived" to updatedBatch.dateReceived,
+                    "supplier" to updatedBatch.supplier, "price" to updatedBatch.price, "costPrice" to updatedBatch.costPrice,
+                    "receivedAt" to updatedBatch.receivedAt, "status" to updatedBatch.status.name,
+                    "branchId" to updatedBatch.branchId, "version" to updatedBatch.version,
+                    "updatedAt" to updatedBatch.updatedAt, "originatingUserUid" to actorUid,
+                    "entityType" to "INVENTORY_BATCH"
+                )
                 val outbox = com.example.data.sync.SyncOutboxRecord(
                     branchId = branchId, entityType = "SALE", entityId = txId, operationType = "SALE_SYNC",
                     payloadJson = org.json.JSONObject(mapOf("productName" to sale.productName, "quantitySold" to sale.quantitySold, "dateSold" to sale.dateSold, "salePrice" to sale.salePrice, "batchNumber" to sale.batchNumber, "clientTransactionId" to txId, "branchId" to branchId, "originatingUserUid" to actorUid)).toString(),
@@ -7664,13 +7683,32 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "saleTransactionId" to txId,
                         "claimantUid" to actorUid,
                         "claimantBranchId" to branchId,
-                        "quantity" to qtyToSell
+                        "quantity" to qtyToSell,
+                        "expectedBatchVersion" to updatedBatch.version,
+                        "expectedBatchStock" to updatedBatch.stockQuantity,
+                        "inventoryItemPayload" to org.json.JSONObject(rescueInventoryItemPayload).toString(),
+                        "inventoryBatchPayload" to org.json.JSONObject(rescueInventoryBatchPayload).toString()
                     )).toString(),
                     clientTransactionId = "$txId:RESCUE",
                     originatingUserUid = actorUid
                 )
                 repository.recordRescueCustodySaleTransaction(custody, updatedCustody, batch, updatedBatch, item, updatedItem, sale, outbox, rescueConfirmationOutbox)
-                val remote = repository.recordRescueSale(custody.firestoreListingId, txId, actorUid, branchId, qtyToSell)
+                val itemSync = repository.upsertInventoryWithTimestampCheck(
+                    "branch_inventory", branchId + "_" + updatedItem.id,
+                    rescueInventoryItemPayload, updatedItem.lastUpdated
+                )
+                val batchSync = repository.upsertBatchWithVersionCheck(
+                    "branch_inventory", branchId + "_batch_" + updatedBatch.globalId,
+                    rescueInventoryBatchPayload, updatedBatch.version
+                )
+                val remote = if (itemSync.isSuccess && batchSync.isSuccess) {
+                    repository.recordRescueSale(
+                        custody.firestoreListingId, txId, actorUid, branchId, qtyToSell,
+                        updatedBatch.version, updatedBatch.stockQuantity
+                    )
+                } else {
+                    Result.failure(IllegalStateException("Remote inventory is behind the authoritative local Rescue sale"))
+                }
                 onFinished(true, if (remote.isSuccess && remote.getOrNull() == true) "Rescue sale recorded." else "Sale recorded locally; Rescue settlement confirmation is pending.")
             } catch (e: Exception) {
                 onFinished(false, e.localizedMessage ?: "Could not record Rescue sale.")
