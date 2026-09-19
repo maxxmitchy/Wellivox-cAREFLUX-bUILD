@@ -1,4 +1,5 @@
 package com.example.data
+import com.example.data.remote.BranchJoinOutcome
 
 import com.example.data.remote.FirestoreRemoteDataSourceImpl
 import com.example.data.remote.RemoteDataSource
@@ -370,15 +371,15 @@ class PharmacyRepository(
         deviceId: String,
         deviceModel: String,
         requestedRole: String = "Pharmacist"
-    ): Result<Pair<String, String>> {
+    ): Result<BranchJoinOutcome> {
         val cleanCode = branchCode.trim().uppercase()
         if (cleanCode.isBlank()) {
             return Result.failure(IllegalArgumentException("Branch code cannot be blank."))
         }
 
-        // Remote joinBranch creates a pending request. Do not mirror it into local
-        // authorized access until a manager/admin has approved the membership.
-        return remoteDataSource.joinBranch(
+        // The remote operation is authoritative about whether this is a new request,
+        // an already-pending request, or an existing approved membership.
+        return remoteDataSource.joinBranchWithOutcome(
             uid, email, displayName, phoneNumber, cleanCode, deviceId, deviceModel, requestedRole
         )
     }
