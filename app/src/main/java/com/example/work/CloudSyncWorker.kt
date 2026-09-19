@@ -482,6 +482,18 @@ class CloudSyncWorker(
                                     val quantity = (payloadMap["quantity"] as? Number)?.toInt() ?: 0
                                     if (inProgressRecord.operationType != "RESCUE_HANDOFF_CONFIRM") {
                                         uploadResult = kotlin.Result.failure(Exception("Unsupported Rescue handoff operation"))
+                                    } else if (
+                                        listingId.isBlank() || transferId.isBlank() || claimantUid.isBlank() ||
+                                        claimantBranchId.isBlank() || sourceBatchGlobalId.isBlank() ||
+                                        sourceBranchId.isBlank() || destinationBranchId.isBlank() ||
+                                        sourceInventoryItemId <= 0 || destinationInventoryItemId <= 0 ||
+                                        quantity <= 0
+                                    ) {
+                                        uploadResult = kotlin.Result.failure(
+                                            IllegalArgumentException(
+                                                "Malformed RESCUE_HANDOFF_CONFIRM payload: required identity, branches, inventory IDs, and quantity are missing or invalid"
+                                            )
+                                        )
                                     } else {
                                         uploadResult = repository.recordRescueHandoffAtomic(
                                             listingId = listingId,
