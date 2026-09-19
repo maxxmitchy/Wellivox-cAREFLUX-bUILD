@@ -383,32 +383,6 @@ class CloudSyncWorker(
                                     // once; it must not first be overwritten with post-sale stock.
                                     val expectedBatchVersion = (payloadMap["expectedBatchVersion"] as? Number)?.toLong() ?: 0L
                                     val expectedBatchStock = (payloadMap["expectedBatchStock"] as? Number)?.toInt() ?: -1
-                                    val itemPayload = (payloadMap["inventoryItemPayload"] as? String)?.let { raw ->
-                                        try {
-                                            val obj = org.json.JSONObject(raw)
-                                            val map = mutableMapOf<String, Any?>()
-                                            val keys = obj.keys()
-                                            while (keys.hasNext()) {
-                                                val key = keys.next()
-                                                val value = obj.get(key)
-                                                map[key] = if (value == org.json.JSONObject.NULL) null else value
-                                            }
-                                            map
-                                        } catch (_: Exception) { emptyMap() }
-                                    } ?: emptyMap()
-                                    val batchPayload = (payloadMap["inventoryBatchPayload"] as? String)?.let { raw ->
-                                        try {
-                                            val obj = org.json.JSONObject(raw)
-                                            val map = mutableMapOf<String, Any?>()
-                                            val keys = obj.keys()
-                                            while (keys.hasNext()) {
-                                                val key = keys.next()
-                                                val value = obj.get(key)
-                                                map[key] = if (value == org.json.JSONObject.NULL) null else value
-                                            }
-                                            map
-                                        } catch (_: Exception) { emptyMap() }
-                                    } ?: emptyMap()
                                     // The Rescue sale transaction owns the remote
                                     // inventory mutation. Do not pre-upsert the post-sale
                                     // payload: that would decrement the batch twice.
