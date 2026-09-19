@@ -5,7 +5,6 @@ import com.example.application.triage.TriagePersistenceResult
 import com.example.data.Customer
 import com.example.data.CustomerAlert
 import com.example.data.CustomerBranch
-import com.example.data.CustomerMedication
 import com.example.data.ClinicalIntervention
 import com.example.data.PharmacyRepository
 import com.example.data.sync.SyncOutboxRecord
