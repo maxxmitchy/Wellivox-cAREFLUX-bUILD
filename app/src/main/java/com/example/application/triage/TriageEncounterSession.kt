@@ -1,7 +1,5 @@
 package com.example.application.triage
 
-import com.example.data.TriageCondition
-import com.example.data.TriageQuestion
 import com.example.data.triage.TriageAnswer
 import com.example.data.triage.TriageDisposition
 import com.example.data.triage.TriageEvaluationResult
@@ -30,9 +28,6 @@ data class TriageEncounterSession(
     val isSaving: Boolean = false,
     val completedEncounter: TriageEncounter? = null
 ) {
-    val questions: List<TriageQuestion>
-        get() = protocol?.let { parseQuestions(it.questionsJson) } ?: emptyList()
-
     val evaluation: TriageEvaluationResult
         get() = DeterministicTriageEvaluator.evaluate(questions, answers)
 
@@ -70,8 +65,3 @@ data class TriageEncounterSession(
         copy(completedEncounter = encounter, isSaving = false)
 }
 
-private fun parseQuestions(json: String): List<TriageQuestion> {
-    // Protocol parsing remains at the application boundary for now.
-    // The session itself exposes the parsed protocol questions without owning persistence.
-    return emptyList()
-}
