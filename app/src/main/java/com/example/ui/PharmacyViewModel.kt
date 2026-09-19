@@ -7779,7 +7779,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     clientTransactionId = settlementId,
                     originatingUserUid = actorUid
                 )
-                if (repository.getOutboxRecordByClientTxId(settlementId) == null) {
+                if (repository.getRescueSettlementOutbox(settlementId) == null) {
                     repository.insertOutboxRecord(outbox)
                 }
 
@@ -7791,7 +7791,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     sourceBranchId = sourceBranchId
                 )
                 if (remote.isSuccess && remote.getOrNull() == true) {
-                    repository.getOutboxRecordByClientTxId(settlementId)?.let { queued ->
+                    repository.getRescueSettlementOutbox(settlementId)?.let { queued ->
                         repository.updateOutboxRecord(
                             queued.copy(
                                 status = "SYNCED",
