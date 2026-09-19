@@ -560,7 +560,11 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.rescueSaleEventId)).data.listingId == request.resource.data.rescueListingId &&
         getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.rescueSaleEventId)).data.branchId == request.resource.data.branchId &&
         request.resource.data.stockQuantity == resource.data.stockQuantity -
-          getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.rescueSaleEventId)).data.quantity;
+          getAfter(/databases/$(database)/documents/rescue_sale_events/$(request.resource.data.rescueSaleEventId)).data.quantity &&
+        (
+          request.resource.data.entityType != 'INVENTORY_BATCH' ||
+          request.resource.data.version == (resource.data.version + 1)
+        );
     }
 
     match /branch_inventory/{docId} {
