@@ -7671,25 +7671,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val updatedBatch = batch.copy(stockQuantity = updatedBatchQty, status = if (updatedBatchQty == 0) com.example.data.BatchStatus.DEPLETED else batch.status, version = batch.version + 1L, updatedAt = now)
                 val activeTotal = repository.getBatchesForItemAndBranchDirect(item.id, branchId).filter { it.status == com.example.data.BatchStatus.ACTIVE && it.id != batch.id }.sumOf { it.stockQuantity } + updatedBatchQty
                 val updatedItem = item.copy(stockQuantity = activeTotal, totalSoldQuantity = item.totalSoldQuantity + qtyToSell, lastSoldDate = now, lastUpdated = now)
-                val rescueInventoryItemPayload = mapOf<String, Any?>(
-                    "id" to updatedItem.id, "name" to updatedItem.name, "dosage" to updatedItem.dosage,
-                    "stockQuantity" to updatedItem.stockQuantity, "minRequiredStock" to updatedItem.minRequiredStock,
-                    "category" to updatedItem.category, "price" to updatedItem.price, "expiryDate" to updatedItem.expiryDate,
-                    "batchNumber" to updatedItem.batchNumber, "supplier" to updatedItem.supplier,
-                    "unitForm" to updatedItem.unitForm, "lastSoldDate" to updatedItem.lastSoldDate,
-                    "totalSoldQuantity" to updatedItem.totalSoldQuantity, "lastUpdated" to updatedItem.lastUpdated,
-                    "globalId" to updatedItem.globalId, "branchId" to updatedItem.branchId, "originatingUserUid" to actorUid
-                )
-                val rescueInventoryBatchPayload = mapOf<String, Any?>(
-                    "globalId" to updatedBatch.globalId, "inventoryItemId" to updatedBatch.inventoryItemId,
-                    "batchNumber" to updatedBatch.batchNumber, "stockQuantity" to updatedBatch.stockQuantity,
-                    "expiryDate" to updatedBatch.expiryDate, "dateReceived" to updatedBatch.dateReceived,
-                    "supplier" to updatedBatch.supplier, "price" to updatedBatch.price, "costPrice" to updatedBatch.costPrice,
-                    "receivedAt" to updatedBatch.receivedAt, "status" to updatedBatch.status.name,
-                    "branchId" to updatedBatch.branchId, "version" to updatedBatch.version,
-                    "updatedAt" to updatedBatch.updatedAt, "originatingUserUid" to actorUid,
-                    "entityType" to "INVENTORY_BATCH"
-                )
                 val outbox = com.example.data.sync.SyncOutboxRecord(
                     branchId = branchId, entityType = "SALE", entityId = txId, operationType = "SALE_SYNC",
                     payloadJson = org.json.JSONObject(mapOf(
