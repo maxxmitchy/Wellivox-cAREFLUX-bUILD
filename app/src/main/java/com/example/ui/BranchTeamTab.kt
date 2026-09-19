@@ -737,7 +737,12 @@ fun BranchTeamTab(
                                                     .background(CarefluxTheme.colors.error.copy(alpha = 0.15f))
                                                     .padding(horizontal = 4.dp, vertical = 1.dp)
                                             ) {
-                                                Text("DEACTIVATED", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.error)
+                                                Text(
+    if (staff["requestStatus"]?.toString() == "PENDING") "PENDING APPROVAL" else "DEACTIVATED",
+    style = CarefluxTheme.typography.metadata,
+    fontWeight = FontWeight.Bold,
+    color = if (staff["requestStatus"]?.toString() == "PENDING") CarefluxTheme.colors.primary else CarefluxTheme.colors.error
+)
                                             }
                                         }
                                     }
@@ -796,7 +801,7 @@ fun BranchTeamTab(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text(
-                        text = "Fine-tune local workspace authorizations and functional permissions below:",
+                        text = if (staff["requestStatus"]?.toString() == "PENDING") "Review this branch enrollment request. Approving it grants the requester authoritative access to this branch." else "Fine-tune local workspace authorizations and functional permissions below:",
                         style = CarefluxTheme.typography.bodySecondary,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
