@@ -45,6 +45,7 @@ interface RemoteDataSource {
 
     // Compound / Domain Remote Operations
     suspend fun claimRescueListing(listingId: String, claimantUid: String, claimantBranchId: String, deviceId: String, deviceModel: String): Result<Boolean>
+    suspend fun expireRescueListingIfDue(listingId: String, ownerUid: String, ownerBranchId: String): Result<Boolean>
     suspend fun recordRescueSale(
         listingId: String,
         saleTransactionId: String,
