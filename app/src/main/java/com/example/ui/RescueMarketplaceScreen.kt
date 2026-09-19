@@ -49,13 +49,6 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
-@Composable
-private fun formatRescuePrice(value: Double): String =
-    NumberFormat.getCurrencyInstance(Locale("en", "NG")).apply {
-        maximumFractionDigits = 2
-    }.format(value)
-
 fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
     val listings by viewModel.rescueListings.collectAsStateWithLifecycle()
     val rescueCustody by viewModel.activeRescueCustody.collectAsStateWithLifecycle()
@@ -171,6 +164,25 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 )
             }
         }
+
+        val activeOpportunities = listings.count { listing ->
+            listing.ownerDeviceId != currentDeviceId &&
+                listing.quantity > 0 &&
+                listing.status != "Expired" &&
+                RescueEligibilityEngine.evaluate(listing).eligible
+        }
+        val custodyCount = rescueCustody.count { it.status == "IN_CUSTODY" && it.quantityRemaining > 0 }
+        val nearExpiryCount = inventory.count { item ->
+            item.stockQuantity > 0 &&
+                item.expiryDate > 0L &&
+                item.expiryDate <= System.currentTimeMillis() + (30L * 24L * 60L * 60L * 1000L)
+        }
+
+        RescueOverviewStrip(
+            opportunities = activeOpportunities,
+            custody = custodyCount,
+            nearExpiry = nearExpiryCount
+        )
 
         // Marketplace mode selector
         SingleChoiceSegmentedButtonRow(
@@ -1915,6 +1927,74 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
 }
 
 
+
+@Composable
+private fun RescueOverviewStrip(
+    opportunities: Int,
+    custody: Int,
+    nearExpiry: Int
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        RescueOverviewMetric(
+            modifier = Modifier.weight(1f),
+            value = opportunities.toString(),
+            label = "Opportunities",
+            icon = Icons.Filled.Search
+        )
+        RescueOverviewMetric(
+            modifier = Modifier.weight(1f),
+            value = custody.toString(),
+            label = "In custody",
+            icon = Icons.Filled.Inventory2
+        )
+        RescueOverviewMetric(
+            modifier = Modifier.weight(1f),
+            value = nearExpiry.toString(),
+            label = "Near expiry",
+            icon = Icons.Filled.Schedule
+        )
+    }
+}
+
+@Composable
+private fun RescueOverviewMetric(
+    modifier: Modifier,
+    value: String,
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.09f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = TealPrimary,
+                modifier = Modifier.size(18.dp)
+            )
+            Column {
+                Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun RescueSectionHeader(
