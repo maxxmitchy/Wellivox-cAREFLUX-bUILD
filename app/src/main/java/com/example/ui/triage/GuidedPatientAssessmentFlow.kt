@@ -371,7 +371,7 @@ private fun PatientAndProtocolSelectionStep(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .padding(vertical = 4.dp)
             .testTag("patient_protocol_selection_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -1230,7 +1230,7 @@ private fun PharmacistReviewStep(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .padding(vertical = 4.dp)
             .testTag("pharmacist_review_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -1551,7 +1551,7 @@ private fun EncounterCompleteStep(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 8.dp, vertical = 10.dp)
+            .padding(vertical = 8.dp)
             .verticalScroll(rememberScrollState())
             .testTag("encounter_complete_screen"),
         horizontalAlignment = Alignment.CenterHorizontally,

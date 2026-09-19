@@ -245,6 +245,7 @@ fun PharmacyTriageTabContent(
                 }
             }
         }
+        }
 
         if (activeMode == TriageMode.ASSESSMENT) {
             GuidedPatientAssessmentFlow(
