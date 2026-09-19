@@ -2,13 +2,12 @@ package com.example.work
 
 import android.content.Context
 import android.os.Build
-import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.data.PharmacyDatabase
 import com.example.data.PharmacyRepository
-import com.example.data.device.DeviceRepository
-import org.json.JSONObject
+import kotlinx.coroutines.flow.firstOrNull
+import java.util.UUID
 
 class CloudSyncWorker(
     appContext: Context, 
@@ -20,7 +19,7 @@ class CloudSyncWorker(
             val database = PharmacyDatabase.getDatabase(applicationContext)
             val dao = database.pharmacyDao()
             val repository = PharmacyRepository(dao)
-            val deviceRepository = DeviceRepository(applicationContext)
+            val deviceRepository = com.example.data.device.DeviceRepository(applicationContext)
             
             // Flush any pending device registration
             try {
@@ -29,6 +28,9 @@ class CloudSyncWorker(
                 // Non-fatal
             }
             
+            // Unique Device ID to partition or identify source device under a single global dataset
+            val deviceId = deviceRepository.getDeviceId()
+            val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
             val syncTime = System.currentTimeMillis()
             
             // Fetch current authenticated user's branchId via Repository
@@ -69,25 +71,857 @@ class CloudSyncWorker(
             val isPinned = devicePrefs?.getBoolean("device_owner_branch_pinned", false) ?: false
             val pinnedBranch = devicePrefs?.getString("device_owner_branch_id", null)?.takeIf { it.isNotBlank() }
 
-            // 1. Rescue Projection Reconciliation
-            reconcileRescueProjections(dao, repository, currentUserUid)
-            reconcileRescueCustody(dao, repository, branchId)
+            // ==========================================
+            // 0. Rescue Projection Reconciliation
+            // ==========================================
+            // A source-branch Rescue handoff projection may be BLOCKED on this
+            // terminal because the active user belongs to the destination branch.
+            // The atomic handoff confirmation is authoritative, so once its event
+            // exists remotely the local projection no longer needs to remain BLOCKED.
+            try {
+                if (currentUserUid != null) {
+                    val blockedRescueProjections = dao.getBlockedRescueHandoffInventoryOutboxes()
+                    for (record in blockedRescueProjections) {
+                        try {
+                            val payload = org.json.JSONObject(record.payloadJson)
+                            val transferId = payload.optString("rescueHandoffTransferId")
+                            val listingId = payload.optString("rescueHandoffListingId")
+                            val sourceBatchGlobalId = payload.optString("rescueHandoffSourceBatchGlobalId")
+                            if (transferId.isBlank() || listingId.isBlank() || sourceBatchGlobalId.isBlank()) continue
 
-            // 2. Reconcile duplicate outbox records
-            CloudSyncOutbox.reconcileAuthoritativeDuplicates(dao)
+                            val remoteEvent = repository.getRemoteDocument(
+                                "rescue_transfer_events",
+                                transferId
+                            ).getOrNull() ?: continue
 
-            // 3. Process Pending Outbox Queue
-            CloudSyncOutbox.processPendingOutbox(
-                dao = dao,
-                repository = repository,
-                currentUserUid = currentUserUid,
-                branchId = branchId,
-                isSystemAdmin = isSystemAdmin,
-                isPinned = isPinned,
-                pinnedBranch = pinnedBranch
-            )
+                            val remoteTransferId = (remoteEvent["transferId"] as? String).orEmpty()
+                            val remoteListingId = (remoteEvent["listingId"] as? String).orEmpty()
+                            val remoteBatchId = (remoteEvent["sourceBatchGlobalId"] as? String).orEmpty()
+                            val remoteSourceBranchId = (remoteEvent["sourceBranchId"] as? String).orEmpty()
+                            val remoteDestinationBranchId = (remoteEvent["destinationBranchId"] as? String).orEmpty()
+                            val remoteClaimantUid = (remoteEvent["claimantUid"] as? String).orEmpty()
+                            val remoteQuantity = (remoteEvent["quantity"] as? Number)?.toInt() ?: -1
+                            val remoteListing = repository.getRemoteDocument(
+                                "expiry_rescue_listings",
+                                listingId
+                            ).getOrNull()
+                            val remoteListingStatus = (remoteListing?.get("status") as? String).orEmpty()
+                            val remoteListingQuantity = (remoteListing?.get("quantity") as? Number)?.toInt() ?: -1
+                            val remoteListingSourceBranchId = (remoteListing?.get("handoffSourceBranchId") as? String).orEmpty()
+                            val remoteListingDestinationBranchId = (remoteListing?.get("handoffDestinationBranchId") as? String).orEmpty()
+                            val remoteListingTransferId = (remoteListing?.get("handoffTransferId") as? String).orEmpty()
 
-            // 4. Ingest remote data if authorized
+                            if (
+                                remoteTransferId == transferId &&
+                                remoteListingId == listingId &&
+                                remoteBatchId == sourceBatchGlobalId &&
+                                remoteSourceBranchId == record.branchId &&
+                                remoteDestinationBranchId.isNotBlank() &&
+                                remoteClaimantUid.isNotBlank() &&
+                                remoteQuantity > 0 &&
+                                remoteListingStatus.equals("In custody", ignoreCase = true) &&
+                                remoteListingTransferId == transferId &&
+                                remoteListingSourceBranchId == remoteSourceBranchId &&
+                                remoteListingDestinationBranchId == remoteDestinationBranchId &&
+                                remoteListingQuantity == remoteQuantity
+                            ) {
+                                dao.updateOutboxRecord(
+                                    record.copy(
+                                        status = "SYNCED",
+                                        lastAttemptAt = System.currentTimeMillis(),
+                                        errorMessage = null
+                                    )
+                                )
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Rescue handoff projection reconciliation skipped for outbox " + record.id,
+                                e
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("CloudSyncWorker", "Rescue projection reconciliation failed", e)
+            }
+
+            // ==========================================
+            // 0. Rescue custody projection reconciliation
+            // ==========================================
+            // Re-read remote Rescue listing quantity/status so a device resuming
+            // after an interrupted sale can converge its local custody projection.
+            try {
+                if (!branchId.isNullOrBlank()) {
+                    val localCustody = dao.getRescueCustodyForBranchDirect(branchId)
+                    for (custody in localCustody) {
+                        if (custody.firestoreListingId.isBlank()) continue
+                        try {
+                            val remoteListing = repository.getRemoteDocument(
+                                "expiry_rescue_listings",
+                                custody.firestoreListingId
+                            ).getOrNull() ?: continue
+                            val remoteClaimant = (remoteListing["claimantUid"] as? String).orEmpty()
+                            val remoteBranch = (remoteListing["claimantBranchId"] as? String).orEmpty()
+                            val remoteQty = (remoteListing["quantity"] as? Number)?.toInt() ?: continue
+                            val remoteStatus = (remoteListing["status"] as? String).orEmpty()
+                            if (remoteClaimant != custody.claimantUid || remoteBranch != custody.recipientBranchId) continue
+                            if (remoteQty < 0 || remoteQty > custody.quantityReceived) continue
+                            // Reconciliation may only converge local custody toward an
+                            // already-authoritative remote sale. It must never reopen a locally
+                            // SOLD custody or increase quantity from a stale remote projection.
+                            val expectedStatus = when {
+                                remoteStatus.equals("Sold", ignoreCase = true) && remoteQty == 0 -> "SOLD"
+                                remoteStatus.equals("In custody", ignoreCase = true) &&
+                                    custody.status != "SOLD" &&
+                                    remoteQty <= custody.quantityRemaining -> "IN_CUSTODY"
+                                else -> null
+                            }
+                            if (expectedStatus != null &&
+                                (custody.quantityRemaining != remoteQty || custody.status != expectedStatus)
+                            ) {
+                                dao.updateRescueCustody(
+                                    custody.copy(
+                                        quantityRemaining = remoteQty,
+                                        status = expectedStatus,
+                                        updatedAt = System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Rescue custody reconciliation skipped for listing " + custody.firestoreListingId,
+                                e
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("CloudSyncWorker", "Rescue custody reconciliation failed", e)
+            }
+
+            // ==========================================
+            // 0.5 Reconcile legacy duplicate authoritative Rescue outboxes
+            // ==========================================
+            try {
+                val authoritativeGroups = dao.getPendingOutboxRecords(
+                    System.currentTimeMillis() - (5 * 60 * 1000L)
+                )
+                    .filter {
+                        it.entityType in setOf("RESCUE_HANDOFF", "RESCUE_SALE", "RESCUE_SETTLEMENT") &&
+                            it.operationType in setOf(
+                                "RESCUE_HANDOFF_CONFIRM",
+                                "RESCUE_SALE_CONFIRM",
+                                "RESCUE_SETTLEMENT_CONFIRM"
+                            ) &&
+                            it.clientTransactionId.isNotBlank()
+                    }
+                    .groupBy { Triple(it.clientTransactionId, it.entityType, it.operationType) }
+
+                for ((identity, records) in authoritativeGroups) {
+                    if (records.size <= 1) continue
+                    val canonical = records.minWithOrNull(compareBy<com.example.data.sync.SyncOutboxRecord> { it.createdAt }.thenBy { it.id })
+                        ?: continue
+
+                    // Legacy devices could create sibling authoritative records because
+                    // clientTransactionId was not historically unique. Never silently
+                    // choose between divergent records: preserve the oldest canonical
+                    // record and quarantine every later sibling for explicit review.
+                    records.filter { it.id != canonical.id }.forEach { duplicate ->
+                        dao.updateOutboxRecord(
+                            duplicate.copy(
+                                status = "BLOCKED",
+                                errorMessage = "Duplicate Rescue authoritative outbox identity: " +
+                                    identity.first + " / " + identity.second + " / " + identity.third +
+                                    ". Canonical record is " + canonical.id
+                            )
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w(
+                    "CloudSyncWorker",
+                    "Legacy Rescue authoritative outbox reconciliation failed",
+                    e
+                )
+            }
+
+            // ==========================================
+            // 0. Drain Durable Outbox
+            // ==========================================
+            try {
+                val stuckThreshold = System.currentTimeMillis() - (5 * 60 * 1000L)
+                val pendingOutbox = dao.getPendingOutboxRecords(stuckThreshold)
+                for (record in pendingOutbox) {
+                    // Rescue handoff inventory mutations are owned by the
+                    // RESCUE_HANDOFF_CONFIRM atomic transaction. The related generic
+                    // inventory outboxes are projections of that transaction, not
+                    // independent mutations. Keep them BLOCKED until the confirmation
+                    // succeeds, otherwise an inventory UPSERT can race the atomic
+                    // handoff and apply the source/destination stock change twice.
+                    val isRescueHandoffInventoryOutbox = record.entityType in setOf("INVENTORY", "INVENTORY_BATCH") &&
+                        record.operationType == "UPSERT" &&
+                        try {
+                            val rescuePayload = org.json.JSONObject(record.payloadJson)
+                            rescuePayload.optString("rescueHandoffTransferId").isNotBlank() &&
+                                rescuePayload.optString("rescueHandoffListingId").isNotBlank() &&
+                                rescuePayload.optString("rescueHandoffSourceBatchGlobalId").isNotBlank()
+                        } catch (_: Exception) {
+                            false
+                        }
+                    if (record.branchId.isBlank()) {
+                        dao.updateOutboxRecord(
+                            record.copy(
+                                status = "BLOCKED",
+                                errorMessage = "Outbox record missing branchId lineage"
+                            )
+                        )
+                        continue
+                    }
+                    if (record.originatingUserUid.isBlank()) {
+                        dao.updateOutboxRecord(
+                            record.copy(
+                                status = "BLOCKED",
+                                errorMessage = "Outbox record missing originatingUserUid lineage"
+                            )
+                        )
+                        continue
+                    }
+                    if (currentUserUid == null) {
+                        // Skip without altering status until user authenticates
+                        continue
+                    }
+                    if (!isSystemAdmin) {
+                        if (branchId.isNullOrBlank()) {
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Outbox record ${record.id} cannot be processed by non-admin user ($currentUserUid) with missing branchId. Marking BLOCKED."
+                            )
+                            dao.updateOutboxRecord(
+                                record.copy(
+                                    status = "BLOCKED",
+                                    errorMessage = "Non-admin user $currentUserUid authorized branch is unknown or missing"
+                                )
+                            )
+                            continue
+                        }
+                        if (branchId != record.branchId && !isRescueHandoffInventoryOutbox) {
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Outbox record ${record.id} branch (${record.branchId}) differs from active user branch ($branchId). Marking BLOCKED."
+                            )
+                            dao.updateOutboxRecord(
+                                record.copy(
+                                    status = "BLOCKED",
+                                    errorMessage = "User $currentUserUid not authorized for branch ${record.branchId}"
+                                )
+                            )
+                            continue
+                        }
+                    }
+
+                    // Terminal pin enforcement: if physical terminal is pinned, reject cross-branch outbox operations
+                    if (isPinned && !pinnedBranch.isNullOrBlank() && pinnedBranch != record.branchId && !isSystemAdmin && !isRescueHandoffInventoryOutbox) {
+                        android.util.Log.w(
+                            "CloudSyncWorker",
+                            "Outbox record ${record.id} branch (${record.branchId}) differs from terminal pinned branch ($pinnedBranch). Marking BLOCKED."
+                        )
+                        dao.updateOutboxRecord(
+                            record.copy(
+                                status = "BLOCKED",
+                                errorMessage = "Terminal mismatch: pinned to $pinnedBranch, record belongs to ${record.branchId}"
+                            )
+                        )
+                        continue
+                    }
+
+                    // Authoritative Rescue mutations are actor-bound: an offline Rescue
+                    // transaction must never be replayed by a different user, even if that
+                    // user is otherwise authorized for the same branch.
+                    val isAuthoritativeRescueOutbox = record.entityType in setOf(
+                        "RESCUE_HANDOFF",
+                        "RESCUE_SALE",
+                        "RESCUE_SETTLEMENT"
+                    ) && record.operationType in setOf(
+                        "RESCUE_HANDOFF_CONFIRM",
+                        "RESCUE_SALE_CONFIRM",
+                        "RESCUE_SETTLEMENT_CONFIRM"
+                    )
+                    if (isAuthoritativeRescueOutbox) {
+                        val payloadActor = try {
+                            org.json.JSONObject(record.payloadJson).optString(
+                                when (record.entityType) {
+                                    "RESCUE_HANDOFF" -> "claimantUid"
+                                    "RESCUE_SALE" -> "claimantUid"
+                                    "RESCUE_SETTLEMENT" -> "actorUid"
+                                    else -> ""
+                                }
+                            )
+                        } catch (_: Exception) {
+                            ""
+                        }
+                        val payloadBranch = try {
+                            org.json.JSONObject(record.payloadJson).optString(
+                                when (record.entityType) {
+                                    "RESCUE_HANDOFF" -> "claimantBranchId"
+                                    "RESCUE_SALE" -> "claimantBranchId"
+                                    "RESCUE_SETTLEMENT" -> "sourceBranchId"
+                                    else -> ""
+                                }
+                            )
+                        } catch (_: Exception) {
+                            ""
+                        }
+
+                        if (payloadActor.isBlank() || payloadActor != record.originatingUserUid) {
+                            dao.updateOutboxRecord(
+                                record.copy(
+                                    status = "BLOCKED",
+                                    errorMessage = "Rescue transaction payload actor does not match immutable outbox originator"
+                                )
+                            )
+                            continue
+                        }
+                        if (payloadBranch.isBlank() || payloadBranch != record.branchId) {
+                            dao.updateOutboxRecord(
+                                record.copy(
+                                    status = "BLOCKED",
+                                    errorMessage = "Rescue transaction payload branch does not match immutable outbox branch"
+                                )
+                            )
+                            continue
+                        }
+
+                        // Rescue transaction actor identity is immutable. System Administrator
+                        // authority may cross branch boundaries, but it must never impersonate
+                        // the user who originated an authoritative Rescue mutation.
+                        if (currentUserUid != record.originatingUserUid) {
+                            dao.updateOutboxRecord(
+                                record.copy(
+                                    status = "BLOCKED",
+                                    errorMessage = "Rescue transaction actor mismatch: current user " + currentUserUid +
+                                        " cannot replay record owned by " + record.originatingUserUid
+                                )
+                            )
+                            continue
+                        }
+                        if (!isSystemAdmin && (branchId.isNullOrBlank() || branchId != record.branchId)) {
+                            dao.updateOutboxRecord(
+                                record.copy(
+                                    status = "BLOCKED",
+                                    errorMessage = "Rescue transaction branch mismatch: active branch " +
+                                        (branchId ?: "<unknown>") + " cannot replay record for " + record.branchId
+                                )
+                            )
+                            continue
+                        }
+                    }
+
+                    // User authority check for cross-user offline records
+                    if (!isSystemAdmin && currentUserUid != record.originatingUserUid) {
+                        val isAuthorized = try {
+                            repository.isUserAuthorizedForBranch(currentUserUid, record.branchId)
+                        } catch (e: Exception) {
+                            false
+                        }
+                        if (!isAuthorized) {
+                            dao.updateOutboxRecord(
+                                record.copy(
+                                    status = "BLOCKED",
+                                    errorMessage = "Current user $currentUserUid not authorized for record branch ${record.branchId}"
+                                )
+                            )
+                            continue
+                        }
+                    }
+
+                    if (isRescueHandoffInventoryOutbox) {
+                        dao.updateOutboxRecord(
+                            record.copy(
+                                status = "BLOCKED",
+                                errorMessage = "Rescue handoff inventory projection is gated by RESCUE_HANDOFF_CONFIRM"
+                            )
+                        )
+                        continue
+                    }
+
+                    // Atomically claim the record before attempting network I/O.
+                    // This closes the double-worker race where two overlapping
+                    // CloudSyncWorker executions both read the same PENDING/FAILED
+                    // row and independently replay the same remote mutation.
+                    val attemptAt = System.currentTimeMillis()
+                    val processingToken = UUID.randomUUID().toString()
+                    val claimed = dao.tryClaimOutboxRecord(
+                        id = record.id,
+                        attemptAt = attemptAt,
+                        stuckThresholdMs = stuckThreshold,
+                        processingToken = processingToken
+                    )
+                    if (claimed != 1) {
+                        // Another worker owns the record, or it changed state while
+                        // this worker was preparing the request.
+                        continue
+                    }
+
+                    val inProgressRecord = record.copy(
+                        status = "IN_PROGRESS",
+                        lastAttemptAt = attemptAt,
+                        errorMessage = null,
+                        processingToken = processingToken
+                    )
+
+                    // Process Outbox Record based on entityType and operationType
+                    try {
+                        var uploadResult: kotlin.Result<Unit> = kotlin.Result.failure(Exception("Unknown entityType"))
+                        val payloadMap = try {
+                            val jsonObject = org.json.JSONObject(inProgressRecord.payloadJson)
+                            val map = mutableMapOf<String, Any?>()
+                            val keys = jsonObject.keys()
+                            while (keys.hasNext()) {
+                                val key = keys.next()
+                                val value = jsonObject.get(key)
+                                map[key] = if (value == org.json.JSONObject.NULL) null else value
+                            }
+                            map
+                        } catch (ex: Exception) {
+                            emptyMap<String, Any?>()
+                        }
+
+                        if (inProgressRecord.operationType == "DELETE") {
+                            val targetCollection = when (inProgressRecord.entityType) {
+                                "CUSTOMER" -> "branch_customers"
+                                "INVENTORY" -> "branch_inventory"
+                                "INVENTORY_BATCH" -> "branch_inventory"
+                                "CUSTOMER_MEDICATION" -> "branch_customer_medications"
+                                "INTERVENTION" -> "branch_interventions"
+                                "TASK" -> "branch_operation_tasks"
+                                "RECEIPT" -> "branch_receipts"
+                                "PAYMENT" -> "branch_payments"
+                                "PAYMENT_TRANSACTION" -> "branch_payments"
+                                "SALE" -> "medication_sales"
+                                "SALE_TRANSACTION" -> "branch_sale_transactions"
+                                "SALE_LINE_ITEM" -> "branch_sale_line_items"
+                                "SUPPLIER" -> "suppliers"
+                                "PURCHASE_ORDER" -> "branch_purchase_orders"
+                                "PURCHASE_ORDER_LINE" -> "branch_purchase_order_lines"
+                                "PURCHASE_RECEIPT" -> "branch_purchase_receipts"
+                                "APP_NOTIFICATION" -> "branch_app_notifications"
+                                else -> null
+                            }
+                            if (inProgressRecord.entityType == "ROSTER_REMOVE_STAFF" || inProgressRecord.entityType == "ROSTER_STAFF_ACCESS") {
+                                val targetUid = payloadMap["pharmacistUid"] as? String ?: inProgressRecord.entityId
+                                val targetRole = payloadMap["role"] as? String
+                                uploadResult = repository.deletePharmacist(targetUid, inProgressRecord.branchId, targetRole)
+                            } else if (targetCollection != null) {
+                                val docId = if ((inProgressRecord.entityType == "SALE" || inProgressRecord.entityType == "SALE_TRANSACTION") && inProgressRecord.clientTransactionId.isNotBlank()) {
+                                    inProgressRecord.clientTransactionId
+                                } else if (inProgressRecord.entityType == "PAYMENT" || inProgressRecord.entityType == "PAYMENT_TRANSACTION" || inProgressRecord.entityType == "PURCHASE_ORDER" || inProgressRecord.entityType == "PURCHASE_RECEIPT") {
+                                    inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
+                                } else if (inProgressRecord.entityType == "INVENTORY_BATCH") {
+                                    "${inProgressRecord.branchId}_batch_${inProgressRecord.entityId}"
+                                } else if (inProgressRecord.entityType == "SALE_LINE_ITEM" || inProgressRecord.entityType == "PURCHASE_ORDER_LINE") {
+                                    "${inProgressRecord.branchId}_line_${inProgressRecord.entityId}"
+                                } else {
+                                    "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                }
+                                uploadResult = repository.deleteRemoteDocument(targetCollection, docId)
+                            }
+                        } else {
+                            when (inProgressRecord.entityType) {
+                                "SUPPLIER" -> {
+                                    val docId = inProgressRecord.entityId.ifBlank { "${inProgressRecord.branchId}_${payloadMap["name"]}" }
+                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("suppliers", docId, payloadMap)
+                                    }
+                                }
+                                "PURCHASE_ORDER" -> {
+                                    val docId = inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
+                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_purchase_orders", docId, payloadMap)
+                                    }
+                                }
+                                "PURCHASE_ORDER_LINE" -> {
+                                    val docId = "${inProgressRecord.branchId}_line_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_purchase_order_lines", docId, payloadMap)
+                                    }
+                                }
+                                "PURCHASE_RECEIPT" -> {
+                                    val docId = inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
+                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_purchase_receipts", docId, payloadMap)
+                                    }
+                                }
+                                "PAYMENT", "PAYMENT_TRANSACTION" -> {
+                                    val paymentDocId = inProgressRecord.entityId.ifBlank { "${inProgressRecord.branchId}_${inProgressRecord.clientTransactionId}" }
+                                    if (paymentDocId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_payments", paymentDocId, payloadMap)
+                                    }
+                                }
+                                "SALE_TRANSACTION" -> {
+                                    val saleDocId = if (inProgressRecord.clientTransactionId.isNotBlank()) inProgressRecord.clientTransactionId else inProgressRecord.entityId
+                                    if (saleDocId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_sale_transactions", saleDocId, payloadMap)
+                                    }
+                                }
+                                "SALE_LINE_ITEM" -> {
+                                    val lineDocId = "${inProgressRecord.branchId}_line_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_sale_line_items", lineDocId, payloadMap)
+                                    }
+                                }
+                                "SALE" -> {
+                                    val saleDocId = if (inProgressRecord.clientTransactionId.isNotBlank()) inProgressRecord.clientTransactionId else inProgressRecord.entityId
+                                    val isRescueSale = payloadMap["rescueSale"] == true ||
+                                        (payloadMap["rescueSaleEventId"] as? String).orEmpty().isNotBlank() ||
+                                        (payloadMap["rescueListingId"] as? String).orEmpty().isNotBlank() ||
+                                        saleDocId.startsWith("RESCUE_SALE_")
+
+                                    // Rescue sales have a dedicated atomic remote transaction.
+                                    // A generic SALE_SYNC must never create the canonical
+                                    // medication sale first, because doing so can race the
+                                    // Rescue transaction and leave a non-Rescue canonical
+                                    // document that cannot satisfy Rescue lineage rules.
+                                    uploadResult = if (isRescueSale) {
+                                        kotlin.Result.failure(
+                                            IllegalStateException(
+                                                "Generic SALE_SYNC is blocked for Rescue sale $saleDocId; " +
+                                                    "use RESCUE_SALE_CONFIRM"
+                                            )
+                                        )
+                                    } else if (saleDocId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        repository.upsertRemoteDocument("medication_sales", saleDocId, payloadMap)
+                                    } else {
+                                        kotlin.Result.failure(IllegalArgumentException("SALE_SYNC is missing sale identity or payload"))
+                                    }
+                                }
+                                "RESCUE_HANDOFF" -> {
+                                    val listingId = payloadMap["listingId"] as? String ?: ""
+                                    val transferId = payloadMap["transferId"] as? String
+                                        ?: inProgressRecord.clientTransactionId
+                                    val claimantUid = payloadMap["claimantUid"] as? String ?: inProgressRecord.originatingUserUid
+                                    val claimantBranchId = payloadMap["claimantBranchId"] as? String ?: inProgressRecord.branchId
+                                    val sourceBatchGlobalId = payloadMap["sourceBatchGlobalId"] as? String ?: ""
+                                    val sourceBranchId = payloadMap["sourceBranchId"] as? String ?: ""
+                                    val sourceInventoryItemId = (payloadMap["sourceInventoryItemId"] as? Number)?.toInt() ?: 0
+                                    val destinationBranchId = payloadMap["destinationBranchId"] as? String ?: claimantBranchId
+                                    val destinationInventoryItemId = (payloadMap["destinationInventoryItemId"] as? Number)?.toInt() ?: 0
+                                    val quantity = (payloadMap["quantity"] as? Number)?.toInt() ?: 0
+                                    if (inProgressRecord.operationType != "RESCUE_HANDOFF_CONFIRM") {
+                                        uploadResult = kotlin.Result.failure(Exception("Unsupported Rescue handoff operation"))
+                                    } else if (
+                                        listingId.isBlank() || transferId.isBlank() || claimantUid.isBlank() ||
+                                        claimantBranchId.isBlank() || sourceBatchGlobalId.isBlank() ||
+                                        sourceBranchId.isBlank() || destinationBranchId.isBlank() ||
+                                        sourceInventoryItemId <= 0 || destinationInventoryItemId <= 0 ||
+                                        quantity <= 0
+                                    ) {
+                                        uploadResult = kotlin.Result.failure(
+                                            IllegalArgumentException(
+                                                "Malformed RESCUE_HANDOFF_CONFIRM payload: required identity, branches, inventory IDs, and quantity are missing or invalid"
+                                            )
+                                        )
+                                    } else {
+                                        uploadResult = repository.recordRescueHandoffAtomic(
+                                            listingId = listingId,
+                                            transferId = transferId,
+                                            claimantUid = claimantUid,
+                                            claimantBranchId = claimantBranchId,
+                                            sourceBatchGlobalId = sourceBatchGlobalId,
+                                            destinationBranchId = destinationBranchId,
+                                            quantity = quantity,
+                                            sourceBranchId = sourceBranchId,
+                                            sourceInventoryItemId = sourceInventoryItemId,
+                                            destinationInventoryItemId = destinationInventoryItemId
+                                        ).fold(
+                                            onSuccess = { ok -> if (ok) kotlin.Result.success(Unit) else kotlin.Result.failure(Exception("Remote Rescue handoff was rejected")) },
+                                            onFailure = { error -> kotlin.Result.failure(error) }
+                                        )
+                                    }
+                                }
+                                "RESCUE_SETTLEMENT" -> {
+                                    val settlementId = payloadMap["settlementId"] as? String ?: inProgressRecord.entityId
+                                    val listingId = payloadMap["listingId"] as? String ?: ""
+                                    val saleEventId = payloadMap["saleEventId"] as? String ?: ""
+                                    val actorUid = payloadMap["actorUid"] as? String ?: inProgressRecord.originatingUserUid
+                                    val sourceBranchId = payloadMap["sourceBranchId"] as? String ?: inProgressRecord.branchId
+                                    if (settlementId.isBlank() || listingId.isBlank() || saleEventId.isBlank() ||
+                                        actorUid.isBlank() || sourceBranchId.isBlank()
+                                    ) {
+                                        uploadResult = kotlin.Result.failure(
+                                            IllegalArgumentException("Malformed RESCUE_SETTLEMENT payload: required settlement, sale, actor, and branch identity is missing")
+                                        )
+                                    } else {
+                                        uploadResult = repository.recordRescueSettlementAtomic(
+                                        settlementId = settlementId,
+                                        listingId = listingId,
+                                        saleEventId = saleEventId,
+                                        actorUid = actorUid,
+                                        sourceBranchId = sourceBranchId
+                                    ).fold(
+                                        onSuccess = { ok -> if (ok) kotlin.Result.success(Unit) else kotlin.Result.failure(Exception("Remote Rescue settlement was rejected")) },
+                                        onFailure = { error -> kotlin.Result.failure(error) }
+                                    )
+                                    }
+                                }
+                                "RESCUE_SALE" -> {
+                                    val listingId = payloadMap["listingId"] as? String ?: ""
+                                    val saleTransactionId = payloadMap["saleTransactionId"] as? String
+                                        ?: inProgressRecord.clientTransactionId.removeSuffix(":RESCUE")
+                                    val claimantUid = payloadMap["claimantUid"] as? String ?: inProgressRecord.originatingUserUid
+                                    val claimantBranchId = payloadMap["claimantBranchId"] as? String ?: inProgressRecord.branchId
+                                    val quantity = (payloadMap["quantity"] as? Number)?.toInt() ?: 0
+                                    // These are pre-sale expectations. The atomic
+                                    // Rescue transaction consumes the remote batch exactly
+                                    // once; it must not first be overwritten with post-sale stock.
+                                    val expectedBatchVersion = (payloadMap["expectedBatchVersion"] as? Number)?.toLong() ?: -1L
+                                    val expectedBatchStock = (payloadMap["expectedBatchStock"] as? Number)?.toInt() ?: -1
+                                    if (listingId.isBlank() || saleTransactionId.isBlank() || claimantUid.isBlank() ||
+                                        claimantBranchId.isBlank() || quantity <= 0 || expectedBatchVersion < 0L ||
+                                        expectedBatchStock < quantity
+                                    ) {
+                                        uploadResult = kotlin.Result.failure(
+                                            IllegalArgumentException("Malformed RESCUE_SALE payload: required identity, quantity, and pre-sale batch expectations are missing or invalid")
+                                        )
+                                    } else {
+                                        // The Rescue sale transaction owns the remote
+                                        // inventory mutation. Do not pre-upsert the post-sale
+                                        // payload: that would decrement the batch twice.
+                                        uploadResult = repository.recordRescueSale(
+                                        listingId = listingId,
+                                        saleTransactionId = saleTransactionId,
+                                        claimantUid = claimantUid,
+                                        claimantBranchId = claimantBranchId,
+                                        quantity = quantity,
+                                        expectedBatchVersion = expectedBatchVersion,
+                                        expectedBatchStock = expectedBatchStock
+                                    ).fold(
+                                        onSuccess = { ok ->
+                                            if (ok) {
+                                                // The generic SALE_SYNC acknowledgement is
+                                                // intentionally deferred until the enclosing outbox
+                                                // lease is completed successfully. A stale worker must
+                                                // never acknowledge a sibling outbox after losing its lease.
+                                                kotlin.Result.success(Unit)
+                                            } else {
+                                                kotlin.Result.failure(Exception("Remote Rescue sale was rejected"))
+                                            }
+                                        },
+                                        onFailure = { error -> kotlin.Result.failure(error) }
+                                    )
+                                    }
+                                }
+                                "CUSTOMER" -> {
+                                    val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_customers", docId, payloadMap)
+                                    }
+                                }
+                                "INVENTORY" -> {
+                                    val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        val lastUpdated = (payloadMap["lastUpdated"] as? Number)?.toLong() ?: 0L
+                                        uploadResult = if (lastUpdated > 0L) {
+                                            repository.upsertInventoryWithTimestampCheck(
+                                                "branch_inventory", docId, payloadMap, lastUpdated
+                                            )
+                                        } else {
+                                            kotlin.Result.failure(
+                                                IllegalArgumentException("Inventory outbox is missing authoritative lastUpdated")
+                                            )
+                                        }
+                                    }
+                                }
+                                "INVENTORY_BATCH" -> {
+                                    val docId = "${inProgressRecord.branchId}_batch_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        val version = (payloadMap["version"] as? Number)?.toLong() ?: 1L
+                                        val batchPayload = payloadMap.toMutableMap()
+                                        batchPayload["entityType"] = "INVENTORY_BATCH"
+                                        uploadResult = repository.upsertBatchWithVersionCheck("branch_inventory", docId, batchPayload, version)
+                                    }
+                                }
+                                "CUSTOMER_MEDICATION" -> {
+                                    val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_customer_medications", docId, payloadMap)
+                                    }
+                                }
+                                "INTERVENTION" -> {
+                                    val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_interventions", docId, payloadMap)
+                                    }
+                                }
+                                "TASK" -> {
+                                    val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_operation_tasks", docId, payloadMap)
+                                    }
+                                }
+                                "RECEIPT" -> {
+                                    val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_receipts", docId, payloadMap)
+                                    }
+                                }
+                                "APP_NOTIFICATION" -> {
+                                    val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                    if (payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_app_notifications", docId, payloadMap)
+                                    }
+                                }
+                                "ROSTER_APPOINT_MANAGER" -> {
+                                    val branchName = payloadMap["branchName"] as? String ?: "Careflux Rx"
+                                    val pharmacistUid = payloadMap["pharmacistUid"] as? String ?: inProgressRecord.entityId
+                                    val pharmacistName = payloadMap["pharmacistName"] as? String ?: ""
+                                    val pharmacistEmail = payloadMap["pharmacistEmail"] as? String ?: ""
+                                    uploadResult = repository.appointManager(
+                                        callerUid = inProgressRecord.originatingUserUid,
+                                        branchId = inProgressRecord.branchId,
+                                        branchName = branchName,
+                                        pharmacistUid = pharmacistUid,
+                                        pharmacistName = pharmacistName,
+                                        pharmacistEmail = pharmacistEmail
+                                    )
+                                }
+                                "ROSTER_UPDATE_BRANCH" -> {
+                                    val newName = payloadMap["newName"] as? String ?: ""
+                                    val newLga = payloadMap["newLga"] as? String ?: ""
+                                    val newState = payloadMap["newState"] as? String ?: ""
+                                    uploadResult = repository.updateBranchDetails(
+                                        callerUid = inProgressRecord.originatingUserUid,
+                                        branchId = inProgressRecord.branchId,
+                                        newName = newName,
+                                        newLga = newLga,
+                                        newState = newState
+                                    )
+                                }
+                                "ROSTER_REMOVE_STAFF" -> {
+                                    val pharmacistUid = payloadMap["pharmacistUid"] as? String ?: inProgressRecord.entityId
+                                    val role = payloadMap["role"] as? String
+                                    uploadResult = repository.deletePharmacist(
+                                        pharmacistUid = pharmacistUid,
+                                        branchId = inProgressRecord.branchId,
+                                        role = role
+                                    )
+                                }
+                                "ROSTER_STAFF_ACCESS" -> {
+                                    val targetUid = inProgressRecord.entityId
+                                    uploadResult = repository.saveUserBranchAccessRemote(
+                                        uid = targetUid,
+                                        branchId = inProgressRecord.branchId,
+                                        data = payloadMap
+                                    )
+                                }
+                            }
+                        }
+
+                        uploadResult.fold(
+                            onSuccess = {
+                                val syncedAt = System.currentTimeMillis()
+                                val completed = dao.completeOutboxRecord(
+                                    id = inProgressRecord.id,
+                                    processingToken = inProgressRecord.processingToken,
+                                    syncedAt = syncedAt
+                                )
+                                if (completed != 1) {
+                                    android.util.Log.w(
+                                        "CloudSyncWorker",
+                                        "Outbox ${inProgressRecord.id} completion ignored because its processing lease is no longer owned by this worker"
+                                    )
+                                }
+
+                                if (completed == 1 &&
+                                    inProgressRecord.entityType == "RESCUE_SALE"
+                                ) {
+                                    val saleTransactionId = (
+                                        payloadMap["saleTransactionId"] as? String
+                                    )?.takeIf { it.isNotBlank() }
+                                        ?: inProgressRecord.clientTransactionId.removeSuffix(":RESCUE")
+                                    val listingId = (payloadMap["listingId"] as? String).orEmpty()
+                                    val claimantUid = (payloadMap["claimantUid"] as? String).orEmpty()
+                                    val claimantBranchId = (payloadMap["claimantBranchId"] as? String).orEmpty()
+                                    if (
+                                        saleTransactionId.isNotBlank() &&
+                                        listingId.isNotBlank() &&
+                                        claimantUid.isNotBlank() &&
+                                        claimantBranchId.isNotBlank()
+                                    ) {
+                                        dao.acknowledgeRescueSaleCanonicalOutbox(
+                                            saleTransactionId = saleTransactionId,
+                                            listingId = listingId,
+                                            claimantUid = claimantUid,
+                                            claimantBranchId = claimantBranchId,
+                                            syncedAt = syncedAt
+                                        )
+                                    }
+                                }
+
+                                // RESCUE_HANDOFF_CONFIRM is an atomic remote transaction:
+                                // it already applies the source/destination inventory and
+                                // batch mutations. A successful confirmation therefore
+                                // acknowledges the physical inventory outboxes that were
+                                // created alongside the local Room transaction. This is
+                                // essential when the source-branch outbox was blocked on
+                                // this terminal because the active user belongs to the
+                                // destination branch.
+                                if (
+                                    completed == 1 &&
+                                    inProgressRecord.entityType == "RESCUE_HANDOFF" &&
+                                    inProgressRecord.operationType == "RESCUE_HANDOFF_CONFIRM"
+                                ) {
+                                    val transferId = (
+                                        payloadMap["transferId"] as? String
+                                    )?.takeIf { it.isNotBlank() }
+                                        ?: inProgressRecord.clientTransactionId
+                                    if (transferId.isNotBlank()) {
+                                        dao.acknowledgeRescueHandoffInventoryOutboxes(
+                                            transferId = transferId,
+                                            listingId = (payloadMap["listingId"] as? String).orEmpty(),
+                                            sourceBatchGlobalId = (payloadMap["sourceBatchGlobalId"] as? String).orEmpty(),
+                                            syncedAt = syncedAt
+                                        )
+                                    }
+                                }
+                            },
+                            onFailure = { err ->
+                                val failedAt = System.currentTimeMillis()
+                                val failed = dao.failOutboxRecord(
+                                    id = inProgressRecord.id,
+                                    processingToken = inProgressRecord.processingToken,
+                                    failedAt = failedAt,
+                                    errorMessage = err.localizedMessage
+                                )
+                                if (failed != 1) {
+                                    android.util.Log.w(
+                                        "CloudSyncWorker",
+                                        "Outbox ${inProgressRecord.id} failure ignored because its processing lease is no longer owned by this worker"
+                                    )
+                                }
+                            }
+                        )
+                    } catch (ex: Exception) {
+                        val failedAt = System.currentTimeMillis()
+                        val failed = dao.failOutboxRecord(
+                            id = inProgressRecord.id,
+                            processingToken = inProgressRecord.processingToken,
+                            failedAt = failedAt,
+                            errorMessage = ex.localizedMessage
+                        )
+                        if (failed != 1) {
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Outbox ${inProgressRecord.id} exception ignored because its processing lease is no longer owned by this worker"
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+            
             val isUserAuthorized = if (currentUserUid.isNullOrBlank() || branchId.isNullOrBlank()) {
                 false
             } else {
@@ -99,123 +933,776 @@ class CloudSyncWorker(
             }
             val isTerminalBranchValid = !isPinned || pinnedBranch.isNullOrBlank() || pinnedBranch == branchId || isSystemAdmin
 
+            // If branchId is resolved and user is authenticated & authorized, execute bi-directional synchronization
             if (!branchId.isNullOrBlank() && currentUserUid != null && isUserAuthorized && isTerminalBranchValid) {
-                CloudSyncIngestion.ingestRemoteData(dao, repository, branchId, syncTime)
+                
+                // ==========================================
+                // 1. Bi-directional Customer Sync
+                // ==========================================
+                try {
+                    val remoteCustDocs = repository.getRemoteDocumentsWhereEquals("branch_customers", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteCustDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping customer doc ingestion: branchId mismatch ($docBranchId vs $branchId)")
+                            continue
+                        }
+                        val id = (doc["id"] as? Number)?.toInt()
+                            ?: (doc["id"] as? String)?.toIntOrNull()
+                            ?: continue
+                        val name = doc["name"] as? String ?: ""
+                        val phoneNumber = doc["phoneNumber"] as? String ?: ""
+                        val email = doc["email"] as? String ?: ""
+                        val notes = doc["notes"] as? String ?: ""
+                        val loyaltyPoints = (doc["loyaltyPoints"] as? Number)?.toInt() ?: 0
+                        val refillStreak = (doc["refillStreak"] as? Number)?.toInt() ?: 0
+                        val dateAdded = (doc["dateAdded"] as? Number)?.toLong() ?: syncTime
+                        val age = (doc["age"] as? Number)?.toInt() ?: 0
+                        val gender = doc["gender"] as? String ?: ""
+                        val state = doc["state"] as? String ?: ""
+                        val lga = doc["lga"] as? String ?: ""
+                        val city = doc["city"] as? String ?: ""
+                        val consentPrescriptionTracking = doc["consentPrescriptionTracking"] as? Boolean ?: true
+                        val consentSmsRefills = doc["consentSmsRefills"] as? Boolean ?: false
+                        val consentCloudSync = doc["consentCloudSync"] as? Boolean ?: false
+                        val consentLastUpdated = (doc["consentLastUpdated"] as? Number)?.toLong() ?: dateAdded
+                        val consentChannel = doc["consentChannel"] as? String ?: "Verbal Consent"
+
+                        val localCust = dao.getCustomerById(id)
+                        if (localCust == null || consentLastUpdated >= localCust.consentLastUpdated) {
+                            val newLocalCust = com.example.data.Customer(
+                                id = id,
+                                name = name,
+                                phoneNumber = phoneNumber,
+                                email = email,
+                                notes = notes,
+                                loyaltyPoints = loyaltyPoints,
+                                refillStreak = refillStreak,
+                                dateAdded = dateAdded,
+                                age = age,
+                                gender = gender,
+                                state = state,
+                                lga = lga,
+                                city = city,
+                                consentPrescriptionTracking = consentPrescriptionTracking,
+                                consentSmsRefills = consentSmsRefills,
+                                consentCloudSync = consentCloudSync,
+                                consentLastUpdated = consentLastUpdated,
+                                consentChannel = consentChannel,
+                                branchId = docBranchId,
+                                originatingUserUid = doc["originatingUserUid"] as? String ?: ""
+                            )
+                            dao.insertCustomer(newLocalCust)
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                // ==========================================
+                // 2. Bi-directional Customer Medications Sync (Remote Ingestion)
+                // ==========================================
+                try {
+                    val remoteMedDocs = repository.getRemoteDocumentsWhereEquals("branch_customer_medications", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteMedDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping medication doc ingestion: branchId mismatch ($docBranchId vs $branchId)")
+                            continue
+                        }
+                        val id = (doc["id"] as? Number)?.toInt() ?: continue
+                        val customerId = (doc["customerId"] as? Number)?.toInt() ?: continue
+                        val inventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt() ?: 0
+                        val medicationName = doc["medicationName"] as? String ?: ""
+                        val customDosage = doc["customDosage"] as? String ?: ""
+                        val cost = (doc["cost"] as? Number)?.toDouble() ?: 0.0
+                        val cycleDays = (doc["cycleDays"] as? Number)?.toInt() ?: 30
+                        val nextRefillDate = (doc["nextRefillDate"] as? Number)?.toLong() ?: 0L
+
+                        val localMeds = dao.getAllCustomerMedications().firstOrNull() ?: emptyList()
+                        val localExists = localMeds.any { it.id == id }
+                        if (!localExists) {
+                            val newLocalMed = com.example.data.CustomerMedication(
+                                id = id,
+                                customerId = customerId,
+                                inventoryItemId = inventoryItemId,
+                                medicationName = medicationName,
+                                customDosage = customDosage,
+                                cost = cost,
+                                cycleDays = cycleDays,
+                                nextRefillDate = if (nextRefillDate > 0L) nextRefillDate else syncTime,
+                                branchId = docBranchId,
+                                originatingUserUid = doc["originatingUserUid"] as? String ?: ""
+                            )
+                            dao.insertCustomerMedication(newLocalMed)
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                // ==========================================
+                // 3. Bi-directional Clinical Interventions Sync (Remote Ingestion)
+                // ==========================================
+                try {
+                    val remoteIntDocs = repository.getRemoteDocumentsWhereEquals("branch_interventions", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteIntDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping intervention doc ingestion: branchId mismatch ($docBranchId vs $branchId)")
+                            continue
+                        }
+                        val id = (doc["id"] as? Number)?.toInt() ?: continue
+                        val customerId = (doc["customerId"] as? Number)?.toInt() ?: continue
+                        val presentation = doc["presentation"] as? String ?: ""
+                        val testResults = doc["testResults"] as? String ?: ""
+                        val recommendation = doc["recommendation"] as? String ?: ""
+                        val currentStatus = doc["currentStatus"] as? String ?: "Pending"
+                        val followUpDay3Sent = doc["followUpDay3Sent"] as? Boolean ?: false
+                        val followUpDay7Sent = doc["followUpDay7Sent"] as? Boolean ?: false
+                        val followUpDay14Sent = doc["followUpDay14Sent"] as? Boolean ?: false
+                        val dateAdded = (doc["dateAdded"] as? Number)?.toLong() ?: 0L
+
+                        val localInt = dao.getClinicalInterventionById(id)
+                        if (localInt == null || dateAdded >= localInt.dateAdded) {
+                            val newLocalInt = com.example.data.ClinicalIntervention(
+                                id = id,
+                                customerId = customerId,
+                                presentation = presentation,
+                                testResults = testResults,
+                                recommendation = recommendation,
+                                currentStatus = currentStatus,
+                                followUpDay3Sent = followUpDay3Sent,
+                                followUpDay7Sent = followUpDay7Sent,
+                                followUpDay14Sent = followUpDay14Sent,
+                                dateAdded = if (dateAdded > 0L) dateAdded else syncTime,
+                                branchId = docBranchId,
+                                originatingUserUid = doc["originatingUserUid"] as? String ?: ""
+                            )
+                            dao.insertClinicalIntervention(newLocalInt)
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                // ==========================================
+                // 4. Bi-directional Inventory (Products & Batches) Sync (Remote Ingestion)
+                // ==========================================
+                try {
+                    val remoteInvDocs = repository.getRemoteDocumentsWhereEquals("branch_inventory", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteInvDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping inventory doc ingestion: branchId mismatch ($docBranchId vs $branchId)")
+                            continue
+                        }
+
+                        val entityType = doc["entityType"] as? String
+                        val isBatchDoc = entityType == "INVENTORY_BATCH" || (doc["inventoryItemId"] != null && (doc["inventoryItemId"] as? Number)?.toInt() != null && (doc["inventoryItemId"] as? Number)?.toInt() != 0 && doc["batchNumber"] != null)
+
+                        if (isBatchDoc) {
+                            val inventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt() ?: 0
+                            if (inventoryItemId == 0) continue
+                            val batchNumber = doc["batchNumber"] as? String ?: ""
+                            if (batchNumber.isBlank()) continue
+                            val stockQuantity = (doc["stockQuantity"] as? Number)?.toInt() ?: 0
+                            val expiryDate = (doc["expiryDate"] as? Number)?.toLong() ?: 0L
+                            val dateReceived = (doc["dateReceived"] as? Number)?.toLong() ?: syncTime
+                            val supplier = doc["supplier"] as? String ?: ""
+                            val price = (doc["price"] as? Number)?.toDouble() ?: 0.0
+                            val costPrice = (doc["costPrice"] as? Number)?.toDouble() ?: price
+                            val receivedAt = (doc["receivedAt"] as? Number)?.toLong() ?: dateReceived
+                            val rawStatus = doc["status"] as? String
+                            if (rawStatus.isNullOrBlank()) {
+                                android.util.Log.w("CloudSyncWorker", "Skipping remote batch doc: blank or null status is invalid")
+                                continue
+                            }
+                            val status = rawStatus
+                            val version = (doc["version"] as? Number)?.toLong() ?: 1L
+                            val updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: 0L
+                            val originatingUserUid = doc["originatingUserUid"] as? String ?: ""
+                            val globalId = doc["globalId"] as? String ?: ""
+
+                            // MISSING GLOBAL ID, BRANCH ID OR ORIGINATING USER UID MUST FAIL CLOSED
+                            if (globalId.isBlank() || docBranchId.isBlank() || originatingUserUid.isBlank()) {
+                                android.util.Log.w("CloudSyncWorker", "Skipping remote batch doc: missing authoritative globalId, branchId, or originatingUserUid")
+                                continue
+                            }
+
+                            val incomingBatch = com.example.data.InventoryBatch(
+                                id = 0,
+                                inventoryItemId = inventoryItemId,
+                                batchNumber = batchNumber,
+                                stockQuantity = stockQuantity,
+                                expiryDate = expiryDate,
+                                dateReceived = dateReceived,
+                                supplier = supplier,
+                                price = price,
+                                costPrice = costPrice,
+                                receivedAt = receivedAt,
+                                status = status,
+                                branchId = docBranchId,
+                                version = version,
+                                updatedAt = updatedAt,
+                                originatingUserUid = originatingUserUid,
+                                globalId = globalId
+                            )
+
+                            try {
+                                dao.executeRemoteBatchIngestionTransaction(incomingBatch, syncTime)
+                            } catch (e: Exception) {
+                                android.util.Log.w("CloudSyncWorker", "Remote batch ingestion failed for globalId $globalId: ${e.message}")
+                            }
+                        } else {
+                            val id = (doc["id"] as? Number)?.toInt() ?: continue
+                            if (id == 0) continue // Skip placeholder corrupt ID
+                            val name = doc["name"] as? String ?: ""
+                            val dosage = doc["dosage"] as? String ?: ""
+                            val stockQuantity = (doc["stockQuantity"] as? Number)?.toInt() ?: 0
+                            val minRequiredStock = (doc["minRequiredStock"] as? Number)?.toInt() ?: 0
+                            val category = doc["category"] as? String ?: ""
+                            val price = (doc["price"] as? Number)?.toDouble() ?: 0.0
+                            val expiryDate = (doc["expiryDate"] as? Number)?.toLong() ?: 0L
+                            val batchNumber = doc["batchNumber"] as? String ?: ""
+                            val supplier = doc["supplier"] as? String ?: ""
+                            val unitForm = doc["unitForm"] as? String ?: ""
+                            val lastSoldDate = (doc["lastSoldDate"] as? Number)?.toLong() ?: 0L
+                            val totalSoldQuantity = (doc["totalSoldQuantity"] as? Number)?.toInt() ?: 0
+                            val imageUri = doc["imageUri"] as? String
+                            val brand = doc["brand"] as? String ?: ""
+                            val salesStrategy = doc["salesStrategy"] as? String ?: ""
+                            val lastUpdated = (doc["lastUpdated"] as? Number)?.toLong() ?: 0L
+
+                            val localItem = dao.getInventoryItemById(id)
+                            if (localItem == null) {
+                                val newLocalItem = com.example.data.InventoryItem(
+                                    id = id,
+                                    name = name,
+                                    dosage = dosage,
+                                    stockQuantity = stockQuantity,
+                                    minRequiredStock = minRequiredStock,
+                                    category = category,
+                                    price = price,
+                                    expiryDate = expiryDate,
+                                    batchNumber = batchNumber,
+                                    supplier = supplier,
+                                    unitForm = unitForm,
+                                    lastSoldDate = lastSoldDate,
+                                    totalSoldQuantity = totalSoldQuantity,
+                                    imageUri = imageUri,
+                                    brand = brand,
+                                    salesStrategy = salesStrategy,
+                                    lastUpdated = lastUpdated,
+                                    branchId = docBranchId,
+                                    originatingUserUid = doc["originatingUserUid"] as? String ?: ""
+                                )
+                                dao.insertInventoryItem(newLocalItem)
+                            } else if (lastUpdated > localItem.lastUpdated) {
+                                val now = System.currentTimeMillis()
+                                val activeBatches = dao.getActiveBatchesForItemAndBranchDirect(id, docBranchId)
+                                    .filter { it.status == com.example.data.BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
+                                val finalStock = if (activeBatches.isNotEmpty()) activeBatches.sumOf { it.stockQuantity } else stockQuantity
+                                val updatedLocalItem = localItem.copy(
+                                    name = name,
+                                    dosage = dosage,
+                                    stockQuantity = finalStock,
+                                    minRequiredStock = minRequiredStock,
+                                    category = category,
+                                    price = price,
+                                    expiryDate = expiryDate,
+                                    batchNumber = batchNumber,
+                                    supplier = supplier,
+                                    unitForm = unitForm,
+                                    lastSoldDate = lastSoldDate,
+                                    totalSoldQuantity = totalSoldQuantity,
+                                    imageUri = imageUri,
+                                    brand = brand,
+                                    salesStrategy = salesStrategy,
+                                    lastUpdated = lastUpdated,
+                                    branchId = docBranchId,
+                                    originatingUserUid = doc["originatingUserUid"] as? String ?: ""
+                                )
+                                dao.updateInventoryItem(updatedLocalItem)
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                // ==========================================
+                // 5. Bi-directional Operation Task Sync (Remote Ingestion)
+                // ==========================================
+                try {
+                    val remoteTaskDocs = repository.getRemoteDocumentsWhereEquals("branch_operation_tasks", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteTaskDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        val id = (doc["id"] as? Number)?.toInt()
+                            ?: (doc["id"] as? String)?.toIntOrNull()
+                            ?: continue
+                        val title = doc["title"] as? String ?: ""
+                        val description = doc["description"] as? String ?: ""
+                        val urgency = doc["urgency"] as? String ?: "Normal"
+                        val category = doc["category"] as? String ?: "General"
+                        val isCompleted = doc["isCompleted"] as? Boolean ?: false
+                        val createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime
+
+                        val localTasks = dao.getAllOperationTasks().firstOrNull() ?: emptyList()
+                        val localTask = localTasks.find { it.id == id }
+                        val pendingTaskOutbox = dao.getPendingOutboxRecords(0L).any { it.branchId == branchId && it.entityType == "TASK" && it.entityId == id.toString() }
+
+                        val preservedOriginatingUid = (doc["originatingUserUid"] as? String)?.takeIf { it.isNotBlank() }
+                            ?: localTask?.originatingUserUid
+                            ?: ""
+                        if (preservedOriginatingUid.isBlank()) {
+                            continue
+                        }
+
+                        val remoteAssignedToName = doc["assignedToName"] as? String
+                        val remoteAssignedToUid = (doc["assignedToUid"] as? String)?.takeIf { it.isNotBlank() }
+                            ?: if (remoteAssignedToName == localTask?.assignedToName) localTask?.assignedToUid else null
+
+                        val remoteTask = com.example.data.OperationTask(
+                            id = id,
+                            title = title,
+                            description = description,
+                            urgency = urgency,
+                            category = category,
+                            isCompleted = isCompleted,
+                            createdAt = createdAt,
+                            branchId = docBranchId,
+                            originatingUserUid = preservedOriginatingUid,
+                            assignedToName = remoteAssignedToName,
+                            assignedToUid = remoteAssignedToUid,
+                            verifiedBy = doc["verifiedBy"] as? String,
+                            verificationNotes = doc["verificationNotes"] as? String,
+                            verificationChannel = doc["verificationChannel"] as? String,
+                            verificationCustomerName = doc["verificationCustomerName"] as? String,
+                            verifiedAt = (doc["verifiedAt"] as? Number)?.toLong(),
+                            isApproved = doc["isApproved"] as? Boolean ?: false,
+                            approvedBy = doc["approvedBy"] as? String,
+                            approvedAt = (doc["approvedAt"] as? Number)?.toLong(),
+                            approvalNotes = doc["approvalNotes"] as? String,
+                            inventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt(),
+                            taskType = doc["taskType"] as? String,
+                            dueTimestamp = (doc["dueTimestamp"] as? Number)?.toLong(),
+                            inventoryBatchId = (doc["inventoryBatchId"] as? Number)?.toInt(),
+                            inventoryBatchGlobalId = doc["inventoryBatchGlobalId"] as? String
+                        )
+
+                        if (localTask == null) {
+                            dao.insertOperationTask(remoteTask)
+                        } else {
+                            // Never allow remote stale open state to overwrite an already-completed local task
+                            if (localTask.isCompleted && !isCompleted) {
+                                continue
+                            }
+                            // Never allow remote stale unapproved state to overwrite an already-approved local task
+                            if (localTask.isApproved && !remoteTask.isApproved) {
+                                continue
+                            }
+                            if (pendingTaskOutbox) {
+                                continue
+                            }
+
+                            val remoteVerifiedAt = remoteTask.verifiedAt ?: 0L
+                            val localVerifiedAt = localTask.verifiedAt ?: 0L
+                            val remoteApprovedAt = remoteTask.approvedAt ?: 0L
+                            val localApprovedAt = localTask.approvedAt ?: 0L
+
+                            val remoteIsNewerOrAdvanced = when {
+                                remoteTask.isApproved && !localTask.isApproved -> true
+                                remoteTask.isCompleted && !localTask.isCompleted -> true
+                                remoteApprovedAt > localApprovedAt -> true
+                                remoteVerifiedAt > localVerifiedAt -> true
+                                !localTask.isCompleted && (remoteAssignedToName != localTask.assignedToName) -> true
+                                else -> false
+                            }
+
+                            if (remoteIsNewerOrAdvanced) {
+                                val mergedTask = remoteTask.copy(
+                                    isCompleted = remoteTask.isCompleted || localTask.isCompleted,
+                                    isApproved = remoteTask.isApproved || localTask.isApproved,
+                                    originatingUserUid = preservedOriginatingUid,
+                                    inventoryItemId = remoteTask.inventoryItemId ?: localTask.inventoryItemId,
+                                    inventoryBatchId = remoteTask.inventoryBatchId ?: localTask.inventoryBatchId,
+                                    inventoryBatchGlobalId = remoteTask.inventoryBatchGlobalId ?: localTask.inventoryBatchGlobalId,
+                                    assignedToUid = remoteAssignedToUid
+                                )
+                                dao.insertOperationTask(mergedTask)
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                // ==========================================
+                // 6. Bi-directional Receipt Sync (Remote Ingestion)
+                // ==========================================
+                try {
+                    val remoteReceiptDocs = repository.getRemoteDocumentsWhereEquals("branch_receipts", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteReceiptDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        val id = (doc["id"] as? Number)?.toInt()
+                            ?: (doc["id"] as? String)?.toIntOrNull()
+                            ?: continue
+                        val timestamp = (doc["timestamp"] as? Number)?.toLong() ?: syncTime
+                        val customerName = doc["customerName"] as? String ?: ""
+                        val totalAmount = (doc["totalAmount"] as? Number)?.toDouble() ?: 0.0
+                        val imageFileName = doc["imageFileName"] as? String ?: ""
+                        val isInvoice = doc["isInvoice"] as? Boolean ?: false
+                        val paymentStatus = doc["paymentStatus"] as? String ?: "Paid"
+                        val orderId = doc["orderId"] as? String ?: ""
+
+                        val localReceipts = dao.getAllReceipts().firstOrNull() ?: emptyList()
+                        val localReceipt = localReceipts.find { it.id == id }
+                        if (localReceipt == null) {
+                            val newLocalReceipt = com.example.data.Receipt(
+                                id = id,
+                                timestamp = timestamp,
+                                customerName = customerName,
+                                totalAmount = totalAmount,
+                                imageFileName = imageFileName,
+                                isInvoice = isInvoice,
+                                paymentStatus = paymentStatus,
+                                orderId = orderId,
+                                branchId = docBranchId,
+                                originatingUserUid = doc["originatingUserUid"] as? String ?: ""
+                            )
+                            dao.insertReceipt(newLocalReceipt)
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                // ==========================================
+                // 7. Bi-directional Sale Transaction Sync (Remote Ingestion)
+                // ==========================================
+                try {
+                    val remoteSaleDocs = repository.getRemoteDocumentsWhereEquals("branch_sale_transactions", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteSaleDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        val clientTransactionId = doc["clientTransactionId"] as? String ?: continue
+                        if (clientTransactionId.isBlank()) continue
+
+                        val existingTx = dao.getSaleTransactionByClientTransactionId(clientTransactionId)
+                        if (existingTx == null) {
+                            val newSaleTx = com.example.data.SaleTransaction(
+                                id = 0,
+                                clientTransactionId = clientTransactionId,
+                                branchId = docBranchId,
+                                customerId = (doc["customerId"] as? Number)?.toInt(),
+                                customerNameSnapshot = doc["customerNameSnapshot"] as? String ?: "",
+                                createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime,
+                                completedAt = (doc["completedAt"] as? Number)?.toLong() ?: syncTime,
+                                subtotal = (doc["subtotal"] as? Number)?.toDouble() ?: 0.0,
+                                discountTotal = (doc["discountTotal"] as? Number)?.toDouble() ?: 0.0,
+                                deliveryFee = (doc["deliveryFee"] as? Number)?.toDouble() ?: 0.0,
+                                taxTotal = (doc["taxTotal"] as? Number)?.toDouble() ?: 0.0,
+                                grandTotal = (doc["grandTotal"] as? Number)?.toDouble() ?: 0.0,
+                                paymentMethod = doc["paymentMethod"] as? String ?: "Cash",
+                                paymentStatus = doc["paymentStatus"] as? String ?: "Paid",
+                                status = doc["status"] as? String ?: "COMPLETED",
+                                overrideReason = doc["overrideReason"] as? String,
+                                prescribingDoctor = doc["prescribingDoctor"] as? String,
+                                prescriptionRef = doc["prescriptionRef"] as? String,
+                                originatingUserUid = doc["originatingUserUid"] as? String ?: "",
+                                version = (doc["version"] as? Number)?.toLong() ?: 1L
+                            )
+                            dao.insertSaleTransaction(newSaleTx)
+                        }
+                    }
+
+                    // Phase 27.14: Ingest branch_payments (Strict Fail-Closed Validation)
+                    val remotePaymentDocs = repository.getRemoteDocumentsWhereEquals("branch_payments", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remotePaymentDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment doc: invalid or mismatched branchId '$docBranchId' (expected '$branchId')")
+                            continue
+                        }
+                        val paymentGlobalId = doc["paymentGlobalId"] as? String
+                        if (paymentGlobalId.isNullOrBlank()) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment doc: missing or blank paymentGlobalId")
+                            continue
+                        }
+                        val clientTransactionId = doc["clientTransactionId"] as? String
+                        if (clientTransactionId.isNullOrBlank()) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment $paymentGlobalId: missing or blank clientTransactionId")
+                            continue
+                        }
+                        val originatingUserUid = doc["originatingUserUid"] as? String
+                        if (originatingUserUid.isNullOrBlank()) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment $paymentGlobalId: missing or blank originatingUserUid")
+                            continue
+                        }
+                        val amount = (doc["amount"] as? Number)?.toDouble()
+                        if (amount == null || amount <= 0.0) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment $paymentGlobalId: invalid or non-positive amount ($amount)")
+                            continue
+                        }
+                        val transactionType = doc["transactionType"] as? String
+                        if (transactionType.isNullOrBlank() || transactionType !in listOf("PAYMENT", "CREDIT_SETTLEMENT", "ADJUSTMENT", "REFUND")) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment $paymentGlobalId: missing or invalid transactionType '$transactionType'")
+                            continue
+                        }
+                        val paymentMethod = doc["paymentMethod"] as? String
+                        if (paymentMethod.isNullOrBlank()) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment $paymentGlobalId: missing or blank paymentMethod")
+                            continue
+                        }
+                        val timestamp = (doc["timestamp"] as? Number)?.toLong()
+                        if (timestamp == null || timestamp <= 0L) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment $paymentGlobalId: missing or invalid timestamp ($timestamp)")
+                            continue
+                        }
+                        val version = (doc["version"] as? Number)?.toLong() ?: 1L
+
+                        // Validate against local parent sale if present
+                        val localSale = dao.getSaleTransactionByClientTransactionId(clientTransactionId)
+                        if (localSale != null && localSale.branchId != docBranchId) {
+                            android.util.Log.w("CloudSyncWorker", "Skipping payment $paymentGlobalId: sale branchId (${localSale.branchId}) does not match payment branchId ($docBranchId)")
+                            continue
+                        }
+
+                        val existingPayment = dao.getPaymentTransactionByGlobalId(paymentGlobalId)
+                        if (existingPayment == null) {
+                            val newPayment = com.example.data.PaymentTransaction(
+                                id = 0,
+                                paymentGlobalId = paymentGlobalId,
+                                clientTransactionId = clientTransactionId,
+                                branchId = docBranchId,
+                                customerId = (doc["customerId"] as? Number)?.toInt(),
+                                customerNameSnapshot = doc["customerNameSnapshot"] as? String ?: "",
+                                amount = amount,
+                                paymentMethod = paymentMethod,
+                                transactionType = transactionType,
+                                timestamp = timestamp,
+                                notes = doc["notes"] as? String ?: "",
+                                originatingUserUid = originatingUserUid,
+                                version = version
+                            )
+                            dao.insertPaymentTransaction(newPayment)
+                            dao.reconcilePaymentSequence(clientTransactionId, docBranchId, paymentGlobalId)
+                        } else {
+                            // Validate immutable fields for conflict detection
+                            val isConflict = existingPayment.branchId != docBranchId ||
+                                    existingPayment.clientTransactionId != clientTransactionId ||
+                                    kotlin.math.abs(existingPayment.amount - amount) > 0.001 ||
+                                    existingPayment.transactionType != transactionType ||
+                                    existingPayment.paymentMethod != paymentMethod ||
+                                    existingPayment.originatingUserUid != originatingUserUid
+                            if (isConflict) {
+                                android.util.Log.w("CloudSyncWorker", "Conflict detected for paymentGlobalId $paymentGlobalId; skipping overwrite to preserve immutable ledger")
+                            }
+                        }
+                    }
+
+                    // Phase 27.16: Ingest suppliers (Tenant Isolation & Fail-Closed Lineage)
+                    val remoteSupplierDocs = repository.getRemoteDocumentsWhereEquals("suppliers", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteSupplierDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        val globalId = doc["globalId"] as? String ?: continue
+                        val name = doc["name"] as? String ?: continue
+                        val originatingUserUid = doc["originatingUserUid"] as? String ?: continue
+                        val version = (doc["version"] as? Number)?.toLong() ?: 1L
+
+                        val existing = dao.getSupplierByGlobalId(globalId)
+                        if (existing == null) {
+                            val newSupplier = com.example.data.Supplier(
+                                id = 0,
+                                globalId = globalId,
+                                branchId = docBranchId,
+                                name = name,
+                                contactPerson = doc["contactPerson"] as? String ?: "",
+                                email = doc["email"] as? String ?: "",
+                                phone = doc["phone"] as? String ?: "",
+                                address = doc["address"] as? String ?: "",
+                                paymentTerms = doc["paymentTerms"] as? String ?: "Net 30",
+                                leadTimeDays = (doc["leadTimeDays"] as? Number)?.toInt() ?: 3,
+                                isActive = (doc["isActive"] as? Boolean) ?: true,
+                                createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime,
+                                updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                                originatingUserUid = originatingUserUid,
+                                version = version
+                            )
+                            dao.insertSupplier(newSupplier)
+                        } else if (version > existing.version) {
+                            dao.updateSupplier(
+                                existing.copy(
+                                    name = name,
+                                    contactPerson = doc["contactPerson"] as? String ?: "",
+                                    email = doc["email"] as? String ?: "",
+                                    phone = doc["phone"] as? String ?: "",
+                                    address = doc["address"] as? String ?: "",
+                                    paymentTerms = doc["paymentTerms"] as? String ?: "Net 30",
+                                    leadTimeDays = (doc["leadTimeDays"] as? Number)?.toInt() ?: 3,
+                                    isActive = (doc["isActive"] as? Boolean) ?: true,
+                                    updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                                    version = version
+                                )
+                            )
+                        }
+                    }
+
+                    // Phase 27.16: Ingest branch_purchase_orders (Strict Non-Inventory Creating)
+                    val remotePoDocs = repository.getRemoteDocumentsWhereEquals("branch_purchase_orders", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remotePoDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        val poGlobalId = doc["poGlobalId"] as? String ?: continue
+                        val clientTxId = doc["clientTransactionId"] as? String ?: continue
+                        val originatingUserUid = doc["originatingUserUid"] as? String ?: continue
+                        val status = doc["status"] as? String ?: com.example.data.PurchaseOrder.STATUS_DRAFT
+                        if (status !in com.example.data.PurchaseOrder.VALID_STATUSES) continue
+                        val version = (doc["version"] as? Number)?.toLong() ?: 1L
+
+                        val existing = dao.getPurchaseOrderByGlobalId(poGlobalId)
+                        if (existing == null) {
+                            val newPo = com.example.data.PurchaseOrder(
+                                id = 0,
+                                poGlobalId = poGlobalId,
+                                clientTransactionId = clientTxId,
+                                poNumber = doc["poNumber"] as? String ?: "PO-${System.currentTimeMillis() % 10000}",
+                                branchId = docBranchId,
+                                supplierId = (doc["supplierId"] as? Number)?.toLong() ?: 0L,
+                                supplierNameSnapshot = doc["supplierNameSnapshot"] as? String ?: "",
+                                status = status,
+                                orderDate = (doc["orderDate"] as? Number)?.toLong() ?: syncTime,
+                                expectedDeliveryDate = (doc["expectedDeliveryDate"] as? Number)?.toLong() ?: 0L,
+                                approvedAt = (doc["approvedAt"] as? Number)?.toLong(),
+                                approvedByUserUid = doc["approvedByUserUid"] as? String,
+                                totalCost = (doc["totalCost"] as? Number)?.toDouble() ?: 0.0,
+                                notes = doc["notes"] as? String ?: "",
+                                createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime,
+                                updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                                originatingUserUid = originatingUserUid,
+                                version = version
+                            )
+                            dao.insertPurchaseOrder(newPo)
+                        } else if (version > existing.version) {
+                            dao.updatePurchaseOrder(
+                                existing.copy(
+                                    status = status,
+                                    totalCost = (doc["totalCost"] as? Number)?.toDouble() ?: existing.totalCost,
+                                    notes = doc["notes"] as? String ?: existing.notes,
+                                    approvedAt = (doc["approvedAt"] as? Number)?.toLong() ?: existing.approvedAt,
+                                    approvedByUserUid = doc["approvedByUserUid"] as? String ?: existing.approvedByUserUid,
+                                    updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                                    version = version
+                                )
+                            )
+                        }
+                    }
+
+                    // Phase 27.16: Ingest branch_purchase_order_lines
+                    val remoteLineDocs = repository.getRemoteDocumentsWhereEquals("branch_purchase_order_lines", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteLineDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        val lineGlobalId = doc["lineGlobalId"] as? String ?: continue
+                        val poGlobalId = doc["poGlobalId"] as? String ?: continue
+                        val clientTxId = doc["clientTransactionId"] as? String ?: continue
+                        val originatingUserUid = doc["originatingUserUid"] as? String ?: continue
+                        val qtyOrdered = (doc["quantityOrdered"] as? Number)?.toInt() ?: 0
+                        val unitCost = (doc["unitCost"] as? Number)?.toDouble() ?: 0.0
+                        if (qtyOrdered <= 0 || unitCost <= 0.0) continue
+                        val version = (doc["version"] as? Number)?.toLong() ?: 1L
+
+                        val parentPo = dao.getPurchaseOrderByGlobalId(poGlobalId)
+                        val parentPoId = parentPo?.id ?: 0L
+
+                        val existing = dao.getPurchaseOrderLineByGlobalId(lineGlobalId)
+                        if (existing == null) {
+                            val newLine = com.example.data.PurchaseOrderLine(
+                                id = 0,
+                                lineGlobalId = lineGlobalId,
+                                poId = parentPoId,
+                                poGlobalId = poGlobalId,
+                                clientTransactionId = clientTxId,
+                                branchId = docBranchId,
+                                inventoryItemId = (doc["inventoryItemId"] as? Number)?.toLong() ?: 0L,
+                                productNameSnapshot = doc["productNameSnapshot"] as? String ?: "",
+                                dosageSnapshot = doc["dosageSnapshot"] as? String ?: "",
+                                quantityOrdered = qtyOrdered,
+                                quantityReceived = (doc["quantityReceived"] as? Number)?.toInt() ?: 0,
+                                unitCost = unitCost,
+                                totalCost = (doc["totalCost"] as? Number)?.toDouble() ?: (qtyOrdered * unitCost),
+                                status = doc["status"] as? String ?: com.example.data.PurchaseOrderLine.STATUS_PENDING,
+                                createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime,
+                                updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                                originatingUserUid = originatingUserUid,
+                                version = version
+                            )
+                            dao.insertPurchaseOrderLine(newLine)
+                        } else if (version > existing.version) {
+                            dao.updatePurchaseOrderLine(
+                                existing.copy(
+                                    poId = if (existing.poId == 0L) parentPoId else existing.poId,
+                                    quantityReceived = (doc["quantityReceived"] as? Number)?.toInt() ?: existing.quantityReceived,
+                                    status = doc["status"] as? String ?: existing.status,
+                                    updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                                    version = version
+                                )
+                            )
+                        }
+                    }
+
+                    // Phase 27.16: Ingest branch_purchase_receipts
+                    val remoteReceiptDocs = repository.getRemoteDocumentsWhereEquals("branch_purchase_receipts", "branchId", branchId).getOrDefault(emptyList())
+                    for (doc in remoteReceiptDocs) {
+                        val docBranchId = doc["branchId"] as? String
+                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        val receiptGlobalId = doc["receiptGlobalId"] as? String ?: continue
+                        val clientTxId = doc["clientTransactionId"] as? String ?: continue
+                        val originatingUserUid = doc["originatingUserUid"] as? String ?: continue
+                        val batchNumber = doc["batchNumber"] as? String ?: continue
+                        val expiryDate = (doc["expiryDate"] as? Number)?.toLong() ?: continue
+                        val qtyReceived = (doc["quantityReceived"] as? Number)?.toInt() ?: 0
+                        val unitCost = (doc["unitCost"] as? Number)?.toDouble() ?: 0.0
+                        if (batchNumber.isBlank() || expiryDate <= 0L || qtyReceived <= 0 || unitCost <= 0.0) continue
+
+                        val existing = dao.getPurchaseReceiptByGlobalId(receiptGlobalId)
+                        if (existing == null) {
+                            val newReceipt = com.example.data.PurchaseReceiptRecord(
+                                id = 0,
+                                receiptGlobalId = receiptGlobalId,
+                                clientTransactionId = clientTxId,
+                                poId = (doc["poId"] as? Number)?.toLong() ?: 0L,
+                                poLineId = (doc["poLineId"] as? Number)?.toLong() ?: 0L,
+                                branchId = docBranchId,
+                                inventoryItemId = (doc["inventoryItemId"] as? Number)?.toLong() ?: 0L,
+                                inventoryBatchId = (doc["inventoryBatchId"] as? Number)?.toLong() ?: 0L,
+                                inventoryBatchGlobalId = doc["inventoryBatchGlobalId"] as? String ?: "",
+                                batchNumber = batchNumber,
+                                expiryDate = expiryDate,
+                                quantityReceived = qtyReceived,
+                                unitCost = unitCost,
+                                totalCost = (doc["totalCost"] as? Number)?.toDouble() ?: (qtyReceived * unitCost),
+                                supplierInvoiceNumber = doc["supplierInvoiceNumber"] as? String ?: "",
+                                receivedAt = (doc["receivedAt"] as? Number)?.toLong() ?: syncTime,
+                                originatingUserUid = originatingUserUid,
+                                version = (doc["version"] as? Number)?.toLong() ?: 1L
+                            )
+                            dao.insertPurchaseReceiptRecord(newReceipt)
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
             }
             
             Result.success()
         } catch (e: Exception) {
-            Log.e("CloudSyncWorker", "Error executing CloudSyncWorker", e)
+            e.printStackTrace()
             Result.retry()
-        }
-    }
-
-    private suspend fun reconcileRescueProjections(
-        dao: com.example.data.PharmacyDao,
-        repository: PharmacyRepository,
-        currentUserUid: String?
-    ) {
-        try {
-            if (currentUserUid != null) {
-                val blockedRescueProjections = dao.getBlockedRescueHandoffInventoryOutboxes()
-                for (record in blockedRescueProjections) {
-                    try {
-                        val payload = JSONObject(record.payloadJson)
-                        val transferId = payload.optString("rescueHandoffTransferId")
-                        val listingId = payload.optString("rescueHandoffListingId")
-                        val sourceBatchGlobalId = payload.optString("rescueHandoffSourceBatchGlobalId")
-                        if (transferId.isBlank() || listingId.isBlank() || sourceBatchGlobalId.isBlank()) continue
-
-                        val remoteEvent = repository.getRemoteDocument("rescue_transfer_events", transferId).getOrNull() ?: continue
-                        val remoteTransferId = (remoteEvent["transferId"] as? String).orEmpty()
-                        val remoteListingId = (remoteEvent["listingId"] as? String).orEmpty()
-                        val remoteBatchId = (remoteEvent["sourceBatchGlobalId"] as? String).orEmpty()
-                        val remoteSourceBranchId = (remoteEvent["sourceBranchId"] as? String).orEmpty()
-                        val remoteDestinationBranchId = (remoteEvent["destinationBranchId"] as? String).orEmpty()
-                        val remoteClaimantUid = (remoteEvent["claimantUid"] as? String).orEmpty()
-                        val remoteQuantity = (remoteEvent["quantity"] as? Number)?.toInt() ?: -1
-
-                        val remoteListing = repository.getRemoteDocument("expiry_rescue_listings", listingId).getOrNull()
-                        val remoteListingStatus = (remoteListing?.get("status") as? String).orEmpty()
-                        val remoteListingQuantity = (remoteListing?.get("quantity") as? Number)?.toInt() ?: -1
-                        val remoteListingSourceBranchId = (remoteListing?.get("handoffSourceBranchId") as? String).orEmpty()
-                        val remoteListingDestinationBranchId = (remoteListing?.get("handoffDestinationBranchId") as? String).orEmpty()
-                        val remoteListingTransferId = (remoteListing?.get("handoffTransferId") as? String).orEmpty()
-
-                        if (
-                            remoteTransferId == transferId &&
-                            remoteListingId == listingId &&
-                            remoteBatchId == sourceBatchGlobalId &&
-                            remoteSourceBranchId == record.branchId &&
-                            remoteDestinationBranchId.isNotBlank() &&
-                            remoteClaimantUid.isNotBlank() &&
-                            remoteQuantity > 0 &&
-                            remoteListingStatus.equals("In custody", ignoreCase = true) &&
-                            remoteListingTransferId == transferId &&
-                            remoteListingSourceBranchId == remoteSourceBranchId &&
-                            remoteListingDestinationBranchId == remoteDestinationBranchId &&
-                            remoteListingQuantity == remoteQuantity
-                        ) {
-                            dao.updateOutboxRecord(
-                                record.copy(
-                                    status = "SYNCED",
-                                    lastAttemptAt = System.currentTimeMillis(),
-                                    errorMessage = null
-                                )
-                            )
-                        }
-                    } catch (e: Exception) {
-                        Log.w("CloudSyncWorker", "Rescue handoff projection reconciliation skipped for outbox ${record.id}", e)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.w("CloudSyncWorker", "Rescue projection reconciliation failed", e)
-        }
-    }
-
-    private suspend fun reconcileRescueCustody(
-        dao: com.example.data.PharmacyDao,
-        repository: PharmacyRepository,
-        branchId: String?
-    ) {
-        try {
-            if (!branchId.isNullOrBlank()) {
-                val localCustody = dao.getRescueCustodyForBranchDirect(branchId)
-                for (custody in localCustody) {
-                    if (custody.firestoreListingId.isBlank()) continue
-                    try {
-                        val remoteListing = repository.getRemoteDocument("expiry_rescue_listings", custody.firestoreListingId).getOrNull() ?: continue
-                        val remoteClaimant = (remoteListing["claimantUid"] as? String).orEmpty()
-                        val remoteBranch = (remoteListing["claimantBranchId"] as? String).orEmpty()
-                        val remoteQty = (remoteListing["quantity"] as? Number)?.toInt() ?: continue
-                        val remoteStatus = (remoteListing["status"] as? String).orEmpty()
-                        if (remoteClaimant != custody.claimantUid || remoteBranch != custody.recipientBranchId) continue
-                        if (remoteQty < 0 || remoteQty > custody.quantityReceived) continue
-
-                        val expectedStatus = when {
-                            remoteStatus.equals("Sold", ignoreCase = true) && remoteQty == 0 -> "SOLD"
-                            remoteStatus.equals("In custody", ignoreCase = true) &&
-                                custody.status != "SOLD" &&
-                                remoteQty <= custody.quantityRemaining -> "IN_CUSTODY"
-                            else -> null
-                        }
-                        if (expectedStatus != null && (custody.quantityRemaining != remoteQty || custody.status != expectedStatus)) {
-                            dao.updateRescueCustody(
-                                custody.copy(
-                                    quantityRemaining = remoteQty,
-                                    status = expectedStatus,
-                                    updatedAt = System.currentTimeMillis()
-                                )
-                            )
-                        }
-                    } catch (e: Exception) {
-                        Log.w("CloudSyncWorker", "Rescue custody reconciliation skipped for listing ${custody.firestoreListingId}", e)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.w("CloudSyncWorker", "Rescue custody reconciliation failed", e)
         }
     }
 }
