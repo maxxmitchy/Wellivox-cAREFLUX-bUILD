@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -165,6 +168,8 @@ fun DispenseScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedItemForAdd by remember { mutableStateOf<InventoryItem?>(null) }
+    val searchFocusRequester = remember { FocusRequester() }
+    val searchBringIntoViewRequester = remember { BringIntoViewRequester() }
 
     var showCustomerPickerDialog by remember { mutableStateOf(false) }
     var showClearCartConfirmDialog by remember { mutableStateOf(false) }
@@ -337,6 +342,8 @@ fun DispenseScreen(
             DispenseSearchSection(
                 query = searchQuery,
                 onQueryChange = { searchQuery = it },
+                focusRequester = searchFocusRequester,
+                bringIntoViewRequester = searchBringIntoViewRequester,
                 inventory = effectiveInventory,
                 onSelectItem = { item ->
                     selectedItemForAdd = item
@@ -351,6 +358,10 @@ fun DispenseScreen(
                 DispenseEmptyState(
                     onSearchMedicinesClick = {
                         searchQuery = ""
+                        scope.launch {
+                            searchBringIntoViewRequester.bringIntoView()
+                            searchFocusRequester.requestFocus()
+                        }
                     },
                     onBrowseStockClick = onNavigateToStock,
                     isInventoryEmpty = effectiveInventory.isEmpty()
@@ -840,6 +851,8 @@ private fun DispenseHeader(
 private fun DispenseSearchSection(
     query: String,
     onQueryChange: (String) -> Unit,
+    focusRequester: FocusRequester? = null,
+    bringIntoViewRequester: BringIntoViewRequester? = null,
     inventory: List<InventoryItem>,
     onSelectItem: (InventoryItem) -> Unit,
     modifier: Modifier = Modifier
@@ -864,6 +877,14 @@ private fun DispenseSearchSection(
             query = query,
             onQueryChange = onQueryChange,
             placeholder = "Search medicines (name, brand, dosage)...",
+            focusRequester = focusRequester,
+            modifier = Modifier.then(
+                if (bringIntoViewRequester != null) {
+                    Modifier.bringIntoViewRequester(bringIntoViewRequester)
+                } else {
+                    Modifier
+                }
+            ),
             testTag = "pos_product_search"
         )
 
