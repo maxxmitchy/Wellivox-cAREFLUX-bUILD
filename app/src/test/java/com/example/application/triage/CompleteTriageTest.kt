@@ -21,7 +21,7 @@ class CompleteTriageTest {
             encounter: TriageEncounter,
             conditionName: String,
             checkedSymptoms: String,
-            recommendedMed: String,
+            recommendationSummary: String,
             followUpDays: Int
         ): TriagePersistenceResult = TriagePersistenceResult(true, "queued")
     }
@@ -127,7 +127,7 @@ class CompleteTriageTest {
                 encounter: TriageEncounter,
                 conditionName: String,
                 checkedSymptoms: String,
-                recommendedMed: String,
+                recommendationSummary: String,
                 followUpDays: Int
             ): TriagePersistenceResult {
                 persistedEncounterId = encounter.encounterId
@@ -159,4 +159,51 @@ class CompleteTriageTest {
         assertEquals("enc-workflow-01", completion.encounter.encounterId)
         assertTrue(completion.persistenceResult.success)
     }
+    @Test
+    fun completeTriage_usesStableTransactionIdentityAcrossCompletionTime() = runBlocking {
+        val evaluation = DeterministicTriageEvaluator.evaluate(emptyList(), emptyMap())
+
+        val first = CompleteTriage(
+            encounterId = "enc-stable-01",
+            encounterStartedAt = 1000L,
+            existingCustomer = customer,
+            patientDisplayName = customer.name,
+            patientDisplayPhone = customer.phoneNumber,
+            condition = condition,
+            branchId = "BRANCH-01",
+            pharmacistUid = "STAFF-01",
+            disposition = TriageDisposition.REFERRAL,
+            carePlanText = "Refer",
+            followUpDays = 7,
+            pharmacistNotes = "",
+            evaluation = evaluation,
+            persistencePort = persistencePort(),
+            completedAt = 2000L
+        )
+
+        val retry = CompleteTriage(
+            encounterId = "enc-stable-01",
+            encounterStartedAt = 1000L,
+            existingCustomer = customer,
+            patientDisplayName = customer.name,
+            patientDisplayPhone = customer.phoneNumber,
+            condition = condition,
+            branchId = "BRANCH-01",
+            pharmacistUid = "STAFF-01",
+            disposition = TriageDisposition.REFERRAL,
+            carePlanText = "Refer",
+            followUpDays = 7,
+            pharmacistNotes = "",
+            evaluation = evaluation,
+            persistencePort = persistencePort(),
+            completedAt = 3000L
+        )
+
+        assertEquals(
+            first.encounter.clientTransactionId,
+            retry.encounter.clientTransactionId
+        )
+        assertEquals("triage_tx_enc-stable-01", first.encounter.clientTransactionId)
+    }
+
 }
