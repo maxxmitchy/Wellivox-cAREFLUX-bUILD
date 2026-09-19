@@ -570,4 +570,57 @@ class Phase27_6MutationAndAuthHardeningTest {
         val vm = PharmacyViewModel(ApplicationProvider.getApplicationContext())
         vm.syncEntityToFirestore("branch_inventory", "999", mapOf("testKey" to "testVal"))
     }
+
+    @Test
+    fun testAuthoritativeRescueHandoffOutboxRejectsIdentityDrift() = runBlocking {
+        val dao = db.pharmacyDao()
+        val base = SyncOutboxRecord(
+            branchId = "BRANCH_CLAIMANT",
+            entityType = "RESCUE_HANDOFF",
+            entityId = "LISTING_HANDOFF",
+            operationType = "RESCUE_HANDOFF_CONFIRM",
+            payloadJson = """{"listingId":"LISTING_HANDOFF","transferId":"TRANSFER_HANDOFF","claimantUid":"USER_CLAIMANT","claimantBranchId":"BRANCH_CLAIMANT","sourceBranchId":"BRANCH_SOURCE","sourceInventoryItemId":11,"sourceBatchGlobalId":"BATCH_HANDOFF","destinationBranchId":"BRANCH_CLAIMANT","destinationInventoryItemId":22,"quantity":3}""",
+            clientTransactionId = "TRANSFER_HANDOFF",
+            originatingUserUid = "USER_CLAIMANT"
+        )
+
+        assertTrue(dao.insertRescueAuthoritativeOutboxIfAbsent(base))
+        assertFalse(dao.insertRescueAuthoritativeOutboxIfAbsent(base))
+
+        val drifted = base.copy(
+            payloadJson = """{"listingId":"OTHER_LISTING","transferId":"TRANSFER_HANDOFF","claimantUid":"USER_CLAIMANT","claimantBranchId":"BRANCH_CLAIMANT","sourceBranchId":"BRANCH_SOURCE","sourceInventoryItemId":11,"sourceBatchGlobalId":"BATCH_HANDOFF","destinationBranchId":"BRANCH_CLAIMANT","destinationInventoryItemId":22,"quantity":3}"""
+        )
+        try {
+            dao.insertRescueAuthoritativeOutboxIfAbsent(drifted)
+            fail("Authoritative handoff outbox identity drift must be rejected")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message?.contains("listing identity") == true)
+        }
+    }
+
+    @Test
+    fun testAuthoritativeRescueSaleOutboxRejectsIdentityDrift() = runBlocking {
+        val dao = db.pharmacyDao()
+        val base = SyncOutboxRecord(
+            branchId = "BRANCH_CLAIMANT",
+            entityType = "RESCUE_SALE",
+            entityId = "LISTING_SALE",
+            operationType = "RESCUE_SALE_CONFIRM",
+            payloadJson = """{"listingId":"LISTING_SALE","saleTransactionId":"SALE_SALE","claimantUid":"USER_CLAIMANT","claimantBranchId":"BRANCH_CLAIMANT","quantity":2}""",
+            clientTransactionId = "SALE_SALE:RESCUE",
+            originatingUserUid = "USER_CLAIMANT"
+        )
+
+        assertTrue(dao.insertRescueAuthoritativeOutboxIfAbsent(base))
+        val drifted = base.copy(
+            payloadJson = """{"listingId":"LISTING_SALE","saleTransactionId":"OTHER_SALE","claimantUid":"USER_CLAIMANT","claimantBranchId":"BRANCH_CLAIMANT","quantity":2}"""
+        )
+        try {
+            dao.insertRescueAuthoritativeOutboxIfAbsent(drifted)
+            fail("Authoritative sale outbox identity drift must be rejected")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message?.contains("sale identity") == true)
+        }
+    }
+
 }
