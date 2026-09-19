@@ -40,6 +40,7 @@ import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import com.squareup.moshi.Types
 import java.text.SimpleDateFormat
 import java.util.*
+import kotlin.coroutines.resume
 
 data class CartItem(
     val inventoryItem: InventoryItem,
