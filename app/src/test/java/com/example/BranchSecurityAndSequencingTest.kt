@@ -677,4 +677,26 @@ class RecordingRemoteDataSource : RemoteDataSource {
         assertFalse(joinBlock.contains("ensureUserBranchAccess(localUser.id, cleanCode"))
     }
 
+
+    @Test
+    fun testPendingRemoteBranchAccessIsNotMirroredIntoLocalAuthorization() {
+        val viewModelFile = if (File("../main/java/com/example/ui/PharmacyViewModel.kt").exists()) {
+            File("../main/java/com/example/ui/PharmacyViewModel.kt")
+        } else {
+            File("app/src/main/java/com/example/ui/PharmacyViewModel.kt")
+        }
+        assertTrue(viewModelFile.exists())
+        val source = viewModelFile.readText()
+
+        assertTrue(source.contains("filter { it[\"isApproved\"] as? Boolean ?: false }"))
+        assertTrue(
+            "Remote branch reconciliation must only add approved memberships",
+            source.contains("for (item in list.filter { it[\"isApproved\"] as? Boolean ?: false })")
+        )
+        assertTrue(
+            "Continuous remote reconciliation must only add approved memberships",
+            source.contains("for (item in remoteList.filter { it[\"isApproved\"] as? Boolean ?: false })")
+        )
+    }
+
 }
