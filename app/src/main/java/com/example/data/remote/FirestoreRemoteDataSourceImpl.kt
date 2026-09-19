@@ -916,6 +916,7 @@ class FirestoreRemoteDataSourceImpl(
                             "stockQuantity" to destinationBatchStock - quantity.toLong(),
                             "status" to if (destinationBatchStock - quantity.toLong() == 0L) "DEPLETED" else "ACTIVE",
                             "version" to ((destinationBatchSnapshot.getLong("version") ?: 0L) + 1L),
+                            "entityType" to "INVENTORY_BATCH",
                             "updatedAt" to now,
                             "rescueSaleEventId" to saleTransactionId,
                             "rescueListingId" to listingId
