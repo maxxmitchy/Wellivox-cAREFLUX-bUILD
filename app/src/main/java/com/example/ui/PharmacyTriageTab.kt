@@ -122,7 +122,7 @@ fun PharmacyTriageTabContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("triage_main_container")
     ) {
         // Core Title Banner
@@ -168,16 +168,21 @@ fun PharmacyTriageTabContent(
         }
 
         // Primary vs Reference Library Mode Switcher
-        Row(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 10.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(SlateBackgroundLight)
-                .border(1.dp, SlateBorderLight, RoundedCornerShape(10.dp))
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .testTag("triage_mode_switcher"),
+            color = SlateBackgroundLight,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, SlateBorderLight)
         ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
             val isAssessment = activeMode == TriageMode.ASSESSMENT
             Surface(
                 color = if (isAssessment) TealPrimary else Color.Transparent,
@@ -185,7 +190,8 @@ fun PharmacyTriageTabContent(
                 modifier = Modifier
                     .weight(1f)
                     .clickable { activeMode = TriageMode.ASSESSMENT }
-                    .padding(vertical = 6.dp)
+                    .height(42.dp)
+                    .padding(horizontal = 8.dp)
                     .testTag("tab_patient_assessment")
             ) {
                 Row(
@@ -215,7 +221,8 @@ fun PharmacyTriageTabContent(
                 modifier = Modifier
                     .weight(1f)
                     .clickable { activeMode = TriageMode.LIBRARY }
-                    .padding(vertical = 6.dp)
+                    .height(42.dp)
+                    .padding(horizontal = 8.dp)
                     .testTag("tab_protocol_library")
             ) {
                 Row(
