@@ -933,12 +933,20 @@ private fun StructuredQuestionsStep(
         }
 
         Surface(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            color = Color.Transparent
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .testTag("triage_question_workspace"),
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(14.dp),
+            tonalElevation = 1.dp
         ) {
             Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Row(
@@ -978,7 +986,8 @@ private fun StructuredQuestionsStep(
                     Text(
                         text = question.question,
                         style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.testTag("active_question_text")
                     )
 
@@ -1218,10 +1227,23 @@ private fun PharmacistReviewStep(
     val answeredCount = answers.size
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("pharmacist_review_screen"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .testTag("pharmacist_review_screen"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(12.dp),
+            tonalElevation = 1.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
             Text("Review assessment", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(
                 "Confirm the clinical findings, resolve uncertainty, then record your professional disposition.",
@@ -1233,7 +1255,8 @@ private fun PharmacistReviewStep(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = if (evalResult.redFlagTriggered) WarningRedContainerSoft else TealSurface,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(12.dp),
+            tonalElevation = 1.dp,
             border = if (evalResult.redFlagTriggered) BorderStroke(1.dp, WarningRed.copy(alpha = 0.65f)) else null
         ) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1354,7 +1377,7 @@ private fun PharmacistReviewStep(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("disposition_${disposition.name.lowercase()}")
+                        .testTag("triage_disposition_" + disposition.name.lowercase())
                         .carefluxTappable { onSelectDisposition(disposition) },
                     color = when {
                         selected && critical -> WarningRedContainerSoft
