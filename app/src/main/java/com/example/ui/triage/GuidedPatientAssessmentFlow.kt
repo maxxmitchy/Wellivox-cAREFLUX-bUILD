@@ -211,7 +211,7 @@ fun GuidedPatientAssessmentFlow(
                     presentingComplaint = presentingComplaint,
                     protocol = selectedProtocol ?: conditions.first(),
                     questions = parsedQuestions,
-                    answers = answers,
+                    answers = session.answers,
                     evalResult = evalResult,
                     selectedDisposition = session.disposition,
                     onSelectDisposition = { session = session.selectDisposition(it) },
