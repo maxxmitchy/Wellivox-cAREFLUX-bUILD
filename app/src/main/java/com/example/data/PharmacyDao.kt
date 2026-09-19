@@ -1950,9 +1950,11 @@ interface PharmacyDao {
           AND entityType = 'SALE'
           AND operationType = 'SALE_SYNC'
           AND clientTransactionId = :saleTransactionId
-          AND payloadJson LIKE '%' || :listingId || '%'
-          AND payloadJson LIKE '%' || :claimantUid || '%'
-          AND payloadJson LIKE '%' || :claimantBranchId || '%'
+          AND payloadJson LIKE '%"rescueSale":true%'
+          AND payloadJson LIKE '%"rescueSaleEventId":"' || :saleTransactionId || '"%'
+          AND payloadJson LIKE '%"rescueListingId":"' || :listingId || '"%'
+          AND payloadJson LIKE '%"claimantUid":"' || :claimantUid || '"%'
+          AND payloadJson LIKE '%"claimantBranchId":"' || :claimantBranchId || '"%'
     """)
     suspend fun acknowledgeRescueSaleCanonicalOutbox(
         saleTransactionId: String,
