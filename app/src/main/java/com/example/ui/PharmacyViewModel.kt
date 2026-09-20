@@ -6388,6 +6388,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         saveCommunicationDrafts(currentList)
         _activeCommunicationDraft.value = updatedDraft
         _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.APPROVE
+        updateEngagementForCommunication(draft.id, "AWAITING_APPROVAL")
         onResult(true, "Draft submitted for clinical approval.")
     }
 
@@ -6477,6 +6478,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     saveCommunicationDrafts(currentList)
                     _activeCommunicationDraft.value = updatedDraft
                     _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.SEND
+                    updateEngagementForCommunication(draft.id, "APPROVED")
                     logAuditTrail(
                         "COMMUNICATION_APPROVAL",
                         "Draft approved by $approverName for patient '${draft.customerName}' (Ref: ${approvalResult.approvalId})"
