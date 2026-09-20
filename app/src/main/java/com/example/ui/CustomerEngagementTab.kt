@@ -33,6 +33,7 @@ import com.example.data.*
 import com.example.data.communication.CommunicationDraftItem
 import com.example.data.communication.CommunicationStatus
 import com.example.ui.theme.*
+import com.example.ui.components.surfaces.CarefluxCard
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -152,56 +153,37 @@ fun CustomerEngagementTab(
     ) {
         // --- 1. WORKSPACE HEADER ---
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "OPPORTUNITY HUB",
-                        style = CarefluxTheme.typography.taskStatus,
-                        fontWeight = FontWeight.Bold,
-                        color = CarefluxTheme.colors.primary
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.Hub,
-                            contentDescription = "Opportunity Hub",
-                            tint = TealPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Engagement & Opportunities",
-                            style = CarefluxTheme.typography.screenTitle,
-                            fontWeight = FontWeight.Bold,
-                            color = CarefluxTheme.colors.onSurface
-                        )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("CUSTOMER ENGAGEMENT", style = CarefluxTheme.typography.taskStatus, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                        Text("Engagement & Opportunities", style = CarefluxTheme.typography.screenTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                        Text("Prioritize real customer and pharmacy actions from current Careflux data.", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(
-                        text = "What actionable customer or inventory opportunities require attention?",
-                        style = CarefluxTheme.typography.bodySecondary,
-                        color = CarefluxTheme.colors.onSurfaceVariant
-                    )
+                    if (onNavigateToWorkspace != null) {
+                        IconButton(onClick = onNavigateToWorkspace, modifier = Modifier.size(CarefluxTheme.spacing.minTouchTarget)) {
+                            Icon(Icons.Filled.Message, contentDescription = "Open communication workspace", tint = CarefluxTheme.colors.primary)
+                        }
+                    }
                 }
-
-                // Clinical Governance & Human-in-the-Loop badge
-                Box(
-                    modifier = Modifier
-                        .background(TealPrimary.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
-                        .border(1.dp, TealPrimary.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Filled.VerifiedUser, null, modifier = Modifier.size(12.dp), tint = TealPrimary)
-                        Text(
-                            text = "CLINICAL REVIEW",
-                            color = TealTertiary,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CarefluxCard(modifier = Modifier.weight(1f), testTag = "engagement_stat_action") {
+                        Column {
+                            Text("${opportunities.count { it.category == OpportunityCategory.PATIENT }}", style = CarefluxTheme.typography.kpiNumber, fontWeight = FontWeight.Bold)
+                            Text("PATIENT ACTIONS", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    CarefluxCard(modifier = Modifier.weight(1f), testTag = "engagement_stat_staged") {
+                        Column {
+                            Text("${stagedDrafts.size}", style = CarefluxTheme.typography.kpiNumber, fontWeight = FontWeight.Bold)
+                            Text("STAGED", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    CarefluxCard(modifier = Modifier.weight(1f), testTag = "engagement_stat_history") {
+                        Column {
+                            Text("${smsLogs.size}", style = CarefluxTheme.typography.kpiNumber, fontWeight = FontWeight.Bold)
+                            Text("CONTACTS", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -258,8 +240,8 @@ fun CustomerEngagementTab(
                             onClick = { categoryFilter = null },
                             label = { Text("All (${opportunities.size})", fontSize = 10.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = TealPrimary.copy(alpha = 0.2f),
-                                selectedLabelColor = TealTertiary
+                                selectedContainerColor = CarefluxTheme.colors.primary.copy(alpha = 0.2f),
+                                selectedLabelColor = CarefluxTheme.colors.onSurface
                             ),
                             modifier = Modifier.height(30.dp)
                         )
@@ -270,8 +252,8 @@ fun CustomerEngagementTab(
                             onClick = { categoryFilter = OpportunityCategory.PATIENT },
                             label = { Text("Patient ($patientCount)", fontSize = 10.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = TealPrimary.copy(alpha = 0.2f),
-                                selectedLabelColor = TealTertiary
+                                selectedContainerColor = CarefluxTheme.colors.primary.copy(alpha = 0.2f),
+                                selectedLabelColor = CarefluxTheme.colors.onSurface
                             ),
                             modifier = Modifier.height(30.dp)
                         )
@@ -282,8 +264,8 @@ fun CustomerEngagementTab(
                             onClick = { categoryFilter = OpportunityCategory.INVENTORY },
                             label = { Text("Inventory ($inventoryCount)", fontSize = 10.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = TealPrimary.copy(alpha = 0.2f),
-                                selectedLabelColor = TealTertiary
+                                selectedContainerColor = CarefluxTheme.colors.primary.copy(alpha = 0.2f),
+                                selectedLabelColor = CarefluxTheme.colors.onSurface
                             ),
                             modifier = Modifier.height(30.dp)
                         )
@@ -294,25 +276,25 @@ fun CustomerEngagementTab(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search by medication, reason, or condition...", fontSize = 11.sp, color = SlateTextMedium) },
-                        leadingIcon = { Icon(Icons.Filled.Search, null, modifier = Modifier.size(16.dp), tint = SlateTextMedium) },
+                        placeholder = { Text("Search by medication, reason, or condition...", fontSize = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant) },
+                        leadingIcon = { Icon(Icons.Filled.Search, null, modifier = Modifier.size(16.dp), tint = CarefluxTheme.colors.onSurfaceVariant) },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(20.dp)) {
-                                    Icon(Icons.Filled.Clear, null, modifier = Modifier.size(14.dp), tint = SlateTextMedium)
+                                    Icon(Icons.Filled.Clear, null, modifier = Modifier.size(14.dp), tint = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                             }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp),
-                        textStyle = TextStyle(fontSize = 11.sp, color = TealTertiary),
+                        textStyle = TextStyle(fontSize = 11.sp, color = CarefluxTheme.colors.onSurface),
                         shape = RoundedCornerShape(8.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedContainerColor = TealSurface,
-                            focusedContainerColor = TealSurface,
-                            unfocusedBorderColor = SlateBorderLight,
-                            focusedBorderColor = TealPrimary
+                            unfocusedContainerColor = CarefluxTheme.colors.surface,
+                            focusedContainerColor = CarefluxTheme.colors.surface,
+                            unfocusedBorderColor = CarefluxTheme.colors.outlineVariant,
+                            focusedBorderColor = CarefluxTheme.colors.primary
                         )
                     )
                 }
@@ -323,8 +305,8 @@ fun CustomerEngagementTab(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(TealSurface, RoundedCornerShape(12.dp))
-                            .border(1.dp, SlateBorderLight, RoundedCornerShape(12.dp))
+                            .background(CarefluxTheme.colors.surface, RoundedCornerShape(12.dp))
+                            .border(1.dp, CarefluxTheme.colors.outlineVariant, RoundedCornerShape(12.dp))
                             .padding(horizontal = 24.dp, vertical = 24.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -336,12 +318,12 @@ fun CustomerEngagementTab(
                                 imageVector = Icons.Filled.CheckCircle,
                                 contentDescription = null,
                                 modifier = Modifier.size(40.dp),
-                                tint = OKGreen
+                                tint = CarefluxTheme.colors.primary
                             )
                             Text(
                                 text = "No engagement opportunities right now",
                                 fontWeight = FontWeight.Bold,
-                                color = TealTertiary,
+                                color = CarefluxTheme.colors.onSurface,
                                 fontSize = 13.sp
                             )
                             Text(
@@ -350,7 +332,7 @@ fun CustomerEngagementTab(
                                 } else {
                                     "All patient refill schedules, inventory expiry dates, and stock thresholds are currently in good order."
                                 },
-                                color = SlateTextMedium,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
                                 fontSize = 11.sp,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.width(280.dp)
@@ -376,8 +358,8 @@ fun CustomerEngagementTab(
             item {
                 Card(
                     shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = TealSurface),
-                    border = BorderStroke(1.dp, SlateBorderLight),
+                    colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -392,12 +374,12 @@ fun CustomerEngagementTab(
                                 text = "Staged Patient Communications",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = TealTertiary
+                                color = CarefluxTheme.colors.onSurface
                             )
                             Text(
                                 text = "Drafts staged from opportunities must be clinically verified and approved in the Communication Workspace.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = SlateTextMedium,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
                                 fontSize = 10.sp
                             )
                         }
@@ -405,7 +387,7 @@ fun CustomerEngagementTab(
                         if (onNavigateToWorkspace != null) {
                             Button(
                                 onClick = onNavigateToWorkspace,
-                                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                                colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
                                 shape = RoundedCornerShape(6.dp),
                                 modifier = Modifier.height(32.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
@@ -425,8 +407,8 @@ fun CustomerEngagementTab(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(TealSurface, RoundedCornerShape(12.dp))
-                            .border(1.dp, SlateBorderLight, RoundedCornerShape(12.dp))
+                            .background(CarefluxTheme.colors.surface, RoundedCornerShape(12.dp))
+                            .border(1.dp, CarefluxTheme.colors.outlineVariant, RoundedCornerShape(12.dp))
                             .padding(32.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -434,11 +416,11 @@ fun CustomerEngagementTab(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.Inbox, null, modifier = Modifier.size(36.dp), tint = SlateTextMedium)
-                            Text("No communications currently staged", fontWeight = FontWeight.Bold, color = TealTertiary, fontSize = 13.sp)
+                            Icon(Icons.Filled.Inbox, null, modifier = Modifier.size(36.dp), tint = CarefluxTheme.colors.onSurfaceVariant)
+                            Text("No communications currently staged", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface, fontSize = 13.sp)
                             Text(
                                 text = "Select an opportunity from 'Needs Action' and click 'Stage for Review' to prepare messages for pharmacist sign-off.",
-                                color = SlateTextMedium,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
                                 fontSize = 11.sp,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.width(280.dp)
@@ -463,7 +445,7 @@ fun CustomerEngagementTab(
             // Operational Metrics Strip (Strictly factual from real data)
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Operational Communication Metrics", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                    Text("Operational Communication Metrics", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -479,28 +461,28 @@ fun CustomerEngagementTab(
                             label = "Total Staged",
                             value = "${stagedDrafts.size}",
                             icon = Icons.Filled.EditNote,
-                            tint = TealPrimary,
+                            tint = CarefluxTheme.colors.primary,
                             modifier = Modifier.weight(1f)
                         )
                         OperationalMetricCard(
                             label = "Dispatched",
                             value = "$totalSent",
                             icon = Icons.Filled.Send,
-                            tint = TealTertiary,
+                            tint = CarefluxTheme.colors.onSurface,
                             modifier = Modifier.weight(1f)
                         )
                         OperationalMetricCard(
                             label = "Delivered",
                             value = "$deliveredCount",
                             icon = Icons.Filled.CheckCircle,
-                            tint = OKGreen,
+                            tint = CarefluxTheme.colors.primary,
                             modifier = Modifier.weight(1f)
                         )
                         OperationalMetricCard(
                             label = "Failed",
                             value = "$failedCount",
                             icon = Icons.Filled.ErrorOutline,
-                            tint = if (failedCount > 0) WarningRed else SlateTextMedium,
+                            tint = if (failedCount > 0) WarningRed else CarefluxTheme.colors.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -513,7 +495,7 @@ fun CustomerEngagementTab(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight),
-                    border = BorderStroke(1.dp, SlateBorderLight)
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
                 ) {
                     Row(
                         modifier = Modifier
@@ -522,18 +504,18 @@ fun CustomerEngagementTab(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Filled.Info, null, tint = TealPrimary, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Info, null, tint = CarefluxTheme.colors.primary, modifier = Modifier.size(16.dp))
                         Column {
                             Text(
                                 text = "Sales attribution not yet available",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = TealTertiary
+                                color = CarefluxTheme.colors.onSurface
                             )
                             Text(
                                 text = "Careflux logs operational delivery status strictly. Transaction revenue is recorded authoritatively at the pharmacy counter upon physical dispensing.",
                                 fontSize = 9.sp,
-                                color = SlateTextMedium,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
                                 lineHeight = 13.sp
                             )
                         }
@@ -548,7 +530,7 @@ fun CustomerEngagementTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Gateway Broadcast History", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                    Text("Gateway Broadcast History", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
                     if (smsLogs.isNotEmpty()) {
                         TextButton(
                             onClick = { viewModel.clearAllSmsLogs() },
@@ -570,8 +552,8 @@ fun CustomerEngagementTab(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(TealSurface, RoundedCornerShape(12.dp))
-                            .border(1.dp, SlateBorderLight, RoundedCornerShape(12.dp))
+                            .background(CarefluxTheme.colors.surface, RoundedCornerShape(12.dp))
+                            .border(1.dp, CarefluxTheme.colors.outlineVariant, RoundedCornerShape(12.dp))
                             .padding(32.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -579,11 +561,11 @@ fun CustomerEngagementTab(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.History, null, modifier = Modifier.size(36.dp), tint = SlateTextMedium)
-                            Text("No communication history recorded yet", fontWeight = FontWeight.Bold, color = TealTertiary, fontSize = 13.sp)
+                            Icon(Icons.Filled.History, null, modifier = Modifier.size(36.dp), tint = CarefluxTheme.colors.onSurfaceVariant)
+                            Text("No communication history recorded yet", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface, fontSize = 13.sp)
                             Text(
                                 text = "Approved messages sent via the Communication Workspace will appear here with carrier delivery receipts.",
-                                color = SlateTextMedium,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
                                 fontSize = 11.sp,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.width(280.dp)
@@ -631,11 +613,11 @@ fun CustomerEngagementTab(
         ) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = TealSurface,
+                color = CarefluxTheme.colors.surface,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 12.dp),
-                border = BorderStroke(1.dp, SlateBorderLight)
+                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
             ) {
                 Column(
                     modifier = Modifier
@@ -654,7 +636,7 @@ fun CustomerEngagementTab(
                                 Box(
                                     modifier = Modifier
                                         .background(
-                                            if (opp.category == OpportunityCategory.PATIENT) TealPrimary.copy(alpha = 0.15f) else SlateBackgroundLight,
+                                            if (opp.category == OpportunityCategory.PATIENT) CarefluxTheme.colors.primary.copy(alpha = 0.15f) else SlateBackgroundLight,
                                             RoundedCornerShape(4.dp)
                                         )
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -663,14 +645,14 @@ fun CustomerEngagementTab(
                                         text = opp.category.displayName.uppercase(Locale.ROOT),
                                         fontSize = 8.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (opp.category == OpportunityCategory.PATIENT) TealPrimary else SlateTextMedium
+                                        color = if (opp.category == OpportunityCategory.PATIENT) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                                     )
                                 }
                                 Text(
                                     text = opp.type.displayName,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = TealTertiary
+                                    color = CarefluxTheme.colors.onSurface
                                 )
                             }
                             Text(
@@ -681,11 +663,11 @@ fun CustomerEngagementTab(
                         }
 
                         IconButton(onClick = { selectedOpportunity = null }, modifier = Modifier.size(24.dp)) {
-                            Icon(Icons.Filled.Close, "Dismiss", tint = SlateTextMedium, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Close, "Dismiss", tint = CarefluxTheme.colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         }
                     }
 
-                    HorizontalDivider(color = SlateBorderLight)
+                    HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
 
                     // Context Card: Affected Medication & Operational Impact
                     Card(
@@ -699,26 +681,26 @@ fun CustomerEngagementTab(
                                     text = "${opp.affectedItem.name} ${opp.affectedItem.dosage}",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = TealTertiary
+                                    color = CarefluxTheme.colors.onSurface
                                 )
                                 Text(
                                     text = "${opp.affectedItem.stockQuantity} in stock",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (opp.affectedItem.isLowStock) WarningRed else OKGreen
+                                    color = if (opp.affectedItem.isLowStock) WarningRed else CarefluxTheme.colors.primary
                                 )
                             }
                             Text(
                                 text = opp.triggerReason,
                                 fontSize = 10.sp,
-                                color = SlateTextMedium
+                                color = CarefluxTheme.colors.onSurfaceVariant
                             )
                         }
                     }
 
                     // Channel Selector: Only real supported communication channels
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("COMMUNICATION CHANNEL", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                        Text("COMMUNICATION CHANNEL", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -732,14 +714,14 @@ fun CustomerEngagementTab(
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(
                                             when {
-                                                isSelected -> TealPrimary.copy(alpha = 0.12f)
+                                                isSelected -> CarefluxTheme.colors.primary.copy(alpha = 0.12f)
                                                 !isChannelSupported -> SlateBackgroundLight.copy(alpha = 0.5f)
                                                 else -> SlateBackgroundLight
                                             }
                                         )
                                         .border(
                                             width = 1.dp,
-                                            color = if (isSelected) TealPrimary else SlateBorderLight,
+                                            color = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant,
                                             shape = RoundedCornerShape(8.dp)
                                         )
                                         .clickable(enabled = isChannelSupported) { selectedChannel = channel }
@@ -750,14 +732,14 @@ fun CustomerEngagementTab(
                                         Icon(
                                             imageVector = if (channel == "SMS") Icons.Filled.Sms else Icons.Filled.ChatBubble,
                                             contentDescription = null,
-                                            tint = if (isSelected) TealPrimary else SlateTextMedium,
+                                            tint = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant,
                                             modifier = Modifier.size(12.dp)
                                         )
                                         Text(
                                             text = if (isChannelSupported) channel else "$channel (Unavailable)",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isSelected) TealPrimary else SlateTextMedium
+                                            color = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -772,22 +754,22 @@ fun CustomerEngagementTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("MESSAGE TEMPLATE", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
-                            Text("Dynamic tag: [Name]", fontSize = 8.sp, color = TealPrimary, fontWeight = FontWeight.SemiBold)
+                            Text("MESSAGE TEMPLATE", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
+                            Text("Dynamic tag: [Name]", fontSize = 8.sp, color = CarefluxTheme.colors.primary, fontWeight = FontWeight.SemiBold)
                         }
                         OutlinedTextField(
                             value = templateText,
                             onValueChange = { templateText = it },
                             modifier = Modifier.fillMaxWidth(),
-                            textStyle = TextStyle(fontSize = 11.sp, color = TealTertiary),
+                            textStyle = TextStyle(fontSize = 11.sp, color = CarefluxTheme.colors.onSurface),
                             minLines = 2,
                             maxLines = 4,
                             shape = RoundedCornerShape(8.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 unfocusedContainerColor = SlateBackgroundLight,
                                 focusedContainerColor = SlateBackgroundLight,
-                                unfocusedBorderColor = SlateBorderLight,
-                                focusedBorderColor = TealPrimary
+                                unfocusedBorderColor = CarefluxTheme.colors.outlineVariant,
+                                focusedBorderColor = CarefluxTheme.colors.primary
                             )
                         )
                     }
@@ -804,8 +786,8 @@ fun CustomerEngagementTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("PATIENT AUDIENCE & CONSENT", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
-                            Text("$selectedTargetCount of ${opp.affectedCustomers.size} selected", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                            Text("PATIENT AUDIENCE & CONSENT", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
+                            Text("$selectedTargetCount of ${opp.affectedCustomers.size} selected", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
                         }
 
                         Card(
@@ -814,7 +796,7 @@ fun CustomerEngagementTab(
                                 .heightIn(max = 130.dp),
                             colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight),
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, SlateBorderLight)
+                            border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
                         ) {
                             if (opp.affectedCustomers.isEmpty()) {
                                 Box(
@@ -823,7 +805,7 @@ fun CustomerEngagementTab(
                                         .padding(16.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("No specific patient profiles linked. This is an operational inventory action.", fontSize = 10.sp, color = SlateTextMedium)
+                                    Text("No specific patient profiles linked. This is an operational inventory action.", fontSize = 10.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                             } else {
                                 LazyColumn(modifier = Modifier.padding(4.dp)) {
@@ -864,12 +846,12 @@ fun CustomerEngagementTab(
                                                         text = customer.name,
                                                         fontSize = 10.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = TealTertiary
+                                                        color = CarefluxTheme.colors.onSurface
                                                     )
                                                     Text(
                                                         text = customer.phoneNumber,
                                                         fontSize = 8.sp,
-                                                        color = SlateTextMedium
+                                                        color = CarefluxTheme.colors.onSurfaceVariant
                                                     )
                                                 }
                                             }
@@ -920,13 +902,13 @@ fun CustomerEngagementTab(
                                     text = opp.estimatedValueLabel ?: "ESTIMATED VALUE",
                                     fontSize = 7.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = SlateTextMedium
+                                    color = CarefluxTheme.colors.onSurfaceVariant
                                 )
                                 Text(
                                     text = formatPrice(opp.estimatedValue),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = TealPrimary
+                                    color = CarefluxTheme.colors.primary
                                 )
                             }
                         }
@@ -963,7 +945,7 @@ fun CustomerEngagementTab(
                                 selectedOpportunity = null
                                 showStagingSuccessDialog = true
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                            colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
                             shape = RoundedCornerShape(8.dp),
                             enabled = eligibleTargetCount > 0,
                             modifier = Modifier.height(36.dp)
@@ -991,9 +973,9 @@ fun CustomerEngagementTab(
         Dialog(onDismissRequest = { showStagingSuccessDialog = false }) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = TealSurface,
+                color = CarefluxTheme.colors.surface,
                 modifier = Modifier.padding(16.dp),
-                border = BorderStroke(1.dp, OKGreen)
+                border = BorderStroke(1.dp, CarefluxTheme.colors.primary)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -1006,15 +988,15 @@ fun CustomerEngagementTab(
                             .background(OKGreenContainer, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Filled.Check, "Success", tint = OKGreen, modifier = Modifier.size(24.dp))
+                        Icon(Icons.Filled.Check, "Success", tint = CarefluxTheme.colors.primary, modifier = Modifier.size(24.dp))
                     }
 
-                    Text("Staged for Pharmacist Review", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TealTertiary)
+                    Text("Staged for Pharmacist Review", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = CarefluxTheme.colors.onSurface)
 
                     Text(
                         text = "Staged $lastStagedCount message(s) for '$lastStagedTitle' as Drafts in the Communication Workspace. In accordance with clinical governance, patient communications require licensed pharmacist review and approval prior to transmission.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = SlateTextMedium,
+                        color = CarefluxTheme.colors.onSurfaceVariant,
                         lineHeight = 16.sp,
                         textAlign = TextAlign.Center
                     )
@@ -1025,7 +1007,7 @@ fun CustomerEngagementTab(
                                 showStagingSuccessDialog = false
                                 onNavigateToWorkspace()
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                            colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth().height(36.dp)
                         ) {
@@ -1058,8 +1040,8 @@ fun OpportunityItemCard(
 ) {
     Card(
         shape = RoundedCornerShape(10.dp),
-        colors = CardDefaults.cardColors(containerColor = TealSurface),
-        border = BorderStroke(1.dp, SlateBorderLight),
+        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1074,14 +1056,14 @@ fun OpportunityItemCard(
                     Box(
                         modifier = Modifier
                             .background(
-                                if (opportunity.category == OpportunityCategory.PATIENT) TealPrimary.copy(alpha = 0.15f) else SlateBackgroundLight,
+                                if (opportunity.category == OpportunityCategory.PATIENT) CarefluxTheme.colors.primary.copy(alpha = 0.15f) else SlateBackgroundLight,
                                 RoundedCornerShape(4.dp)
                             )
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = opportunity.category.displayName.uppercase(Locale.ROOT),
-                            color = if (opportunity.category == OpportunityCategory.PATIENT) TealPrimary else SlateTextMedium,
+                            color = if (opportunity.category == OpportunityCategory.PATIENT) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant,
                             fontSize = 8.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -1095,7 +1077,7 @@ fun OpportunityItemCard(
                                 when {
                                     opportunity.priorityScore >= 90 -> WarningRed
                                     opportunity.priorityScore >= 75 -> PendingOrange
-                                    else -> TealPrimary
+                                    else -> CarefluxTheme.colors.primary
                                 },
                                 CircleShape
                             )
@@ -1105,7 +1087,7 @@ fun OpportunityItemCard(
                         text = opportunity.type.displayName,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TealTertiary
+                        color = CarefluxTheme.colors.onSurface
                     )
                 }
 
@@ -1119,7 +1101,7 @@ fun OpportunityItemCard(
                         text = opportunity.timingLabel,
                         fontSize = 8.sp,
                         fontWeight = FontWeight.Bold,
-                        color = SlateTextMedium
+                        color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
             }
@@ -1129,7 +1111,7 @@ fun OpportunityItemCard(
                 text = opportunity.title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = TealTertiary
+                color = CarefluxTheme.colors.onSurface
             )
 
             // Reason & Impact (WHAT & WHY)
@@ -1137,29 +1119,29 @@ fun OpportunityItemCard(
                 Text(
                     text = "Trigger: ${opportunity.triggerReason}",
                     fontSize = 10.sp,
-                    color = SlateTextMedium,
+                    color = CarefluxTheme.colors.onSurfaceVariant,
                     lineHeight = 14.sp
                 )
                 Text(
                     text = "Impact: ${opportunity.clinicalOrOperationalImpact}",
                     fontSize = 10.sp,
-                    color = SlateTextMedium,
+                    color = CarefluxTheme.colors.onSurfaceVariant,
                     lineHeight = 14.sp
                 )
             }
 
             // Who is affected
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(Icons.Filled.Group, null, modifier = Modifier.size(11.dp), tint = SlateTextMedium)
+                Icon(Icons.Filled.Group, null, modifier = Modifier.size(11.dp), tint = CarefluxTheme.colors.onSurfaceVariant)
                 Text(
                     text = opportunity.affectedWho,
                     fontSize = 9.sp,
-                    color = SlateTextMedium,
+                    color = CarefluxTheme.colors.onSurfaceVariant,
                     fontWeight = FontWeight.Medium
                 )
             }
 
-            HorizontalDivider(color = SlateBorderLight.copy(alpha = 0.5f))
+            HorizontalDivider(color = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.5f))
 
             // Footer: Recommended Action & CTA
             Row(
@@ -1174,20 +1156,20 @@ fun OpportunityItemCard(
                             text = (opportunity.estimatedValueLabel ?: "ESTIMATED VALUE").uppercase(Locale.ROOT),
                             fontSize = 7.sp,
                             fontWeight = FontWeight.Bold,
-                            color = SlateTextMedium
+                            color = CarefluxTheme.colors.onSurfaceVariant
                         )
                         Text(
                             text = formatPrice(opportunity.estimatedValue),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Black,
-                            color = OKGreen
+                            color = CarefluxTheme.colors.primary
                         )
                     }
                 } else {
                     Text(
                         text = "Clinical Continuity Alert",
                         fontSize = 9.sp,
-                        color = SlateTextMedium,
+                        color = CarefluxTheme.colors.onSurfaceVariant,
                         fontWeight = FontWeight.Medium
                     )
                 }
@@ -1195,7 +1177,7 @@ fun OpportunityItemCard(
                 if (opportunity.requiresCommunication) {
                     Button(
                         onClick = onStageClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = TealPrimary.copy(alpha = 0.15f), contentColor = TealPrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary.copy(alpha = 0.15f), contentColor = CarefluxTheme.colors.primary),
                         shape = RoundedCornerShape(6.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier = Modifier.height(28.dp)
@@ -1211,7 +1193,7 @@ fun OpportunityItemCard(
                             .background(SlateBackgroundLight, RoundedCornerShape(4.dp))
                             .padding(horizontal = 6.dp, vertical = 3.dp)
                     ) {
-                        Text("Inventory Action Required", fontSize = 9.sp, color = SlateTextMedium, fontWeight = FontWeight.Bold)
+                        Text("Inventory Action Required", fontSize = 9.sp, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1230,8 +1212,8 @@ fun StagedDraftListItem(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = TealSurface),
-        border = BorderStroke(1.dp, SlateBorderLight)
+        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
@@ -1244,14 +1226,14 @@ fun StagedDraftListItem(
                         text = draft.customerName.ifBlank { "Patient (${draft.phoneNumber})" },
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TealTertiary
+                        color = CarefluxTheme.colors.onSurface
                     )
                     Box(
                         modifier = Modifier
-                            .background(TealPrimary.copy(alpha = 0.1f), RoundedCornerShape(4.dp))
+                            .background(CarefluxTheme.colors.primary.copy(alpha = 0.1f), RoundedCornerShape(4.dp))
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
-                        Text(draft.channel, color = TealPrimary, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(draft.channel, color = CarefluxTheme.colors.primary, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -1263,7 +1245,7 @@ fun StagedDraftListItem(
                                 CommunicationStatus.DRAFT -> SlateBackgroundLight
                                 CommunicationStatus.AWAITING_APPROVAL -> PendingOrange.copy(alpha = 0.15f)
                                 CommunicationStatus.APPROVED -> OKGreenContainer
-                                CommunicationStatus.QUEUED -> TealPrimary.copy(alpha = 0.15f)
+                                CommunicationStatus.QUEUED -> CarefluxTheme.colors.primary.copy(alpha = 0.15f)
                                 else -> SlateBackgroundLight
                             },
                             RoundedCornerShape(4.dp)
@@ -1275,11 +1257,11 @@ fun StagedDraftListItem(
                         fontSize = 8.sp,
                         fontWeight = FontWeight.Bold,
                         color = when (draft.status) {
-                            CommunicationStatus.DRAFT -> SlateTextMedium
+                            CommunicationStatus.DRAFT -> CarefluxTheme.colors.onSurfaceVariant
                             CommunicationStatus.AWAITING_APPROVAL -> PendingOrange
                             CommunicationStatus.APPROVED -> OKGreenText
-                            CommunicationStatus.QUEUED -> TealPrimary
-                            else -> SlateTextMedium
+                            CommunicationStatus.QUEUED -> CarefluxTheme.colors.primary
+                            else -> CarefluxTheme.colors.onSurfaceVariant
                         }
                     )
                 }
@@ -1288,7 +1270,7 @@ fun StagedDraftListItem(
             Text(
                 text = draft.messageContent,
                 fontSize = 10.sp,
-                color = SlateTextMedium,
+                color = CarefluxTheme.colors.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1301,7 +1283,7 @@ fun StagedDraftListItem(
                 Text(
                     text = "Staged: $formattedDate • Type: ${draft.messageType}",
                     fontSize = 8.sp,
-                    color = SlateTextMedium
+                    color = CarefluxTheme.colors.onSurfaceVariant
                 )
 
                 if (onOpenWorkspace != null) {
@@ -1309,7 +1291,7 @@ fun StagedDraftListItem(
                         text = "Review in Workspace →",
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TealPrimary,
+                        color = CarefluxTheme.colors.primary,
                         modifier = Modifier.clickable { onOpenWorkspace() }
                     )
                 }
@@ -1329,8 +1311,8 @@ fun OperationalMetricCard(
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = TealSurface),
-        border = BorderStroke(1.dp, SlateBorderLight)
+        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
@@ -1338,10 +1320,10 @@ fun OperationalMetricCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(label, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium, maxLines = 1)
+                Text(label, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant, maxLines = 1)
                 Icon(icon, null, tint = tint, modifier = Modifier.size(10.dp))
             }
-            Text(value, fontSize = 14.sp, fontWeight = FontWeight.Black, color = TealTertiary)
+            Text(value, fontSize = 14.sp, fontWeight = FontWeight.Black, color = CarefluxTheme.colors.onSurface)
         }
     }
 }
@@ -1354,8 +1336,8 @@ fun SmsLogListItem(log: OutboundSmsLog) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = TealSurface),
-        border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.5f))
+        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant.copy(alpha = 0.5f))
     ) {
         Row(
             modifier = Modifier
@@ -1373,19 +1355,19 @@ fun SmsLogListItem(log: OutboundSmsLog) {
                         text = "Phone: ${log.recipientPhone}",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TealTertiary
+                        color = CarefluxTheme.colors.onSurface
                     )
                     Text(
                         text = formattedDate,
                         fontSize = 8.sp,
-                        color = SlateTextMedium
+                        color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = log.messageContent,
                     fontSize = 10.sp,
-                    color = SlateTextMedium,
+                    color = CarefluxTheme.colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1408,7 +1390,7 @@ fun SmsLogListItem(log: OutboundSmsLog) {
                     color = when {
                         log.deliveryStatus.equals("Delivered", ignoreCase = true) -> OKGreenText
                         log.deliveryStatus.equals("Failed", ignoreCase = true) -> WarningRed
-                        else -> SlateTextMedium
+                        else -> CarefluxTheme.colors.onSurfaceVariant
                     },
                     fontSize = 8.sp,
                     fontWeight = FontWeight.Bold
