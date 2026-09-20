@@ -107,8 +107,8 @@ class CloudSyncWorker(
             }
 
             Result.success()
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (e: Throwable) {
+            android.util.Log.e("CloudSyncWorker", "Error in CloudSyncWorker: ${e.message}", e)
             Result.retry()
         }
     }

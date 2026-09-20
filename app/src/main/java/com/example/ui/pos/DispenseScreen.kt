@@ -135,6 +135,7 @@ sealed interface DispenseCheckoutState {
  * Provides a unified single-screen operational counter flow:
  * FIND -> SELECT -> REVIEW -> CUSTOMER -> PAYMENT -> CONFIRM -> RECEIPT.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun DispenseScreen(
     cartItems: List<CartItem>,
@@ -847,6 +848,7 @@ private fun DispenseHeader(
  * Zone B: Product Entry Search Section.
  * Operates over existing inventory state.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun DispenseSearchSection(
     query: String,

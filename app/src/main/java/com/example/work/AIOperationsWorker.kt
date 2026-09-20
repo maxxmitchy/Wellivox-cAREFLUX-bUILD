@@ -23,8 +23,9 @@ class AIOperationsWorker(
 ) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
-        val dao = PharmacyDatabase.getDatabase(context).pharmacyDao()
-        val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+        return try {
+            val dao = PharmacyDatabase.getDatabase(context).pharmacyDao()
+            val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
 
         // Session Guard: Do not execute operational notifications without an active authenticated session and branch context
         val authUser = com.example.data.auth.AuthRepository().getCurrentUser()
@@ -470,7 +471,11 @@ class AIOperationsWorker(
             }
         }
 
-        return Result.success()
+        Result.success()
+        } catch (e: Throwable) {
+            android.util.Log.e("AIOperationsWorker", "Execution error in AIOperationsWorker: ${e.message}", e)
+            Result.success()
+        }
     }
 
     private fun showNotification(

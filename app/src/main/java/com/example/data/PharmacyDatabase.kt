@@ -748,8 +748,10 @@ abstract class PharmacyDatabase : RoomDatabase() {
         private fun ensureTriageAndSyncSchema(database: SupportSQLiteDatabase) {
             try {
                 val outboxCursor = database.query("PRAGMA table_info(`sync_outbox`)")
+                var tableExists = false
                 var hasProcessingToken = false
                 while (outboxCursor.moveToNext()) {
+                    tableExists = true
                     val nameIdx = outboxCursor.getColumnIndex("name")
                     if (nameIdx != -1 && outboxCursor.getString(nameIdx) == "processingToken") {
                         hasProcessingToken = true
@@ -757,16 +759,22 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     }
                 }
                 outboxCursor.close()
-                if (!hasProcessingToken) {
+                if (tableExists && !hasProcessingToken) {
                     database.execSQL("ALTER TABLE `sync_outbox` ADD COLUMN `processingToken` TEXT NOT NULL DEFAULT ''")
                 }
-            } catch (ignored: Exception) {}
-            database.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_outbox_processingToken` ON `sync_outbox` (`processingToken`)")
+                if (tableExists) {
+                    database.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_outbox_processingToken` ON `sync_outbox` (`processingToken`)")
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("PharmacyDatabase", "Nonfatal error ensuring sync_outbox schema: ${e.message}")
+            }
 
             try {
                 val triageCursor = database.query("PRAGMA table_info(`triage_conditions`)")
+                var tableExists = false
                 var hasVersion = false
                 while (triageCursor.moveToNext()) {
+                    tableExists = true
                     val nameIdx = triageCursor.getColumnIndex("name")
                     if (nameIdx != -1 && triageCursor.getString(nameIdx) == "version") {
                         hasVersion = true
@@ -774,35 +782,41 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     }
                 }
                 triageCursor.close()
-                if (!hasVersion) {
+                if (tableExists && !hasVersion) {
                     database.execSQL("ALTER TABLE `triage_conditions` ADD COLUMN `version` INTEGER NOT NULL DEFAULT 1")
                 }
-            } catch (ignored: Exception) {}
+            } catch (e: Exception) {
+                android.util.Log.w("PharmacyDatabase", "Nonfatal error ensuring triage_conditions schema: ${e.message}")
+            }
 
-            database.execSQL("""
-                CREATE TABLE IF NOT EXISTS `triage_encounters` (
-                    `encounterId` TEXT NOT NULL,
-                    `patientId` INTEGER,
-                    `branchId` TEXT NOT NULL,
-                    `pharmacistUid` TEXT NOT NULL,
-                    `protocolId` INTEGER NOT NULL,
-                    `protocolVersion` INTEGER NOT NULL,
-                    `protocolLastModifiedTimestamp` INTEGER NOT NULL,
-                    `startedAt` INTEGER NOT NULL,
-                    `completedAt` INTEGER,
-                    `disposition` TEXT,
-                    `redFlagTriggered` INTEGER NOT NULL,
-                    `findingsJson` TEXT NOT NULL,
-                    `pharmacistNotes` TEXT NOT NULL,
-                    `clientTransactionId` TEXT NOT NULL,
-                    `dateAdded` INTEGER NOT NULL,
-                    `syncStatus` TEXT NOT NULL,
-                    PRIMARY KEY(`encounterId`)
-                )
-            """.trimIndent())
-            database.execSQL("CREATE INDEX IF NOT EXISTS `index_triage_encounters_patientId` ON `triage_encounters` (`patientId`)")
-            database.execSQL("CREATE INDEX IF NOT EXISTS `index_triage_encounters_branchId` ON `triage_encounters` (`branchId`)")
-            database.execSQL("CREATE INDEX IF NOT EXISTS `index_triage_encounters_clientTransactionId` ON `triage_encounters` (`clientTransactionId`)")
+            try {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `triage_encounters` (
+                        `encounterId` TEXT NOT NULL,
+                        `patientId` INTEGER,
+                        `branchId` TEXT NOT NULL,
+                        `pharmacistUid` TEXT NOT NULL,
+                        `protocolId` INTEGER NOT NULL,
+                        `protocolVersion` INTEGER NOT NULL,
+                        `protocolLastModifiedTimestamp` INTEGER NOT NULL,
+                        `startedAt` INTEGER NOT NULL,
+                        `completedAt` INTEGER,
+                        `disposition` TEXT,
+                        `redFlagTriggered` INTEGER NOT NULL,
+                        `findingsJson` TEXT NOT NULL,
+                        `pharmacistNotes` TEXT NOT NULL,
+                        `clientTransactionId` TEXT NOT NULL,
+                        `dateAdded` INTEGER NOT NULL,
+                        `syncStatus` TEXT NOT NULL,
+                        PRIMARY KEY(`encounterId`)
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_triage_encounters_patientId` ON `triage_encounters` (`patientId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_triage_encounters_branchId` ON `triage_encounters` (`branchId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_triage_encounters_clientTransactionId` ON `triage_encounters` (`clientTransactionId`)")
+            } catch (e: Exception) {
+                android.util.Log.w("PharmacyDatabase", "Nonfatal error ensuring triage_encounters schema: ${e.message}")
+            }
         }
 
         val MIGRATION_56_57 = object : Migration(56, 57) {
@@ -818,10 +832,14 @@ abstract class PharmacyDatabase : RoomDatabase() {
         }
 
         fun createNonblankUniqueIndexes(db: SupportSQLiteDatabase) {
-            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_inventory_ledger_entries_referenceId_nonblank` ON `inventory_ledger_entries` (`referenceId`) WHERE `referenceId` IS NOT NULL AND TRIM(`referenceId`) != ''")
-            db.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
-            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_sync_outbox_clientTransactionId_nonblank` ON `sync_outbox` (`clientTransactionId`, `entityType`) WHERE `clientTransactionId` IS NOT NULL AND TRIM(`clientTransactionId`) != ''")
-            ensureTriageAndSyncSchema(db)
+            try {
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_inventory_ledger_entries_referenceId_nonblank` ON `inventory_ledger_entries` (`referenceId`) WHERE `referenceId` IS NOT NULL AND TRIM(`referenceId`) != ''")
+                db.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_sync_outbox_clientTransactionId_nonblank` ON `sync_outbox` (`clientTransactionId`, `entityType`) WHERE `clientTransactionId` IS NOT NULL AND TRIM(`clientTransactionId`) != ''")
+                ensureTriageAndSyncSchema(db)
+            } catch (e: Exception) {
+                android.util.Log.e("PharmacyDatabase", "Nonfatal error creating indexes on DB open: ${e.message}", e)
+            }
         }
 
         val DB_CALLBACK = object : RoomDatabase.Callback() {
@@ -837,7 +855,11 @@ abstract class PharmacyDatabase : RoomDatabase() {
 
         @androidx.annotation.VisibleForTesting
         fun setTestInstance(instance: PharmacyDatabase?) {
-            instance?.ensureNonblankUniqueIndexes()
+            try {
+                instance?.ensureNonblankUniqueIndexes()
+            } catch (e: Exception) {
+                android.util.Log.e("PharmacyDatabase", "Error in setTestInstance: ${e.message}", e)
+            }
             INSTANCE = instance
         }
 
@@ -858,6 +880,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54,
                     MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58
                 )
+                .fallbackToDestructiveMigration()
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .addCallback(DB_CALLBACK)
                 .build()

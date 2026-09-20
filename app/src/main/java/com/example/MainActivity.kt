@@ -129,8 +129,8 @@ class MainActivity : ComponentActivity() {
 
             // Schedule background exact operational alarms
             com.example.receiver.AlarmAndBootReceiver.scheduleOperationalAlarms(this)
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (e: Throwable) {
+            android.util.Log.e("MainActivity", "Error scheduling WorkManager tasks: ${e.message}", e)
         }
 
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
@@ -1743,7 +1743,6 @@ fun PharmacyRootScreen(
             pendingTasksCount = operationTasks.count { !it.isCompleted }
         )
     }
-    } // End of ModalNavigationDrawer
 
     // --- Dialogs ---
 

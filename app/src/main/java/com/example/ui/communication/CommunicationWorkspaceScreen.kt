@@ -520,8 +520,7 @@ fun LifecycleStepIndicator(
                     }
                 },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
                 ),
                 modifier = Modifier
                     .testTag("step_chip_${step.name.lowercase()}")
