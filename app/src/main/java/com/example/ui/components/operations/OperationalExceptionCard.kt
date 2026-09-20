@@ -243,7 +243,7 @@ fun OperationalExceptionCard(
                     Text(
                         text = categoryLabel,
                         style = CarefluxTheme.typography.taskStatus,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.SemiBold,
                         color = tintColor,
                         letterSpacing = 0.5.sp
                     )
@@ -251,7 +251,7 @@ fun OperationalExceptionCard(
                         Text(
                             text = exception.affectedItem,
                             style = CarefluxTheme.typography.cardTitle,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = CarefluxTheme.colors.onSurface
                         )
                     }
@@ -264,7 +264,7 @@ fun OperationalExceptionCard(
             Text(
                 text = "What happened?",
                 style = CarefluxTheme.typography.metadata,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 color = CarefluxTheme.colors.onSurfaceVariant
             )
             Text(
@@ -278,7 +278,7 @@ fun OperationalExceptionCard(
             Text(
                 text = "What should I do?",
                 style = CarefluxTheme.typography.metadata,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 color = tintColor
             )
             Text(
