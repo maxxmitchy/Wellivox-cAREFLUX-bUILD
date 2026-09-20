@@ -73,7 +73,7 @@ fun ReorderTabContent(
                 Text(
                     text = "Suggested Procurement Restocks",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
@@ -96,7 +96,7 @@ fun ReorderTabContent(
                 ) {
                     Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Export CSV", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Export CSV", fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -124,7 +124,7 @@ fun ReorderTabContent(
                     Text(
                         text = "All Inventories Fully Stocked",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
@@ -172,7 +172,7 @@ fun ReorderTabContent(
                                         Text(
                                             text = item.name,
                                             style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -191,7 +191,7 @@ fun ReorderTabContent(
                                                 text = "Low Stock",
                                                 color = WarningRed,
                                                 fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 maxLines = 1,
                                                 softWrap = false
                                             )
@@ -214,7 +214,7 @@ fun ReorderTabContent(
                                             text = "Brand: ${item.brand}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = TealPrimary,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.Medium
                                         )
                                     }
                                 }
@@ -240,7 +240,7 @@ fun ReorderTabContent(
                                         Text(
                                             text = "+$suggestedAmount",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Black,
+                                            fontWeight = FontWeight.Medium,
                                             color = WarningRed
                                         )
                                     }
@@ -272,7 +272,7 @@ fun ReorderTabContent(
                                             )
                                             Text(
                                                 text = "Real-Time Match Alert",
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 fontSize = 11.sp,
                                                 color = TealTertiary
                                             )
@@ -304,7 +304,7 @@ fun ReorderTabContent(
                                                 modifier = Modifier.size(12.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Claim Surplus Handoff", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text("Claim Surplus Handoff", fontSize = 10.sp, fontWeight = FontWeight.Medium)
                                         }
                                     }
                                 }
@@ -361,7 +361,7 @@ fun BulkTransferTabContent(
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("1. Configure Transfer", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = TealPrimary)
+                        Text("1. Configure Transfer", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = TealPrimary)
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             "Set the destination and authorization reason before selecting stock.",
@@ -373,7 +373,7 @@ fun BulkTransferTabContent(
                         Text(
                             "WHERE IS THE STOCK GOING?",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = SlateTextMedium,
                             letterSpacing = 0.5.sp
                         )
@@ -399,7 +399,7 @@ fun BulkTransferTabContent(
                                         Text(
                                             if (selectedBranchName.isBlank()) "Select a destination branch" else selectedBranchName,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (selectedBranchName.isBlank()) FontWeight.Normal else FontWeight.SemiBold,
+                                            fontWeight = if (selectedBranchName.isBlank()) FontWeight.Normal else FontWeight.Medium,
                                             color = if (selectedBranchName.isBlank()) SlateTextMedium else MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -431,7 +431,7 @@ fun BulkTransferTabContent(
                                         DropdownMenuItem(
                                             text = {
                                                 Column {
-                                                    Text(bName, fontWeight = FontWeight.SemiBold)
+                                                    Text(bName, fontWeight = FontWeight.Medium)
                                                     if (bLoc.isNotBlank()) Text(bLoc, style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
                                                 }
                                             },
@@ -450,7 +450,7 @@ fun BulkTransferTabContent(
                         Text(
                             "WHY IS IT MOVING?",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = SlateTextMedium,
                             letterSpacing = 0.5.sp
                         )
@@ -473,7 +473,7 @@ fun BulkTransferTabContent(
                         Text(
                             "COMMON REASONS",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = SlateTextMedium,
                             letterSpacing = 0.5.sp
                         )
@@ -492,7 +492,7 @@ fun BulkTransferTabContent(
                                         Text(
                                             reason,
                                             style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (isSelectedReason) FontWeight.Bold else FontWeight.Medium
+                                            fontWeight = if (isSelectedReason) FontWeight.Medium else FontWeight.Medium
                                         )
                                     },
                                     shape = RoundedCornerShape(10.dp),
@@ -512,7 +512,7 @@ fun BulkTransferTabContent(
 
             item {
                 Column {
-                    Text("2. Select inventory", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("2. Select inventory", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(modifier = Modifier.height(3.dp))
                     Text("Select products, then set the exact quantity to move.", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
                     Spacer(modifier = Modifier.height(8.dp))
@@ -581,7 +581,7 @@ fun BulkTransferTabContent(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Spacer(modifier = Modifier.height(3.dp))
                                     Text(
                                         "${item.dosage} • ${if (item.brand.isBlank()) "Generic" else item.brand}",
@@ -592,12 +592,12 @@ fun BulkTransferTabContent(
                                     )
                                     Spacer(modifier = Modifier.height(3.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Batch ${item.batchNumber}", style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("Batch ${item.batchNumber}", style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             "Stock ${item.stockQuantity}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = if (item.stockQuantity <= item.minRequiredStock) WarningRed else OKGreenText
                                         )
                                     }
@@ -610,7 +610,7 @@ fun BulkTransferTabContent(
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                     Column {
-                                        Text("Transfer quantity", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("Transfer quantity", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                                         Text("Maximum ${item.stockQuantity} units", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -621,7 +621,7 @@ fun BulkTransferTabContent(
                                         ) {
                                             Icon(Icons.Filled.Remove, contentDescription = "Decrease quantity", tint = MaterialTheme.colorScheme.onSurface)
                                         }
-                                        Text(activeQty.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text(activeQty.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                                         IconButton(
                                             onClick = { if (activeQty < item.stockQuantity) selectedTransfers[item.id] = item to (activeQty + 1) },
                                             enabled = activeQty < item.stockQuantity,
@@ -652,7 +652,7 @@ fun BulkTransferTabContent(
                             Text(
                                 selectedTransfers.size.toString() + if (selectedTransfers.size == 1) " item selected" else " items selected",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
@@ -679,7 +679,7 @@ fun BulkTransferTabContent(
                         ) {
                             Icon(Icons.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Send stock", fontWeight = FontWeight.Bold)
+                            Text("Send stock", fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -781,7 +781,7 @@ fun TransferLedgerContent(
                     modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
                     icon = {}
                 ) {
-                    Text("Double-Entry Ledger", fontWeight = if (ledgerMode == 0) FontWeight.Bold else FontWeight.Medium)
+                    Text("Double-Entry Ledger", fontWeight = if (ledgerMode == 0) FontWeight.Medium else FontWeight.Medium)
                 }
                 SegmentedButton(
                     selected = ledgerMode == 1,
@@ -790,7 +790,7 @@ fun TransferLedgerContent(
                     modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget),
                     icon = {}
                 ) {
-                    Text("Audit Logs", fontWeight = if (ledgerMode == 1) FontWeight.Bold else FontWeight.Medium)
+                    Text("Audit Logs", fontWeight = if (ledgerMode == 1) FontWeight.Medium else FontWeight.Medium)
                 }
             }
 
@@ -811,11 +811,11 @@ fun TransferLedgerContent(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("CURRENT BRANCH", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium, fontWeight = FontWeight.SemiBold)
+                        Text("CURRENT BRANCH", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium, fontWeight = FontWeight.Medium)
                         Text(
                             currentBranchName.ifBlank { "Current Branch" },
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -830,7 +830,7 @@ fun TransferLedgerContent(
             Text(
                 "LEDGER SUMMARY",
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = SlateTextMedium,
                 letterSpacing = 0.5.sp,
                 modifier = Modifier.padding(bottom = 6.dp)
@@ -850,7 +850,7 @@ fun TransferLedgerContent(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.AccountBalance, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Double-Entry General Ledger", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("Double-Entry General Ledger", fontWeight = FontWeight.Medium, fontSize = 13.sp)
                         }
                         Box(
                             modifier = Modifier
@@ -860,7 +860,7 @@ fun TransferLedgerContent(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = OKGreenText, modifier = Modifier.size(12.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Dr == Cr Balanced", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = OKGreenText)
+                                Text("Dr == Cr Balanced", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = OKGreenText)
                             }
                         }
                     }
@@ -873,15 +873,15 @@ fun TransferLedgerContent(
                     ) {
                         Column {
                             Text("Total Transactions", fontSize = 10.sp, color = SlateTextMedium)
-                            Text("${doubleEntryEntries.size} Entries", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("${doubleEntryEntries.size} Entries", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         }
                         Column {
                             Text("Total Qty Movement", fontSize = 10.sp, color = SlateTextMedium)
-                            Text("$totalDebitQty Units", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("$totalDebitQty Units", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         }
                         Column {
                             Text("Ledger Total Value", fontSize = 10.sp, color = SlateTextMedium)
-                            Text("₦${String.format("%,.2f", totalDebitValue)}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                            Text("₦${String.format("%,.2f", totalDebitValue)}", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = TealPrimary)
                         }
                     }
                 }
@@ -891,7 +891,7 @@ fun TransferLedgerContent(
             Text(
                 "EXPLORE TRANSACTIONS",
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = SlateTextMedium,
                 letterSpacing = 0.5.sp,
                 modifier = Modifier.padding(bottom = 6.dp)
@@ -929,7 +929,7 @@ fun TransferLedgerContent(
                     Text(
                         "FILTER BY TYPE",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = SlateTextMedium,
                         letterSpacing = 0.5.sp
                     )
@@ -952,7 +952,7 @@ fun TransferLedgerContent(
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { filterType = key },
-                                label = { Text(label, fontSize = 10.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
+                                label = { Text(label, fontSize = 10.sp, fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal) },
                                 shape = RoundedCornerShape(8.dp),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = TealPrimary,
@@ -1152,7 +1152,7 @@ fun TransferLedgerContent(
                                                     text = action.replace("_", " "),
                                                     color = badgeColor,
                                                     fontSize = 9.sp,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                             }
                                             Spacer(modifier = Modifier.width(6.dp))
@@ -1213,7 +1213,7 @@ fun TransferLedgerContent(
                                                 Text(
                                                     text = if (verified) "Verified Compliance" else "Awaiting Manager Sign-off",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = if (verified) OKGreenText else WarningRed,
                                                     fontSize = 11.sp
                                                 )
@@ -1239,7 +1239,7 @@ fun TransferLedgerContent(
                                                     modifier = Modifier.height(28.dp),
                                                     shape = RoundedCornerShape(6.dp)
                                                 ) {
-                                                    Text("Sign & Verify", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                    Text("Sign & Verify", fontSize = 10.sp, fontWeight = FontWeight.Medium)
                                                 }
                                             }
                                         }
@@ -1345,7 +1345,7 @@ fun DoubleEntryCard(entry: com.example.data.InventoryLedgerEntry) {
                                 .background(badgeBg, RoundedCornerShape(4.dp))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
-                            Text(typeLabel, color = badgeColor, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text(typeLabel, color = badgeColor, fontSize = 9.sp, fontWeight = FontWeight.Medium)
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(dateFormatted, fontSize = 10.sp, color = SlateTextMedium)
@@ -1354,7 +1354,7 @@ fun DoubleEntryCard(entry: com.example.data.InventoryLedgerEntry) {
                     Text(
                         text = "#LEDGER-${entry.id.toString().padStart(6, '0')}",
                         fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = SlateTextMedium
                     )
                 }
@@ -1369,7 +1369,7 @@ fun DoubleEntryCard(entry: com.example.data.InventoryLedgerEntry) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = entry.itemName,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             fontSize = 13.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1386,13 +1386,13 @@ fun DoubleEntryCard(entry: com.example.data.InventoryLedgerEntry) {
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = "Qty: ${entry.quantity} units",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             fontSize = 12.sp
                         )
                         Text(
                             text = "₦${String.format("%,.2f", entry.totalValue)}",
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = TealPrimary
                         )
                     }
@@ -1409,7 +1409,7 @@ fun DoubleEntryCard(entry: com.example.data.InventoryLedgerEntry) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("DEBIT (Dr)", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = OKGreenText)
+                        Text("DEBIT (Dr)", fontSize = 8.sp, fontWeight = FontWeight.Medium, color = OKGreenText)
                         Text(entry.debitAccount, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
@@ -1421,7 +1421,7 @@ fun DoubleEntryCard(entry: com.example.data.InventoryLedgerEntry) {
                     )
 
                     Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                        Text("CREDIT (Cr)", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = WarningRed)
+                        Text("CREDIT (Cr)", fontSize = 8.sp, fontWeight = FontWeight.Medium, color = WarningRed)
                         Text(entry.creditAccount, fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -1541,7 +1541,7 @@ fun UniversalCatalogTabContent(
         Text(
             "CATALOG ACTIONS",
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             color = SlateTextMedium,
             letterSpacing = 0.5.sp,
             modifier = Modifier.padding(bottom = 6.dp)
@@ -1576,7 +1576,7 @@ fun UniversalCatalogTabContent(
                             Text(
                                 text = "Universal Canonical Catalog",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
@@ -1594,7 +1594,7 @@ fun UniversalCatalogTabContent(
                             .background(OKGreenContainer)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Text("Master Active", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = OKGreenText)
+                        Text("Master Active", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = OKGreenText)
                     }
                 }
 
@@ -1623,7 +1623,7 @@ fun UniversalCatalogTabContent(
                     ) {
                         Icon(Icons.Filled.LibraryAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Select from Universal List", fontWeight = FontWeight.Bold)
+                        Text("Select from Universal List", fontWeight = FontWeight.Medium)
                     }
 
                     OutlinedButton(
@@ -1637,7 +1637,7 @@ fun UniversalCatalogTabContent(
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Add Custom Product", fontWeight = FontWeight.Bold)
+                        Text("Add Custom Product", fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -1648,7 +1648,7 @@ fun UniversalCatalogTabContent(
         Text(
             "BRANCH INVENTORY",
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             color = SlateTextMedium,
             letterSpacing = 0.5.sp,
             modifier = Modifier.padding(bottom = 6.dp)
@@ -1688,7 +1688,7 @@ fun UniversalCatalogTabContent(
                         Text(
                             text = category,
                             style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Medium
                             )
                         )
                     },
@@ -1714,7 +1714,7 @@ fun UniversalCatalogTabContent(
             Text(
                 text = "Branch Active Stock (${filteredInventory.size} items)",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
@@ -1736,7 +1736,7 @@ fun UniversalCatalogTabContent(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.Inventory, contentDescription = null, modifier = Modifier.size(48.dp), tint = SlateTextMedium.copy(alpha = 0.5f))
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("No Inventory Items Match", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("No Inventory Items Match", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text("Click 'Select from Universal List' above to add products to your branch inventory, or add custom products.", fontSize = 12.sp, color = SlateTextMedium, textAlign = TextAlign.Center)
                 }
@@ -1769,7 +1769,7 @@ fun UniversalCatalogTabContent(
                                 Text(
                                     text = "${item.name} ${item.dosage}".trim(),
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1787,7 +1787,7 @@ fun UniversalCatalogTabContent(
                                             text = item.brand,
                                             fontSize = 9.5.sp,
                                             color = TealTertiary,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -1820,7 +1820,7 @@ fun UniversalCatalogTabContent(
                                     Text(
                                         text = "₦%,.2f".format(item.price),
                                         fontSize = 13.sp,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.Medium,
                                         color = TealPrimary
                                     )
                                     Text(
@@ -1839,7 +1839,7 @@ fun UniversalCatalogTabContent(
                                     Text(
                                         text = if (isStockLow) "Low Stock: ${item.stockQuantity}" else "In Stock: ${item.stockQuantity}",
                                         fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = if (isStockLow) WarningRedText else OKGreenText,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                         maxLines = 1,
@@ -1899,7 +1899,7 @@ fun CanonicalProductPickerModal(
             ) {
                 Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = TealPrimary)
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Universal Canonical Product List", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Universal Canonical Product List", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     Text("Select products to add to your branch inventory", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium, fontSize = 11.sp)
                 }
             }
@@ -1933,7 +1933,7 @@ fun CanonicalProductPickerModal(
                                 .clickable { selectedCategory = cat }
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
-                            Text(cat, fontSize = 10.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, color = if (isSelected) Color.Black else SlateTextMedium)
+                            Text(cat, fontSize = 10.sp, fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal, color = if (isSelected) Color.Black else SlateTextMedium)
                         }
                     }
                 }
@@ -1946,7 +1946,7 @@ fun CanonicalProductPickerModal(
                             Text("No products match '$searchQuery'", fontSize = 12.sp, color = SlateTextMedium)
                             Spacer(modifier = Modifier.height(6.dp))
                             TextButton(onClick = onOpenAddCustomModal) {
-                                Text("+ Add '$searchQuery' as Custom Product", color = TealPrimary, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Text("+ Add '$searchQuery' as Custom Product", color = TealPrimary, fontWeight = FontWeight.Medium, fontSize = 11.sp)
                             }
                         }
                     }
@@ -2011,7 +2011,7 @@ fun CanonicalProductPickerModal(
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Text(
                                                         text = "${product.name} ${product.dosage}",
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.Medium,
                                                         fontSize = 12.sp,
                                                         color = MaterialTheme.colorScheme.onSurface
                                                     )
@@ -2022,7 +2022,7 @@ fun CanonicalProductPickerModal(
                                                                 .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(4.dp))
                                                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                                                         ) {
-                                                            Text("Custom", fontSize = 8.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                                            Text("Custom", fontSize = 8.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                                                         }
                                                     }
                                                 }
@@ -2041,7 +2041,7 @@ fun CanonicalProductPickerModal(
                                                     .background(OKGreenContainer)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
-                                                Text("In Stock (${existingBranchItem.stockQuantity})", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = OKGreenText)
+                                                Text("In Stock (${existingBranchItem.stockQuantity})", fontSize = 9.sp, fontWeight = FontWeight.Medium, color = OKGreenText)
                                             }
                                         } else {
                                             Box(
@@ -2107,13 +2107,13 @@ fun CanonicalProductPickerModal(
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
                 shape = RoundedCornerShape(8.dp)
             ) {
-                Text("Add Selected (${selectedItemsMap.size}) to Inventory", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text("Add Selected (${selectedItemsMap.size}) to Inventory", fontWeight = FontWeight.Medium, fontSize = 11.sp)
             }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onOpenAddCustomModal) {
-                    Text("+ Add Custom Product", color = TealPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("+ Add Custom Product", color = TealPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 }
                 TextButton(onClick = onDismiss) {
                     Text("Cancel", color = SlateTextMedium, fontSize = 11.sp)
@@ -2157,7 +2157,7 @@ fun AddCustomCanonicalProductModal(
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Filled.AddBusiness, contentDescription = null, tint = TealPrimary)
-                    Text("Add Custom Product to Universal List", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Add Custom Product to Universal List", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 }
                 Text("Item will be added to your inventory AND saved to our master catalog.", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium, fontSize = 11.sp)
             }
@@ -2298,7 +2298,7 @@ fun AddCustomCanonicalProductModal(
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
                 shape = RoundedCornerShape(8.dp)
             ) {
-                Text("Save to Catalog & Inventory", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text("Save to Catalog & Inventory", fontWeight = FontWeight.Medium, fontSize = 11.sp)
             }
         },
         dismissButton = {
