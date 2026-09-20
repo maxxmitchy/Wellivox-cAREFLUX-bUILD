@@ -88,7 +88,7 @@ fun ReceiveStockDialog(
     val hasExistingBatches = batches.isNotEmpty()
     var quantityStr by remember { mutableStateOf("") }
     var batchNumber by remember { mutableStateOf(if (hasExistingBatches) "" else item.batchNumber.ifBlank { "LOT-${System.currentTimeMillis() % 100000}" }) }
-    var supplier by remember { mutableStateOf(item.supplier) }
+    var supplier by remember { mutableStateOf(if (hasExistingBatches) "" else item.supplier) }
     var costPriceStr by remember { mutableStateOf("") }
     var sellingPriceStr by remember { mutableStateOf(if (item.price > 0) item.price.toString() else "") }
     var notes by remember { mutableStateOf("Standard Goods Receipt") }
