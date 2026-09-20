@@ -42,6 +42,16 @@ class FirestoreRemoteDataSourceImpl(
         }
     }
 
+    override suspend fun getPharmacistActiveBranchId(uid: String): String? {
+        return try {
+            val doc = firestore.collection("registered_pharmacists").document(uid).get().await()
+            doc.getString("activeBranchId")?.trim()?.takeIf { it.isNotBlank() }
+                ?: doc.getString("branchId")?.trim()?.takeIf { it.isNotBlank() }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     override suspend fun getPharmacistRole(uid: String): String? {
         return try {
             val doc = firestore.collection("registered_pharmacists").document(uid).get().await()
