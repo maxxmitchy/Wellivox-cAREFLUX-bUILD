@@ -143,6 +143,33 @@ interface PharmacyDao {
     @Query("DELETE FROM customer_alerts WHERE id = :id")
     suspend fun deleteCustomerAlertById(id: Int)
     
+    // --- Closed-loop Engagements ---
+    @Query("SELECT * FROM engagement_records WHERE branchId = :branchId ORDER BY updatedAt DESC")
+    fun getEngagementsForBranch(branchId: String): Flow<List<EngagementRecord>>
+
+    @Query("SELECT * FROM engagement_records WHERE branchId = :branchId ORDER BY updatedAt DESC")
+    suspend fun getEngagementsForBranchDirect(branchId: String): List<EngagementRecord>
+
+    @Query("SELECT * FROM engagement_records WHERE globalId = :globalId LIMIT 1")
+    suspend fun getEngagementByGlobalId(globalId: String): EngagementRecord?
+
+    @Query("SELECT * FROM engagement_records WHERE clientTransactionId = :clientTransactionId LIMIT 1")
+    suspend fun getEngagementByClientTransactionId(clientTransactionId: String): EngagementRecord?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEngagementRecord(record: EngagementRecord): Long
+
+    @Update
+    suspend fun updateEngagementRecord(record: EngagementRecord)
+
+    @Transaction
+    suspend fun upsertEngagementAndOutbox(record: EngagementRecord, outbox: com.example.data.sync.SyncOutboxRecord) {
+        require(outbox.branchId.isNotBlank() && outbox.originatingUserUid.isNotBlank()) { "Engagement outbox lineage missing" }
+        val existing = getEngagementByGlobalId(record.globalId)
+        if (existing == null) insertEngagementRecord(record) else updateEngagementRecord(record.copy(id = existing.id))
+        insertOutboxRecord(outbox.copy(entityId = record.globalId))
+    }
+
     // --- Customers Opers ---
     @Query("SELECT * FROM customers ORDER BY name ASC")
     fun getAllCustomers(): Flow<List<Customer>>
