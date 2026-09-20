@@ -167,7 +167,7 @@ private fun CarefluxBottomTabItem(
                     Text(
                         text = if (badgeCount > 99) "99+" else badgeCount.toString(),
                         fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -178,7 +178,7 @@ private fun CarefluxBottomTabItem(
         Text(
             text = title,
             fontSize = 11.sp,
-            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
             color = if (isActive) activeColor else inactiveColor
         )
     }
