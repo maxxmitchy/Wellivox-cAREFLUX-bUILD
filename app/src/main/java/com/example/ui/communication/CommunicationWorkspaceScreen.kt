@@ -887,7 +887,7 @@ fun ReviewClinicalContextView(
                         text = "TARGET RECIPIENT",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = CarefluxTheme.colors.primary
                     )
                     TextButton(onClick = onChangeRecipient) {
                         Text("Change Patient")
@@ -1453,7 +1453,7 @@ fun ApproveMessageView(
                     }
                 },
                 enabled = signOffConfirmed,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                
                 modifier = Modifier
                     .weight(1.5f)
                     .testTag("approve_communication_btn")
@@ -1511,7 +1511,7 @@ fun SendDispatchView(
 
         if (!isAuthoritativelyApproved) {
             Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
+                color = CarefluxTheme.colors.errorContainer,
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1870,7 +1870,8 @@ fun VerifyDeliveryView(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            OutlinedButton(
+            CarefluxButton(
+                text = "View in Audit",
                 onClick = onViewAudit,
                 modifier = Modifier
                     .weight(1f)
@@ -1881,7 +1882,8 @@ fun VerifyDeliveryView(
                 Text("View in Audit")
             }
 
-            Button(
+            CarefluxButton(
+                text = "New message",
                 onClick = onNewMessage,
                 modifier = Modifier
                     .weight(1f)
@@ -2398,19 +2400,10 @@ fun AuditDetailDialog(
                 }
             }
         },
-        confirmButton = {
-            Button(onClick = onDismiss) {
-                Text("Close")
-            }
-        },
+        confirmButton = { CarefluxButton(text = "Close", onClick = onDismiss) },
         dismissButton = {
             if (log.deliveryStatus.equals("sent", ignoreCase = true)) {
-                OutlinedButton(onClick = {
-                    onReconcile()
-                    onDismiss()
-                }) {
-                    Text("Check Carrier Delivery")
-                }
+                CarefluxButton(text = "Check carrier delivery", onClick = { onReconcile(); onDismiss() })
             }
         }
     )
