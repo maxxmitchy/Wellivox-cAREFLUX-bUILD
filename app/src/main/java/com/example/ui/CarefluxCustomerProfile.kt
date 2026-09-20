@@ -42,8 +42,8 @@ fun CarefluxCustomerProfile(
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("CUSTOMER PROFILE", style = CarefluxTheme.typography.taskStatus, color = CarefluxTheme.colors.primary, fontWeight = FontWeight.Bold)
-                Text(customer.name.ifBlank { "Unnamed customer" }, style = CarefluxTheme.typography.screenTitle, color = CarefluxTheme.colors.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("CUSTOMER PROFILE", style = CarefluxTheme.typography.taskStatus, color = CarefluxTheme.colors.primary, fontWeight = FontWeight.Medium)
+                Text(customer.name.ifBlank { "Unnamed customer" }, style = CarefluxTheme.typography.screenTitle, color = CarefluxTheme.colors.onSurface, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     listOfNotNull(customer.phoneNumber.takeIf { it.isNotBlank() }, customer.email.takeIf { it.isNotBlank() }).joinToString(" • "),
                     style = CarefluxTheme.typography.bodySecondary,
@@ -57,7 +57,7 @@ fun CarefluxCustomerProfile(
 
         CarefluxCard(testTag = "customer_profile_identity") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("CARE CONTEXT", style = CarefluxTheme.typography.sectionTitle, fontWeight = FontWeight.Bold)
+                Text("CARE CONTEXT", style = CarefluxTheme.typography.sectionTitle, fontWeight = FontWeight.Medium)
                 ProfileRow("Age", if (customer.age > 0) "${customer.age}" else "Not recorded")
                 ProfileRow("Gender", customer.gender.ifBlank { "Not recorded" })
                 ProfileRow("Location", listOf(customer.city, customer.lga, customer.state).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "Not recorded" })
@@ -68,11 +68,11 @@ fun CarefluxCustomerProfile(
 
         CarefluxCard(testTag = "customer_profile_engagement") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("ENGAGEMENT CONTEXT", style = CarefluxTheme.typography.sectionTitle, fontWeight = FontWeight.Bold)
+                Text("ENGAGEMENT CONTEXT", style = CarefluxTheme.typography.sectionTitle, fontWeight = FontWeight.Medium)
                 ProfileRow("Last interaction", dateFormat.format(Date(customer.lastInteractionAt)))
                 ProfileRow("Refill streak", "${customer.refillStreak}")
                 ProfileRow("Loyalty points", "${customer.loyaltyPoints}")
-                Text("COMMUNICATION CONSENT", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                Text("COMMUNICATION CONSENT", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ConsentStatus("SMS", customer.consentSmsRefills)
                     ConsentStatus("WhatsApp", customer.consentWhatsApp)
@@ -82,13 +82,13 @@ fun CarefluxCustomerProfile(
 
         CarefluxCard(testTag = "customer_profile_medications") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("ACTIVE CARE CONTEXT", style = CarefluxTheme.typography.sectionTitle, fontWeight = FontWeight.Bold)
+                Text("ACTIVE CARE CONTEXT", style = CarefluxTheme.typography.sectionTitle, fontWeight = FontWeight.Medium)
                 if (medications.isEmpty()) {
                     Text("No medication profile entries are recorded for this customer.", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
                 } else {
                     medications.forEach { medication ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(medication.medicationName, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.SemiBold)
+                            Text(medication.medicationName, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium)
                             Text(
                                 "${medication.customDosage} • ${medication.cycleDays}-day cycle • next refill ${dateFormat.format(Date(medication.nextRefillDate))}",
                                 style = CarefluxTheme.typography.metadata,
@@ -102,7 +102,7 @@ fun CarefluxCustomerProfile(
 
         CarefluxCard(testTag = "customer_profile_timeline") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("ENGAGEMENT TIMELINE", style = CarefluxTheme.typography.sectionTitle, fontWeight = FontWeight.Bold)
+                Text("ENGAGEMENT TIMELINE", style = CarefluxTheme.typography.sectionTitle, fontWeight = FontWeight.Medium)
                 if (timeline.isEmpty()) {
                     Text("No engagement events recorded yet.", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
                 } else {
@@ -110,7 +110,7 @@ fun CarefluxCustomerProfile(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                             Icon(event.icon, contentDescription = null, tint = CarefluxTheme.colors.primary, modifier = Modifier.size(18.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(event.title, style = CarefluxTheme.typography.body, fontWeight = FontWeight.SemiBold)
+                                Text(event.title, style = CarefluxTheme.typography.body, fontWeight = FontWeight.Medium)
                                 Text(event.detail, style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                                 Text(dateFormat.format(Date(event.timestamp)), style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                             }
