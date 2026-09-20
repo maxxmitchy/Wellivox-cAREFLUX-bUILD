@@ -219,6 +219,7 @@ fun CommunicationWorkspaceScreen(
 
             Spacer(modifier = Modifier.height(4.dp))
 
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (activeTabMode) {
                 0 -> {
                     // Stepped Lifecycle Workflow: IDENTIFY → REVIEW → COMPOSE → APPROVE → SEND → VERIFY
@@ -275,7 +276,339 @@ fun CommunicationWorkspaceScreen(
                     )
                 }
             }
+
+            }        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp)
+        )
+    }
+
+    // Detail Dialog for Audit Log
+    selectedAuditItem?.let { log ->
+        AuditDetailDialog(
+            log = log,
+            onDismiss = { selectedAuditItem = null },
+            onReconcile = {
+                viewModel.reconcileMessageDeliveryStatus(log.id) { msg ->
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).run {
+                        // feedback handled via callback
+                    }
+                }
+            }
+        )
+    }
+
+    // Detail Dialog for Draft / Queue Item
+    selectedDraftDetail?.let { draft ->
+        DraftDetailDialog(
+            draft = draft,
+            onDismiss = { selectedDraftDetail = null }
+        )
+    }
+}
+
+/**
+ * 7-Step Lifecycle Stepper Engine
+ */
+@Composable
+fun SteppedWorkflowView(
+    viewModel: PharmacyViewModel,
+    currentStep: CommunicationLifecycleStep,
+    activeDraft: CommunicationDraftItem?,
+    customers: List<Customer>,
+    alerts: List<CustomerAlert>,
+    medications: List<com.example.data.CustomerMedication>,
+    isOnline: Boolean,
+    pharmacistName: String,
+    snackbarHostState: SnackbarHostState,
+    onSwitchToAudit: () -> Unit,
+    onSwitchToQueue: () -> Unit
+) {
+    val coroutineScope = rememberCoroutineScope()
+
+    package com.example.ui.communication
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.Customer
+import com.example.data.CustomerAlert
+import com.example.data.OutboundSmsLog
+import com.example.data.communication.ClinicalTemplatePreset
+import com.example.data.communication.CommunicationDraftItem
+import com.example.data.communication.CommunicationLifecycleStep
+import com.example.data.communication.CommunicationStatus
+import com.example.ui.PharmacyViewModel
+import com.example.ui.components.status.ConnectivityBanner
+import com.example.ui.components.status.ConnectivityMode
+import com.example.ui.components.status.ConnectivityState
+import com.example.ui.components.status.resolveConnectivityMode
+import com.example.ui.theme.CarefluxTheme
+import com.example.util.TwilioMessagingManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.*
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CommunicationWorkspaceScreen(
+    viewModel: PharmacyViewModel,
+    onNavigateBack: () -> Unit
+) {
+    val currentStep by viewModel.communicationWorkspaceStep.collectAsState()
+    val activeDraft by viewModel.activeCommunicationDraft.collectAsState()
+    val drafts by viewModel.communicationDrafts.collectAsState()
+    val smsLogs by viewModel.smsLogs.collectAsState()
+    val isOnline by viewModel.isOnline.collectAsState()
+    val isMessagingEnabled by viewModel.isMessagingEnabled.collectAsState()
+    val currentBranchName by viewModel.currentPharmacistBranchName.collectAsState()
+    val pharmacistName by viewModel.currentPharmacistName.collectAsState()
+    val customers by viewModel.customers.collectAsState()
+    val alerts by viewModel.customerAlerts.collectAsState()
+    val medications by viewModel.customerMedications.collectAsState()
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
+    val lastSyncedTime by viewModel.lastSyncedTime.collectAsStateWithLifecycle()
+    val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
+
+    val pendingCommOutboxCount = remember(outboxRecords) {
+        outboxRecords.count { record ->
+            (record.status == "PENDING" || record.status == "IN_PROGRESS") &&
+            record.entityType == "OUTBOUND_MESSAGE"
         }
+    }
+    val failedCommOutboxCount = remember(outboxRecords) {
+        outboxRecords.count { record ->
+            record.status == "FAILED" &&
+            record.entityType == "OUTBOUND_MESSAGE"
+        }
+    }
+
+    val connectivityState = remember(isOnline, syncState, pendingCommOutboxCount, failedCommOutboxCount, lastSyncedTime) {
+        ConnectivityState(
+            mode = resolveConnectivityMode(
+                isOnline = isOnline,
+                isSyncing = syncState is PharmacyViewModel.SyncState.Syncing,
+                hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
+                pendingCount = pendingCommOutboxCount,
+                failedCount = failedCommOutboxCount
+            ),
+            pendingCount = pendingCommOutboxCount,
+            failedCount = failedCommOutboxCount,
+            lastSyncedTime = lastSyncedTime,
+            errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null
+        )
+    }
+
+    var activeTabMode by remember { mutableIntStateOf(0) } // 0 = Stepped Workflow, 1 = Approvals & Queue, 2 = Audit Log
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    var selectedAuditItem by remember { mutableStateOf<OutboundSmsLog?>(null) }
+    var selectedDraftDetail by remember { mutableStateOf<CommunicationDraftItem?>(null) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Workspace-level header adhering to Careflux operational shell hierarchy
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CarefluxTheme.colors.surface)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onNavigateBack,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                        .testTag("comm_workspace_back_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "COMMUNICATION",
+                        style = CarefluxTheme.typography.taskStatus,
+                        color = CarefluxTheme.colors.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Communication Workspace",
+                        style = CarefluxTheme.typography.screenTitle,
+                        fontWeight = FontWeight.Bold,
+                        color = CarefluxTheme.colors.onSurface
+                    )
+                    val displayBranch = currentBranchName?.takeIf { it.isNotBlank() && !it.startsWith("BRANCH_") } ?: "Careflux Pharmacy"
+                    Text(
+                        text = "${drafts.size} draft${if (drafts.size == 1) "" else "s"} • $displayBranch",
+                        style = CarefluxTheme.typography.metadata,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                }
+                Button(
+                    onClick = {
+                        viewModel.startNewCommunication()
+                        activeTabMode = 0
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                        .testTag("comm_workspace_new_message_btn"),
+                    contentPadding = PaddingValues(horizontal = 14.dp)
+                ) {
+                    Icon(Icons.Default.AddComment, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("New Message", style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Bold))
+                }
+            }
+
+            // Contextual Truthful Sync / Connectivity Banner
+            if (connectivityState.mode != ConnectivityMode.SYNCED) {
+                ConnectivityBanner(
+                    state = connectivityState,
+                    onRetryClick = { viewModel.triggerImmediateSync() },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    testTag = "communication_connectivity_banner"
+                )
+            }
+
+            // Mode Selector: Stepped Workflow, Approval Hub, Full Audit Log
+            PrimaryTabRow(
+                selectedTabIndex = activeTabMode,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Tab(
+                    selected = activeTabMode == 0,
+                    onClick = { activeTabMode = 0 },
+                    text = { Text("Clinical Workflow") },
+                    icon = { Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("tab_workflow_engine")
+                )
+                Tab(
+                    selected = activeTabMode == 1,
+                    onClick = { activeTabMode = 1 },
+                    text = {
+                        val pendingCount = drafts.count {
+                            it.status == CommunicationStatus.AWAITING_APPROVAL ||
+                            it.status == CommunicationStatus.APPROVED ||
+                            it.status == CommunicationStatus.OFFLINE_PENDING
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Queue & Approvals")
+                            if (pendingCount > 0) {
+                                Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                    Text(pendingCount.toString())
+                                }
+                            }
+                        }
+                    },
+                    icon = { Icon(Icons.Default.RuleFolder, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("tab_approvals_queue")
+                )
+                Tab(
+                    selected = activeTabMode == 2,
+                    onClick = { activeTabMode = 2 },
+                    text = { Text("Audit Trail") },
+                    icon = { Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("tab_audit_trail")
+                )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when (activeTabMode) {
+                0 -> {
+                    // Stepped Lifecycle Workflow: IDENTIFY → REVIEW → COMPOSE → APPROVE → SEND → VERIFY
+                    SteppedWorkflowView(
+                        viewModel = viewModel,
+                        currentStep = currentStep,
+                        activeDraft = activeDraft,
+                        customers = customers,
+                        alerts = alerts,
+                        medications = medications,
+                        isOnline = isOnline,
+                        pharmacistName = pharmacistName ?: "Staff Pharmacist",
+                        snackbarHostState = snackbarHostState,
+                        onSwitchToAudit = { activeTabMode = 2 },
+                        onSwitchToQueue = { activeTabMode = 1 }
+                    )
+                }
+                1 -> {
+                    // Approval & Queue Management Hub
+                    ApprovalAndQueueHubView(
+                        viewModel = viewModel,
+                        drafts = drafts,
+                        isOnline = isOnline,
+                        snackbarHostState = snackbarHostState,
+                        onOpenDraftInWorkflow = { draft, step ->
+                            viewModel.setActiveCommunicationDraft(draft)
+                            if (viewModel.canNavigateToStep(step)) {
+                                viewModel.setCommunicationWorkspaceStep(step)
+                            } else {
+                                val fallbackStep = if (draft.status == CommunicationStatus.AWAITING_APPROVAL || draft.status == CommunicationStatus.APPROVED) {
+                                    CommunicationLifecycleStep.APPROVE
+                                } else {
+                                    CommunicationLifecycleStep.COMPOSE
+                                }
+                                viewModel.setCommunicationWorkspaceStep(fallbackStep)
+                            }
+                            activeTabMode = 0
+                        },
+                        onViewDraftDetails = { draft ->
+                            selectedDraftDetail = draft
+                        }
+                    )
+                }
+                2 -> {
+                    // Communication Audit Trail View
+                    CommunicationAuditTrailView(
+                        smsLogs = smsLogs,
+                        drafts = drafts,
+                        viewModel = viewModel,
+                        onInspectLog = { log ->
+                            selectedAuditItem = log
+                        },
+                        snackbarHostState = snackbarHostState
+                    )
+                }
+            }
+
+            }        }
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
@@ -374,7 +707,7 @@ fun SteppedWorkflowView(
 
         HorizontalDivider()
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (currentStep) {
                 CommunicationLifecycleStep.IDENTIFY -> {
                     IdentifyRecipientView(
