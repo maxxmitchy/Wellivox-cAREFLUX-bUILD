@@ -101,6 +101,7 @@ class CloudSyncWorker(
             // If branchId is resolved and user is authenticated & authorized, execute bi-directional synchronization
             if (!branchId.isNullOrBlank() && currentUserUid != null && isUserAuthorized && isTerminalBranchValid) {
                 syncBranchCustomersAndClinical(dao, repository, branchId, syncTime)
+                syncBranchEngagements(dao, branchId, syncTime)
                 syncBranchInventoryAndTasks(dao, repository, branchId, syncTime)
                 syncBranchSalesAndReceipts(dao, repository, branchId, syncTime)
                 syncBranchProcurement(dao, repository, branchId, syncTime)
@@ -692,6 +693,7 @@ class CloudSyncWorker(
                                 "PURCHASE_RECEIPT" -> "branch_purchase_receipts"
                                 "APP_NOTIFICATION" -> "branch_app_notifications"
                                 "CUSTOMER_ALERT" -> "branch_customer_alerts"
+                                "ENGAGEMENT" -> "branch_engagements"
                                 else -> null
                             }
                             if (inProgressRecord.entityType == "ROSTER_REMOVE_STAFF" || inProgressRecord.entityType == "ROSTER_STAFF_ACCESS") {
@@ -714,6 +716,12 @@ class CloudSyncWorker(
                             }
                         } else {
                             when (inProgressRecord.entityType) {
+                                "ENGAGEMENT" -> {
+                                    val docId = inProgressRecord.entityId
+                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_engagements", docId, payloadMap)
+                                    }
+                                }
                                 "SUPPLIER" -> {
                                     val docId = inProgressRecord.entityId.ifBlank { "${inProgressRecord.branchId}_${payloadMap["name"]}" }
                                     if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
@@ -1169,6 +1177,50 @@ class CloudSyncWorker(
                     e.printStackTrace()
                 }
 
+    }
+
+    private suspend fun syncBranchEngagements(
+        dao: com.example.data.PharmacyDao,
+        branchId: String,
+        syncTime: Long
+    ) {
+        try {
+            val remote = PharmacyRepository(dao).getRemoteDocumentsWhereEquals("branch_engagements", "branchId", branchId).getOrDefault(emptyList())
+            for (doc in remote) {
+                if ((doc["branchId"] as? String) != branchId) continue
+                val globalId = doc["globalId"] as? String ?: continue
+                val incoming = com.example.data.EngagementRecord(
+                    id = 0,
+                    globalId = globalId,
+                    clientTransactionId = doc["clientTransactionId"] as? String ?: "",
+                    opportunityId = doc["opportunityId"] as? String ?: "",
+                    opportunityType = doc["opportunityType"] as? String ?: "",
+                    title = doc["title"] as? String ?: "",
+                    triggerReason = doc["triggerReason"] as? String ?: "",
+                    recommendedAction = doc["recommendedAction"] as? String ?: "",
+                    customerId = (doc["customerId"] as? Number)?.toInt() ?: 0,
+                    customerName = doc["customerName"] as? String ?: "",
+                    branchId = branchId,
+                    originatingUserUid = doc["originatingUserUid"] as? String ?: "",
+                    status = doc["status"] as? String ?: "IDENTIFIED",
+                    outcome = doc["outcome"] as? String ?: "NONE",
+                    communicationDraftId = (doc["communicationDraftId"] as? Number)?.toInt()?.takeIf { it > 0 },
+                    outboundSmsLogId = (doc["outboundSmsLogId"] as? Number)?.toInt()?.takeIf { it > 0 },
+                    scheduledFor = (doc["scheduledFor"] as? Number)?.toLong()?.takeIf { it > 0 },
+                    notes = doc["notes"] as? String ?: "",
+                    createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime,
+                    lastEventAt = (doc["lastEventAt"] as? Number)?.toLong() ?: syncTime,
+                    updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
+                    version = (doc["version"] as? Number)?.toLong() ?: 1L
+                )
+                val local = dao.getEngagementByGlobalId(globalId)
+                if (local == null || incoming.version > local.version || incoming.updatedAt > local.updatedAt) {
+                    dao.insertEngagementRecord(if (local == null) incoming else incoming.copy(id = local.id))
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("CloudSyncWorker", "Engagement sync failed", e)
+        }
     }
 
     private suspend fun syncBranchInventoryAndTasks(
