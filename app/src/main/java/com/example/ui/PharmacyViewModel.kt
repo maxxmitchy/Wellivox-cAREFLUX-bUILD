@@ -405,6 +405,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     private val _currentPharmacistBranchId = kotlinx.coroutines.flow.MutableStateFlow<String?>(prefs.getString("cached_branch_id", null))
     val currentPharmacistBranchId: StateFlow<String?> = _currentPharmacistBranchId.asStateFlow()
 
+    val engagementRecords: StateFlow<List<EngagementRecord>> = _currentPharmacistBranchId
+        .flatMapLatest { branchId ->
+            if (branchId.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList())
+            else repository.pharmacyDao.getEngagementsForBranch(branchId)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+
     val branchGenerationToken = java.util.concurrent.atomic.AtomicInteger(0)
 
     fun getActiveBranchId(): String {
