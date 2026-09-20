@@ -229,7 +229,7 @@ fun CommunicationWorkspaceScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Queue & Approvals")
                             if (pendingCount > 0) {
-                                Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                Badge(containerColor = CarefluxTheme.colors.error) {
                                     Text(pendingCount.toString())
                                 }
                             }
@@ -516,7 +516,7 @@ fun LifecycleStepIndicator(
                         text = "${step.stepNumber}. ${step.title}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                        color = if (!isAllowed && !isCurrent) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f) else Color.Unspecified
+                        color = if (!isAllowed && !isCurrent) CarefluxTheme.colors.onSurface.copy(alpha = 0.45f) else Color.Unspecified
                     )
                 },
                 leadingIcon = {
@@ -538,7 +538,7 @@ fun LifecycleStepIndicator(
                         Icon(
                             Icons.Default.Lock,
                             contentDescription = "Step locked: prerequisites not met",
-                            tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                            tint = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.45f),
                             modifier = Modifier.size(16.dp)
                         )
                     } else {
@@ -551,7 +551,7 @@ fun LifecycleStepIndicator(
                     }
                 },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
+                    selectedContainerColor = CarefluxTheme.colors.surface
                 ),
                 modifier = Modifier
                     .testTag("step_chip_${step.name.lowercase()}")
@@ -607,7 +607,7 @@ fun IdentifyRecipientView(
     ) {
         // Clinical Scope Callout
         Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+            color = CarefluxTheme.colors.surface,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -773,8 +773,8 @@ fun PatientIdentifyCard(
                         onClick = {},
                         label = { Text("No SMS Opt-In", fontSize = 11.sp) },
                         colors = AssistChipDefaults.assistChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            containerColor = CarefluxTheme.colors.surface,
+                            labelColor = CarefluxTheme.colors.onSurfaceVariant
                         )
                     )
                 }
@@ -874,7 +874,7 @@ fun ReviewClinicalContextView(
 
         // Recipient Summary Card
         Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
