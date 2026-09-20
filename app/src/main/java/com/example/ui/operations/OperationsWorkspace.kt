@@ -207,7 +207,7 @@ fun OperationsWorkspace(
                         Text(
                             text = "CAREFLUX WORKSPACE",
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.primary,
                             letterSpacing = 1.sp
                         )
@@ -227,7 +227,7 @@ fun OperationsWorkspace(
                     Text(
                         text = "Operations",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -272,7 +272,7 @@ fun OperationsWorkspace(
                         Text(
                             text = if (lastLoggedFridgeTemp != null) String.format(Locale.getDefault(), "%.1f°C", lastLoggedFridgeTemp) else "--.-°C",
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = chipContentColor
                         )
                     }
@@ -329,7 +329,7 @@ fun OperationsWorkspace(
                                 Text(
                                     text = tab.label,
                                     fontSize = 12.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Medium,
                                     color = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = false,
@@ -346,7 +346,7 @@ fun OperationsWorkspace(
                                         Text(
                                             text = badgeCount.toString(),
                                             fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = if (isSelected) Color.White else badgeBg
                                         )
                                     }
@@ -382,7 +382,7 @@ fun OperationsWorkspace(
                     Column {
                         Text(
                             text = "Branch Identity Unavailable",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             fontSize = 12.sp,
                             color = CarefluxTheme.colors.error
                         )
@@ -606,7 +606,7 @@ fun OperationsWorkspace(
     taskForDeleteConfirm?.let { task ->
         AlertDialog(
             onDismissRequest = { taskForDeleteConfirm = null },
-            title = { Text("Delete Operational Task", fontWeight = FontWeight.Bold) },
+            title = { Text("Delete Operational Task", fontWeight = FontWeight.Medium) },
             text = { Text("Are you sure you want to permanently delete '${task.title}'? This action cannot be undone.") },
             confirmButton = {
                 Button(
@@ -617,7 +617,7 @@ fun OperationsWorkspace(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.error)
                 ) {
-                    Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Delete", color = Color.White, fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
