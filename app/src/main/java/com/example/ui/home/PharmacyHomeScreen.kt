@@ -466,37 +466,18 @@ fun PharmacyHomeContent(
 
         // Section 4: My Work Queue (Max 3)
         item(key = "my_work_header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "My Work",
-                        style = CarefluxTheme.typography.sectionTitle,
-                        fontWeight = FontWeight.Bold,
-                        color = CarefluxTheme.colors.onSurface
-                    )
-                    Text(
-                        text = "Pending tasks assigned to you or ready to claim",
-                        style = CarefluxTheme.typography.helperText,
-                        color = CarefluxTheme.colors.onSurfaceVariant
-                    )
-                }
-                TextButton(
-                    onClick = onViewAllOperationsClick,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                        .testTag("my_work_view_all_header")
-                ) {
-                    Text(
-                        text = "Operations Center",
-                        style = CarefluxTheme.typography.buttonLabel,
-                        color = CarefluxTheme.colors.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "My Work",
+                    style = CarefluxTheme.typography.sectionTitle,
+                    fontWeight = FontWeight.Bold,
+                    color = CarefluxTheme.colors.onSurface
+                )
+                Text(
+                    text = "Pending tasks assigned to you or ready to claim",
+                    style = CarefluxTheme.typography.helperText,
+                    color = CarefluxTheme.colors.onSurfaceVariant
+                )
             }
         }
 
