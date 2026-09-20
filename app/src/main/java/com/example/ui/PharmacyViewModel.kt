@@ -6212,11 +6212,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         if (status !in closedLoopEngagementStatuses || outcome !in closedLoopEngagementOutcomes) return
         viewModelScope.launch {
             val branchId = _currentPharmacistBranchId.value?.takeIf { it.isNotBlank() } ?: return@launch
-            if (authRepository.getCurrentUser()?.uid.isNullOrBlank()) return@launch
+            val actorUid = authRepository.getCurrentUser()?.uid?.takeIf { it.isNotBlank() } ?: return@launch
             val existing = repository.pharmacyDao.getEngagementsForBranchDirect(branchId).firstOrNull {
                 it.communicationDraftKey == draftId || it.communicationDraftId == draftId.toIntOrNull()
             } ?: return@launch
-            if (existing.branchId != branchId || existing.originatingUserUid.isBlank()) return@launch
+            if (existing.branchId != branchId || existing.originatingUserUid.isBlank() || existing.originatingUserUid != actorUid) return@launch
             val now = System.currentTimeMillis()
             persistEngagementUpdate(existing.copy(
                 status = status, outcome = outcome,
@@ -6231,11 +6231,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         if (status !in closedLoopEngagementStatuses || outcome !in closedLoopEngagementOutcomes) return
         viewModelScope.launch {
             val branchId = _currentPharmacistBranchId.value?.takeIf { it.isNotBlank() } ?: return@launch
-            if (authRepository.getCurrentUser()?.uid.isNullOrBlank()) return@launch
+            val actorUid = authRepository.getCurrentUser()?.uid?.takeIf { it.isNotBlank() } ?: return@launch
             val existing = repository.pharmacyDao.getEngagementsForBranchDirect(branchId).firstOrNull {
                 it.outboundSmsLogId == logId
             } ?: return@launch
-            if (existing.branchId != branchId) return@launch
+            if (existing.branchId != branchId || existing.originatingUserUid != actorUid) return@launch
             val now = System.currentTimeMillis()
             persistEngagementUpdate(existing.copy(status = status, outcome = outcome, lastEventAt = now, updatedAt = now, version = existing.version + 1))
         }
@@ -6246,9 +6246,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         if (outcome == "RESCHEDULED" && scheduledFor == null) return
         viewModelScope.launch {
             val branchId = _currentPharmacistBranchId.value?.takeIf { it.isNotBlank() } ?: return@launch
-            if (authRepository.getCurrentUser()?.uid.isNullOrBlank()) return@launch
+            val actorUid = authRepository.getCurrentUser()?.uid?.takeIf { it.isNotBlank() } ?: return@launch
             val existing = repository.pharmacyDao.getEngagementsForBranchDirect(branchId).firstOrNull { it.id == engagementId } ?: return@launch
-            if (existing.branchId != branchId || existing.originatingUserUid.isBlank()) return@launch
+            if (existing.branchId != branchId || existing.originatingUserUid.isBlank() || existing.originatingUserUid != actorUid) return@launch
+            if (existing.status in setOf("RESOLVED", "DISMISSED", "EXPIRED") && status != "RESCHEDULED") return@launch
             val now = System.currentTimeMillis()
             persistEngagementUpdate(existing.copy(
                 status = status, outcome = outcome, notes = notes.ifBlank { existing.notes },
@@ -6762,9 +6763,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     is com.example.transport.DeliveryStatusResult.StatusKnown -> {
                         val normalized = result.status.uppercase()
                         val engagementStatus = when {
+                            normalized.contains("FAIL") || normalized.contains("UNDELIVER") -> "DELIVERY_FAILED"
                             normalized.contains("DELIVER") -> "DELIVERED"
                             normalized.contains("SENT") -> "CONTACTED"
-                            normalized.contains("FAIL") || normalized.contains("UNDELIVER") -> "DELIVERY_FAILED"
                             else -> "CONTACTED"
                         }
                         updateEngagementForSmsLog(logId, engagementStatus)
