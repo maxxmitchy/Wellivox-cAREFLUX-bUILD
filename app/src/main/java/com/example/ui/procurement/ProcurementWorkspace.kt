@@ -227,7 +227,7 @@ fun ProcurementWorkspace(
                     text = "PROCUREMENT & SUPPLY",
                     style = CarefluxTheme.typography.taskStatus,
                     color = CarefluxTheme.colors.primary,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(
@@ -238,7 +238,7 @@ fun ProcurementWorkspace(
                     Text(
                         text = "Procurement Workspace",
                         style = CarefluxTheme.typography.screenTitle,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
                     Text(
@@ -304,7 +304,7 @@ fun ProcurementWorkspace(
                                 Text(
                                     text = tab.title,
                                     style = CarefluxTheme.typography.caption.copy(
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Medium
                                     ),
                                     color = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant,
                                     maxLines = 1,
