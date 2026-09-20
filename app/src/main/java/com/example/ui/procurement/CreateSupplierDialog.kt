@@ -52,7 +52,7 @@ fun CreateSupplierDialog(
             Text(
                 text = "Register Supplier",
                 style = CarefluxTheme.typography.headline,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -168,7 +168,7 @@ fun CreateSupplierDialog(
                 },
                 modifier = Modifier.testTag("confirm_create_supplier_button")
             ) {
-                Text("Register", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                Text("Register", fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
             }
         },
         dismissButton = {
