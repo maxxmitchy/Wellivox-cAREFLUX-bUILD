@@ -1102,6 +1102,19 @@ fun CustomerEngagementTab(
 
                                 stagedDrafts.forEach { draft ->
                                     viewModel.saveCommunicationDraft(draft)
+                                    draft.customerId?.let { customerId ->
+                                        customers.firstOrNull { it.id == customerId }?.let { customer ->
+                                            viewModel.createOrStageEngagement(
+                                                customer = customer,
+                                                opportunityId = opp.id,
+                                                opportunityTitle = opp.title,
+                                                opportunityType = opp.type.displayName,
+                                                triggerReason = opp.triggerReason,
+                                                recommendedAction = opp.recommendedAction,
+                                                communicationDraftId = draft.id.toIntOrNull()
+                                            )
+                                        }
+                                    }
                                 }
 
                                 lastStagedCount = stagedDrafts.size
