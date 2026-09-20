@@ -41,6 +41,8 @@ import com.example.data.communication.CommunicationLifecycleStep
 import com.example.data.communication.CommunicationStatus
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.controls.CarefluxButton
+import com.example.ui.components.controls.CarefluxGhostButton
+import com.example.ui.components.controls.CarefluxSecondaryButton
 import com.example.ui.components.status.ConnectivityBanner
 import com.example.ui.components.status.ConnectivityMode
 import com.example.ui.components.status.ConnectivityState
@@ -889,9 +891,7 @@ fun ReviewClinicalContextView(
                         fontWeight = FontWeight.Bold,
                         color = CarefluxTheme.colors.primary
                     )
-                    TextButton(onClick = onChangeRecipient) {
-                        Text("Change Patient")
-                    }
+                    CarefluxGhostButton(text = "Change patient", onClick = onChangeRecipient)
                 }
                 Text(
                     text = draft.customerName.ifBlank { "Unregistered Recipient" },
@@ -1706,12 +1706,7 @@ fun SendDispatchView(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        TextButton(
-            onClick = onBackToApproval,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Back to Approval Review")
-        }
+        CarefluxGhostButton(text = "Back to approval review", onClick = onBackToApproval, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -2289,9 +2284,7 @@ fun AuditLogItemCard(
                         }
                     }
 
-                    TextButton(onClick = onInspect) {
-                        Text("Audit Details")
-                    }
+                    CarefluxGhostButton(text = "Audit details", onClick = onInspect)
                 }
             }
         }
