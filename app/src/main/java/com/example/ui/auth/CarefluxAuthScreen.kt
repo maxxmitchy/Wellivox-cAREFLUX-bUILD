@@ -243,7 +243,7 @@ fun CarefluxAuthScreen(
                 text = "CarefluxRx",
                 style = CarefluxTheme.typography.screenTitle,
                 fontSize = 26.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onBackground
             )
             Text(
@@ -408,7 +408,7 @@ fun CarefluxAuthScreen(
                                         text = "Forgot password?",
                                         style = CarefluxTheme.typography.metadata,
                                         color = CarefluxTheme.colors.primary,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                             }
@@ -529,7 +529,7 @@ fun CarefluxAuthScreen(
                                     Text(
                                         text = "Sign Up",
                                         style = CarefluxTheme.typography.bodySecondary,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.primary
                                     )
                                 }
@@ -736,7 +736,7 @@ fun CarefluxAuthScreen(
                                     Text(
                                         text = "Sign In",
                                         style = CarefluxTheme.typography.bodySecondary,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.primary
                                     )
                                 }
@@ -1032,7 +1032,7 @@ fun CarefluxEmailVerificationView(
                         text = "Sign Out & Cancel",
                         style = CarefluxTheme.typography.bodySecondary,
                         color = CarefluxTheme.colors.error,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
