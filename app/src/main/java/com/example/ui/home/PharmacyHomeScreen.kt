@@ -322,7 +322,7 @@ fun PharmacyHomeContent(
                     Text(
                         text = "Needs Attention",
                         style = CarefluxTheme.typography.sectionTitle,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
                     Text(
@@ -342,7 +342,7 @@ fun PharmacyHomeContent(
                             text = "View all (${qualifyingExceptions.size})",
                             style = CarefluxTheme.typography.buttonLabel,
                             color = CarefluxTheme.colors.primary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -386,7 +386,7 @@ fun PharmacyHomeContent(
                             Text(
                                 text = "Nothing needs your attention right now",
                                 style = CarefluxTheme.typography.cardTitle,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface
                             )
                             Text(
@@ -417,7 +417,7 @@ fun PharmacyHomeContent(
                 Text(
                     text = "Quick Actions",
                     style = CarefluxTheme.typography.sectionTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
                 )
                 Text(
@@ -470,7 +470,7 @@ fun PharmacyHomeContent(
                 Text(
                     text = "My Work",
                     style = CarefluxTheme.typography.sectionTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
                 )
                 Text(
@@ -502,7 +502,7 @@ fun PharmacyHomeContent(
                         Text(
                             text = "No pending tasks assigned to you.",
                             style = CarefluxTheme.typography.cardTitle,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
                         val unassignedCount = operationTasks.count { !it.isCompleted && it.assignedToUid.isNullOrEmpty() }
@@ -570,7 +570,7 @@ fun PharmacyHomeContent(
                 Text(
                     text = "Operational Pulse",
                     style = CarefluxTheme.typography.sectionTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
                 )
                 Text(
@@ -657,7 +657,7 @@ private fun HomeQuickActionButton(
             Text(
                 text = title,
                 style = CarefluxTheme.typography.metadata,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurface,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -728,7 +728,7 @@ private fun OperationalPulseCard(
                 text = value,
                 style = CarefluxTheme.typography.cardTitle,
                 fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurface
             )
             Text(
