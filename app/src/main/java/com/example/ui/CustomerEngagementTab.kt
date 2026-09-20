@@ -120,7 +120,7 @@ data class PharmacyOpportunity(
 @Composable
 fun CustomerEngagementTab(
     viewModel: PharmacyViewModel,
-    onNavigateToWorkspace: ((,\n    onOpenCommunicationWorkspace: () -> Unit) -> Unit)? = null
+    onNavigateToWorkspace: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -454,7 +454,7 @@ fun CustomerEngagementTab(
                     OpportunityItemCard(
                         opportunity = opp,
                         formatPrice = formatPrice,
-                        onStageClick = { if (opp.category == OpportunityCategory.INVENTORY) createInventoryActionTask(opp) else {\n                            val customer = opp.affectedCustomers.firstOrNull()\n                            if (customer != null) {\n                                viewModel.startCommunicationForOpportunity(\n                                    customer = customer,\n                                    opportunityId = opp.id,\n                                    opportunityTitle = opp.title,\n                                    opportunityType = opp.type.displayName,\n                                    triggerReason = opp.triggerReason,\n                                    recommendedAction = opp.recommendedAction\n                                )\n                                onOpenCommunicationWorkspace()\n                            } else {\n                                selectedOpportunity = opp\n                            }\n                        } },
+                        onStageClick = { if (opp.category == OpportunityCategory.INVENTORY) createInventoryActionTask(opp) else {\n                            val customer = opp.affectedCustomers.firstOrNull()\n                            if (customer != null) {\n                                viewModel.startCommunicationForOpportunity(\n                                    customer = customer,\n                                    opportunityId = opp.id,\n                                    opportunityTitle = opp.title,\n                                    opportunityType = opp.type.displayName,\n                                    triggerReason = opp.triggerReason,\n                                    recommendedAction = opp.recommendedAction\n                                )\n                                onNavigateToWorkspace?.invoke()\n                            } else {\n                                selectedOpportunity = opp\n                            }\n                        } },
                         onCustomerClick = { customer -> selectedCustomer = customer }
                     )
                 }
