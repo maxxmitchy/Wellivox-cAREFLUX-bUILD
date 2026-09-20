@@ -91,7 +91,7 @@ fun CarefluxTopBar(
                 Text(
                     text = pharmacyName.ifBlank { "Careflux Pharmacy" },
                     style = CarefluxTheme.typography.screenTitle,
-                    fontSize = 17.sp,
+                    fontSize = 16.sp,
                     color = CarefluxTheme.colors.onSurface
                 )
                 if (branchLocation.isNotBlank()) {
