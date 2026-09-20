@@ -781,7 +781,7 @@ fun PatientIdentifyCard(
             if (associatedAlert != null) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
-                    color = Color(0xFFFEF3C7),
+                    color = CarefluxTheme.colors.secondary.copy(alpha = 0.12f),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -920,13 +920,13 @@ fun ReviewClinicalContextView(
                     Icon(
                         if (isQuietHours) Icons.Default.Bedtime else Icons.Default.Shield,
                         contentDescription = null,
-                        tint = if (isQuietHours) Color(0xFFB45309) else Color(0xFF1D4ED8)
+                        tint = if (isQuietHours) CarefluxTheme.colors.secondary else CarefluxTheme.colors.primary
                     )
                     Text(
                         text = "Anti-Fatigue & Delivery Policy Guardrails",
                         style = CarefluxTheme.typography.sectionTitle,
                         fontWeight = FontWeight.Bold,
-                        color = if (isQuietHours) Color(0xFF92400E) else Color(0xFF1E40AF)
+                        color = if (isQuietHours) CarefluxTheme.colors.onSurface else CarefluxTheme.colors.primary
                     )
                 }
 
@@ -1507,7 +1507,7 @@ fun SendDispatchView(
                             text = "Clinical Approval Required",
                             style = CarefluxTheme.typography.sectionTitle,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            color = CarefluxTheme.colors.error
                         )
                         Text(
                             text = "This message has not yet received clinical sign-off. Return to the Approval step to obtain clinical approval before dispatching.",
@@ -1565,10 +1565,7 @@ fun SendDispatchView(
         Spacer(modifier = Modifier.height(12.dp))
 
         // Connectivity Gate Notice
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = if (isOnline) Color(0xFFF0FDF4) else Color(0xFFFFFBEB)
-            ),
+        CarefluxCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
@@ -1579,13 +1576,13 @@ fun SendDispatchView(
                     Icon(
                         if (isOnline) Icons.Default.CloudQueue else Icons.Default.CloudOff,
                         contentDescription = null,
-                        tint = if (isOnline) Color(0xFF16A34A) else Color(0xFFD97706)
+                        tint = if (isOnline) CarefluxTheme.colors.primary else CarefluxTheme.colors.secondary
                     )
                     Text(
                         text = if (isOnline) "Network Status: Online (Live Carrier Dispatch)" else "Network Status: Offline (Durable Outbox Mode)",
                         style = CarefluxTheme.typography.sectionTitle,
                         fontWeight = FontWeight.Bold,
-                        color = if (isOnline) Color(0xFF15803D) else Color(0xFFB45309)
+                        color = if (isOnline) CarefluxTheme.colors.primary else CarefluxTheme.colors.secondary
                     )
                 }
 
@@ -1598,7 +1595,7 @@ fun SendDispatchView(
                         "Device is currently offline. Clicking queue will durably store the message in Room and the local Outbox. The system will NEVER claim this message was sent until network transmission completes."
                     },
                     style = CarefluxTheme.typography.bodySecondary,
-                    color = if (isOnline) Color(0xFF166534) else Color(0xFF92400E)
+                    color = if (isOnline) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurface
                 )
             }
         }
