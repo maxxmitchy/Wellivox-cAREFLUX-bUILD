@@ -141,6 +141,7 @@ fun CustomerEngagementTab(
     var selectedOpportunity by remember { mutableStateOf<PharmacyOpportunity?>(null) }
     var selectedCustomer by remember { mutableStateOf<Customer?>(null) }
     var inventoryActionMessage by remember { mutableStateOf<String?>(null) }
+    var rescheduleEngagementId by remember { mutableStateOf<Int?>(null) }
 
     // Staging Feedback State
     var showStagingSuccessDialog by remember { mutableStateOf(false) }
@@ -646,6 +647,94 @@ fun CustomerEngagementTab(
                 }
             }
 
+            // CLOSED-LOOP ENGAGEMENTS
+            item {
+                Text("Closed-loop engagements", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
+            }
+            if (engagementRecords.isEmpty()) {
+                item {
+                    CarefluxCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("No engagement outcomes recorded yet", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                            Text(
+                                "Engagements will remain traceable from staging through delivery, response, visit, resolution, rescheduling, or dismissal.",
+                                style = CarefluxTheme.typography.bodySecondary,
+                                color = CarefluxTheme.colors.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(engagementRecords.take(20), key = { "engagement_" + it.id }) { engagement ->
+                    CarefluxCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(engagement.customerName, style = CarefluxTheme.typography.sectionTitle, fontWeight = FontWeight.Bold)
+                                    Text(engagement.title, style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
+                                }
+                                StatusSemanticBadge(engagement.status)
+                            }
+                            if (engagement.outcome != "NONE") {
+                                Text(
+                                    "Outcome: " + engagement.outcome.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() },
+                                    style = CarefluxTheme.typography.metadata,
+                                    color = CarefluxTheme.colors.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                CarefluxGhostButton(
+                                    text = "Responded",
+                                    onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESPONDED", "CUSTOMER_RESPONDED") },
+                                    enabled = engagement.status !in setOf("RESOLVED", "DISMISSED")
+                                )
+                                CarefluxGhostButton(
+                                    text = "Visited",
+                                    onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESPONDED", "CUSTOMER_VISITED") },
+                                    enabled = engagement.status !in setOf("RESOLVED", "DISMISSED")
+                                )
+                                CarefluxGhostButton(
+                                    text = "Resolve",
+                                    onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESOLVED", "REFILL_COMPLETED") },
+                                    enabled = engagement.status != "RESOLVED"
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                CarefluxSecondaryButton(
+                                    text = "Reschedule",
+                                    onClick = { rescheduleEngagementId = engagement.id },
+                                    enabled = engagement.status !in setOf("RESOLVED", "DISMISSED"),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                CarefluxDestructiveButton(
+                                    text = "Dismiss",
+                                    onClick = { viewModel.recordEngagementOutcome(engagement.id, "DISMISSED", "OPPORTUNITY_DISMISSED") },
+                                    enabled = engagement.status != "DISMISSED",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Real Communication History Log
             item {
                 Row(
@@ -702,6 +791,39 @@ fun CustomerEngagementTab(
                 }
             }
         }
+    }
+
+    if (rescheduleEngagementId != null) {
+        AlertDialog(
+            onDismissRequest = { rescheduleEngagementId = null },
+            title = { Text("Reschedule engagement", style = CarefluxTheme.typography.sectionTitle) },
+            text = {
+                Text(
+                    "Choose when this engagement should return for follow-up.",
+                    style = CarefluxTheme.typography.bodySecondary
+                )
+            },
+            confirmButton = {
+                CarefluxButton(
+                    text = "Tomorrow",
+                    onClick = {
+                        val id = rescheduleEngagementId
+                        if (id != null) viewModel.recordEngagementOutcome(id, "RESCHEDULED", "RESCHEDULED", scheduledFor = System.currentTimeMillis() + 24L * 60L * 60L * 1000L)
+                        rescheduleEngagementId = null
+                    }
+                )
+            },
+            dismissButton = {
+                CarefluxSecondaryButton(
+                    text = "In 7 days",
+                    onClick = {
+                        val id = rescheduleEngagementId
+                        if (id != null) viewModel.recordEngagementOutcome(id, "RESCHEDULED", "RESCHEDULED", scheduledFor = System.currentTimeMillis() + 7L * 24L * 60L * 60L * 1000L)
+                        rescheduleEngagementId = null
+                    }
+                )
+            }
+        )
     }
 
     // =============================================================
