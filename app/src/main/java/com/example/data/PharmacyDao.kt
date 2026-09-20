@@ -1073,7 +1073,7 @@ interface PharmacyDao {
         )
         val batchId = insertInventoryBatch(newBatch)
 
-        // 2. Authoritative Aggregate Calculation strictly by Inventory Engine (status == ACTIVE && expiryDate > now)
+        // 2. Authoritative Aggregate Calculation strictly by Inventory Engine (ACTIVE and saleable expiry)
         val allBatches = getBatchesForItemAndBranchDirect(inventoryItem.id, branchId)
         val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && InventoryExpiryRules.isSaleable(it.expiryDate, now) }
         val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
