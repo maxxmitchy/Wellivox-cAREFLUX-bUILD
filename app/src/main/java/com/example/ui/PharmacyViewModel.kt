@@ -6713,6 +6713,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         saveCommunicationDrafts(currentList)
                         _activeCommunicationDraft.value = finalDraft
                         _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.VERIFY
+                        updateEngagementForCommunication(draft.id, "DELIVERY_FAILED", "NONE", notes = result.reason)
                         onResult(false, "Dispatch blocked: ${result.reason}")
                     }
                     is com.example.transport.TransportDispatchResult.Failed -> {
@@ -6726,6 +6727,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         saveCommunicationDrafts(currentList)
                         _activeCommunicationDraft.value = finalDraft
                         _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.VERIFY
+                        updateEngagementForCommunication(draft.id, "DELIVERY_FAILED", "NONE", notes = result.error)
                         onResult(false, "Dispatch failed: ${result.error}")
                     }
                 }
@@ -6740,6 +6742,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 saveCommunicationDrafts(currentList)
                 _activeCommunicationDraft.value = finalDraft
                 _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.VERIFY
+                updateEngagementForCommunication(draft.id, "DELIVERY_FAILED", "NONE", notes = e.localizedMessage ?: "Dispatch exception")
                 onResult(false, "Dispatch exception: ${e.localizedMessage}")
             }
         }
@@ -6789,12 +6792,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val result = repository.retryFailedMessageDispatch(logId, userUid, branchId)
                 when (result) {
                     is com.example.transport.TransportDispatchResult.Success -> {
+                        updateEngagementForSmsLog(logId, "CONTACTED")
                         onResult(true, "Retry succeeded! Dispatched via ${result.channel} (${result.providerMessageId})")
                     }
                     is com.example.transport.TransportDispatchResult.Blocked -> {
                         onResult(false, "Retry blocked: ${result.reason}")
                     }
                     is com.example.transport.TransportDispatchResult.Failed -> {
+                        updateEngagementForSmsLog(logId, "DELIVERY_FAILED", "NONE")
                         onResult(false, "Retry failed: ${result.error}")
                     }
                 }
