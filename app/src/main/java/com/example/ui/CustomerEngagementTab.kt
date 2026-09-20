@@ -132,6 +132,7 @@ fun CustomerEngagementTab(
     val customerMeds by viewModel.customerMedications.collectAsStateWithLifecycle()
     val smsLogs by viewModel.smsLogs.collectAsStateWithLifecycle()
     val drafts by viewModel.communicationDrafts.collectAsStateWithLifecycle()
+    val engagementRecords by viewModel.engagementRecords.collectAsStateWithLifecycle()
 
     // Navigation and Filtering State
     var activeSubTab by remember { mutableStateOf(0) } // 0 = Needs Action, 1 = Staged / Scheduled, 2 = History / Outcomes
@@ -225,13 +226,25 @@ fun CustomerEngagementTab(
     // --- REAL-DATA OPPORTUNITY LOGIC ENGINE ---
     // Purely derived from real inventory, batches, customer records, and customer medication profiles.
     // Absolutely NO mock records or fabricated conversions.
-    val opportunities = remember(inventory, batches, customers, customerMeds) {
+    val opportunities = remember(inventory, batches, customers, customerMeds, engagementRecords) {
         generatePharmacyOpportunities(
             inventory = inventory,
             batches = batches,
             customers = customers,
             customerMeds = customerMeds
-        )
+        ).map { opportunity ->
+            val linked = engagementRecords.firstOrNull {
+                it.opportunityId == opportunity.id &&
+                    it.customerId in opportunity.customerIds &&
+                    it.status !in setOf("RESOLVED", "DISMISSED", "EXPIRED")
+            }
+            linked?.let {
+                opportunity.copy(
+                    engagementStatus = runCatching { EngagementStatus.valueOf(it.status) }.getOrDefault(EngagementStatus.IDENTIFIED),
+                    engagementOutcome = runCatching { EngagementOutcome.valueOf(it.outcome) }.getOrDefault(EngagementOutcome.NONE)
+                )
+            } ?: opportunity
+        }
     }
 
     // Filter by category and search query
