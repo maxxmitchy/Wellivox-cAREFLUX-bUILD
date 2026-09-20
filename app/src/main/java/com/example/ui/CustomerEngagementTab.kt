@@ -42,6 +42,7 @@ import com.example.ui.components.controls.CarefluxSecondaryButton
 import com.example.ui.components.controls.CarefluxDestructiveButton
 import com.example.ui.components.controls.CarefluxIconButton
 import com.example.ui.components.controls.CarefluxGhostButton
+import com.example.ui.components.controls.CarefluxSearchField
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -448,33 +449,12 @@ fun CustomerEngagementTab(
 
                     // Search input
                     Spacer(modifier = Modifier.height(4.dp))
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search by medication, reason, or condition...", fontSize = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant) },
-                        leadingIcon = { Icon(Icons.Filled.Search, null, modifier = Modifier.size(16.dp), tint = CarefluxTheme.colors.onSurfaceVariant) },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                CarefluxIconButton(
-                                    onClick = { searchQuery = "" },
-                                    icon = Icons.Filled.Clear,
-                                    contentDescription = "Clear search",
-                                    tint = CarefluxTheme.colors.onSurfaceVariant,
-                                    testTag = "clear_engagement_search"
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp),
-                        textStyle = TextStyle(fontSize = 11.sp, color = CarefluxTheme.colors.onSurface),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedContainerColor = CarefluxTheme.colors.surface,
-                            focusedContainerColor = CarefluxTheme.colors.surface,
-                            unfocusedBorderColor = CarefluxTheme.colors.outlineVariant,
-                            focusedBorderColor = CarefluxTheme.colors.primary
-                        )
+                    CarefluxSearchField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = "Search by medication, reason, or condition...",
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "engagement_search"
                     )
                 }
             }

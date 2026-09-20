@@ -1253,7 +1253,7 @@ class Gate4RoomMigrationCertificationTest {
         } catch (e: Exception) {
             var cause: Throwable? = e
             while (cause != null) {
-                if (cause is IllegalStateException && cause.message?.contains("A migration from 1 to 50 was required") == true) {
+                if (cause is IllegalStateException && cause.message?.contains("A migration from 1 to") == true && cause.message?.contains("was required") == true) {
                     caughtMigrationException = true
                     break
                 }
@@ -1746,7 +1746,7 @@ class Gate4RoomMigrationCertificationTest {
         } catch (e: Exception) {
             var cause: Throwable? = e
             while (cause != null) {
-                if (cause is IllegalStateException && cause.message?.contains("A migration from 14 to 50 was required but not found") == true) {
+                if (cause is IllegalStateException && cause.message?.contains("A migration from 14 to") == true && cause.message?.contains("was required but not found") == true) {
                     caught14 = true
                     break
                 }
@@ -1802,7 +1802,7 @@ class Gate4RoomMigrationCertificationTest {
         } catch (e: Exception) {
             var cause: Throwable? = e
             while (cause != null) {
-                if (cause is IllegalStateException && cause.message?.contains("A migration from 18 to 50 was required but not found") == true) {
+                if (cause is IllegalStateException && cause.message?.contains("A migration from 18 to") == true && cause.message?.contains("was required but not found") == true) {
                     caught18 = true
                     break
                 }
@@ -1858,7 +1858,7 @@ class Gate4RoomMigrationCertificationTest {
         } catch (e: Exception) {
             var cause: Throwable? = e
             while (cause != null) {
-                if (cause is IllegalStateException && cause.message?.contains("A migration from 23 to 50 was required but not found") == true) {
+                if (cause is IllegalStateException && cause.message?.contains("A migration from 23 to") == true && cause.message?.contains("was required but not found") == true) {
                     caught23 = true
                     break
                 }

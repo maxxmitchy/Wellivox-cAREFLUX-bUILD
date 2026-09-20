@@ -759,6 +759,19 @@ fun PharmacyRootScreen(
                     )
                 }
 
+                if (isSystemAdmin) {
+                    androidx.compose.material3.NavigationDrawerItem(
+                        label = { Text("System Settings", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                        selected = false,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            showSettingsDialog = true
+                        },
+                        icon = { Icon(Icons.Filled.Settings, contentDescription = "System Settings", modifier = Modifier.size(18.dp)) },
+                        modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
+                    )
+                }
+
                 androidx.compose.material3.NavigationDrawerItem(
                     label = { Text("Sign Out", color = MaterialTheme.colorScheme.error, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
                     selected = false,
@@ -860,7 +873,8 @@ fun PharmacyRootScreen(
                     com.example.ui.theme.AppThemeManager.isDark = nextMode
                     val prefs = context.getSharedPreferences("careflux_prefs", android.content.Context.MODE_PRIVATE)
                     prefs.edit().putBoolean("theme_dark", nextMode).apply()
-                }
+                },
+                onSettingsClick = if (isSystemAdmin) { { showSettingsDialog = true } } else null
             )
 
         // --- Settings Dialog ---
@@ -878,32 +892,9 @@ fun PharmacyRootScreen(
             var tempNotifCycleCount by remember { mutableStateOf(viewModel.getNotificationPref("notif_pref_cycle_count", true)) }
             var tempNotifTaskAssignment by remember { mutableStateOf(viewModel.getNotificationPref("notif_pref_task_assignment", true)) }
             var tempNotifStockTransfer by remember { mutableStateOf(viewModel.getNotificationPref("notif_pref_stock_transfer", true)) }
-            var showClearDbDialog by remember { mutableStateOf(false) }
 
-            if (showClearDbDialog) {
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { showClearDbDialog = false },
-                    title = { Text("Clear All Data") },
-                    text = { Text("Are you sure you want to delete all database items? This cannot be undone.") },
-                    confirmButton = {
-                        TextButton(
-                            onClick = { 
-                                viewModel.clearAllData()
-                                showClearDbDialog = false 
-                                showSettingsDialog = false
-                            },
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                        ) {
-                            Text("Clear Data")
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showClearDbDialog = false }) { Text("Cancel") }
-                    }
-                )
-            } else {
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { showSettingsDialog = false },
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showSettingsDialog = false },
                     title = { Text("App Settings") },
                     text = {
                         Column(
@@ -1238,7 +1229,6 @@ fun PharmacyRootScreen(
                     }
                 )
             }
-        }
 
         if (showClearDbDialog) {
             androidx.compose.material3.AlertDialog(

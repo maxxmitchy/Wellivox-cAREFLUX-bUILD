@@ -65,31 +65,25 @@ class CommunicationAndInventoryShellTest {
     // REQUIREMENT 1: Communication renders inside operational shell layout correctly
     // -------------------------------------------------------------
     @Test
-    fun communicationWorkspaceRendersWithinOperationalShellWithBackContract() {
-        var navigatedBack = false
-
+    fun communicationWorkspaceRendersWithinOperationalShell() {
         composeTestRule.setContent {
             MyApplicationTheme {
                 CommunicationWorkspaceScreen(
                     viewModel = viewModel,
-                    onNavigateBack = { navigatedBack = true }
+                    onNavigateBack = {}
                 )
             }
         }
         composeTestRule.waitForIdle()
 
-        // Shell-level navigation and primary action controls exist
-        composeTestRule.onNodeWithTag("comm_workspace_back_button").assertExists().assertHasClickAction()
+        // Shell-level navigation and primary action controls exist (back button removed per design request)
+        composeTestRule.onNodeWithTag("comm_workspace_back_button").assertDoesNotExist()
         composeTestRule.onNodeWithTag("comm_workspace_new_message_btn").assertExists().assertHasClickAction()
 
         // Workflow tabs are present
         composeTestRule.onNodeWithTag("tab_workflow_engine").assertExists()
         composeTestRule.onNodeWithTag("tab_approvals_queue").assertExists()
         composeTestRule.onNodeWithTag("tab_audit_trail").assertExists()
-
-        // Back button contract properly triggers back navigation
-        composeTestRule.onNodeWithTag("comm_workspace_back_button").performClick()
-        assertTrue("Back button must invoke onNavigateBack resolving to home", navigatedBack)
     }
 
     // -------------------------------------------------------------
@@ -113,7 +107,7 @@ class CommunicationAndInventoryShellTest {
         // Workspace identity is clear
         composeTestRule.onNodeWithText("COMMUNICATION").assertExists()
         composeTestRule.onNodeWithText("Communication Workspace").assertExists()
-        composeTestRule.onNodeWithText("New Message").assertExists()
+        composeTestRule.onNodeWithText("New message", ignoreCase = true).assertExists()
 
         // Does NOT display raw database branch ID
         composeTestRule.onNodeWithText("BRANCH_RAW_UUID_9999", substring = true).assertDoesNotExist()

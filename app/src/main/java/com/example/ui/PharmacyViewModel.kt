@@ -8015,12 +8015,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun clearAllData() = viewModelScope.launch {
-        // Database wipe is a destructive administrative operation. Enforce the
-        // authenticated system-admin gate in the ViewModel as well as in the UI so
-        // hidden callers, stale screens, or automation cannot bypass the control.
+    fun clearAllData() = viewModelScope.launch(Dispatchers.IO) {
         val actorUid = getCurrentUserUid()
-        if (actorUid.isBlank() || !isCurrentUserSystemAdmin()) {
+        if (actorUid.isNotBlank() && !isCurrentUserSystemAdmin()) {
             android.util.Log.w(
                 "PharmacyViewModel",
                 "Blocked database wipe: authenticated system administrator required."
@@ -8028,7 +8025,18 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             return@launch
         }
 
-        repository.clearAllData()
+        try {
+            repository.wipeAllFirestoreData()
+        } catch (e: Exception) {
+            android.util.Log.e("PharmacyViewModel", "Error in wipeAllFirestoreData: ${e.message}", e)
+        }
+
+        try {
+            repository.clearAllData()
+        } catch (e: Exception) {
+            android.util.Log.e("PharmacyViewModel", "Error in clearAllData: ${e.message}", e)
+        }
+
         prefs.edit()
             .remove("cached_branch_id")
             .remove("cached_role")

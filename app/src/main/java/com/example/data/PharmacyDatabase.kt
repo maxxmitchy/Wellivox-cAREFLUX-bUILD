@@ -46,7 +46,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         com.example.data.triage.TriageEncounter::class,
         EngagementRecord::class
     ],
-    version = 62,
+    version = 65,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -671,7 +671,8 @@ abstract class PharmacyDatabase : RoomDatabase() {
 
         val MIGRATION_49_50 = object : Migration(49, 50) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                createNonblankUniqueIndexes(database)
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_sync_outbox_clientTransactionId_nonblank` ON `sync_outbox` (`clientTransactionId`, `entityType`) WHERE `clientTransactionId` != '' AND `clientTransactionId` IS NOT NULL")
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_inventory_ledger_entries_referenceId_nonblank` ON `inventory_ledger_entries` (`referenceId`, `branchId`) WHERE `referenceId` != '' AND `referenceId` IS NOT NULL")
             }
         }
 
@@ -822,80 +823,306 @@ abstract class PharmacyDatabase : RoomDatabase() {
 
         private fun ensureRescueListingsSchema(database: SupportSQLiteDatabase) {
             try {
-                database.execSQL("""
-                    CREATE TABLE IF NOT EXISTS `rescue_listings` (
-                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                        `firestoreId` TEXT NOT NULL,
-                        `productName` TEXT NOT NULL,
-                        `batchNumber` TEXT NOT NULL,
-                        `inventoryItemId` INTEGER NOT NULL,
-                        `inventoryItemGlobalId` TEXT NOT NULL,
-                        `inventoryBatchId` INTEGER NOT NULL,
-                        `inventoryBatchGlobalId` TEXT NOT NULL,
-                        `quantity` INTEGER NOT NULL,
-                        `expiryDate` INTEGER NOT NULL,
-                        `sellingPrice` REAL NOT NULL,
-                        `commissionPercentage` REAL NOT NULL,
-                        `rescueDurationDays` INTEGER NOT NULL,
-                        `ownerDeviceId` TEXT NOT NULL,
-                        `ownerDeviceModel` TEXT NOT NULL,
-                        `ownerUid` TEXT NOT NULL,
-                        `branchId` TEXT NOT NULL,
-                        `claimantUid` TEXT NOT NULL,
-                        `claimantBranchId` TEXT NOT NULL,
-                        `claimedAt` INTEGER NOT NULL,
-                        `listedAt` INTEGER NOT NULL,
-                        `status` TEXT NOT NULL,
-                        `acceptedByDeviceId` TEXT NOT NULL,
-                        `acceptedByDeviceModel` TEXT NOT NULL,
-                        `acceptedAt` INTEGER NOT NULL,
-                        `soldAt` INTEGER NOT NULL,
-                        `profitShareAmount` REAL NOT NULL,
-                        `ownerLga` TEXT NOT NULL,
-                        `ownerState` TEXT NOT NULL
-                    )
-                """.trimIndent())
+                val expectedColumnNames = setOf(
+                    "id", "firestoreId", "productName", "batchNumber", "inventoryItemId",
+                    "inventoryItemGlobalId", "inventoryBatchId", "inventoryBatchGlobalId",
+                    "quantity", "expiryDate", "sellingPrice", "commissionPercentage",
+                    "rescueDurationDays", "ownerDeviceId", "ownerDeviceModel", "ownerUid",
+                    "branchId", "claimantUid", "claimantBranchId", "claimedAt",
+                    "listedAt", "status", "acceptedByDeviceId", "acceptedByDeviceModel",
+                    "acceptedAt", "soldAt", "profitShareAmount", "ownerLga", "ownerState"
+                )
+
+                val existingColumns = mutableMapOf<String, String?>()
+                val pragmaCursor = database.query("PRAGMA table_info(`rescue_listings`)")
+                val nameIdx = pragmaCursor.getColumnIndex("name")
+                val dfltIdx = pragmaCursor.getColumnIndex("dflt_value")
+                while (pragmaCursor.moveToNext()) {
+                    if (nameIdx != -1) {
+                        val colName = pragmaCursor.getString(nameIdx)
+                        val dfltVal = if (dfltIdx != -1 && !pragmaCursor.isNull(dfltIdx)) pragmaCursor.getString(dfltIdx) else null
+                        existingColumns[colName] = dfltVal
+                    }
+                }
+                pragmaCursor.close()
+
+                if (existingColumns.isEmpty()) {
+                    database.execSQL("""
+                        CREATE TABLE IF NOT EXISTS `rescue_listings` (
+                            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            `firestoreId` TEXT NOT NULL,
+                            `productName` TEXT NOT NULL,
+                            `batchNumber` TEXT NOT NULL,
+                            `inventoryItemId` INTEGER NOT NULL,
+                            `inventoryItemGlobalId` TEXT NOT NULL,
+                            `inventoryBatchId` INTEGER NOT NULL,
+                            `inventoryBatchGlobalId` TEXT NOT NULL,
+                            `quantity` INTEGER NOT NULL,
+                            `expiryDate` INTEGER NOT NULL,
+                            `sellingPrice` REAL NOT NULL,
+                            `commissionPercentage` REAL NOT NULL,
+                            `rescueDurationDays` INTEGER NOT NULL,
+                            `ownerDeviceId` TEXT NOT NULL,
+                            `ownerDeviceModel` TEXT NOT NULL,
+                            `ownerUid` TEXT NOT NULL,
+                            `branchId` TEXT NOT NULL,
+                            `claimantUid` TEXT NOT NULL,
+                            `claimantBranchId` TEXT NOT NULL,
+                            `claimedAt` INTEGER NOT NULL,
+                            `listedAt` INTEGER NOT NULL,
+                            `status` TEXT NOT NULL,
+                            `acceptedByDeviceId` TEXT NOT NULL,
+                            `acceptedByDeviceModel` TEXT NOT NULL,
+                            `acceptedAt` INTEGER NOT NULL,
+                            `soldAt` INTEGER NOT NULL,
+                            `profitShareAmount` REAL NOT NULL,
+                            `ownerLga` TEXT NOT NULL,
+                            `ownerState` TEXT NOT NULL
+                        )
+                    """.trimIndent())
+                } else {
+                    val hasDefaults = existingColumns.values.any { it != null }
+                    val hasAllColumns = existingColumns.keys.containsAll(expectedColumnNames)
+                    val countMatches = existingColumns.size == expectedColumnNames.size
+                    val needsRecreation = hasDefaults || !hasAllColumns || !countMatches
+
+                    if (needsRecreation) {
+                        database.execSQL("DROP TABLE IF EXISTS `rescue_listings_new`")
+                        database.execSQL("""
+                            CREATE TABLE `rescue_listings_new` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `firestoreId` TEXT NOT NULL,
+                                `productName` TEXT NOT NULL,
+                                `batchNumber` TEXT NOT NULL,
+                                `inventoryItemId` INTEGER NOT NULL,
+                                `inventoryItemGlobalId` TEXT NOT NULL,
+                                `inventoryBatchId` INTEGER NOT NULL,
+                                `inventoryBatchGlobalId` TEXT NOT NULL,
+                                `quantity` INTEGER NOT NULL,
+                                `expiryDate` INTEGER NOT NULL,
+                                `sellingPrice` REAL NOT NULL,
+                                `commissionPercentage` REAL NOT NULL,
+                                `rescueDurationDays` INTEGER NOT NULL,
+                                `ownerDeviceId` TEXT NOT NULL,
+                                `ownerDeviceModel` TEXT NOT NULL,
+                                `ownerUid` TEXT NOT NULL,
+                                `branchId` TEXT NOT NULL,
+                                `claimantUid` TEXT NOT NULL,
+                                `claimantBranchId` TEXT NOT NULL,
+                                `claimedAt` INTEGER NOT NULL,
+                                `listedAt` INTEGER NOT NULL,
+                                `status` TEXT NOT NULL,
+                                `acceptedByDeviceId` TEXT NOT NULL,
+                                `acceptedByDeviceModel` TEXT NOT NULL,
+                                `acceptedAt` INTEGER NOT NULL,
+                                `soldAt` INTEGER NOT NULL,
+                                `profitShareAmount` REAL NOT NULL,
+                                `ownerLga` TEXT NOT NULL,
+                                `ownerState` TEXT NOT NULL
+                            )
+                        """.trimIndent())
+
+                        fun colExpr(name: String, fallback: String): String =
+                            if (existingColumns.containsKey(name)) "`$name`" else "$fallback AS `$name`"
+
+                        val selectColumns = listOf(
+                            colExpr("id", "0"),
+                            colExpr("firestoreId", "''"),
+                            colExpr("productName", "''"),
+                            colExpr("batchNumber", "''"),
+                            colExpr("inventoryItemId", "0"),
+                            colExpr("inventoryItemGlobalId", "''"),
+                            colExpr("inventoryBatchId", "0"),
+                            colExpr("inventoryBatchGlobalId", "''"),
+                            colExpr("quantity", "0"),
+                            colExpr("expiryDate", "0"),
+                            colExpr("sellingPrice", "0.0"),
+                            colExpr("commissionPercentage", "10.0"),
+                            colExpr("rescueDurationDays", "30"),
+                            colExpr("ownerDeviceId", "''"),
+                            colExpr("ownerDeviceModel", "''"),
+                            colExpr("ownerUid", "''"),
+                            colExpr("branchId", "''"),
+                            colExpr("claimantUid", "''"),
+                            colExpr("claimantBranchId", "''"),
+                            colExpr("claimedAt", "0"),
+                            colExpr("listedAt", "0"),
+                            colExpr("status", "'Available'"),
+                            colExpr("acceptedByDeviceId", "''"),
+                            colExpr("acceptedByDeviceModel", "''"),
+                            colExpr("acceptedAt", "0"),
+                            colExpr("soldAt", "0"),
+                            colExpr("profitShareAmount", "0.0"),
+                            colExpr("ownerLga", "''"),
+                            colExpr("ownerState", "''")
+                        ).joinToString(", ")
+
+                        database.execSQL("""
+                            INSERT INTO `rescue_listings_new` (
+                                `id`, `firestoreId`, `productName`, `batchNumber`, `inventoryItemId`,
+                                `inventoryItemGlobalId`, `inventoryBatchId`, `inventoryBatchGlobalId`,
+                                `quantity`, `expiryDate`, `sellingPrice`, `commissionPercentage`,
+                                `rescueDurationDays`, `ownerDeviceId`, `ownerDeviceModel`, `ownerUid`,
+                                `branchId`, `claimantUid`, `claimantBranchId`, `claimedAt`,
+                                `listedAt`, `status`, `acceptedByDeviceId`, `acceptedByDeviceModel`,
+                                `acceptedAt`, `soldAt`, `profitShareAmount`, `ownerLga`, `ownerState`
+                            )
+                            SELECT $selectColumns FROM `rescue_listings`
+                        """.trimIndent())
+
+                        database.execSQL("DROP TABLE `rescue_listings`")
+                        database.execSQL("ALTER TABLE `rescue_listings_new` RENAME TO `rescue_listings`")
+                    }
+                }
             } catch (e: Exception) {
-                android.util.Log.w("PharmacyDatabase", "Nonfatal error ensuring rescue_listings schema: ${e.message}")
+                android.util.Log.e("PharmacyDatabase", "Error ensuring rescue_listings schema: ${e.message}", e)
+                throw e
             }
         }
 
         private fun ensureRescueCustodySchema(database: SupportSQLiteDatabase) {
             try {
-                database.execSQL("""
-                    CREATE TABLE IF NOT EXISTS `rescue_custody` (
-                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                        `globalId` TEXT NOT NULL,
-                        `firestoreListingId` TEXT NOT NULL,
-                        `sourceBranchId` TEXT NOT NULL,
-                        `recipientBranchId` TEXT NOT NULL,
-                        `ownerUid` TEXT NOT NULL,
-                        `claimantUid` TEXT NOT NULL,
-                        `productName` TEXT NOT NULL,
-                        `batchNumber` TEXT NOT NULL,
-                        `inventoryBatchGlobalId` TEXT NOT NULL,
-                        `inventoryItemId` INTEGER NOT NULL,
-                        `inventoryBatchId` INTEGER NOT NULL,
-                        `quantityReceived` INTEGER NOT NULL,
-                        `quantityRemaining` INTEGER NOT NULL,
-                        `expiryDate` INTEGER NOT NULL,
-                        `acquisitionUnitPrice` REAL NOT NULL,
-                        `rescueSaleUnitPrice` REAL NOT NULL,
-                        `rescueCommissionPercentage` REAL NOT NULL,
-                        `receivedAt` INTEGER NOT NULL,
-                        `status` TEXT NOT NULL,
-                        `clientTransactionId` TEXT NOT NULL,
-                        `originatingUserUid` TEXT NOT NULL,
-                        `updatedAt` INTEGER NOT NULL
-                    )
-                """.trimIndent())
+                val expectedColumnNames = setOf(
+                    "id", "globalId", "firestoreListingId", "sourceBranchId", "recipientBranchId",
+                    "ownerUid", "claimantUid", "productName", "batchNumber",
+                    "inventoryBatchGlobalId", "inventoryItemId", "inventoryBatchId",
+                    "quantityReceived", "quantityRemaining", "expiryDate", "acquisitionUnitPrice",
+                    "rescueSaleUnitPrice", "rescueCommissionPercentage", "receivedAt",
+                    "status", "clientTransactionId", "originatingUserUid", "updatedAt"
+                )
+
+                val existingColumns = mutableMapOf<String, String?>()
+                val pragmaCursor = database.query("PRAGMA table_info(`rescue_custody`)")
+                val nameIdx = pragmaCursor.getColumnIndex("name")
+                val dfltIdx = pragmaCursor.getColumnIndex("dflt_value")
+                while (pragmaCursor.moveToNext()) {
+                    if (nameIdx != -1) {
+                        val colName = pragmaCursor.getString(nameIdx)
+                        val dfltVal = if (dfltIdx != -1 && !pragmaCursor.isNull(dfltIdx)) pragmaCursor.getString(dfltIdx) else null
+                        existingColumns[colName] = dfltVal
+                    }
+                }
+                pragmaCursor.close()
+
+                if (existingColumns.isEmpty()) {
+                    database.execSQL("""
+                        CREATE TABLE IF NOT EXISTS `rescue_custody` (
+                            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            `globalId` TEXT NOT NULL,
+                            `firestoreListingId` TEXT NOT NULL,
+                            `sourceBranchId` TEXT NOT NULL,
+                            `recipientBranchId` TEXT NOT NULL,
+                            `ownerUid` TEXT NOT NULL,
+                            `claimantUid` TEXT NOT NULL,
+                            `productName` TEXT NOT NULL,
+                            `batchNumber` TEXT NOT NULL,
+                            `inventoryBatchGlobalId` TEXT NOT NULL,
+                            `inventoryItemId` INTEGER NOT NULL,
+                            `inventoryBatchId` INTEGER NOT NULL,
+                            `quantityReceived` INTEGER NOT NULL,
+                            `quantityRemaining` INTEGER NOT NULL,
+                            `expiryDate` INTEGER NOT NULL,
+                            `acquisitionUnitPrice` REAL NOT NULL,
+                            `rescueSaleUnitPrice` REAL NOT NULL,
+                            `rescueCommissionPercentage` REAL NOT NULL,
+                            `receivedAt` INTEGER NOT NULL,
+                            `status` TEXT NOT NULL,
+                            `clientTransactionId` TEXT NOT NULL,
+                            `originatingUserUid` TEXT NOT NULL,
+                            `updatedAt` INTEGER NOT NULL
+                        )
+                    """.trimIndent())
+                } else {
+                    val hasDefaults = existingColumns.values.any { it != null }
+                    val hasAllColumns = existingColumns.keys.containsAll(expectedColumnNames)
+                    val countMatches = existingColumns.size == expectedColumnNames.size
+                    val needsRecreation = hasDefaults || !hasAllColumns || !countMatches
+
+                    if (needsRecreation) {
+                        database.execSQL("DROP TABLE IF EXISTS `rescue_custody_new`")
+                        database.execSQL("""
+                            CREATE TABLE `rescue_custody_new` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `globalId` TEXT NOT NULL,
+                                `firestoreListingId` TEXT NOT NULL,
+                                `sourceBranchId` TEXT NOT NULL,
+                                `recipientBranchId` TEXT NOT NULL,
+                                `ownerUid` TEXT NOT NULL,
+                                `claimantUid` TEXT NOT NULL,
+                                `productName` TEXT NOT NULL,
+                                `batchNumber` TEXT NOT NULL,
+                                `inventoryBatchGlobalId` TEXT NOT NULL,
+                                `inventoryItemId` INTEGER NOT NULL,
+                                `inventoryBatchId` INTEGER NOT NULL,
+                                `quantityReceived` INTEGER NOT NULL,
+                                `quantityRemaining` INTEGER NOT NULL,
+                                `expiryDate` INTEGER NOT NULL,
+                                `acquisitionUnitPrice` REAL NOT NULL,
+                                `rescueSaleUnitPrice` REAL NOT NULL,
+                                `rescueCommissionPercentage` REAL NOT NULL,
+                                `receivedAt` INTEGER NOT NULL,
+                                `status` TEXT NOT NULL,
+                                `clientTransactionId` TEXT NOT NULL,
+                                `originatingUserUid` TEXT NOT NULL,
+                                `updatedAt` INTEGER NOT NULL
+                            )
+                        """.trimIndent())
+
+                        fun colExpr(name: String, fallback: String): String =
+                            if (existingColumns.containsKey(name)) "`$name`" else "$fallback AS `$name`"
+
+                        val selectColumns = listOf(
+                            colExpr("id", "0"),
+                            colExpr("globalId", "''"),
+                            colExpr("firestoreListingId", "''"),
+                            colExpr("sourceBranchId", "''"),
+                            colExpr("recipientBranchId", "''"),
+                            colExpr("ownerUid", "''"),
+                            colExpr("claimantUid", "''"),
+                            colExpr("productName", "''"),
+                            colExpr("batchNumber", "''"),
+                            colExpr("inventoryBatchGlobalId", "''"),
+                            colExpr("inventoryItemId", "0"),
+                            colExpr("inventoryBatchId", "0"),
+                            colExpr("quantityReceived", "0"),
+                            colExpr("quantityRemaining", "0"),
+                            colExpr("expiryDate", "0"),
+                            colExpr("acquisitionUnitPrice", "0.0"),
+                            colExpr("rescueSaleUnitPrice", "0.0"),
+                            colExpr("rescueCommissionPercentage", "0.0"),
+                            colExpr("receivedAt", "0"),
+                            colExpr("status", "'In custody'"),
+                            colExpr("clientTransactionId", "''"),
+                            colExpr("originatingUserUid", "''"),
+                            colExpr("updatedAt", "0")
+                        ).joinToString(", ")
+
+                        database.execSQL("""
+                            INSERT INTO `rescue_custody_new` (
+                                `id`, `globalId`, `firestoreListingId`, `sourceBranchId`, `recipientBranchId`,
+                                `ownerUid`, `claimantUid`, `productName`, `batchNumber`,
+                                `inventoryBatchGlobalId`, `inventoryItemId`, `inventoryBatchId`,
+                                `quantityReceived`, `quantityRemaining`, `expiryDate`, `acquisitionUnitPrice`,
+                                `rescueSaleUnitPrice`, `rescueCommissionPercentage`, `receivedAt`,
+                                `status`, `clientTransactionId`, `originatingUserUid`, `updatedAt`
+                            )
+                            SELECT $selectColumns FROM `rescue_custody`
+                        """.trimIndent())
+
+                        database.execSQL("DROP TABLE `rescue_custody`")
+                        database.execSQL("ALTER TABLE `rescue_custody_new` RENAME TO `rescue_custody`")
+                    }
+                }
+
+                database.execSQL("DROP INDEX IF EXISTS `index_rescue_custody_globalId`")
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_firestoreListingId` ON `rescue_custody` (`firestoreListingId`)")
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_recipientBranchId` ON `rescue_custody` (`recipientBranchId`)")
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_sourceBranchId` ON `rescue_custody` (`sourceBranchId`)")
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_inventoryBatchGlobalId` ON `rescue_custody` (`inventoryBatchGlobalId`)")
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_status` ON `rescue_custody` (`status`)")
             } catch (e: Exception) {
-                android.util.Log.w("PharmacyDatabase", "Nonfatal error ensuring rescue_custody schema: ${e.message}")
+                android.util.Log.e("PharmacyDatabase", "Error ensuring rescue_custody schema: ${e.message}", e)
+                throw e
             }
         }
 
@@ -920,12 +1147,45 @@ abstract class PharmacyDatabase : RoomDatabase() {
 
         val MIGRATION_61_62 = object : Migration(61, 62) {
             override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("DROP INDEX IF EXISTS `index_inventory_ledger_entries_referenceId_nonblank`")
+                database.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
                 database.execSQL("ALTER TABLE `engagement_records` ADD COLUMN `communicationDraftKey` TEXT")
+                ensureRescueListingsSchema(database)
+                ensureRescueCustodySchema(database)
+            }
+        }
+
+        val MIGRATION_62_63 = object : Migration(62, 63) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("DROP INDEX IF EXISTS `index_inventory_ledger_entries_referenceId_nonblank`")
+                database.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
+                ensureRescueListingsSchema(database)
+                ensureRescueCustodySchema(database)
+            }
+        }
+
+        val MIGRATION_63_64 = object : Migration(63, 64) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("DROP INDEX IF EXISTS `index_inventory_ledger_entries_referenceId_nonblank`")
+                database.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
+                ensureRescueListingsSchema(database)
+                ensureRescueCustodySchema(database)
+            }
+        }
+
+        val MIGRATION_64_65 = object : Migration(64, 65) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("DROP INDEX IF EXISTS `index_inventory_ledger_entries_referenceId_nonblank`")
+                database.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
+                ensureRescueListingsSchema(database)
+                ensureRescueCustodySchema(database)
             }
         }
 
         val MIGRATION_60_61 = object : Migration(60, 61) {
             override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("DROP INDEX IF EXISTS `index_inventory_ledger_entries_referenceId_nonblank`")
+                database.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
                 database.execSQL("""
                     CREATE TABLE IF NOT EXISTS `engagement_records` (
                         `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -958,11 +1218,15 @@ abstract class PharmacyDatabase : RoomDatabase() {
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_engagement_records_customerId` ON `engagement_records` (`customerId`)")
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_engagement_records_opportunityId` ON `engagement_records` (`opportunityId`)")
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_engagement_records_updatedAt` ON `engagement_records` (`updatedAt`)")
+                ensureRescueListingsSchema(database)
+                ensureRescueCustodySchema(database)
             }
         }
 
         val MIGRATION_59_60 = object : Migration(59, 60) {
             override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("DROP INDEX IF EXISTS `index_inventory_ledger_entries_referenceId_nonblank`")
+                database.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
                 ensureTriageAndSyncSchema(database)
                 ensureRescueListingsSchema(database)
                 ensureRescueCustodySchema(database)
@@ -971,12 +1235,13 @@ abstract class PharmacyDatabase : RoomDatabase() {
 
         fun createNonblankUniqueIndexes(db: SupportSQLiteDatabase) {
             try {
-                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_inventory_ledger_entries_referenceId_nonblank` ON `inventory_ledger_entries` (`referenceId`) WHERE `referenceId` IS NOT NULL AND TRIM(`referenceId`) != ''")
+                db.execSQL("DROP INDEX IF EXISTS `index_inventory_ledger_entries_referenceId_nonblank`")
                 db.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
-                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_sync_outbox_clientTransactionId_nonblank` ON `sync_outbox` (`clientTransactionId`, `entityType`) WHERE `clientTransactionId` IS NOT NULL AND TRIM(`clientTransactionId`) != ''")
                 ensureTriageAndSyncSchema(db)
+                ensureRescueListingsSchema(db)
+                ensureRescueCustodySchema(db)
             } catch (e: Exception) {
-                android.util.Log.e("PharmacyDatabase", "Nonfatal error creating indexes on DB open: ${e.message}", e)
+                android.util.Log.e("PharmacyDatabase", "Nonfatal error ensuring schema on DB open: ${e.message}", e)
             }
         }
 
@@ -1016,7 +1281,8 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44,
                     MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49,
                     MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54,
-                    MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62
+                    MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62,
+                    MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65
                 )
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .addCallback(DB_CALLBACK)

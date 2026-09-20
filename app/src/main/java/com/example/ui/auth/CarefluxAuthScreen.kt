@@ -45,6 +45,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -125,7 +126,19 @@ fun CarefluxAuthScreen(
             if (currentUser.isEmailVerified || isGoogleProvider(currentUser)) {
                 onAuthSuccess(currentUser)
             } else {
-                pendingVerificationUser = currentUser
+                val reloadRes = authRepository.reloadUser()
+                reloadRes.fold(
+                    onSuccess = { refreshed ->
+                        if (refreshed.isEmailVerified || isGoogleProvider(refreshed)) {
+                            onAuthSuccess(refreshed)
+                        } else {
+                            pendingVerificationUser = refreshed
+                        }
+                    },
+                    onFailure = {
+                        pendingVerificationUser = currentUser
+                    }
+                )
             }
         }
     }
@@ -179,7 +192,10 @@ fun CarefluxAuthScreen(
         CarefluxEmailVerificationView(
             user = user,
             authRepository = authRepository,
-            onVerified = { onAuthSuccess(user) },
+            onVerified = { verifiedUser ->
+                pendingVerificationUser = null
+                onAuthSuccess(verifiedUser)
+            },
             onCancel = {
                 authRepository.signOut()
                 pendingVerificationUser = null
@@ -837,10 +853,11 @@ fun CarefluxAuthScreen(
 fun CarefluxEmailVerificationView(
     user: AuthUser,
     authRepository: AuthRepository,
-    onVerified: () -> Unit,
+    onVerified: (AuthUser) -> Unit,
     onCancel: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    var currentUserState by remember(user) { mutableStateOf(user) }
     var isChecking by remember { mutableStateOf(false) }
     var resendCooldown by remember { mutableIntStateOf(0) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
@@ -850,6 +867,32 @@ fun CarefluxEmailVerificationView(
         if (resendCooldown > 0) {
             delay(1000)
             resendCooldown -= 1
+        }
+    }
+
+    // Refresh auth state when app returns to foreground from external email/browser
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                if (!isChecking) {
+                    scope.launch {
+                        isChecking = true
+                        val reloadRes = authRepository.reloadUser()
+                        isChecking = false
+                        reloadRes.getOrNull()?.let { refreshed ->
+                            currentUserState = refreshed
+                            if (refreshed.isEmailVerified) {
+                                onVerified(refreshed)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -893,7 +936,7 @@ fun CarefluxEmailVerificationView(
                 Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
 
                 Text(
-                    text = "We sent a secure verification link to:\n${user.email}\n\nPlease click the link in your email to activate your account.",
+                    text = "We sent a secure verification link to:\n${currentUserState.email ?: user.email ?: ""}\n\nPlease click the link in your email to activate your account.",
                     style = CarefluxTheme.typography.body,
                     color = CarefluxTheme.colors.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -913,28 +956,32 @@ fun CarefluxEmailVerificationView(
                 CarefluxButton(
                     text = "I've Verified My Email",
                     onClick = {
-                        scope.launch {
-                            isChecking = true
-                            feedbackMessage = null
-                            val reloadRes = authRepository.reloadUser()
-                            isChecking = false
-                            reloadRes.fold(
-                                onSuccess = { updatedUser ->
-                                    if (updatedUser.isEmailVerified) {
-                                        onVerified()
-                                    } else {
-                                        feedbackType = BannerType.WARNING
-                                        feedbackMessage = "Verification link has not been confirmed yet. Please check your inbox or spam folder."
+                        if (!isChecking) {
+                            scope.launch {
+                                isChecking = true
+                                feedbackMessage = null
+                                val reloadRes = authRepository.reloadUser()
+                                isChecking = false
+                                reloadRes.fold(
+                                    onSuccess = { updatedUser ->
+                                        currentUserState = updatedUser
+                                        if (updatedUser.isEmailVerified) {
+                                            onVerified(updatedUser)
+                                        } else {
+                                            feedbackType = BannerType.WARNING
+                                            feedbackMessage = "Verification link has not been confirmed yet. Please check your inbox or spam folder."
+                                        }
+                                    },
+                                    onFailure = { ex ->
+                                        feedbackType = BannerType.ERROR
+                                        feedbackMessage = AuthErrorMapper.mapError(ex)
                                     }
-                                },
-                                onFailure = { ex ->
-                                    feedbackType = BannerType.ERROR
-                                    feedbackMessage = AuthErrorMapper.mapError(ex)
-                                }
-                            )
+                                )
+                            }
                         }
                     },
                     isLoading = isChecking,
+                    enabled = !isChecking,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("confirm_email_verified_button")

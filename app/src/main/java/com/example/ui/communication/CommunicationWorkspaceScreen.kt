@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -62,7 +61,7 @@ import java.util.*
 @Composable
 fun CommunicationWorkspaceScreen(
     viewModel: PharmacyViewModel,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit = {}
 ) {
     val currentStep by viewModel.communicationWorkspaceStep.collectAsState()
     val activeDraft by viewModel.activeCommunicationDraft.collectAsState()
@@ -123,16 +122,9 @@ fun CommunicationWorkspaceScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(CarefluxTheme.colors.surface)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CarefluxIconButton(
-                    onClick = onNavigateBack,
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    testTag = "comm_workspace_back_button"
-                )
-                Spacer(modifier = Modifier.width(4.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "COMMUNICATION",

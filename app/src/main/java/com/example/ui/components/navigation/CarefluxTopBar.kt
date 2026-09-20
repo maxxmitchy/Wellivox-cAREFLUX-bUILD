@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Nightlight
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Badge
@@ -55,6 +56,7 @@ fun CarefluxTopBar(
     onConnectivityClick: () -> Unit,
     onCartClick: () -> Unit,
     onThemeToggleClick: () -> Unit,
+    onSettingsClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     testTag: String = "careflux_top_bar"
 ) {
@@ -176,6 +178,33 @@ fun CarefluxTopBar(
                         tint = CarefluxTheme.colors.onSurface,
                         modifier = Modifier.size(18.dp)
                     )
+                }
+            }
+
+            if (onSettingsClick != null) {
+                Box(
+                    modifier = Modifier
+                        .size(CarefluxTheme.spacing.minTouchTarget)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button) { onSettingsClick() }
+                        .semantics { role = Role.Button }
+                        .testTag("${testTag}_settings"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(CarefluxTheme.colors.secondaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = "Open App Settings",
+                            tint = CarefluxTheme.colors.onSurface,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }

@@ -55,8 +55,12 @@ class AuthRepository(
         authDataSource.sendPasswordResetEmail(email)
     suspend fun updateDisplayName(displayName: String): Result<Unit> =
         authDataSource.updateDisplayName(displayName)
-    suspend fun reloadUser(): Result<AuthUser> =
-        authDataSource.reloadUser()
+    suspend fun reloadUser(): Result<AuthUser> {
+        if (com.example.BuildConfig.DEBUG && testCurrentUser != null) {
+            return Result.success(testCurrentUser!!)
+        }
+        return authDataSource.reloadUser()
+    }
     fun signOut() = authDataSource.signOut()
     fun addAuthStateListener(onUserChanged: (AuthUser?) -> Unit): AuthListenerToken =
         authDataSource.addAuthStateListener(onUserChanged)
