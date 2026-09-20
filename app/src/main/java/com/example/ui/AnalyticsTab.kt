@@ -58,7 +58,8 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
     val medicationSales by viewModel.medicationSales.collectAsStateWithLifecycle()
     val currentPharmacistName by viewModel.currentPharmacistName.collectAsStateWithLifecycle()
     val claimingAlertItemIds by viewModel.claimingAlertItemIds.collectAsStateWithLifecycle()
-    val engagementRecords by viewModel.engagementRecords.collectAsStateWithLifecycle()\n    val activeStaffName = currentPharmacistName?.ifBlank { "Staff Pharmacist" } ?: "Staff Pharmacist"
+    val engagementRecords by viewModel.engagementRecords.collectAsStateWithLifecycle()
+    val activeStaffName = currentPharmacistName?.ifBlank { "Staff Pharmacist" } ?: "Staff Pharmacist"
 
     val asOf = remember { System.currentTimeMillis() }
     val timeNow = asOf

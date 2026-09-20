@@ -1,6 +1,7 @@
 package com.example.ui.communication
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -31,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.Customer
 import com.example.data.CustomerAlert
 import com.example.data.OutboundSmsLog
@@ -38,6 +41,7 @@ import com.example.data.communication.ClinicalTemplatePreset
 import com.example.data.communication.CommunicationDraftItem
 import com.example.data.communication.CommunicationLifecycleStep
 import com.example.data.communication.CommunicationStatus
+import com.example.ui.components.surfaces.CarefluxCard
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.controls.CarefluxButton
 import com.example.ui.components.controls.CarefluxGhostButton
@@ -989,7 +993,7 @@ fun ReviewClinicalContextView(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .heightIn(max = 240.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(customerMeds) { med ->
@@ -1062,6 +1066,10 @@ fun ComposeMessageView(
     var selectedChannel by remember(draft.id) { mutableStateOf(draft.channel) }
     var selectedCategory by remember(draft.id) { mutableStateOf(draft.messageType) }
     val coroutineScope = rememberCoroutineScope()
+    val engagementRecords by viewModel.engagementRecords.collectAsStateWithLifecycle()
+    val engagementContext = engagementRecords.firstOrNull {
+        it.communicationDraftKey == draft.id || (it.customerId == draft.customerId && it.status !in setOf("RESOLVED", "DISMISSED", "EXPIRED"))
+    }
     val customer = viewModel.customers.value.firstOrNull { it.id == draft.customerId } ?: viewModel.customers.value.firstOrNull { it.phoneNumber == draft.phoneNumber && draft.phoneNumber.isNotBlank() }
     val smsConsent = customer?.consentSmsRefills == true
     val whatsappConsent = customer?.consentWhatsApp == true
@@ -1250,7 +1258,7 @@ fun ComposeMessageView(
             )
 
             CarefluxButton(
-                text = "Submit for approval",
+                text = "Submit for Approval",
                 enabled = messageText.isNotBlank() && channelAllowed,
                 onClick = {
                     val updated = draft.copy(
@@ -1266,15 +1274,11 @@ fun ComposeMessageView(
                         }
                     }
                 },
-                enabled = messageText.isNotBlank(),
+                icon = Icons.Default.AssignmentTurnedIn,
                 modifier = Modifier
                     .weight(1.5f)
                     .testTag("submit_for_approval_btn")
-            ) {
-                Icon(Icons.Default.AssignmentTurnedIn, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Submit for Approval")
-            }
+            )
         }
     }
 }

@@ -110,7 +110,7 @@ fun CarefluxCustomerProfile(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                             Icon(event.icon, contentDescription = null, tint = CarefluxTheme.colors.primary, modifier = Modifier.size(18.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(event.title, style = CarefluxTheme.typography.bodyPrimary, fontWeight = FontWeight.SemiBold)
+                                Text(event.title, style = CarefluxTheme.typography.body, fontWeight = FontWeight.SemiBold)
                                 Text(event.detail, style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                                 Text(dateFormat.format(Date(event.timestamp)), style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                             }

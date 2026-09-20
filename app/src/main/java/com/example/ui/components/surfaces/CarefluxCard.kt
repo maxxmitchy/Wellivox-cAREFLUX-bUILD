@@ -38,13 +38,17 @@ import com.example.ui.theme.CarefluxTheme
 @Composable
 fun CarefluxCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = CarefluxTheme.colors.surface,
-    borderColor: Color = CarefluxTheme.colors.outline,
+    containerColor: Color = Color.Unspecified,
+    borderColor: Color = Color.Unspecified,
     onClick: (() -> Unit)? = null,
     testTag: String = "careflux_card",
-    contentPadding: PaddingValues = PaddingValues(CarefluxTheme.spacing.cardPadding),
+    contentPadding: PaddingValues? = null,
     content: @Composable () -> Unit
 ) {
+    val actualContainerColor = if (containerColor != Color.Unspecified) containerColor else CarefluxTheme.colors.surface
+    val actualBorderColor = if (borderColor != Color.Unspecified) borderColor else CarefluxTheme.colors.outline
+    val actualContentPadding = contentPadding ?: PaddingValues(CarefluxTheme.spacing.cardPadding)
+
     Card(
         modifier = if (onClick != null) {
             modifier
@@ -57,10 +61,10 @@ fun CarefluxCard(
                 .testTag(testTag)
         },
         shape = CarefluxTheme.shapes.card,
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.dp, borderColor)
+        colors = CardDefaults.cardColors(containerColor = actualContainerColor),
+        border = BorderStroke(1.dp, actualBorderColor)
     ) {
-        Box(modifier = Modifier.padding(contentPadding)) {
+        Box(modifier = Modifier.padding(actualContentPadding)) {
             content()
         }
     }
@@ -75,17 +79,21 @@ fun CarefluxStatCard(
     value: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,
-    tintColor: Color = CarefluxTheme.colors.primary,
-    containerColor: Color = CarefluxTheme.colors.surface,
-    borderColor: Color = CarefluxTheme.colors.outline,
+    tintColor: Color = Color.Unspecified,
+    containerColor: Color = Color.Unspecified,
+    borderColor: Color = Color.Unspecified,
     subtext: String? = null,
     onClick: (() -> Unit)? = null,
     testTag: String = "careflux_stat_card"
 ) {
+    val actualTintColor = if (tintColor != Color.Unspecified) tintColor else CarefluxTheme.colors.primary
+    val actualContainerColor = if (containerColor != Color.Unspecified) containerColor else CarefluxTheme.colors.surface
+    val actualBorderColor = if (borderColor != Color.Unspecified) borderColor else CarefluxTheme.colors.outline
+
     CarefluxCard(
         modifier = modifier,
-        containerColor = containerColor,
-        borderColor = borderColor,
+        containerColor = actualContainerColor,
+        borderColor = actualBorderColor,
         onClick = onClick,
         testTag = testTag
     ) {
@@ -97,13 +105,13 @@ fun CarefluxStatCard(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(tintColor.copy(alpha = 0.12f)),
+                    .background(actualTintColor.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = tintColor,
+                    tint = actualTintColor,
                     modifier = Modifier.size(18.dp)
                 )
             }

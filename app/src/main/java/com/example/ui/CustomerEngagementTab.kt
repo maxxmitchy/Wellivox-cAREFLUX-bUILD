@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -170,30 +172,6 @@ fun CustomerEngagementTab(
         val resolved = engagementRecords.count { it.status == "RESOLVED" }
         val refills = engagementRecords.count { it.outcome == "REFILL_COMPLETED" }
         listOf("Active" to active, "Pending" to pending, "Delivered" to delivered, "Resolved" to resolved, "Refills" to refills)
-    }
-
-    item {
-        androidx.compose.foundation.lazy.LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = 2.dp)
-        ) {
-            items(engagementMetrics) { metric ->
-                CarefluxStatCard(
-                    title = metric.first,
-                    value = metric.second.toString(),
-                    icon = when (metric.first) {
-                        "Delivered" -> Icons.Filled.CheckCircle
-                        "Resolved" -> Icons.Filled.TaskAlt
-                        "Refills" -> Icons.Filled.Replay
-                        "Pending" -> Icons.Filled.Schedule
-                        else -> Icons.Filled.Timeline
-                    },
-                    modifier = Modifier.width(132.dp),
-                    testTag = "engagement_metric_" + metric.first.lowercase()
-                )
-            }
-        }
     }
 
     // Inventory opportunities are operational work, not patient communication.
@@ -362,6 +340,30 @@ fun CustomerEngagementTab(
             }
         }
 
+        item {
+            androidx.compose.foundation.lazy.LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 2.dp)
+            ) {
+                items(engagementMetrics) { metric ->
+                    CarefluxStatCard(
+                        title = metric.first,
+                        value = metric.second.toString(),
+                        icon = when (metric.first) {
+                            "Delivered" -> Icons.Filled.CheckCircle
+                            "Resolved" -> Icons.Filled.TaskAlt
+                            "Refills" -> Icons.Filled.Replay
+                            "Pending" -> Icons.Filled.Schedule
+                            else -> Icons.Filled.Timeline
+                        },
+                        modifier = Modifier.width(132.dp),
+                        testTag = "engagement_metric_" + metric.first.lowercase()
+                    )
+                }
+            }
+        }
+
         // --- 2. THREE PRIMARY WORKSPACE SUB-TABS ---
         item {
             SingleChoiceSegmentedButtonRow(
@@ -522,7 +524,26 @@ fun CustomerEngagementTab(
                     OpportunityItemCard(
                         opportunity = opp,
                         formatPrice = formatPrice,
-                        onStageClick = { if (opp.category == OpportunityCategory.INVENTORY) createInventoryActionTask(opp) else {\n                            val customer = opp.affectedCustomers.firstOrNull()\n                            if (customer != null) {\n                                viewModel.startCommunicationForOpportunity(\n                                    customer = customer,\n                                    opportunityId = opp.id,\n                                    opportunityTitle = opp.title,\n                                    opportunityType = opp.type.displayName,\n                                    triggerReason = opp.triggerReason,\n                                    recommendedAction = opp.recommendedAction\n                                )\n                                onNavigateToWorkspace?.invoke()\n                            } else {\n                                selectedOpportunity = opp\n                            }\n                        } },
+                        onStageClick = {
+                            if (opp.category == OpportunityCategory.INVENTORY) {
+                                createInventoryActionTask(opp)
+                            } else {
+                                val customer = opp.affectedCustomers.firstOrNull()
+                                if (customer != null) {
+                                    viewModel.startCommunicationForOpportunity(
+                                        customer = customer,
+                                        opportunityId = opp.id,
+                                        opportunityTitle = opp.title,
+                                        opportunityType = opp.type.displayName,
+                                        triggerReason = opp.triggerReason,
+                                        recommendedAction = opp.recommendedAction
+                                    )
+                                    onNavigateToWorkspace?.invoke()
+                                } else {
+                                    selectedOpportunity = opp
+                                }
+                            }
+                        },
                         onCustomerClick = { customer -> selectedCustomer = customer }
                     )
                 }
@@ -1318,7 +1339,9 @@ fun CustomerEngagementTab(
                                     opportunity = opp,
                                     selectedCustomerIds = includedCustomerIds,
                                     selectedChannel = selectedChannel,
-                                    templateText = templateText
+                                    templateText = templateText,
+                                    branchId = branchId,
+                                    originatingUserUid = userUid
                                 )
 
                                 stagedDrafts.forEach { draft ->
