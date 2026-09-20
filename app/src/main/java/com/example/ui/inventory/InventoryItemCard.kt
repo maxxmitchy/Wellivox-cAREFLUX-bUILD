@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.EventNote
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
@@ -33,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.InventoryBatch
 import com.example.data.InventoryItem
+import coil.compose.AsyncImage
 import com.example.ui.theme.CarefluxTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -119,68 +122,99 @@ fun InventoryItemCard(
                 .fillMaxWidth()
                 .padding(14.dp)
         ) {
-            // Row 1: Product Identity (Left) + Stock Figure & Status Badge (Right)
+            // Row 1: Product identity + image + stock figure.
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                // Product Name + Details
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(60.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.55f))
+                        .border(1.dp, CarefluxTheme.colors.outlineVariant, RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!item.imageUri.isNullOrBlank()) {
+                        AsyncImage(
+                            model = item.imageUri,
+                            contentDescription = "Product image: ${item.name}",
+                            modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Image,
+                            contentDescription = "No product image",
+                            tint = CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
                         text = item.name.ifBlank { "Unnamed Medication" },
                         style = CarefluxTheme.typography.sectionTitle,
-                        fontSize = 17.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = CarefluxTheme.colors.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    // Dosage, Form & Brand
                     val specParts = mutableListOf<String>()
                     if (item.dosage.isNotBlank()) specParts.add(item.dosage)
                     if (item.unitForm.isNotBlank()) specParts.add(item.unitForm)
-                    if (item.brand.isNotBlank() && !item.brand.equals(item.name, ignoreCase = true)) {
-                        specParts.add("Brand: ${item.brand}")
-                    }
-
                     if (specParts.isNotEmpty()) {
                         Text(
                             text = specParts.joinToString(" • "),
                             style = CarefluxTheme.typography.body,
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             color = CarefluxTheme.colors.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+
+                    if (item.brand.isNotBlank() && !item.brand.equals(item.name, ignoreCase = true)) {
+                        Text(
+                            text = "Brand: ${item.brand}",
+                            style = CarefluxTheme.typography.metadata,
+                            fontSize = 11.sp,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
-                // Large Readable Stock Display
-                Column(horizontalAlignment = Alignment.End) {
+                Column(
+                    horizontalAlignment = Alignment.End
+                ) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             text = "${item.stockQuantity}",
                             style = CarefluxTheme.typography.kpiNumber,
-                            fontSize = 24.sp,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.Black,
                             color = if (status.isOutOfStock) Color(0xFFC81E1E) else CarefluxTheme.colors.onSurface
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = if (item.stockQuantity == 1) "unit" else "units",
                             style = CarefluxTheme.typography.metadata,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             color = CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
 
                     Spacer(modifier = Modifier.height(3.dp))
 
-                    // Status pill
                     Surface(
                         color = statusBg,
                         shape = RoundedCornerShape(6.dp),
@@ -190,9 +224,12 @@ fun InventoryItemCard(
                             text = status.label,
                             color = statusFg,
                             style = CarefluxTheme.typography.metadata,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
                         )
                     }
                 }
