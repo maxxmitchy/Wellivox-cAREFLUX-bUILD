@@ -261,13 +261,13 @@ fun InventoryWorkspace(
                         text = "INVENTORY & STOCK",
                         style = CarefluxTheme.typography.taskStatus,
                         color = CarefluxTheme.colors.primary,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Stock Inventory",
                         style = CarefluxTheme.typography.screenTitle,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
                     val displayBranch = branchName?.takeIf { it.isNotBlank() && !it.startsWith("BRANCH_") } ?: "Branch"
@@ -289,7 +289,7 @@ fun InventoryWorkspace(
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Add Product", style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Bold))
+                    Text("Add Product", style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Medium))
                 }
             }
 
@@ -337,7 +337,7 @@ fun InventoryWorkspace(
                             Text(
                                 text = "${filter.label} ($count)",
                                 style = CarefluxTheme.typography.metadata,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
@@ -384,7 +384,7 @@ fun InventoryWorkspace(
                                 Text(
                                     text = selectedCategory!!,
                                     style = CarefluxTheme.typography.metadata,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                             },
                             trailingIcon = {
