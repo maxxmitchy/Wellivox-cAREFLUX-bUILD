@@ -625,7 +625,7 @@ fun IdentifyRecipientView(
                 Text(
                     text = "Step 1 of 6: Identify Target Patient. Selecting or searching a patient never transmits external messages or shares data over the network.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = CarefluxTheme.colors.onSurfaceVariant
                 )
             }
         }
@@ -695,7 +695,7 @@ fun IdentifyRecipientView(
                     Text(
                         text = "No matching patients found in branch registry.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
             }
@@ -752,7 +752,7 @@ fun PatientIdentifyCard(
                         text = customer.phoneNumber.ifBlank { "No phone recorded" },
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
 
@@ -867,7 +867,7 @@ fun ReviewClinicalContextView(
         Text(
             text = "Verify patient context, medication history, and communication frequency safeguard rules.",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = CarefluxTheme.colors.onSurfaceVariant
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -906,7 +906,7 @@ fun ReviewClinicalContextView(
                 Text(
                     text = "Originating Branch: ${draft.branchId.ifBlank { "Branch Default" }}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = CarefluxTheme.colors.onSurfaceVariant
                 )
             }
         }
@@ -1018,7 +1018,7 @@ fun ReviewClinicalContextView(
                                 Text(
                                     text = "${med.customDosage} • ${med.cycleDays} days supply",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = CarefluxTheme.colors.onSurfaceVariant
                                 )
                             }
                             Text(
@@ -1324,7 +1324,7 @@ fun ApproveMessageView(
         Text(
             text = "Pharmacist clinical sign-off is required before any message can be queued or dispatched.",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = CarefluxTheme.colors.onSurfaceVariant
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -1502,7 +1502,7 @@ fun SendDispatchView(
         Text(
             text = "Final gate before network transmission. External actions are NEVER triggered automatically.",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = CarefluxTheme.colors.onSurfaceVariant
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -1523,7 +1523,7 @@ fun SendDispatchView(
                     Icon(
                         Icons.Default.Lock,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = CarefluxTheme.colors.error,
                         modifier = Modifier.size(24.dp)
                     )
                     Column {
@@ -1649,7 +1649,7 @@ fun SendDispatchView(
                 Text(text = "Cost Estimate: ${draft.costEstimate}", style = MaterialTheme.typography.bodyMedium)
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    color = CarefluxTheme.colors.surface,
                     shape = RoundedCornerShape(6.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1770,7 +1770,7 @@ fun VerifyDeliveryView(
                     text = "Provider Ref: ${draft.providerMessageId ?: "CONFIRMED"}",
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = CarefluxTheme.colors.onSurfaceVariant
                 )
             }
             CommunicationStatus.OFFLINE_PENDING -> {
@@ -1792,7 +1792,7 @@ fun VerifyDeliveryView(
                     text = "Message safely persisted in local Room Outbox. Never claimed as sent. Will dispatch when network connection is restored.",
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = CarefluxTheme.colors.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
@@ -1800,7 +1800,7 @@ fun VerifyDeliveryView(
                 Icon(
                     Icons.Default.ErrorOutline,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
+                    tint = CarefluxTheme.colors.error,
                     modifier = Modifier.size(64.dp)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -1814,7 +1814,7 @@ fun VerifyDeliveryView(
                 Text(
                     text = draft.errorMessage ?: "Network or gateway failure",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = CarefluxTheme.colors.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
             }
@@ -1995,7 +1995,7 @@ fun ApprovalAndQueueHubView(
                     Text(
                         text = "No communication items in this queue section.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
             }
@@ -2028,9 +2028,7 @@ fun QueueItemCard(
     onViewDetails: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    CarefluxCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("queue_card_${draft.id}")
@@ -2050,7 +2048,7 @@ fun QueueItemCard(
                     Text(
                         text = "${draft.phoneNumber} • ${draft.channel}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
                 StatusSemanticBadge(status = draft.status)
@@ -2059,7 +2057,7 @@ fun QueueItemCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                color = CarefluxTheme.colors.surface,
                 shape = RoundedCornerShape(6.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -2083,36 +2081,30 @@ fun QueueItemCard(
                     Icon(
                         Icons.Default.DeleteOutline,
                         contentDescription = "Delete Draft",
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = CarefluxTheme.colors.error,
                         modifier = Modifier.size(20.dp)
                     )
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onViewDetails) {
+                    CarefluxButton(text = "Inspect", onClick = onViewDetails)
                         Text("Inspect")
                     }
 
                     when (draft.status) {
                         CommunicationStatus.DRAFT -> {
-                            Button(onClick = { onOpen(CommunicationLifecycleStep.COMPOSE) }) {
+                            CarefluxButton(text = "Resume", onClick = { onOpen(CommunicationLifecycleStep.COMPOSE) })
                                 Text("Resume")
                             }
                         }
                         CommunicationStatus.AWAITING_APPROVAL -> {
-                            Button(
-                                onClick = { onOpen(CommunicationLifecycleStep.APPROVE) },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
-                            ) {
+                            CarefluxButton(text = "Sign-off", onClick = { onOpen(CommunicationLifecycleStep.APPROVE) }) {
                                 Text("Sign-Off")
                             }
                         }
                         CommunicationStatus.APPROVED -> {
                             if (!draft.approvalId.isNullOrBlank()) {
-                                Button(
-                                    onClick = { onOpen(CommunicationLifecycleStep.SEND) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB))
-                                ) {
+                                CarefluxButton(text = "Dispatch", onClick = { onOpen(CommunicationLifecycleStep.SEND) }) {
                                     Text("Dispatch")
                                 }
                             } else {
@@ -2125,7 +2117,7 @@ fun QueueItemCard(
                             }
                         }
                         CommunicationStatus.OFFLINE_PENDING, CommunicationStatus.QUEUED -> {
-                            Button(onClick = { onOpen(CommunicationLifecycleStep.VERIFY) }) {
+                            CarefluxButton(text = "View status", onClick = { onOpen(CommunicationLifecycleStep.VERIFY) })
                                 Text("Verify Queue")
                             }
                         }
@@ -2227,7 +2219,7 @@ fun CommunicationAuditTrailView(
                     Text(
                         text = "No immutable audit logs recorded yet.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
             }
@@ -2314,7 +2306,7 @@ fun AuditLogItemCard(
                 Text(
                     text = "$dateStr • ${log.messageType}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = CarefluxTheme.colors.onSurfaceVariant
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
