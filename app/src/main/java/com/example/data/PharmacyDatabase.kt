@@ -43,9 +43,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PurchaseOrderLine::class,
         PurchaseReceiptRecord::class,
         AppNotification::class,
-        com.example.data.triage.TriageEncounter::class
+        com.example.data.triage.TriageEncounter::class,
+        EngagementRecord::class
     ],
-    version = 60,
+    version = 61,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -919,6 +920,43 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_60_61 = object : Migration(60, 61) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `engagement_records` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `globalId` TEXT NOT NULL,
+                        `clientTransactionId` TEXT NOT NULL,
+                        `opportunityId` TEXT NOT NULL,
+                        `opportunityType` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `triggerReason` TEXT NOT NULL,
+                        `recommendedAction` TEXT NOT NULL,
+                        `customerId` INTEGER NOT NULL,
+                        `customerName` TEXT NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `originatingUserUid` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `outcome` TEXT NOT NULL,
+                        `communicationDraftId` INTEGER,
+                        `outboundSmsLogId` INTEGER,
+                        `scheduledFor` INTEGER,
+                        `notes` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `lastEventAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `version` INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_engagement_records_globalId` ON `engagement_records` (`globalId`)")
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_engagement_records_clientTransactionId` ON `engagement_records` (`clientTransactionId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_engagement_records_branchId` ON `engagement_records` (`branchId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_engagement_records_customerId` ON `engagement_records` (`customerId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_engagement_records_opportunityId` ON `engagement_records` (`opportunityId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_engagement_records_updatedAt` ON `engagement_records` (`updatedAt`)")
+            }
+        }
+
         val MIGRATION_59_60 = object : Migration(59, 60) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 ensureTriageAndSyncSchema(database)
@@ -974,7 +1012,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44,
                     MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49,
                     MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54,
-                    MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60
+                    MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61
                 )
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .addCallback(DB_CALLBACK)
