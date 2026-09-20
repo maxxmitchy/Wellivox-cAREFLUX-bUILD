@@ -152,7 +152,7 @@ fun SupplierDetailSheet(
                 Text(
                     text = supplier.name,
                     style = CarefluxTheme.typography.screenTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
                 )
                 Text(
@@ -176,7 +176,7 @@ fun SupplierDetailSheet(
                 Text(
                     text = statusLabel,
                     style = CarefluxTheme.typography.caption.copy(
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 12.sp
                     ),
                     color = statusContent
@@ -325,7 +325,7 @@ fun SupplierDetailSheet(
                         Text(
                             text = "Procurement Summary",
                             style = CarefluxTheme.typography.subheading,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
 
@@ -337,7 +337,7 @@ fun SupplierDetailSheet(
                                 Text("Total Orders", style = CarefluxTheme.typography.caption, color = CarefluxTheme.colors.onSurfaceVariant)
                                 Text(
                                     text = "$totalOrdersCount",
-                                    style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                    style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                     color = CarefluxTheme.colors.onSurface,
                                     modifier = Modifier.testTag("supplier_total_orders_stat")
                                 )
@@ -347,7 +347,7 @@ fun SupplierDetailSheet(
                                 Text("Open Orders", style = CarefluxTheme.typography.caption, color = CarefluxTheme.colors.onSurfaceVariant)
                                 Text(
                                     text = "$openOrdersCount",
-                                    style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                    style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                     color = CarefluxTheme.colors.onSurface,
                                     modifier = Modifier.testTag("supplier_open_orders_stat")
                                 )
@@ -357,7 +357,7 @@ fun SupplierDetailSheet(
                                 Text("Latest PO", style = CarefluxTheme.typography.caption, color = CarefluxTheme.colors.onSurfaceVariant)
                                 Text(
                                     text = latestPo?.poNumber ?: "None",
-                                    style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                    style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                     color = CarefluxTheme.colors.onSurface,
                                     modifier = Modifier.testTag("supplier_latest_order_stat")
                                 )
@@ -367,7 +367,7 @@ fun SupplierDetailSheet(
                                 Text("Total Spend", style = CarefluxTheme.typography.caption, color = CarefluxTheme.colors.onSurfaceVariant)
                                 Text(
                                     text = "₦${String.format(Locale.getDefault(), "%,.2f", totalSpend)}",
-                                    style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                    style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                     color = CarefluxTheme.colors.primary,
                                     modifier = Modifier.testTag("supplier_total_spend_stat")
                                 )
@@ -389,14 +389,14 @@ fun SupplierDetailSheet(
                         Text(
                             text = "Vendor Information",
                             style = CarefluxTheme.typography.subheading,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
 
                         if (supplier.contactPerson.isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Contact Person: ", style = CarefluxTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurfaceVariant)
-                                Text(supplier.contactPerson, style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = CarefluxTheme.colors.onSurface)
+                                Text(supplier.contactPerson, style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), color = CarefluxTheme.colors.onSurface)
                             }
                         }
 
@@ -431,7 +431,7 @@ fun SupplierDetailSheet(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("Payment Terms", style = CarefluxTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurfaceVariant)
-                            Text(supplier.paymentTerms.ifBlank { "Net 30" }, style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = CarefluxTheme.colors.onSurface)
+                            Text(supplier.paymentTerms.ifBlank { "Net 30" }, style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), color = CarefluxTheme.colors.onSurface)
                         }
 
                         Row(
@@ -439,7 +439,7 @@ fun SupplierDetailSheet(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("Standard Lead Time", style = CarefluxTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurfaceVariant)
-                            Text("${supplier.leadTimeDays} days", style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = CarefluxTheme.colors.onSurface)
+                            Text("${supplier.leadTimeDays} days", style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), color = CarefluxTheme.colors.onSurface)
                         }
 
                         Row(
@@ -463,7 +463,7 @@ fun SupplierDetailSheet(
                     Text(
                         text = "Orders for this Supplier (${linkedPurchaseOrders.size})",
                         style = CarefluxTheme.typography.headline,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
                 }
@@ -530,7 +530,7 @@ fun SupplierDetailSheet(
         AlertDialog(
             onDismissRequest = { showDeactivateConfirmDialog = false },
             title = {
-                Text("Deactivate Supplier", fontWeight = FontWeight.Bold)
+                Text("Deactivate Supplier", fontWeight = FontWeight.Medium)
             },
             text = {
                 Text("Are you sure you want to deactivate '${supplier.name}'? Inactive suppliers cannot be selected for new Purchase Orders, but all historical orders and audit trails remain preserved.")
@@ -552,7 +552,7 @@ fun SupplierDetailSheet(
                     },
                     modifier = Modifier.testTag("confirm_deactivate_supplier_button")
                 ) {
-                    Text("Deactivate", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.error)
+                    Text("Deactivate", fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.error)
                 }
             },
             dismissButton = {
@@ -572,7 +572,7 @@ fun SupplierDetailSheet(
         AlertDialog(
             onDismissRequest = { showReactivateConfirmDialog = false },
             title = {
-                Text("Reactivate Supplier", fontWeight = FontWeight.Bold)
+                Text("Reactivate Supplier", fontWeight = FontWeight.Medium)
             },
             text = {
                 Text("Reactivate '${supplier.name}' as an active medical vendor for this branch? You will be able to issue new Purchase Orders immediately.")
@@ -594,7 +594,7 @@ fun SupplierDetailSheet(
                     },
                     modifier = Modifier.testTag("confirm_reactivate_supplier_button")
                 ) {
-                    Text("Reactivate", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                    Text("Reactivate", fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                 }
             },
             dismissButton = {
@@ -614,7 +614,7 @@ fun SupplierDetailSheet(
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
             title = {
-                Text("Delete Supplier", fontWeight = FontWeight.Bold)
+                Text("Delete Supplier", fontWeight = FontWeight.Medium)
             },
             text = {
                 Text("Are you sure you want to permanently delete '${supplier.name}'? This supplier has no linked purchase orders and will be safely removed.")
@@ -634,7 +634,7 @@ fun SupplierDetailSheet(
                     },
                     modifier = Modifier.testTag("confirm_delete_supplier_button")
                 ) {
-                    Text("Delete", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.error)
+                    Text("Delete", fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.error)
                 }
             },
             dismissButton = {
@@ -654,7 +654,7 @@ fun SupplierDetailSheet(
         AlertDialog(
             onDismissRequest = { showCannotDeleteDialog = false },
             title = {
-                Text("Cannot Delete Supplier", fontWeight = FontWeight.Bold)
+                Text("Cannot Delete Supplier", fontWeight = FontWeight.Medium)
             },
             text = {
                 Text("'${supplier.name}' has ${linkedPurchaseOrders.size} linked purchase order(s). To maintain audit integrity and prevent orphaned procurement history, suppliers with purchase orders cannot be deleted. Please deactivate the supplier instead.")
@@ -666,7 +666,7 @@ fun SupplierDetailSheet(
                         showDeactivateConfirmDialog = true
                     }
                 ) {
-                    Text("Deactivate Instead", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                    Text("Deactivate Instead", fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                 }
             },
             dismissButton = {
