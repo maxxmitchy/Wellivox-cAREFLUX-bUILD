@@ -6163,53 +6163,98 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private val closedLoopEngagementStatuses = setOf(
+        "IDENTIFIED", "STAGED", "AWAITING_APPROVAL", "APPROVED", "QUEUED",
+        "CONTACTED", "DELIVERED", "RESPONDED", "RESOLVED", "RESCHEDULED",
+        "DISMISSED", "EXPIRED", "DELIVERY_FAILED"
+    )
+
+    private val closedLoopEngagementOutcomes = setOf(
+        "NONE", "REFILL_COMPLETED", "REFILL_DECLINED", "CUSTOMER_RESPONDED",
+        "CUSTOMER_VISITED", "MEDICATION_COLLECTED", "STOCK_RESOLVED",
+        "OPPORTUNITY_DISMISSED", "RESCHEDULED"
+    )
+
     fun createOrStageEngagement(
         customer: com.example.data.Customer, opportunityId: String, opportunityTitle: String, opportunityType: String,
         triggerReason: String, recommendedAction: String, communicationDraftId: Int? = null, communicationDraftKey: String? = null
     ) {
-        val branchId = getActiveBranchId(); val userUid = getCurrentUserUid()
-        if (branchId.isBlank() || userUid.isBlank()) return
         viewModelScope.launch {
+            val branchId = _currentPharmacistBranchId.value?.takeIf { it.isNotBlank() } ?: return@launch
+            val userUid = authRepository.getCurrentUser()?.uid?.takeIf { it.isNotBlank() } ?: return@launch
+            val customerBranch = repository.pharmacyDao.getCustomersForBranchDirect(branchId).firstOrNull { it.id == customer.id }
+                ?: return@launch
             val now = System.currentTimeMillis()
             val existing = repository.pharmacyDao.getEngagementsForBranchDirect(branchId).firstOrNull {
-                it.opportunityId == opportunityId && it.customerId == customer.id && it.status !in setOf("RESOLVED", "DISMISSED", "EXPIRED")
+                it.opportunityId == opportunityId && it.customerId == customerBranch.id &&
+                    it.status !in setOf("RESOLVED", "DISMISSED", "EXPIRED")
             }
             val record = existing?.copy(
                 status = if (existing.status == "IDENTIFIED") "STAGED" else existing.status,
-                communicationDraftId = communicationDraftId ?: existing.communicationDraftId, communicationDraftKey = communicationDraftKey ?: existing.communicationDraftKey, lastEventAt = now, updatedAt = now, version = existing.version + 1
+                communicationDraftId = communicationDraftId ?: existing.communicationDraftId,
+                communicationDraftKey = communicationDraftKey ?: existing.communicationDraftKey,
+                lastEventAt = now, updatedAt = now, version = existing.version + 1
             ) ?: EngagementRecord(
-                globalId = java.util.UUID.randomUUID().toString(), clientTransactionId = "ENGAGE_" + opportunityId + "_" + customer.id + "_" + branchId,
-                opportunityId = opportunityId, opportunityType = opportunityType, title = opportunityTitle, triggerReason = triggerReason, recommendedAction = recommendedAction,
-                customerId = customer.id, customerName = customer.name, branchId = branchId, originatingUserUid = userUid, status = "STAGED",
-                communicationDraftId = communicationDraftId, communicationDraftKey = communicationDraftKey ?: communicationDraftId?.toString(), createdAt = now, lastEventAt = now, updatedAt = now
+                globalId = java.util.UUID.randomUUID().toString(),
+                clientTransactionId = "ENGAGE_" + opportunityId + "_" + customerBranch.id + "_" + branchId,
+                opportunityId = opportunityId, opportunityType = opportunityType, title = opportunityTitle,
+                triggerReason = triggerReason, recommendedAction = recommendedAction,
+                customerId = customerBranch.id, customerName = customerBranch.name,
+                branchId = branchId, originatingUserUid = userUid, status = "STAGED",
+                communicationDraftId = communicationDraftId, communicationDraftKey = communicationDraftKey,
+                createdAt = now, lastEventAt = now, updatedAt = now
             )
             persistEngagementUpdate(record)
         }
     }
 
     fun updateEngagementForCommunication(draftId: String, status: String, outcome: String = "NONE", outboundSmsLogId: Int? = null, notes: String = "") {
+        if (status !in closedLoopEngagementStatuses || outcome !in closedLoopEngagementOutcomes) return
         viewModelScope.launch {
-            val branchId = getActiveBranchId()
-            val existing = repository.pharmacyDao.getEngagementsForBranchDirect(branchId).firstOrNull { it.communicationDraftKey == draftId || it.communicationDraftId == draftId.toIntOrNull() } ?: return@launch
+            val branchId = _currentPharmacistBranchId.value?.takeIf { it.isNotBlank() } ?: return@launch
+            if (authRepository.getCurrentUser()?.uid.isNullOrBlank()) return@launch
+            val existing = repository.pharmacyDao.getEngagementsForBranchDirect(branchId).firstOrNull {
+                it.communicationDraftKey == draftId || it.communicationDraftId == draftId.toIntOrNull()
+            } ?: return@launch
+            if (existing.branchId != branchId || existing.originatingUserUid.isBlank()) return@launch
             val now = System.currentTimeMillis()
-            persistEngagementUpdate(existing.copy(status = status, outcome = outcome, outboundSmsLogId = outboundSmsLogId ?: existing.outboundSmsLogId, notes = if (notes.isBlank()) existing.notes else notes, lastEventAt = now, updatedAt = now, version = existing.version + 1))
+            persistEngagementUpdate(existing.copy(
+                status = status, outcome = outcome,
+                outboundSmsLogId = outboundSmsLogId ?: existing.outboundSmsLogId,
+                notes = if (notes.isBlank()) existing.notes else notes,
+                lastEventAt = now, updatedAt = now, version = existing.version + 1
+            ))
         }
     }
 
     fun updateEngagementForSmsLog(logId: Int, status: String, outcome: String = "NONE") {
+        if (status !in closedLoopEngagementStatuses || outcome !in closedLoopEngagementOutcomes) return
         viewModelScope.launch {
-            val branchId = getActiveBranchId()
-            val existing = repository.pharmacyDao.getEngagementsForBranchDirect(branchId).firstOrNull { it.outboundSmsLogId == logId } ?: return@launch
+            val branchId = _currentPharmacistBranchId.value?.takeIf { it.isNotBlank() } ?: return@launch
+            if (authRepository.getCurrentUser()?.uid.isNullOrBlank()) return@launch
+            val existing = repository.pharmacyDao.getEngagementsForBranchDirect(branchId).firstOrNull {
+                it.outboundSmsLogId == logId
+            } ?: return@launch
+            if (existing.branchId != branchId) return@launch
             val now = System.currentTimeMillis()
             persistEngagementUpdate(existing.copy(status = status, outcome = outcome, lastEventAt = now, updatedAt = now, version = existing.version + 1))
         }
     }
+
     fun recordEngagementOutcome(engagementId: Int, status: String, outcome: String, notes: String = "", scheduledFor: Long? = null) {
+        if (status !in closedLoopEngagementStatuses || outcome !in closedLoopEngagementOutcomes) return
+        if (outcome == "RESCHEDULED" && scheduledFor == null) return
         viewModelScope.launch {
-            val branchId = getActiveBranchId()
+            val branchId = _currentPharmacistBranchId.value?.takeIf { it.isNotBlank() } ?: return@launch
+            if (authRepository.getCurrentUser()?.uid.isNullOrBlank()) return@launch
             val existing = repository.pharmacyDao.getEngagementsForBranchDirect(branchId).firstOrNull { it.id == engagementId } ?: return@launch
+            if (existing.branchId != branchId || existing.originatingUserUid.isBlank()) return@launch
             val now = System.currentTimeMillis()
-            persistEngagementUpdate(existing.copy(status = status, outcome = outcome, notes = notes, scheduledFor = scheduledFor, lastEventAt = now, updatedAt = now, version = existing.version + 1))
+            persistEngagementUpdate(existing.copy(
+                status = status, outcome = outcome, notes = notes.ifBlank { existing.notes },
+                scheduledFor = scheduledFor ?: existing.scheduledFor,
+                lastEventAt = now, updatedAt = now, version = existing.version + 1
+            ))
         }
     }
 
