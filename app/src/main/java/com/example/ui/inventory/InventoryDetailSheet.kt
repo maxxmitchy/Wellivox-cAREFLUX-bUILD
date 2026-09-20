@@ -129,7 +129,7 @@ fun InventoryDetailSheet(
             Text(
                 text = "Product Details & Stock Actions",
                 style = CarefluxTheme.typography.screenTitle,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = CarefluxTheme.colors.onSurface
             )
@@ -165,7 +165,7 @@ fun InventoryDetailSheet(
                             Text(
                                 text = item.name,
                                 style = CarefluxTheme.typography.screenTitle,
-                                fontSize = 22.sp,
+                                fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = CarefluxTheme.colors.onSurface
                             )
@@ -192,7 +192,7 @@ fun InventoryDetailSheet(
                             Text(
                                 text = "${item.stockQuantity}",
                                 style = CarefluxTheme.typography.kpiNumber,
-                                fontSize = 32.sp,
+                                fontSize = 28.sp,
                                 fontWeight = FontWeight.Black,
                                 color = if (status.isOutOfStock) Color(0xFFC81E1E) else CarefluxTheme.colors.primary
                             )
