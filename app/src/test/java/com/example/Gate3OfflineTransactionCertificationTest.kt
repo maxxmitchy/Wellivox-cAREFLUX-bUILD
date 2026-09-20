@@ -177,6 +177,7 @@ class Gate3OfflineTransactionCertificationTest {
         override suspend fun updateDeviceAssociation(deviceId: String, currentUid: String?, currentRole: String?, currentBranchId: String?, isActive: Boolean): Result<Unit> = Result.success(Unit)
         override suspend fun unregisterDevice(deviceId: String): Result<Unit> = Result.success(Unit)
         override suspend fun deductInventoryStockOnlineTransaction(branchId: String, itemId: Int, quantity: Int): Result<Unit> = Result.success(Unit)
+        override suspend fun saveUserBranchAccessRemote(uid: String, branchId: String, data: Map<String, Any?>): Result<Unit> = Result.success(Unit)
     }
 
     @Before

@@ -574,4 +574,6 @@ open class FakeDeviceRemoteDataSource : RemoteDataSource {
         )
         return Result.success(Unit)
     }
+
+    override suspend fun saveUserBranchAccessRemote(uid: String, branchId: String, data: Map<String, Any?>): Result<Unit> = Result.success(Unit)
 }

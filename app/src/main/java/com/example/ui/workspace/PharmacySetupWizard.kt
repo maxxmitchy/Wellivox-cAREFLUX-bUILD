@@ -157,77 +157,17 @@ fun PharmacySetupWizard(
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    var showWipeConfirm by remember { mutableStateOf(false) }
-                    var isWiping by remember { mutableStateOf(false) }
-
-                    if (showWipeConfirm) {
-                        androidx.compose.material3.AlertDialog(
-                            onDismissRequest = { if (!isWiping) showWipeConfirm = false },
-                            title = {
-                                Text(
-                                    text = "Wipe Database & Start Fresh?",
-                                    fontWeight = FontWeight.Bold
-                                )
-                            },
-                            text = {
-                                Text(
-                                    text = "This will permanently delete all Firestore documents and clear all local device storage. CAREFLUX will start completely fresh.",
-                                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium
-                                )
-                            },
-                            confirmButton = {
-                                androidx.compose.material3.Button(
-                                    enabled = !isWiping,
-                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.error
-                                    ),
-                                    onClick = {
-                                        isWiping = true
-                                        viewModel.wipeAllDatabaseAndRestart(context) { success, msg ->
-                                            isWiping = false
-                                            showWipeConfirm = false
-                                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                ) {
-                                    Text("Yes, Wipe Database")
-                                }
-                            },
-                            dismissButton = {
-                                if (!isWiping) {
-                                    TextButton(onClick = { showWipeConfirm = false }) {
-                                        Text("Cancel")
-                                    }
-                                }
-                            }
-                        )
-                    }
-
-                    TextButton(
-                        onClick = { showWipeConfirm = true },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    ) {
-                        Text(
-                            text = "Reset Database",
-                            style = CarefluxTheme.typography.buttonLabel,
-                            color = CarefluxTheme.colors.error
-                        )
-                    }
-
-                    TextButton(
-                        onClick = onSignOut,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("wizard_sign_out_button")
-                    ) {
-                        Text(
-                            text = "Sign Out",
-                            style = CarefluxTheme.typography.buttonLabel,
-                            color = CarefluxTheme.colors.onBackground
-                        )
-                    }
+                TextButton(
+                    onClick = onSignOut,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("wizard_sign_out_button")
+                ) {
+                    Text(
+                        text = "Sign Out",
+                        style = CarefluxTheme.typography.buttonLabel,
+                        color = CarefluxTheme.colors.error
+                    )
                 }
             }
 

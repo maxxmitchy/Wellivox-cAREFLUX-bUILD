@@ -45,7 +45,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AppNotification::class,
         com.example.data.triage.TriageEncounter::class
     ],
-    version = 58,
+    version = 60,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -819,6 +819,87 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        private fun ensureRescueListingsSchema(database: SupportSQLiteDatabase) {
+            try {
+                database.execSQL("DROP TABLE IF EXISTS `rescue_listings`")
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `rescue_listings` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `firestoreId` TEXT NOT NULL,
+                        `productName` TEXT NOT NULL,
+                        `batchNumber` TEXT NOT NULL,
+                        `inventoryItemId` INTEGER NOT NULL,
+                        `inventoryItemGlobalId` TEXT NOT NULL,
+                        `inventoryBatchId` INTEGER NOT NULL,
+                        `inventoryBatchGlobalId` TEXT NOT NULL,
+                        `quantity` INTEGER NOT NULL,
+                        `expiryDate` INTEGER NOT NULL,
+                        `sellingPrice` REAL NOT NULL,
+                        `commissionPercentage` REAL NOT NULL,
+                        `rescueDurationDays` INTEGER NOT NULL,
+                        `ownerDeviceId` TEXT NOT NULL,
+                        `ownerDeviceModel` TEXT NOT NULL,
+                        `ownerUid` TEXT NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `claimantUid` TEXT NOT NULL,
+                        `claimantBranchId` TEXT NOT NULL,
+                        `claimedAt` INTEGER NOT NULL,
+                        `listedAt` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `acceptedByDeviceId` TEXT NOT NULL,
+                        `acceptedByDeviceModel` TEXT NOT NULL,
+                        `acceptedAt` INTEGER NOT NULL,
+                        `soldAt` INTEGER NOT NULL,
+                        `profitShareAmount` REAL NOT NULL,
+                        `ownerLga` TEXT NOT NULL,
+                        `ownerState` TEXT NOT NULL
+                    )
+                """.trimIndent())
+            } catch (e: Exception) {
+                android.util.Log.w("PharmacyDatabase", "Nonfatal error recreating rescue_listings schema: ${e.message}")
+            }
+        }
+
+        private fun ensureRescueCustodySchema(database: SupportSQLiteDatabase) {
+            try {
+                database.execSQL("DROP TABLE IF EXISTS `rescue_custody`")
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `rescue_custody` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `globalId` TEXT NOT NULL,
+                        `firestoreListingId` TEXT NOT NULL,
+                        `sourceBranchId` TEXT NOT NULL,
+                        `recipientBranchId` TEXT NOT NULL,
+                        `ownerUid` TEXT NOT NULL,
+                        `claimantUid` TEXT NOT NULL,
+                        `productName` TEXT NOT NULL,
+                        `batchNumber` TEXT NOT NULL,
+                        `inventoryBatchGlobalId` TEXT NOT NULL,
+                        `inventoryItemId` INTEGER NOT NULL,
+                        `inventoryBatchId` INTEGER NOT NULL,
+                        `quantityReceived` INTEGER NOT NULL,
+                        `quantityRemaining` INTEGER NOT NULL,
+                        `expiryDate` INTEGER NOT NULL,
+                        `acquisitionUnitPrice` REAL NOT NULL,
+                        `rescueSaleUnitPrice` REAL NOT NULL,
+                        `rescueCommissionPercentage` REAL NOT NULL,
+                        `receivedAt` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `clientTransactionId` TEXT NOT NULL,
+                        `originatingUserUid` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_firestoreListingId` ON `rescue_custody` (`firestoreListingId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_recipientBranchId` ON `rescue_custody` (`recipientBranchId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_sourceBranchId` ON `rescue_custody` (`sourceBranchId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_inventoryBatchGlobalId` ON `rescue_custody` (`inventoryBatchGlobalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_status` ON `rescue_custody` (`status`)")
+            } catch (e: Exception) {
+                android.util.Log.w("PharmacyDatabase", "Nonfatal error recreating rescue_custody schema: ${e.message}")
+            }
+        }
+
         val MIGRATION_56_57 = object : Migration(56, 57) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 ensureTriageAndSyncSchema(database)
@@ -828,6 +909,21 @@ abstract class PharmacyDatabase : RoomDatabase() {
         val MIGRATION_57_58 = object : Migration(57, 58) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 ensureTriageAndSyncSchema(database)
+            }
+        }
+
+        val MIGRATION_58_59 = object : Migration(58, 59) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                ensureTriageAndSyncSchema(database)
+                ensureRescueListingsSchema(database)
+            }
+        }
+
+        val MIGRATION_59_60 = object : Migration(59, 60) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                ensureTriageAndSyncSchema(database)
+                ensureRescueListingsSchema(database)
+                ensureRescueCustodySchema(database)
             }
         }
 
@@ -878,8 +974,9 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44,
                     MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49,
                     MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54,
-                    MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58
+                    MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60
                 )
+                .fallbackToDestructiveMigration()
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .addCallback(DB_CALLBACK)
                 .build()
