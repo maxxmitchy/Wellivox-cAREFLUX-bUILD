@@ -272,7 +272,7 @@ fun InventoryWorkspace(
                     )
                     val displayBranch = branchName?.takeIf { it.isNotBlank() && !it.startsWith("BRANCH_") } ?: "Branch"
                     Text(
-                        text = "${inventory.size} items in $displayBranch",
+                        text = "${inventory.size} " + if (inventory.size == 1) "item" else "items" + " in $displayBranch",
                         style = CarefluxTheme.typography.metadata,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
