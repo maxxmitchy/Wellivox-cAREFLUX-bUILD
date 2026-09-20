@@ -34,6 +34,7 @@ class PharmacyRepository(
     fun getCurrentUserEmail(): String? = remoteDataSource.getCurrentUserEmail()
 
     suspend fun getPharmacistBranchId(uid: String): String? = remoteDataSource.getPharmacistBranchId(uid)
+    suspend fun getPharmacistActiveBranchId(uid: String): String? = remoteDataSource.getPharmacistActiveBranchId(uid)
     suspend fun getPharmacistRole(uid: String): String? = remoteDataSource.getPharmacistRole(uid)
     suspend fun getPharmacistIsSystemAdmin(uid: String): Boolean = remoteDataSource.getPharmacistIsSystemAdmin(uid)
 
