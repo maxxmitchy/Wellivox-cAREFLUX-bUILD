@@ -731,7 +731,16 @@ fun BranchTeamTab(
                                         ) {
                                             Text(role, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
                                         }
-                                        if (!isApproved) {
+                                        if (staff["requestStatus"]?.toString() == "PENDING") {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CarefluxTheme.shapes.badge)
+                                                    .background(CarefluxTheme.colors.primary.copy(alpha = 0.12f))
+                                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                                            ) {
+                                                Text("PENDING APPROVAL", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                                            }
+                                        } else if (!isApproved) {
                                             Box(
                                                 modifier = Modifier
                                                     .clip(CarefluxTheme.shapes.badge)
