@@ -224,7 +224,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                             Text(
                                 text = if (isEditingStrategy) "Edit Selling Strategy" else "Branch Selling Strategy",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                         Spacer(modifier = Modifier.height(2.dp))
@@ -303,7 +303,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
 
                             Text(
                                 "FEFO Action Center (Rescue & Campaigns)",
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 style = CarefluxTheme.typography.cardTitle,
                                 color = CarefluxTheme.colors.onSurface,
                                 modifier = Modifier.padding(bottom = 8.dp)
@@ -336,7 +336,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = "Waste Runway Analysis",
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             style = CarefluxTheme.typography.cardTitle,
                                             color = if (wasteRunway > 0) CarefluxTheme.colors.onErrorContainer else CarefluxTheme.colors.onSurface
                                         )
@@ -357,20 +357,20 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                         Text(
                                             text = "⚠️ Projected Unsold Expired Stock: ${wasteRunway.toInt()} units",
                                             style = CarefluxTheme.typography.bodySecondary,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = CarefluxTheme.colors.error
                                         )
                                         Text(
                                             text = "Projected Financial Loss: ₦${"%,.2f".format(wasteValue)}",
                                             style = CarefluxTheme.typography.bodySecondary,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = CarefluxTheme.colors.error
                                         )
                                     } else {
                                         Text(
                                             text = "✅ Current velocity is sufficient to clear all stock before expiry.",
                                             style = CarefluxTheme.typography.bodySecondary,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = CarefluxTheme.colors.success
                                         )
                                     }
@@ -395,7 +395,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(
                                         "Tier 1: Internal Patient Refill Drive",
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         style = CarefluxTheme.typography.cardTitle,
                                         color = CarefluxTheme.colors.onSurface
                                     )
@@ -435,7 +435,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                     ) {
                                         Icon(Icons.Filled.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Launch WhatsApp Refill Campaign (${discountPercent}% Off)", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("Launch WhatsApp Refill Campaign (${discountPercent}% Off)", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                     }
                                 }
                             }
@@ -457,7 +457,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(
                                         "Tier 2: Public Rescue Marketplace Pool",
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         style = CarefluxTheme.typography.cardTitle,
                                         color = CarefluxTheme.colors.onSurface
                                     )
@@ -470,7 +470,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                     Text(
                                         "Suggested Price: ₦${"%,.2f".format(suggestedPrice)} (based on shelf life)",
                                         style = CarefluxTheme.typography.bodySecondary,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.primary
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
@@ -496,7 +496,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                     ) {
                                         Icon(Icons.Filled.Store, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Post to Rescue Marketplace", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("Post to Rescue Marketplace", fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                     }
                                 }
                             }
@@ -596,7 +596,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Analytics Dashboard", style = CarefluxTheme.typography.screenTitle, fontWeight = FontWeight.ExtraBold)
+            Text("Analytics Dashboard", style = CarefluxTheme.typography.screenTitle, fontWeight = FontWeight.Medium)
             
             if (activeAnalyticsSubTab == 1 && isUserAdmin) {
                 IconButton(
@@ -639,7 +639,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
             ) {
                 Icon(Icons.Filled.Insights, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Operational", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Operational", fontSize = 11.sp, fontWeight = FontWeight.Medium)
             }
 
             Button(
@@ -654,7 +654,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
             ) {
                 Icon(Icons.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Order History", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Order History", fontSize = 11.sp, fontWeight = FontWeight.Medium)
             }
 
             if (isUserAdmin) {
@@ -670,7 +670,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                 ) {
                     Icon(Icons.Filled.People, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Demographics", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Demographics", fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -794,13 +794,13 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                             Text(
                                 "Estimated Stockout Exposure",
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onErrorContainer
                             )
                             Text(
                                 formatPrice(potentialLostSales),
                                 fontSize = 15.sp,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.error
                             )
                         }
@@ -829,17 +829,17 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                 Tab(
                     selected = inventorySegmentTab == 0,
                     onClick = { inventorySegmentTab = 0 },
-                    text = { Text("Top Sellers", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    text = { Text("Top Sellers", fontSize = 11.sp, fontWeight = FontWeight.Medium) }
                 )
                 Tab(
                     selected = inventorySegmentTab == 1,
                     onClick = { inventorySegmentTab = 1 },
-                    text = { Text("Near-Expiry", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    text = { Text("Near-Expiry", fontSize = 11.sp, fontWeight = FontWeight.Medium) }
                 )
                 Tab(
                     selected = inventorySegmentTab == 2,
                     onClick = { inventorySegmentTab = 2 },
-                    text = { Text("Dead Stock", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    text = { Text("Dead Stock", fontSize = 11.sp, fontWeight = FontWeight.Medium) }
                 )
             }
 
@@ -881,7 +881,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                 Text(
                                                     text = "#${idx + 1}",
                                                     fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = CarefluxTheme.colors.primary
                                                 )
                                             }
@@ -907,7 +907,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                             Text(
                                                 text = "${item.totalSoldQuantity} sold",
                                                 style = CarefluxTheme.typography.metadata,
-                                                fontWeight = FontWeight.ExtraBold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = CarefluxTheme.colors.onSuccessContainer
                                             )
                                         }
@@ -965,13 +965,13 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                         Text(
                                             text = label,
                                             style = CarefluxTheme.typography.metadata,
-                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
+                                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Medium,
                                             color = if (isSelected) color else CarefluxTheme.colors.onSurfaceVariant
                                         )
                                         Text(
                                             text = count,
                                             style = CarefluxTheme.typography.metadata,
-                                            fontWeight = FontWeight.ExtraBold,
+                                            fontWeight = FontWeight.Medium,
                                             color = color
                                         )
                                     }
@@ -1045,7 +1045,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                     Text(
                                                         text = if (daysUntil < 0) "Expired" else "in $daysUntil d",
                                                         style = CarefluxTheme.typography.metadata,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.Medium,
                                                         color = pillColor
                                                     )
                                                 }
@@ -1074,7 +1074,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                 Text(
                                                     text = statusText,
                                                     style = CarefluxTheme.typography.metadata,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = statusColor,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
@@ -1088,7 +1088,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                         Text(
                                                             text = "Done",
                                                             style = CarefluxTheme.typography.metadata,
-                                                            fontWeight = FontWeight.SemiBold,
+                                                            fontWeight = FontWeight.Medium,
                                                             color = CarefluxTheme.colors.success
                                                         )
                                                     }
@@ -1100,7 +1100,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                                             modifier = Modifier.height(28.dp)
                                                         ) {
-                                                            Text("Take Action", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                            Text("Take Action", fontSize = 10.sp, fontWeight = FontWeight.Medium)
                                                         }
                                                     }
                                                     else -> {
@@ -1120,9 +1120,9 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                                     strokeWidth = 1.5.dp
                                                                 )
                                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                                Text("Claiming...", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                                                                Text("Claiming...", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                                                             } else {
-                                                                Text("Claim Task", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                                                                Text("Claim Task", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                                                             }
                                                         }
                                                     }
@@ -1273,7 +1273,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                             Text(
                                                 text = formatPrice(item.price * item.stockQuantity),
                                                 style = CarefluxTheme.typography.metadata,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = CarefluxTheme.colors.error
                                             )
                                         }
@@ -1358,7 +1358,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                 Text(
                                     text = label, 
                                     style = CarefluxTheme.typography.metadata, 
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = if (dateRangeFilter == idx) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurface
                                 )
                             }
@@ -1398,22 +1398,22 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                 Tab(
                     selected = demographicsSegmentTab == 0,
                     onClick = { demographicsSegmentTab = 0 },
-                    text = { Text("Patients", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold) }
+                    text = { Text("Patients", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium) }
                 )
                 Tab(
                     selected = demographicsSegmentTab == 1,
                     onClick = { demographicsSegmentTab = 1 },
-                    text = { Text("Meds/Brands", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold) }
+                    text = { Text("Meds/Brands", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium) }
                 )
                 Tab(
                     selected = demographicsSegmentTab == 2,
                     onClick = { demographicsSegmentTab = 2 },
-                    text = { Text("Geography", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold) }
+                    text = { Text("Geography", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium) }
                 )
                 Tab(
                     selected = demographicsSegmentTab == 3,
                     onClick = { demographicsSegmentTab = 3 },
-                    text = { Text("Nodes", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold) }
+                    text = { Text("Nodes", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium) }
                 )
             }
 
@@ -1444,8 +1444,8 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                 val pct = if (maxAgeCount > 0) count.toFloat() / maxAgeCount else 0.0f
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                        Text(label, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
-                                        Text("$count Sales", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                                        Text(label, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
+                                        Text("$count Sales", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                                     }
                                     Spacer(modifier = Modifier.height(3.dp))
                                     // Glowing Progress Bar
@@ -1502,7 +1502,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                         .background(CarefluxTheme.colors.primary.copy(alpha = 0.1f)),
                                                     contentAlignment = Alignment.Center
                                                 ) {
-                                                    Text("#${idx + 1}", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                                                    Text("#${idx + 1}", fontSize = 9.sp, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                                                 }
                                                 Text(name, style = CarefluxTheme.typography.cardTitle, color = CarefluxTheme.colors.onSurface)
                                             }
@@ -1512,7 +1512,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                                     .background(CarefluxTheme.colors.successContainer.copy(alpha = 0.5f))
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
-                                                Text("$total Units", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSuccessContainer)
+                                                Text("$total Units", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSuccessContainer)
                                             }
                                         }
                                         if (idx < groupedMeds.size - 1) {
@@ -1543,7 +1543,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                     groupedBrands.forEachIndexed { idx, (brandName, total) ->
                                         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                             Text(brandName.ifEmpty { "Generic/Unassigned" }, style = CarefluxTheme.typography.bodySecondary, modifier = Modifier.weight(1f))
-                                            Text("$total Sold", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                                            Text("$total Sold", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                                         }
                                         if (idx < groupedBrands.size - 1) {
                                             HorizontalDivider(color = CarefluxTheme.colors.outlineVariant, thickness = 0.5.dp)
@@ -1575,8 +1575,8 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                                 groupedState.take(3).forEach { (state, total) ->
                                     Column {
                                         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                            Text(state, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
-                                            Text("$total Units", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                                            Text(state, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium)
+                                            Text("$total Units", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                                         }
                                         Box(
                                             modifier = Modifier
@@ -1606,7 +1606,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                             groupedCity.forEachIndexed { i, (city, total) ->
                                 Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                     Text(city, style = CarefluxTheme.typography.bodySecondary)
-                                    Text("$total Units", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
+                                    Text("$total Units", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 if (i < groupedCity.size - 1) {
                                     HorizontalDivider(color = CarefluxTheme.colors.outlineVariant, thickness = 0.5.dp)
@@ -1633,8 +1633,8 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
                             } else {
                                 groupedNodes.forEach { (nodeName, total) ->
                                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                        Text(nodeName, style = CarefluxTheme.typography.bodySecondary, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                                        Text("$total Units Sold", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.secondary)
+                                        Text(nodeName, style = CarefluxTheme.typography.bodySecondary, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                                        Text("$total Units Sold", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.secondary)
                                     }
                                 }
                             }
@@ -1673,7 +1673,7 @@ fun CompactMetricCard(
                 Text(
                     text = title,
                     style = CarefluxTheme.typography.metadata,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurfaceVariant,
                     maxLines = 1,
                     modifier = Modifier.weight(1f)
@@ -1700,7 +1700,7 @@ fun CompactMetricCard(
             Text(
                 text = value,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurface
             )
 
@@ -1709,7 +1709,7 @@ fun CompactMetricCard(
                 Text(
                     text = trendLabel,
                     style = CarefluxTheme.typography.metadata,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = trendColor,
                     maxLines = 1
                 )
@@ -1816,7 +1816,7 @@ fun MonthlyRevenueComparisonChart(
                                 Text(
                                     text = "${if (isPos) "+" else ""}${"%.1f".format(monthGrowth)}% MoM",
                                     style = CarefluxTheme.typography.metadata,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = if (isPos) CarefluxTheme.colors.onSuccessContainer else CarefluxTheme.colors.onErrorContainer,
                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                 )
@@ -1851,7 +1851,7 @@ fun MonthlyRevenueComparisonChart(
                         Text(
                             "Monthly",
                             style = CarefluxTheme.typography.metadata,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = if (isMonthlyView) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
@@ -1865,7 +1865,7 @@ fun MonthlyRevenueComparisonChart(
                         Text(
                             "Daily",
                             style = CarefluxTheme.typography.metadata,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = if (!isMonthlyView) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
@@ -1902,14 +1902,14 @@ fun MonthlyRevenueComparisonChart(
                             Text(
                                 text = "${selectedPair.first}:",
                                 style = CarefluxTheme.typography.bodySecondary,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = formatPrice(selectedPair.second),
                                 style = CarefluxTheme.typography.bodySecondary,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.primary
                             )
                         }
@@ -2157,7 +2157,7 @@ fun MonthlyRevenueComparisonChart(
                         Text(
                             text = item.first,
                             fontSize = 9.5.sp,
-                            fontWeight = if (isSelected || idx == monthlyData.size - 1) FontWeight.ExtraBold else FontWeight.Medium,
+                            fontWeight = if (isSelected || idx == monthlyData.size - 1) FontWeight.Medium else FontWeight.Medium,
                             color = if (isSelected) CarefluxTheme.colors.success else if (idx == monthlyData.size - 1) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
@@ -2166,19 +2166,19 @@ fun MonthlyRevenueComparisonChart(
                         Text(
                             text = dailyData.first().first,
                             style = CarefluxTheme.typography.metadata,
-                            fontWeight = if (selectedIndex == 0) FontWeight.ExtraBold else FontWeight.Bold,
+                            fontWeight = if (selectedIndex == 0) FontWeight.Medium else FontWeight.Medium,
                             color = if (selectedIndex == 0) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                         )
                         Text(
                             text = dailyData[dailyData.size / 2].first,
                             style = CarefluxTheme.typography.metadata,
-                            fontWeight = if (selectedIndex == dailyData.size / 2) FontWeight.ExtraBold else FontWeight.Bold,
+                            fontWeight = if (selectedIndex == dailyData.size / 2) FontWeight.Medium else FontWeight.Medium,
                             color = if (selectedIndex == dailyData.size / 2) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                         )
                         Text(
                             text = dailyData.last().first,
                             style = CarefluxTheme.typography.metadata,
-                            fontWeight = if (selectedIndex == dailyData.size - 1) FontWeight.ExtraBold else FontWeight.Bold,
+                            fontWeight = if (selectedIndex == dailyData.size - 1) FontWeight.Medium else FontWeight.Medium,
                             color = if (selectedIndex == dailyData.size - 1) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
@@ -2258,7 +2258,7 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
                         Text(
                             "•", 
                             style = CarefluxTheme.typography.body,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.primary,
                             modifier = Modifier.padding(end = 6.dp)
                         )
@@ -2297,7 +2297,7 @@ fun parseMarkdownToAnnotatedString(text: String): androidx.compose.ui.text.Annot
                     cursor = nextStart + 2
                 } else {
                     val boldText = text.substring(nextStart + 2, nextEnd)
-                    withStyle(style = androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)) {
+                    withStyle(style = androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Medium)) {
                         append(boldText)
                     }
                     cursor = nextEnd + 2
@@ -2359,7 +2359,7 @@ fun OrderHistorySection(
                     receiptToDelete?.let { viewModel.deleteReceipt(it) }
                     receiptToDelete = null
                 }) {
-                    Text("Delete", color = CarefluxTheme.colors.error, fontWeight = FontWeight.Bold)
+                    Text("Delete", color = CarefluxTheme.colors.error, fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -2460,7 +2460,7 @@ fun OrderHistorySection(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                 ) {
-                    Text("Type:", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
+                    Text("Type:", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurfaceVariant)
                     listOf("All", "Receipts", "Invoices").forEach { docType ->
                         FilterChip(
                             selected = selectedDocTypeFilter == docType,
@@ -2470,7 +2470,7 @@ fun OrderHistorySection(
                     }
 
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Status:", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
+                    Text("Status:", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurfaceVariant)
                     listOf("All", "Paid", "Pending", "Cancelled").forEach { st ->
                         FilterChip(
                             selected = selectedStatusFilter == st,
@@ -2616,7 +2616,7 @@ fun CalculatedDispensingVolumeChart(receipts: List<Receipt>) {
                         Text(
                             text = "$count",
                             style = CarefluxTheme.typography.metadata,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.primary
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -2686,7 +2686,7 @@ fun OrderTableRowCard(
                     Text(
                         text = "₦%,.2f".format(receipt.totalAmount),
                         style = CarefluxTheme.typography.cardTitle,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.primary
                     )
 
@@ -2702,7 +2702,7 @@ fun OrderTableRowCard(
 
                         SuggestionChip(
                             onClick = { statusMenuExpanded = true },
-                            label = { Text(receipt.paymentStatus, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = textColor) },
+                            label = { Text(receipt.paymentStatus, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, color = textColor) },
                             colors = SuggestionChipDefaults.suggestionChipColors(containerColor = bgColor)
                         )
 
@@ -2738,7 +2738,7 @@ fun OrderTableRowCard(
                 ) {
                     Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(14.dp), tint = CarefluxTheme.colors.primary)
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("View Details", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                    Text("View Details", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                 }
 
                 TextButton(
@@ -2747,7 +2747,7 @@ fun OrderTableRowCard(
                 ) {
                     Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(14.dp), tint = CarefluxTheme.colors.primary)
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Share", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                    Text("Share", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                 }
 
                 IconButton(
