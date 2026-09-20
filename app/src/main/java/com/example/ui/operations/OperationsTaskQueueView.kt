@@ -205,7 +205,7 @@ fun OperationsTaskQueueView(
                     Text(
                         "Sort:",
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurfaceVariant,
                         modifier = Modifier.align(Alignment.CenterVertically)
                     )
@@ -243,7 +243,7 @@ fun OperationsTaskQueueView(
                                 Text(
                                     text = label,
                                     fontSize = 10.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Medium,
                                     color = if (isSelected) TealPrimary else CarefluxTheme.colors.onSurfaceVariant
                                 )
                             }
@@ -263,7 +263,7 @@ fun OperationsTaskQueueView(
                         Text(
                             text = if (isResolvedActive) "✓ Showing Resolved" else "Resolved",
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = if (isResolvedActive) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
@@ -296,7 +296,7 @@ fun OperationsTaskQueueView(
                                 Icon(Icons.Default.AddCircle, contentDescription = null, tint = TealPrimary)
                                 Text(
                                     text = "Delegate Operational Task",
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -540,7 +540,7 @@ fun OperationsTaskQueueView(
                                 ) {
                                     Icon(Icons.Default.SendToMobile, contentDescription = null, tint = Color.Black)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Dispatch Task", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text("Dispatch Task", color = Color.Black, fontWeight = FontWeight.Medium, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -572,7 +572,7 @@ fun OperationsTaskQueueView(
                         Text(
                             text = if (searchQuery.isNotBlank()) "No Matching Tasks" else "No Tasks in this Queue",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
                         Text(
