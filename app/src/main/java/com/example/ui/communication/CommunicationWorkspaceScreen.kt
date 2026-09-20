@@ -40,6 +40,7 @@ import com.example.data.communication.CommunicationDraftItem
 import com.example.data.communication.CommunicationLifecycleStep
 import com.example.data.communication.CommunicationStatus
 import com.example.ui.PharmacyViewModel
+import com.example.ui.components.controls.CarefluxButton
 import com.example.ui.components.status.ConnectivityBanner
 import com.example.ui.components.status.ConnectivityMode
 import com.example.ui.components.status.ConnectivityState
@@ -147,22 +148,16 @@ fun CommunicationWorkspaceScreen(
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
-                Button(
+                CarefluxButton(
+                    text = "New message",
                     onClick = {
                         viewModel.startNewCommunication()
                         activeTabMode = 0
                     },
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                        .testTag("comm_workspace_new_message_btn"),
-                    contentPadding = PaddingValues(horizontal = 14.dp)
-                ) {
-                    Icon(Icons.Default.AddComment, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("New Message", style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Bold))
-                }
+                    icon = Icons.Default.AddComment,
+                    modifier = Modifier.testTag("comm_workspace_new_message_btn"),
+                    testTag = "comm_workspace_new_message_button"
+                )
             }
 
             // Contextual Truthful Sync / Connectivity Banner
