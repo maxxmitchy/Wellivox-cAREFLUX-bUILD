@@ -851,34 +851,41 @@ fun CustomerEngagementTab(
         val customerMedications = customerMeds.filter {
             it.customerId == customer.id && (it.branchId.isBlank() || branchId.isBlank() || it.branchId == branchId)
         }
-        val timeline = customerMedications.map {
+        val engagementTimeline = engagementRecords
+            .filter { it.customerId == customer.id && it.branchId == branchId }
+            .map { engagement ->
+                CustomerTimelineEvent(
+                    timestamp = engagement.lastEventAt,
+                    title = "Engagement: " + engagement.status.replace("_", " ").lowercase().replaceFirstChar { ch -> ch.uppercase() },
+                    detail = buildString {
+                        append(engagement.title)
+                        if (engagement.outcome != "NONE") {
+                            append(" • ")
+                            append(engagement.outcome.replace("_", " ").lowercase().replaceFirstChar { ch -> ch.uppercase() })
+                        }
+                        if (engagement.notes.isNotBlank()) append(" • ").append(engagement.notes)
+                    },
+                    icon = when {
+                        engagement.outcome == "REFILL_COMPLETED" ||
+                            engagement.outcome == "MEDICATION_COLLECTED" ||
+                            engagement.status == "RESOLVED" -> Icons.Filled.TaskAlt
+                        engagement.outcome == "CUSTOMER_RESPONDED" ||
+                            engagement.status == "RESPONDED" -> Icons.Filled.Reply
+                        engagement.status == "DELIVERED" -> Icons.Filled.CheckCircle
+                        engagement.status == "DISMISSED" -> Icons.Filled.Block
+                        else -> Icons.Filled.Chat
+                    }
+                )
+            }
+
+        val timeline = (customerMedications.map {
             CustomerTimelineEvent(
                 timestamp = it.dateAdded,
                 title = "Medication profile added",
                 detail = "Medication profile entry",
                 icon = Icons.Filled.Medication
             )
-        } + engagementRecords.filter { it.customerId == customer.id }.map {
-            CustomerTimelineEvent(
-                timestamp = it.lastEventAt,
-                title = "Engagement: " + it.status.replace("_", " ").lowercase().replaceFirstChar { ch -> ch.uppercase() },
-                detail = it.title + if (it.outcome != "NONE") " • " + it.outcome.replace("_", " ").lowercase().replaceFirstChar { ch -> ch.uppercase() } else "",
-                icon = when (it.status) {
-                    "DELIVERED" -> Icons.Filled.CheckCircle
-                    "RESPONDED" -> Icons.Filled.Reply
-                    "RESOLVED" -> Icons.Filled.TaskAlt
-                    "DISMISSED" -> Icons.Filled.Block
-                    else -> Icons.Filled.Chat
-                }
-            )
-        } + listOf(
-            CustomerTimelineEvent(
-                timestamp = customer.lastInteractionAt,
-                title = "Customer interaction",
-                detail = "Latest recorded customer interaction in Careflux",
-                icon = Icons.Filled.Person
-            )
-        )
+        } + engagementTimeline).sortedByDescending { it.timestamp }
         Dialog(onDismissRequest = { selectedCustomer = null }) {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
