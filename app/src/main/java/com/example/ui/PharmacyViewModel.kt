@@ -6165,7 +6165,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun createOrStageEngagement(
         customer: com.example.data.Customer, opportunityId: String, opportunityTitle: String, opportunityType: String,
-        triggerReason: String, recommendedAction: String, communicationDraftId: Int? = null
+        triggerReason: String, recommendedAction: String, communicationDraftId: Int? = null, communicationDraftKey: String? = null
     ) {
         val branchId = getActiveBranchId(); val userUid = getCurrentUserUid()
         if (branchId.isBlank() || userUid.isBlank()) return
@@ -6176,12 +6176,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
             val record = existing?.copy(
                 status = if (existing.status == "IDENTIFIED") "STAGED" else existing.status,
-                communicationDraftId = communicationDraftId ?: existing.communicationDraftId, lastEventAt = now, updatedAt = now, version = existing.version + 1
+                communicationDraftId = communicationDraftId ?: existing.communicationDraftId, communicationDraftKey = communicationDraftKey ?: existing.communicationDraftKey, lastEventAt = now, updatedAt = now, version = existing.version + 1
             ) ?: EngagementRecord(
                 globalId = java.util.UUID.randomUUID().toString(), clientTransactionId = "ENGAGE_" + opportunityId + "_" + customer.id + "_" + branchId,
                 opportunityId = opportunityId, opportunityType = opportunityType, title = opportunityTitle, triggerReason = triggerReason, recommendedAction = recommendedAction,
                 customerId = customer.id, customerName = customer.name, branchId = branchId, originatingUserUid = userUid, status = "STAGED",
-                communicationDraftId = communicationDraftId, communicationDraftKey = communicationDraftId?.toString(), createdAt = now, lastEventAt = now, updatedAt = now
+                communicationDraftId = communicationDraftId, communicationDraftKey = communicationDraftKey ?: communicationDraftId?.toString(), createdAt = now, lastEventAt = now, updatedAt = now
             )
             persistEngagementUpdate(record)
         }
