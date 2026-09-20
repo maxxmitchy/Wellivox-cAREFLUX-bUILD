@@ -19,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -518,7 +517,7 @@ fun LifecycleStepIndicator(
                         text = "${step.stepNumber}. ${step.title}",
                         style = CarefluxTheme.typography.metadata,
                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                        color = if (!isAllowed && !isCurrent) CarefluxTheme.colors.onSurface.copy(alpha = 0.45f) else Color.Unspecified
+                        color = if (!isAllowed && !isCurrent) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.onSurface
                     )
                 },
                 leadingIcon = {
@@ -900,19 +899,22 @@ fun ReviewClinicalContextView(
                     style = CarefluxTheme.typography.bodySecondary,
                     color = CarefluxTheme.colors.onSurfaceVariant
                 )
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Communication Guardrails & Fatigue Shield Card
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = if (isQuietHours) Color(0xFFFEF3C7) else Color(0xFFEFF6FF)
-            ),
+        // Communication Guardrails & Fatigue Shield
+        CarefluxCard(
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Surface(
+                color = if (isQuietHours) CarefluxTheme.colors.secondaryContainer else CarefluxTheme.colors.primaryContainer,
+                shape = CarefluxTheme.shapes.card,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
