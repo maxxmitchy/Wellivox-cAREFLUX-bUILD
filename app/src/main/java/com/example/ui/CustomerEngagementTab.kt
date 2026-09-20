@@ -1263,7 +1263,7 @@ fun CustomerEngagementTab(
                                                 opportunityType = opp.type.displayName,
                                                 triggerReason = opp.triggerReason,
                                                 recommendedAction = opp.recommendedAction,
-                                                communicationDraftId = draft.id.toIntOrNull()
+                                                communicationDraftKey = draft.id
                                             )
                                         }
                                     }
