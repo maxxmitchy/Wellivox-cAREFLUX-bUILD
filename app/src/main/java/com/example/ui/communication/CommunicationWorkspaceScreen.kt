@@ -1236,7 +1236,8 @@ fun ComposeMessageView(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            OutlinedButton(
+            CarefluxSecondaryButton(
+                text = "Save draft",
                 onClick = {
                     val updated = draft.copy(
                         messageContent = messageText,
@@ -1248,16 +1249,14 @@ fun ComposeMessageView(
                     viewModel.saveCommunicationDraft(updated)
                     onSavedAsDraft()
                 },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("save_as_draft_btn")
-            ) {
-                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Save Draft")
-            }
+                icon = Icons.Default.Save,
+                modifier = Modifier.weight(1f),
+                testTag = "save_as_draft_btn"
+            )
 
-            Button(
+            CarefluxButton(
+                text = "Submit for approval",
+                enabled = messageText.isNotBlank() && channelAllowed,
                 onClick = {
                     val updated = draft.copy(
                         messageContent = messageText,
