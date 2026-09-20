@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -41,6 +42,7 @@ fun CarefluxCard(
     borderColor: Color = CarefluxTheme.colors.outline,
     onClick: (() -> Unit)? = null,
     testTag: String = "careflux_card",
+    contentPadding: PaddingValues = PaddingValues(CarefluxTheme.spacing.cardPadding),
     content: @Composable () -> Unit
 ) {
     Card(
@@ -58,7 +60,7 @@ fun CarefluxCard(
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = BorderStroke(1.dp, borderColor)
     ) {
-        Box(modifier = Modifier.padding(CarefluxTheme.spacing.cardPadding)) {
+        Box(modifier = Modifier.padding(contentPadding)) {
             content()
         }
     }
