@@ -401,11 +401,11 @@ private fun PatientAndProtocolSelectionStep(
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.semantics { heading() },
                                 color = SlateTextMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "Patient Identification",
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TealTertiary
                             )
@@ -418,7 +418,7 @@ private fun PatientAndProtocolSelectionStep(
                         Text(
                             text = if (isNewCustomerMode) "Select Registered" else "Register Walk-in",
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -460,7 +460,7 @@ private fun PatientAndProtocolSelectionStep(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = selectedCustomer.name,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = TealPrimary
                                     )
@@ -476,7 +476,7 @@ private fun PatientAndProtocolSelectionStep(
                                     )
                                 }
                                 TextButton(onClick = { onSelectCustomer(null) }) {
-                                    Text("Change", fontWeight = FontWeight.Bold)
+                                    Text("Change", fontWeight = FontWeight.Medium)
                                 }
                             }
                         }
@@ -526,7 +526,7 @@ private fun PatientAndProtocolSelectionStep(
                                             Column {
                                                 Text(
                                                     text = customer.name,
-                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontWeight = FontWeight.Medium,
                                                     style = MaterialTheme.typography.bodyMedium
                                                 )
                                                 Text(
@@ -572,11 +572,11 @@ private fun PatientAndProtocolSelectionStep(
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.semantics { heading() },
                             color = SlateTextMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = "Presenting Complaint / Chief Symptoms *",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             style = MaterialTheme.typography.titleSmall,
                             color = TealTertiary
                         )
@@ -597,7 +597,7 @@ private fun PatientAndProtocolSelectionStep(
                     text = "Quick Presentation Suggestions:",
                     style = MaterialTheme.typography.labelSmall,
                     color = SlateTextMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
 
                 val suggestions = listOf(
@@ -655,7 +655,7 @@ private fun PatientAndProtocolSelectionStep(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Matching Clinical Protocol *",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             style = MaterialTheme.typography.titleSmall,
                             color = TealTertiary
                         )
@@ -680,7 +680,7 @@ private fun PatientAndProtocolSelectionStep(
                             ) {
                                 Text(
                                     text = selectedProtocol.conditionName,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = TealPrimary
                                 )
@@ -708,7 +708,7 @@ private fun PatientAndProtocolSelectionStep(
                             Text(
                                 text = "${qList.size} structured assessment questions (${redFlagCount} red-flag criteria)",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = if (redFlagCount > 0) WarningRedTitle else TealTertiary,
                                 modifier = Modifier.padding(top = 6.dp)
                             )
@@ -759,7 +759,7 @@ private fun PatientAndProtocolSelectionStep(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = protocol.conditionName,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 style = MaterialTheme.typography.bodyMedium
                                             )
                                             Text(
@@ -781,7 +781,7 @@ private fun PatientAndProtocolSelectionStep(
                                                 text = "Select",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = TealPrimary,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Medium
                                             )
                                         }
                                     }
@@ -823,7 +823,7 @@ private fun PatientAndProtocolSelectionStep(
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Begin Guided Question Assessment", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Begin Guided Question Assessment", fontWeight = FontWeight.Medium, fontSize = 14.sp)
                 }
 
                 if (!canProceed) {
@@ -897,12 +897,12 @@ private fun StructuredQuestionsStep(
                     text = protocol.conditionName,
                     style = MaterialTheme.typography.labelMedium,
                     color = TealPrimary,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "Clinical assessment",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
             TextButton(onClick = onCancelAssessment) { Text("Exit") }
@@ -916,7 +916,7 @@ private fun StructuredQuestionsStep(
                 Text(
                     text = "Question ${safeIndex + 1} of ${total}",
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "${answeredCount} answered",
@@ -964,14 +964,14 @@ private fun StructuredQuestionsStep(
                                 text = "SAFETY CHECK",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarningRed,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         } else {
                             Text(
                                 text = "CLINICAL FINDING",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = SlateTextMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                         if (question.required) {
@@ -986,7 +986,7 @@ private fun StructuredQuestionsStep(
                     Text(
                         text = question.question,
                         style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.testTag("active_question_text")
                     )
@@ -1005,7 +1005,7 @@ private fun StructuredQuestionsStep(
                         text = "Record finding",
                         style = MaterialTheme.typography.labelMedium,
                         color = SlateTextMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
 
                     TriageAnswerOption(
@@ -1059,7 +1059,7 @@ private fun StructuredQuestionsStep(
                                     else
                                         "Finding recorded as present.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     color = if (question.isRedFlag) WarningRedTitle else TealTertiary
                                 )
                             }
@@ -1126,7 +1126,7 @@ private fun StructuredQuestionsStep(
                     .height(46.dp)
                     .testTag(if (isLast) "proceed_to_review_button" else "next_question_button")
             ) {
-                Text(if (isLast) "Review assessment" else "Next", fontWeight = FontWeight.Bold)
+                Text(if (isLast) "Review assessment" else "Next", fontWeight = FontWeight.Medium)
                 Spacer(Modifier.width(5.dp))
                 Icon(Icons.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
             }
@@ -1187,7 +1187,7 @@ private fun TriageAnswerOption(
             }
             Spacer(Modifier.width(11.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 Text(supportingText, style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
             }
             if (selected) {
@@ -1244,7 +1244,7 @@ private fun PharmacistReviewStep(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text("Review assessment", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Review assessment", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
                 Text(
                     "Confirm the clinical findings, resolve uncertainty, then record your professional disposition.",
                     style = MaterialTheme.typography.bodySmall,
@@ -1261,7 +1261,7 @@ private fun PharmacistReviewStep(
             border = if (evalResult.redFlagTriggered) BorderStroke(1.dp, WarningRed.copy(alpha = 0.65f)) else null
         ) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(patientName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                Text(patientName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                 Text(
                     listOfNotNull(patientPhone.takeIf { it.isNotBlank() }, protocol.conditionName).joinToString(" • "),
                     style = MaterialTheme.typography.labelSmall,
@@ -1283,7 +1283,7 @@ private fun PharmacistReviewStep(
                     "${evalResult.triggeredRedFlags.size} safety-critical finding(s) require pharmacist review.",
                     style = MaterialTheme.typography.bodySmall,
                     color = WarningRedTitle,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 evalResult.triggeredRedFlags.forEach { finding ->
                     TriageReviewFinding(
@@ -1309,7 +1309,7 @@ private fun PharmacistReviewStep(
                     "${evalResult.uncertainQuestions.size} uncertain finding(s) need review.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF92400E),
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 evalResult.uncertainQuestions.forEach { finding ->
                     TriageReviewFinding(
@@ -1331,7 +1331,7 @@ private fun PharmacistReviewStep(
                             "${evalResult.unansweredRequiredQuestions.size} required question(s) remain unanswered.",
                             style = MaterialTheme.typography.bodySmall,
                             color = WarningRed,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         TextButton(onClick = onBackToQuestions, contentPadding = PaddingValues(0.dp)) {
                             Text("Return to assessment", color = WarningRed)
@@ -1346,7 +1346,7 @@ private fun PharmacistReviewStep(
                 Text(
                     "${answeredCount} of ${questions.size} questions answered",
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text("Tap a finding to review", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
             }
@@ -1405,7 +1405,7 @@ private fun PharmacistReviewStep(
                         )
                         Spacer(Modifier.width(7.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(disposition.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            Text(disposition.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Text(disposition.description, style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
                         }
                     }
@@ -1423,7 +1423,7 @@ private fun PharmacistReviewStep(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Text("Follow-up", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text("Follow-up", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 items(listOf(3 to "3 days", 7 to "7 days", 14 to "14 days", 30 to "30 days")) { (days, label) ->
@@ -1445,11 +1445,11 @@ private fun PharmacistReviewStep(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
                     Text("Branch", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
-                    Text(activeBranchId, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    Text(activeBranchId, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("Encounter", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium)
-                    Text("In progress", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = TealPrimary)
+                    Text("In progress", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = TealPrimary)
                 }
             }
         }
@@ -1469,7 +1469,7 @@ private fun PharmacistReviewStep(
                 } else {
                     Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Complete encounter", fontWeight = FontWeight.Bold)
+                    Text("Complete encounter", fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -1500,9 +1500,9 @@ private fun TriageReviewSection(
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(number, style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Bold)
+            Text(number, style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Medium)
             Spacer(Modifier.width(9.dp))
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
         }
         content()
     }
@@ -1530,7 +1530,7 @@ private fun TriageReviewFinding(
         Spacer(Modifier.width(9.dp))
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.width(8.dp))
-        Text(state.replace('_', ' '), style = MaterialTheme.typography.labelSmall, color = stateColor, fontWeight = FontWeight.Bold)
+        Text(state.replace('_', ' '), style = MaterialTheme.typography.labelSmall, color = stateColor, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -1573,13 +1573,13 @@ private fun EncounterCompleteStep(
                     text = "ASSESSMENT COMPLETE",
                     style = MaterialTheme.typography.labelSmall,
                     color = TealPrimary,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     letterSpacing = 0.8.sp
                 )
                 Text(
                     text = "Clinical encounter recorded",
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "Review the handoff below before leaving the encounter.",
@@ -1604,7 +1604,7 @@ private fun EncounterCompleteStep(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(patientName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                    Text(patientName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                     Text(
                         protocol.conditionName + " • " + (disposition?.label ?: "Completed"),
                         style = MaterialTheme.typography.labelSmall,
@@ -1671,7 +1671,7 @@ private fun EncounterCompleteStep(
             ) {
                 Icon(Icons.Filled.Share, contentDescription = null, tint = Color.White)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Share Care Plan via WhatsApp", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Share Care Plan via WhatsApp", color = Color.White, fontWeight = FontWeight.Medium)
             }
         }
 
@@ -1704,7 +1704,7 @@ private fun EncounterCompleteStep(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("New assessment", fontWeight = FontWeight.Bold)
+                Text("New assessment", fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -1729,9 +1729,9 @@ private fun TriageCompletionSection(
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(number, style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Bold)
+                Text(number, style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.width(9.dp))
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
             }
             content()
         }
@@ -1755,7 +1755,7 @@ private fun TriageCompletionRow(
         Text(
             value,
             style = MaterialTheme.typography.bodySmall,
-            fontWeight = if (emphasized) FontWeight.Bold else FontWeight.SemiBold,
+            fontWeight = if (emphasized) FontWeight.Medium else FontWeight.Medium,
             color = if (warning) WarningRed else MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.End,
             modifier = Modifier.weight(1f)
