@@ -1704,7 +1704,7 @@ fun VerifyDeliveryView(
                     text = if (draft.status == CommunicationStatus.DELIVERED) "Delivered to Handset" else "Confirmed Sent via Gateway",
                     style = CarefluxTheme.typography.sectionTitle,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF065F46)
+                    color = CarefluxTheme.colors.primary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -1718,7 +1718,7 @@ fun VerifyDeliveryView(
                 Icon(
                     Icons.Default.HourglassBottom,
                     contentDescription = null,
-                    tint = Color(0xFFF59E0B),
+                    tint = CarefluxTheme.colors.secondary,
                     modifier = Modifier.size(64.dp)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -1726,7 +1726,7 @@ fun VerifyDeliveryView(
                     text = "Offline / Sync Pending",
                     style = CarefluxTheme.typography.sectionTitle,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF92400E)
+                    color = CarefluxTheme.colors.onSurface
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
