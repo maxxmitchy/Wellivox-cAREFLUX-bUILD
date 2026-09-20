@@ -858,7 +858,7 @@ fun OperationsManagerApprovalDialog(
                 Text(
                     text = "Manager Sign-Off",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -997,7 +997,7 @@ fun OperationsRejectDialog(
                 Text(
                     text = "Reject Task Approval",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -1102,7 +1102,7 @@ fun OperationsReassignDialog(
                 Text(
                     text = "Reassign Operational Task",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -1334,7 +1334,7 @@ fun OperationsColdChainDialog(
                             )
                             Text(
                                 text = "°C",
-                                fontSize = 18.sp,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = tempStatusColor,
                                 modifier = Modifier.padding(bottom = 4.dp)
