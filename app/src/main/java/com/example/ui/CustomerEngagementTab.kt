@@ -789,17 +789,13 @@ fun CustomerEngagementTab(
                 ) {
                     Text("Gateway Broadcast History", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
                     if (smsLogs.isNotEmpty()) {
-                        TextButton(
+                        CarefluxDestructiveButton(
+                            text = "Clear History",
                             onClick = { viewModel.clearAllSmsLogs() },
-                            colors = ButtonDefaults.textButtonColors(contentColor = WarningRed),
-                            modifier = Modifier.height(28.dp),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Filled.DeleteSweep, null, modifier = Modifier.size(12.dp))
-                                Text("Clear History", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
+                            icon = Icons.Filled.DeleteSweep,
+                            modifier = Modifier.height(32.dp),
+                            testTag = "clear_communication_history"
+                        )
                     }
                 }
             }
@@ -1264,7 +1260,8 @@ fun CustomerEngagementTab(
                             }
                         }
 
-                        Button(
+                        CarefluxButton(
+                            text = if (eligibleTargetCount == selectedTargetCount) "Stage for Review" else "Stage " + eligibleTargetCount + " Eligible",
                             onClick = {
                                 val branchId = viewModel.getActiveBranchId()
                                 val userUid = viewModel.getCurrentUserUid()
@@ -1275,16 +1272,14 @@ fun CustomerEngagementTab(
                                         "Authentication required: Active branch and verified user identity must be active.",
                                         android.widget.Toast.LENGTH_LONG
                                     ).show()
-                                    return@Button
+                                    return@CarefluxButton
                                 }
 
                                 val stagedDrafts = stageOpportunityForReview(
                                     opportunity = opp,
                                     selectedCustomerIds = includedCustomerIds,
                                     selectedChannel = selectedChannel,
-                                    templateText = templateText,
-                                    branchId = branchId,
-                                    originatingUserUid = userUid
+                                    templateText = templateText
                                 )
 
                                 stagedDrafts.forEach { draft ->
@@ -1309,20 +1304,11 @@ fun CustomerEngagementTab(
                                 selectedOpportunity = null
                                 showStagingSuccessDialog = true
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
-                            shape = RoundedCornerShape(8.dp),
+                            icon = Icons.Filled.Assignment,
                             enabled = eligibleTargetCount > 0,
-                            modifier = Modifier.height(36.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Filled.Assignment, null, modifier = Modifier.size(12.dp), tint = Color.Black)
-                                Text(
-                                    if (eligibleTargetCount == selectedTargetCount) "Stage for Review" else "Stage $eligibleTargetCount Eligible",
-                                    color = Color.Black,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            modifier = Modifier.height(36.dp),
+                            testTag = "stage_opportunity_for_review"
+                        )
                         }
                     }
                 }
@@ -1634,18 +1620,13 @@ fun OpportunityItemCard(
                 }
 
                 if (opportunity.requiresCommunication) {
-                    Button(
+                    CarefluxSecondaryButton(
+                        text = "Stage for Review",
                         onClick = onStageClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary.copy(alpha = 0.15f), contentColor = CarefluxTheme.colors.primary),
-                        shape = RoundedCornerShape(6.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier = Modifier.height(28.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Stage for Review", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Icon(Icons.Filled.ChevronRight, null, modifier = Modifier.size(12.dp))
-                        }
-                    }
+                        icon = Icons.Filled.ChevronRight,
+                        modifier = Modifier.height(32.dp),
+                        testTag = "engagement_stage_for_review"
+                    )
                 } else {
                     CarefluxButton(
                         text = "Review action",
