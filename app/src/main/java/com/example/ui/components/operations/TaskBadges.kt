@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.CarefluxTheme
@@ -140,7 +141,10 @@ fun TaskStatusBadge(
             Text(
                 text = label,
                 style = CarefluxTheme.typography.taskStatus,
-                color = fgColor
+                color = fgColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip
             )
         }
     }
@@ -224,7 +228,10 @@ fun OperationTaskStateBadge(
                 text = label,
                 style = CarefluxTheme.typography.taskStatus,
                 color = fgColor,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip
             )
         }
     }
@@ -354,7 +361,10 @@ fun TaskSlaIndicator(
             text = text,
             style = CarefluxTheme.typography.metadata,
             fontWeight = if (isOverdue) FontWeight.Bold else FontWeight.Normal,
-            color = color
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip
         )
     }
 }
