@@ -2088,45 +2088,17 @@ fun QueueItemCard(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CarefluxButton(text = "Inspect", onClick = onViewDetails)
-                        Text("Inspect")
-                    }
-
                     when (draft.status) {
-                        CommunicationStatus.DRAFT -> {
-                            CarefluxButton(text = "Resume", onClick = { onOpen(CommunicationLifecycleStep.COMPOSE) })
-                                Text("Resume")
-                            }
-                        }
-                        CommunicationStatus.AWAITING_APPROVAL -> {
-                            CarefluxButton(text = "Sign-off", onClick = { onOpen(CommunicationLifecycleStep.APPROVE) }) {
-                                Text("Sign-Off")
-                            }
-                        }
-                        CommunicationStatus.APPROVED -> {
-                            if (!draft.approvalId.isNullOrBlank()) {
-                                CarefluxButton(text = "Dispatch", onClick = { onOpen(CommunicationLifecycleStep.SEND) }) {
-                                    Text("Dispatch")
-                                }
-                            } else {
-                                Button(
-                                    onClick = { onOpen(CommunicationLifecycleStep.APPROVE) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
-                                ) {
-                                    Text("Sign-Off")
-                                }
-                            }
-                        }
-                        CommunicationStatus.OFFLINE_PENDING, CommunicationStatus.QUEUED -> {
-                            CarefluxButton(text = "View status", onClick = { onOpen(CommunicationLifecycleStep.VERIFY) })
-                                Text("Verify Queue")
-                            }
-                        }
-                        else -> {
-                            Button(onClick = { onOpen(CommunicationLifecycleStep.VERIFY) }) {
-                                Text("View")
-                            }
-                        }
+                        CommunicationStatus.DRAFT -> CarefluxButton(text = "Resume", onClick = { onOpen(CommunicationLifecycleStep.COMPOSE) })
+                        CommunicationStatus.AWAITING_APPROVAL -> CarefluxButton(text = "Sign-off", onClick = { onOpen(CommunicationLifecycleStep.APPROVE) })
+                        CommunicationStatus.APPROVED -> CarefluxButton(
+                            text = if (!draft.approvalId.isNullOrBlank()) "Dispatch" else "Sign-off",
+                            onClick = { onOpen(if (!draft.approvalId.isNullOrBlank()) CommunicationLifecycleStep.SEND else CommunicationLifecycleStep.APPROVE) }
+                        )
+                        CommunicationStatus.OFFLINE_PENDING, CommunicationStatus.QUEUED -> CarefluxButton(text = "View status", onClick = { onOpen(CommunicationLifecycleStep.VERIFY) })
+                        else -> CarefluxButton(text = "View", onClick = { onOpen(CommunicationLifecycleStep.VERIFY) })
                     }
+                }
                 }
             }
         }
