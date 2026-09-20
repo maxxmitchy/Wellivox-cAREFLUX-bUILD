@@ -1205,6 +1205,7 @@ class CloudSyncWorker(
                     status = doc["status"] as? String ?: "IDENTIFIED",
                     outcome = doc["outcome"] as? String ?: "NONE",
                     communicationDraftId = (doc["communicationDraftId"] as? Number)?.toInt()?.takeIf { it > 0 },
+                    communicationDraftKey = (doc["communicationDraftKey"] as? String)?.takeIf { it.isNotBlank() },
                     outboundSmsLogId = (doc["outboundSmsLogId"] as? Number)?.toInt()?.takeIf { it > 0 },
                     scheduledFor = (doc["scheduledFor"] as? Number)?.toLong()?.takeIf { it > 0 },
                     notes = doc["notes"] as? String ?: "",
