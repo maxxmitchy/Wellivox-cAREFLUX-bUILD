@@ -148,7 +148,7 @@ fun CarefluxTopBar(
                     ) {
                         Text(
                             text = cartItemCount.toString(),
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 9.sp
                         )
                     }
