@@ -1070,6 +1070,10 @@ fun ComposeMessageView(
     var selectedChannel by remember(draft.id) { mutableStateOf(draft.channel) }
     var selectedCategory by remember(draft.id) { mutableStateOf(draft.messageType) }
     val coroutineScope = rememberCoroutineScope()
+    val customer = viewModel.customers.value.firstOrNull { it.id == draft.customerId } ?: viewModel.customers.value.firstOrNull { it.phoneNumber == draft.phoneNumber && draft.phoneNumber.isNotBlank() }
+    val smsConsent = customer?.consentSmsRefills == true
+    val whatsappConsent = customer?.consentWhatsApp == true
+    val channelAllowed = when (selectedChannel) { "SMS" -> smsConsent; "WhatsApp" -> whatsappConsent; else -> false }
 
     val charCount = messageText.length
     val smsSegments = if (charCount == 0) 1 else ((charCount - 1) / 160) + 1
@@ -1121,21 +1125,38 @@ fun ComposeMessageView(
             )
             FilterChip(
                 selected = selectedChannel == "SMS",
-                onClick = { selectedChannel = "SMS" },
-                label = { Text("SMS (Standard)") },
+                onClick = { if (smsConsent) selectedChannel = "SMS" },
+                enabled = smsConsent,
+                label = { Text(if (smsConsent) "SMS (Standard)" else "SMS · consent required") },
                 leadingIcon = { Icon(Icons.Default.Sms, contentDescription = null, modifier = Modifier.size(16.dp)) },
                 modifier = Modifier.testTag("channel_sms_chip")
             )
             FilterChip(
                 selected = selectedChannel == "WhatsApp",
-                onClick = { selectedChannel = "WhatsApp" },
-                label = { Text("WhatsApp") },
+                onClick = { if (whatsappConsent) selectedChannel = "WhatsApp" },
+                enabled = whatsappConsent,
+                label = { Text(if (whatsappConsent) "WhatsApp" else "WhatsApp · consent required") },
                 leadingIcon = { Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(16.dp)) },
                 modifier = Modifier.testTag("channel_whatsapp_chip")
             )
         }
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        if (!channelAllowed) {
+            Surface(
+                color = CarefluxTheme.colors.surface,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.Policy, contentDescription = null, tint = CarefluxTheme.colors.onSurfaceVariant)
+                    Text("This channel is unavailable until the customer has recorded consent for it. Select an available channel before submitting.", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
 
         // Clinical Templates Carousel
         Text(
