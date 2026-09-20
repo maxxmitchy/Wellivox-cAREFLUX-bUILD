@@ -181,7 +181,7 @@ fun CarefluxTaskCard(
                                 text = "NOTIFICATION TARGET TASK",
                                 style = CarefluxTheme.typography.taskStatus,
                                 color = CarefluxTheme.colors.onPrimary,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                         if (onClearHighlight != null) {
@@ -242,7 +242,7 @@ fun CarefluxTaskCard(
                                 text = categoryLabel,
                                 style = CarefluxTheme.typography.taskStatus,
                                 color = catColor,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Clip
@@ -320,7 +320,7 @@ fun CarefluxTaskCard(
                 Text(
                     text = task.title,
                     style = CarefluxTheme.typography.cardTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = if (task.isCompleted) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.onSurface,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -392,7 +392,7 @@ fun CarefluxTaskCard(
                                 text = "Operational actions disabled: active branch lineage required (Fail-Closed).",
                                 style = CarefluxTheme.typography.helperText,
                                 color = CarefluxTheme.colors.error,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -424,7 +424,7 @@ fun CarefluxTaskCard(
                                 Text(
                                     text = "APPROVAL REJECTED — CORRECTION REQUIRED",
                                     style = CarefluxTheme.typography.taskStatus,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.error
                                 )
                                 val rejectionReasonText = task.approvalNotes.removePrefix("REJECTED:").trim()
@@ -481,7 +481,7 @@ fun CarefluxTaskCard(
                                 Text(
                                     text = reqTitle,
                                     style = CarefluxTheme.typography.taskStatus,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.primary
                                 )
                                 Text(
@@ -520,7 +520,7 @@ fun CarefluxTaskCard(
                                 Text(
                                     text = "ACTION BLOCKED: LEGACY UNRESOLVED",
                                     style = CarefluxTheme.typography.taskStatus,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.warning
                                 )
                                 Text(
@@ -665,7 +665,7 @@ fun CarefluxTaskCard(
                                         Text(
                                             text = "Awaiting Manager Sign-Off",
                                             style = CarefluxTheme.typography.metadata,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = CarefluxTheme.colors.warning,
                                             maxLines = 1
                                         )
@@ -710,7 +710,7 @@ fun CarefluxTaskCard(
                                                             text = "Reject",
                                                             style = CarefluxTheme.typography.taskStatus,
                                                             color = if (canReject) CarefluxTheme.colors.error else CarefluxTheme.colors.onSurfaceVariant,
-                                                            fontWeight = FontWeight.Bold
+                                                            fontWeight = FontWeight.Medium
                                                         )
                                                     }
                                                 }
@@ -751,7 +751,7 @@ fun CarefluxTaskCard(
                                                             text = "Approve",
                                                             style = CarefluxTheme.typography.taskStatus,
                                                             color = if (canApprove) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
-                                                            fontWeight = FontWeight.Bold
+                                                            fontWeight = FontWeight.Medium
                                                         )
                                                     }
                                                 }
@@ -789,7 +789,7 @@ fun CarefluxTaskCard(
                             Text(
                                 text = "Work Instructions:",
                                 style = CarefluxTheme.typography.metadata,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurfaceVariant
                             )
                             Text(
@@ -805,7 +805,7 @@ fun CarefluxTaskCard(
                             Text(
                                 text = "Operational Task Type:",
                                 style = CarefluxTheme.typography.metadata,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.clinicalReview
                             )
                             Text(
@@ -911,7 +911,7 @@ fun CarefluxTaskCard(
                                             text = "Claiming...",
                                             style = CarefluxTheme.typography.taskStatus,
                                             color = CarefluxTheme.colors.onPrimary,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Medium
                                         )
                                     } else {
                                         Icon(
@@ -925,7 +925,7 @@ fun CarefluxTaskCard(
                                             text = if (isBranchValid) "Claim Task" else "Claim (Locked)",
                                             style = CarefluxTheme.typography.taskStatus,
                                             color = if (canClaim) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Medium
                                         )
                                     }
                                 }
@@ -971,7 +971,7 @@ fun CarefluxTaskCard(
                                         text = "Reassign",
                                         style = CarefluxTheme.typography.taskStatus,
                                         color = if (canReassign) CarefluxTheme.colors.onSecondaryContainer else CarefluxTheme.colors.onSurfaceVariant,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                             }
@@ -1016,7 +1016,7 @@ fun CarefluxTaskCard(
                                         text = "Escalate",
                                         style = CarefluxTheme.typography.taskStatus,
                                         color = if (canEscalate) CarefluxTheme.colors.warning else CarefluxTheme.colors.onSurfaceVariant,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                             }
@@ -1075,7 +1075,7 @@ fun CarefluxTaskCard(
                                         text = actionLabel,
                                         style = CarefluxTheme.typography.buttonLabel,
                                         color = if (canComplete) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         softWrap = false,
                                         overflow = TextOverflow.Clip
@@ -1122,7 +1122,7 @@ fun TaskVerificationDialog(
             Text(
                 text = "Verify Operational Completion",
                 style = CarefluxTheme.typography.cardTitle,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -1134,7 +1134,7 @@ fun TaskVerificationDialog(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Text("Verifier Name", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
+                Text("Verifier Name", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
                 OutlinedTextField(
                     value = verifier,
                     onValueChange = { verifier = it },
@@ -1144,7 +1144,7 @@ fun TaskVerificationDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Text("Verification Channel", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
+                Text("Verification Channel", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
@@ -1165,7 +1165,7 @@ fun TaskVerificationDialog(
                             Text(
                                 text = ch,
                                 style = CarefluxTheme.typography.metadata,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                                 color = if (isSelected) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurface
                             )
                         }
@@ -1173,7 +1173,7 @@ fun TaskVerificationDialog(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Text("Audit Notes / Confirmation Details", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
+                Text("Audit Notes / Confirmation Details", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
@@ -1243,7 +1243,7 @@ fun TaskApprovalBanner(
             Text(
                 text = text,
                 style = CarefluxTheme.typography.metadata,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = textColor
             )
         }
@@ -1264,7 +1264,7 @@ fun TaskAuditTimeline(
         Text(
             text = "Audit Log Trail:",
             style = CarefluxTheme.typography.metadata,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             color = CarefluxTheme.colors.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 4.dp)
         )
