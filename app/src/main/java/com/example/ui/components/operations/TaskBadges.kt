@@ -228,7 +228,7 @@ fun OperationTaskStateBadge(
                 text = label,
                 style = CarefluxTheme.typography.taskStatus,
                 color = fgColor,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Clip
@@ -360,7 +360,7 @@ fun TaskSlaIndicator(
         Text(
             text = text,
             style = CarefluxTheme.typography.metadata,
-            fontWeight = if (isOverdue) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = if (isOverdue) FontWeight.Medium else FontWeight.Normal,
             color = color,
             maxLines = 1,
             softWrap = false,
@@ -399,7 +399,7 @@ fun TaskSyncPendingBadge(
                 text = "PENDING SYNC",
                 style = CarefluxTheme.typography.taskStatus,
                 color = CarefluxTheme.colors.taskPending,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         }
     }
