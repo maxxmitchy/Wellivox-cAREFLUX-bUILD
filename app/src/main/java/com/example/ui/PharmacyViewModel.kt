@@ -2349,7 +2349,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 android.util.Log.e("PharmacyViewModel", "Integrity violation: Item $itemId claims stockQuantity=${item.stockQuantity} but has 0 active batches in branch ${item.branchId}.")
             }
 
-            val validBatches = activeBatches.filter { it.expiryDate > now }
+            val validBatches = activeBatches.filter { InventoryExpiryRules.isSaleable(it.expiryDate, now) }
             val totalStock = validBatches.sumOf { it.stockQuantity }
             val closestExpiry = validBatches.minOfOrNull { it.expiryDate }
                 ?: activeBatches.minOfOrNull { it.expiryDate }
