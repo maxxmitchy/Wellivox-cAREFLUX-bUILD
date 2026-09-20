@@ -180,7 +180,7 @@ fun CustomersTabContent(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Add Patient", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.SemiBold)
+                Text("Add Patient", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium)
             }
         }
 
@@ -292,7 +292,7 @@ fun CustomersTabContent(
                     ) {
                         Icon(Icons.Filled.CloudDownload, contentDescription = "External Lookup", modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Lookup", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
+                        Text("Lookup", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -386,7 +386,7 @@ fun PatientMutationLifecycleBanner(
                         text = state.action,
                         style = CarefluxTheme.typography.bodySecondary,
                         color = CarefluxTheme.colors.primary,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -415,7 +415,7 @@ fun PatientMutationLifecycleBanner(
                         text = state.message,
                         style = CarefluxTheme.typography.bodySecondary,
                         color = CarefluxTheme.colors.onSuccessContainer,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = onDismiss, modifier = Modifier.size(20.dp)) {
@@ -770,7 +770,7 @@ fun CustomerCard(
                         Text(
                             text = customer.name,
                             style = CarefluxTheme.typography.cardTitle,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface,
                             modifier = Modifier.weight(1f, fill = false)
                         )
@@ -783,7 +783,7 @@ fun CustomerCard(
                                 Text(
                                     "🚨 CLASH",
                                     style = CarefluxTheme.typography.metadata,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                                 )
                             }
@@ -856,7 +856,7 @@ fun CustomerCard(
                                 Text(
                                     text = "NDPA Compliant",
                                     style = CarefluxTheme.typography.metadata,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.primary,
                                     maxLines = 1,
                                     softWrap = false
@@ -876,7 +876,7 @@ fun CustomerCard(
                                 Text(
                                     text = "${customer.loyaltyPoints} Pts", 
                                     style = CarefluxTheme.typography.metadata, 
-                                    fontWeight = FontWeight.Bold, 
+                                    fontWeight = FontWeight.Medium, 
                                     color = CarefluxTheme.colors.onWarningContainer,
                                     maxLines = 1,
                                     softWrap = false
@@ -895,7 +895,7 @@ fun CustomerCard(
                                 Text(
                                     text = "${customer.refillStreak} Streak", 
                                     style = CarefluxTheme.typography.metadata, 
-                                    fontWeight = FontWeight.Bold, 
+                                    fontWeight = FontWeight.Medium, 
                                     color = CarefluxTheme.colors.onErrorContainer,
                                     maxLines = 1,
                                     softWrap = false
@@ -915,7 +915,7 @@ fun CustomerCard(
                                     Text(
                                         text = "Stock Low", 
                                         style = CarefluxTheme.typography.metadata, 
-                                        fontWeight = FontWeight.Bold, 
+                                        fontWeight = FontWeight.Medium, 
                                         color = CarefluxTheme.colors.onErrorContainer,
                                         maxLines = 1,
                                         softWrap = false
@@ -940,7 +940,7 @@ fun CustomerCard(
                                     Text(
                                         text = "Follow-up Due", 
                                         style = CarefluxTheme.typography.metadata, 
-                                        fontWeight = FontWeight.Bold, 
+                                        fontWeight = FontWeight.Medium, 
                                         color = CarefluxTheme.colors.onWarningContainer,
                                         maxLines = 1,
                                         softWrap = false
@@ -970,7 +970,7 @@ fun CustomerCard(
                                     Text(
                                         text = "Clinical Recheck Flag", 
                                         style = CarefluxTheme.typography.metadata, 
-                                        fontWeight = FontWeight.Bold, 
+                                        fontWeight = FontWeight.Medium, 
                                         color = CarefluxTheme.colors.onInfoContainer,
                                         maxLines = 1,
                                         softWrap = false
@@ -1118,7 +1118,7 @@ fun CustomerCard(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(16.dp))
-                            Text("Demographics & NDPA Consent Logs", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = TealTertiary)
+                            Text("Demographics & NDPA Consent Logs", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = TealTertiary)
                         }
                         
                         Spacer(modifier = Modifier.height(8.dp))
@@ -1129,17 +1129,17 @@ fun CustomerCard(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column {
-                                Text("Demographics", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                                Text("Demographics", fontSize = 9.sp, fontWeight = FontWeight.Medium, color = SlateTextMedium)
                                 Text("Age: ${customer.age} | Gender: ${customer.gender}", fontSize = 10.sp, color = TealTertiary)
                                 Text("Location: ${customer.city}, ${customer.lga}, ${customer.state} State", fontSize = 10.sp, color = TealTertiary)
                             }
                             
                             // Last Updated Stamp
                             Column(horizontalAlignment = Alignment.End) {
-                                Text("Consent Updated", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SlateTextMedium)
+                                Text("Consent Updated", fontSize = 9.sp, fontWeight = FontWeight.Medium, color = SlateTextMedium)
                                 val sdf = java.text.SimpleDateFormat("dd MMM yyyy HH:mm", java.util.Locale.getDefault())
                                 Text(sdf.format(java.util.Date(customer.consentLastUpdated)), fontSize = 10.sp, color = TealTertiary)
-                                Text("Via: ${customer.consentChannel}", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = SlateTextMedium)
+                                Text("Via: ${customer.consentChannel}", fontSize = 9.sp, fontWeight = FontWeight.Medium, color = SlateTextMedium)
                             }
                         }
                         
@@ -1161,7 +1161,7 @@ fun CustomerCard(
                                         tint = if (customer.consentPrescriptionTracking) OKGreen else Color.Red,
                                         modifier = Modifier.size(12.dp)
                                     )
-                                    Text("Clinical Presc.", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealTertiary)
+                                    Text("Clinical Presc.", fontSize = 9.sp, fontWeight = FontWeight.Medium, color = TealTertiary)
                                 }
                                 Text("Local database interactions", fontSize = 8.sp, color = SlateTextMedium, lineHeight = 10.sp)
                             }
@@ -1175,7 +1175,7 @@ fun CustomerCard(
                                         tint = if (customer.consentSmsRefills) OKGreen else Color.Red,
                                         modifier = Modifier.size(12.dp)
                                     )
-                                    Text("SMS Alerts", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealTertiary)
+                                    Text("SMS Alerts", fontSize = 9.sp, fontWeight = FontWeight.Medium, color = TealTertiary)
                                 }
                                 Text("SMS refill reminders", fontSize = 8.sp, color = SlateTextMedium, lineHeight = 10.sp)
                             }
@@ -1189,7 +1189,7 @@ fun CustomerCard(
                                         tint = if (customer.consentWhatsApp) OKGreen else Color.Red,
                                         modifier = Modifier.size(12.dp)
                                     )
-                                    Text("WhatsApp", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealTertiary)
+                                    Text("WhatsApp", fontSize = 9.sp, fontWeight = FontWeight.Medium, color = TealTertiary)
                                 }
                                 Text("Approved WhatsApp care messages", fontSize = 8.sp, color = SlateTextMedium, lineHeight = 10.sp)
                             }
@@ -1203,7 +1203,7 @@ fun CustomerCard(
                                         tint = if (customer.consentCloudSync) OKGreen else Color.Red,
                                         modifier = Modifier.size(12.dp)
                                     )
-                                    Text("Global Sync", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TealTertiary)
+                                    Text("Global Sync", fontSize = 9.sp, fontWeight = FontWeight.Medium, color = TealTertiary)
                                 }
                                 Text("Shared clinic network syncing", fontSize = 8.sp, color = SlateTextMedium, lineHeight = 10.sp)
                             }
@@ -1227,13 +1227,13 @@ fun CustomerCard(
                         Text(
                             text = "Active Prescriptions",
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = TealTertiary
                         )
                     }
                     AssistChip(
                         onClick = onAddMedClick,
-                        label = { Text("Add Med", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) },
+                        label = { Text("Add Med", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium) },
                         leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp)) },
                         colors = AssistChipDefaults.assistChipColors(
                             containerColor = TealPrimary.copy(alpha = 0.08f),
@@ -1274,7 +1274,7 @@ fun CustomerCard(
                                     text = "Clinical Interaction Warning",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                             Spacer(modifier = Modifier.height(6.dp))
@@ -1339,7 +1339,7 @@ fun CustomerCard(
                                             Text(
                                                 text = med.medicationName,
                                                 style = CarefluxTheme.typography.body,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = CarefluxTheme.colors.onSurface,
                                                 lineHeight = 18.sp
                                             )
@@ -1382,7 +1382,7 @@ fun CustomerCard(
                                             Text(
                                                 text = "₦%,.2f".format(med.cost),
                                                 style = CarefluxTheme.typography.metadata,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = CarefluxTheme.colors.primary
                                             )
                                         }
@@ -1429,7 +1429,7 @@ fun CustomerCard(
                                                 Text(
                                                     text = "Due: ${sdf.format(Date(med.nextRefillDate))}",
                                                     style = CarefluxTheme.typography.metadata,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = CarefluxTheme.colors.primary
                                                 )
                                             }
@@ -1457,7 +1457,7 @@ fun CustomerCard(
                                                 text = "Insufficient pharmacy inventory stock!",
                                                 style = CarefluxTheme.typography.metadata,
                                                 color = CarefluxTheme.colors.error,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Medium
                                             )
                                         }
                                     }
@@ -1496,7 +1496,7 @@ fun CustomerCard(
                                                 Text(
                                                     text = "Send Reminder",
                                                     style = CarefluxTheme.typography.metadata,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                             }
                                             DropdownMenu(
@@ -1696,13 +1696,13 @@ fun CustomerCard(
                                     Text(
                                         text = "Clinical Care & Consults (${interventions.size})",
                                         style = CarefluxTheme.typography.cardTitle,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.onSurface
                                     )
                                 }
                                 AssistChip(
                                     onClick = onAddInterventionClick,
-                                    label = { Text("Document Care", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold) },
+                                    label = { Text("Document Care", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium) },
                                     leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp)) },
                                     colors = AssistChipDefaults.assistChipColors(
                                         containerColor = CarefluxTheme.colors.primary.copy(alpha = 0.08f),
@@ -1753,7 +1753,7 @@ fun CustomerCard(
                                                     Text(
                                                         text = intervention.presentation.ifBlank { "Clinical Consultation" },
                                                         style = CarefluxTheme.typography.body,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.Medium,
                                                         color = CarefluxTheme.colors.onSurface,
                                                         modifier = Modifier.weight(1f)
                                                     )
@@ -1771,7 +1771,7 @@ fun CustomerCard(
                                                         Text(
                                                             text = intervention.currentStatus,
                                                             style = CarefluxTheme.typography.metadata,
-                                                            fontWeight = FontWeight.Bold,
+                                                            fontWeight = FontWeight.Medium,
                                                             color = statusColor
                                                         )
                                                     }
@@ -1815,7 +1815,7 @@ fun CustomerCard(
                                                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                                                                 modifier = Modifier.height(26.dp)
                                                             ) {
-                                                                Text("Set In-Progress", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.primary, fontWeight = FontWeight.SemiBold)
+                                                                Text("Set In-Progress", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.primary, fontWeight = FontWeight.Medium)
                                                             }
                                                         }
                                                         if (intervention.currentStatus != "Resolved") {
@@ -1824,7 +1824,7 @@ fun CustomerCard(
                                                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                                                                 modifier = Modifier.height(26.dp)
                                                             ) {
-                                                                Text("Resolve", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.success, fontWeight = FontWeight.Bold)
+                                                                Text("Resolve", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.success, fontWeight = FontWeight.Medium)
                                                             }
                                                         }
                                                     }
@@ -1865,7 +1865,7 @@ fun CustomerCard(
                                 Text(
                                     text = "Care Timeline & Follow-ups",
                                     style = CarefluxTheme.typography.cardTitle,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.onSurface
                                 )
                             }
@@ -1896,7 +1896,7 @@ fun CustomerCard(
                                         Text(
                                             text = "Next Refill: ${earliestRefill.medicationName}",
                                             style = CarefluxTheme.typography.bodySecondary,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = CarefluxTheme.colors.onSurface
                                         )
                                         Text(
@@ -1908,7 +1908,7 @@ fun CustomerCard(
                                     Text(
                                         text = statusText,
                                         style = CarefluxTheme.typography.metadata,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = statusColor
                                     )
                                 }
@@ -1925,7 +1925,7 @@ fun CustomerCard(
                                 Text(
                                     text = "Active Clinical Follow-up Protocol (Day 3/7/14)",
                                     style = CarefluxTheme.typography.bodySecondary,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.onSurface
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -1953,7 +1953,7 @@ fun CustomerCard(
                                             Text(
                                                 text = if (pi.followUpDay3Sent) "Day 3 ✓" else "Day 3 Pending",
                                                 style = CarefluxTheme.typography.metadata,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = if (pi.followUpDay3Sent) CarefluxTheme.colors.success else CarefluxTheme.colors.warning
                                             )
                                         }
@@ -1967,7 +1967,7 @@ fun CustomerCard(
                                             Text(
                                                 text = if (pi.followUpDay7Sent) "Day 7 ✓" else "Day 7 Pending",
                                                 style = CarefluxTheme.typography.metadata,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = if (pi.followUpDay7Sent) CarefluxTheme.colors.success else CarefluxTheme.colors.warning
                                             )
                                         }
@@ -2013,7 +2013,7 @@ fun CustomerCard(
                         ) {
                             Icon(Icons.Filled.Chat, contentDescription = "Send Message", modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Send Message", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
+                            Text("Send Message", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium)
                         }
                         TextButton(
                             onClick = onEditClick,
@@ -2021,7 +2021,7 @@ fun CustomerCard(
                         ) {
                             Icon(Icons.Filled.Edit, contentDescription = "Edit Profile", modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Edit Profile", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
+                            Text("Edit Profile", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium)
                         }
                         TextButton(
                             onClick = onDeleteClick,
@@ -2030,7 +2030,7 @@ fun CustomerCard(
                         ) {
                             Icon(Icons.Filled.Delete, contentDescription = "Delete Profile", modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Delete Profile", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
+                            Text("Delete Profile", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -2080,7 +2080,7 @@ fun SendCustomerMessageDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Filled.Chat, contentDescription = null, tint = CarefluxTheme.colors.primary)
-                Text("Send Message to ${customer.name}", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                Text("Send Message to ${customer.name}", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
             }
         },
         text = {
@@ -2090,7 +2090,7 @@ fun SendCustomerMessageDialog(
             ) {
                 // Medication Picker (if they want to substitute {MED})
                 if (medOptions.isNotEmpty()) {
-                    Text("Select Medication for Context (Optional)", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
+                    Text("Select Medication for Context (Optional)", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurfaceVariant)
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.horizontalScroll(rememberScrollState())
@@ -2106,7 +2106,7 @@ fun SendCustomerMessageDialog(
                 }
 
                 // Choose a template
-                Text("Choose Template", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
+                Text("Choose Template", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurfaceVariant)
                 
                 // Template list
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2191,7 +2191,7 @@ fun SendCustomerMessageDialog(
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Create New Template", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                        Text("Create New Template", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                     }
                 } else {
                     Card(
@@ -2200,7 +2200,7 @@ fun SendCustomerMessageDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Create New Template", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                            Text("Create New Template", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                             Text("Use {NAME} and {MED} as placeholders. Example: Hello {NAME}, your {MED} is ready.", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                             OutlinedTextField(
                                 value = newTemplateTitle,
@@ -2243,7 +2243,7 @@ fun SendCustomerMessageDialog(
                 }
 
                 // Preview & Edit
-                Text("Message Preview & Customization", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
+                Text("Message Preview & Customization", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurfaceVariant)
                 OutlinedTextField(
                     value = messageText,
                     onValueChange = { messageText = it },
@@ -2345,7 +2345,7 @@ fun EmptyCustomerPlaceholder() {
             text = "Patient list is empty.",
             style = CarefluxTheme.typography.cardTitle,
             color = CarefluxTheme.colors.onSurface,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Medium
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
@@ -2417,7 +2417,7 @@ fun EditCustomerDialog(
     AlertDialog(
         onDismissRequest = { if (isFormDirty) showDiscardConfirm = true else onDismiss() },
         title = {
-            Text("Edit Patient", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+            Text("Edit Patient", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
         },
         text = {
             Column(
@@ -2466,7 +2466,7 @@ fun EditCustomerDialog(
                                 Text(
                                     text = "Clinical Intelligence Profile Active",
                                     style = CarefluxTheme.typography.bodySecondary,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.primary
                                 )
                                 Text(
@@ -2510,7 +2510,7 @@ fun EditCustomerDialog(
                             Text(
                                 text = "Demographics & Location",
                                 style = CarefluxTheme.typography.bodySecondary,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface
                             )
                         }
@@ -2541,7 +2541,7 @@ fun EditCustomerDialog(
                                     Text(
                                         text = "Gender",
                                         style = CarefluxTheme.typography.metadata,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.onSurfaceVariant
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
@@ -2561,7 +2561,7 @@ fun EditCustomerDialog(
                                                 Text(
                                                     text = gName,
                                                     style = CarefluxTheme.typography.metadata,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = if (isSelected) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                                                 )
                                             }
@@ -2626,7 +2626,7 @@ fun EditCustomerDialog(
                             Text(
                                 text = "NDPA Data Protection & Consent",
                                 style = CarefluxTheme.typography.bodySecondary,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface
                             )
                         }
@@ -2661,7 +2661,7 @@ fun EditCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("Local Clinical Processing", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("Local Clinical Processing", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
                                     Text("Permits logging medications & running clinical drug interaction checks locally.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
@@ -2677,7 +2677,7 @@ fun EditCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("SMS Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("SMS Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
                                     Text("Permits sending SMS notifications for refills and dose reminders.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
@@ -2693,7 +2693,7 @@ fun EditCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("WhatsApp Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("WhatsApp Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
                                     Text("Permits sending approved WhatsApp refill and care notifications to this number.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
@@ -2709,7 +2709,7 @@ fun EditCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("Global Care-Node Syncing", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("Global Care-Node Syncing", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
                                     Text("Permits secure, encrypted syncing with global clinical nodes.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
@@ -2723,7 +2723,7 @@ fun EditCustomerDialog(
                                 Text(
                                     text = "Consent Collection Channel",
                                     style = CarefluxTheme.typography.metadata,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -2745,7 +2745,7 @@ fun EditCustomerDialog(
                                             Text(
                                                 text = ch,
                                                 style = CarefluxTheme.typography.metadata,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = if (isSel) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                                             )
                                         }
@@ -2848,7 +2848,7 @@ fun AddCustomerDialog(
     AlertDialog(
         onDismissRequest = { if (isFormDirty) showDiscardConfirm = true else onDismiss() },
         title = {
-            Text("Add Patient", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+            Text("Add Patient", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
         },
         text = {
             Column(
@@ -2903,7 +2903,7 @@ fun AddCustomerDialog(
                             Text(
                                 text = "Demographics & Location",
                                 style = CarefluxTheme.typography.bodySecondary,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface
                             )
                         }
@@ -2934,7 +2934,7 @@ fun AddCustomerDialog(
                                     Text(
                                         text = "Gender",
                                         style = CarefluxTheme.typography.metadata,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.onSurfaceVariant
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
@@ -2954,7 +2954,7 @@ fun AddCustomerDialog(
                                                 Text(
                                                     text = gName,
                                                     style = CarefluxTheme.typography.metadata,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = if (isSelected) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                                                 )
                                             }
@@ -3019,7 +3019,7 @@ fun AddCustomerDialog(
                             Text(
                                 text = "NDPA Data Protection & Consent",
                                 style = CarefluxTheme.typography.bodySecondary,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface
                             )
                         }
@@ -3054,7 +3054,7 @@ fun AddCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("Local Clinical Processing", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("Local Clinical Processing", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
                                     Text("Permits logging medications & running clinical drug interaction checks locally.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
@@ -3070,7 +3070,7 @@ fun AddCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("SMS Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("SMS Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
                                     Text("Permits sending SMS notifications for refills and dose reminders.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
@@ -3086,7 +3086,7 @@ fun AddCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("WhatsApp Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("WhatsApp Refill Alerts", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
                                     Text("Permits sending approved WhatsApp refill and care notifications to this number.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
@@ -3102,7 +3102,7 @@ fun AddCustomerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(0.8f)) {
-                                    Text("Global Care-Node Syncing", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                    Text("Global Care-Node Syncing", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
                                     Text("Permits secure, encrypted syncing with global clinical nodes.", style = CarefluxTheme.typography.metadata, lineHeight = 11.sp, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
                                 Switch(
@@ -3116,7 +3116,7 @@ fun AddCustomerDialog(
                                 Text(
                                     text = "Consent Collection Channel",
                                     style = CarefluxTheme.typography.metadata,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -3138,7 +3138,7 @@ fun AddCustomerDialog(
                                             Text(
                                                 text = ch,
                                                 style = CarefluxTheme.typography.metadata,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = if (isSel) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant
                                             )
                                         }
@@ -3229,7 +3229,7 @@ fun AddPrescriptionDialog(
 
     AlertDialog(
         onDismissRequest = { if (isFormDirty) showDiscardConfirm = true else onDismiss() },
-        title = { Text("Add Med to ${customer.name}", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface) },
+        title = { Text("Add Med to ${customer.name}", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (errorMsg.isNotEmpty()) Text(errorMsg, color = CarefluxTheme.colors.error, style = CarefluxTheme.typography.metadata)
@@ -3258,7 +3258,7 @@ fun AddPrescriptionDialog(
                                     text = "Critical Clinical Hazard!",
                                     style = CarefluxTheme.typography.bodySecondary,
                                     color = CarefluxTheme.colors.onErrorContainer,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                             Spacer(modifier = Modifier.height(4.dp))
@@ -3311,7 +3311,7 @@ fun AddPrescriptionDialog(
                             Text(
                                 text = "INVENTORY LINKED MEDICATION",
                                 style = CarefluxTheme.typography.metadata,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.primary,
                                 letterSpacing = 0.5.sp
                             )
@@ -3319,7 +3319,7 @@ fun AddPrescriptionDialog(
                             Text(
                                 text = selectedMed?.let { "${it.name} (${it.dosage})" } ?: "Select Medication from Inventory...",
                                 style = CarefluxTheme.typography.body,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -3356,7 +3356,7 @@ fun AddPrescriptionDialog(
                                 Text(
                                     text = if (selectedMed != null) "Change" else "Select",
                                     style = CarefluxTheme.typography.metadata,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.onPrimary
                                 )
                             }
@@ -3428,7 +3428,7 @@ fun AddPrescriptionDialog(
                                                 Text(
                                                     text = "Select Inventory Item",
                                                     style = CarefluxTheme.typography.cardTitle,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = CarefluxTheme.colors.onPrimary
                                                 )
                                                 Text(
@@ -3620,7 +3620,7 @@ fun AddPrescriptionDialog(
                                                             ) {
                                                                 Text(
                                                                     text = item.name,
-                                                                    fontWeight = FontWeight.Bold,
+                                                                    fontWeight = FontWeight.Medium,
                                                                     color = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurface,
                                                                     style = CarefluxTheme.typography.body,
                                                                     maxLines = 1,
@@ -3636,7 +3636,7 @@ fun AddPrescriptionDialog(
                                                                         Text(
                                                                             text = "SELECTED",
                                                                             style = CarefluxTheme.typography.metadata,
-                                                                            fontWeight = FontWeight.ExtraBold,
+                                                                            fontWeight = FontWeight.Medium,
                                                                             color = Color.White,
                                                                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                                                                             maxLines = 1
@@ -3692,7 +3692,7 @@ fun AddPrescriptionDialog(
                                                                 Text(
                                                                     text = "Stock: ${item.stockQuantity}",
                                                                     style = CarefluxTheme.typography.metadata,
-                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    fontWeight = FontWeight.Medium,
                                                                     color = if (item.stockQuantity <= 5) CarefluxTheme.colors.error else CarefluxTheme.colors.onSurfaceVariant,
                                                                     maxLines = 1
                                                                 )
@@ -3709,7 +3709,7 @@ fun AddPrescriptionDialog(
                                                             Text(
                                                                 text = "₦${String.format(Locale.getDefault(), "%,.0f", item.price)}",
                                                                 style = CarefluxTheme.typography.cardTitle,
-                                                                fontWeight = FontWeight.Bold,
+                                                                fontWeight = FontWeight.Medium,
                                                                 color = CarefluxTheme.colors.primary,
                                                                 maxLines = 1
                                                             )
@@ -3752,7 +3752,7 @@ fun AddPrescriptionDialog(
                                                 Text(
                                                     text = "Cancel",
                                                     style = CarefluxTheme.typography.metadata,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = CarefluxTheme.colors.onSurfaceVariant
                                                 )
                                             }
@@ -3840,7 +3840,7 @@ fun AddInterventionDialog(
     AlertDialog(
         onDismissRequest = { if (isFormDirty) showDiscardConfirm = true else onDismiss() },
         title = {
-            Text("Clinical Consult - ${customer.name}", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+            Text("Clinical Consult - ${customer.name}", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3891,7 +3891,7 @@ fun DiscardChangesConfirmationDialog(
             Text(
                 text = "Unsaved Changes",
                 style = CarefluxTheme.typography.cardTitle,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurface
             )
         },
@@ -3970,7 +3970,7 @@ fun RefillCommandCenter(
             AlertDialog(
                 onDismissRequest = { showWhatsAppSequencer = false },
                 icon = { Icon(Icons.Filled.Chat, contentDescription = null, tint = CarefluxTheme.colors.primary, modifier = Modifier.size(36.dp)) },
-                title = { Text("WhatsApp Refill Sequencer", fontWeight = FontWeight.Bold, style = CarefluxTheme.typography.cardTitle) },
+                title = { Text("WhatsApp Refill Sequencer", fontWeight = FontWeight.Medium, style = CarefluxTheme.typography.cardTitle) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         LinearProgressIndicator(
@@ -3982,7 +3982,7 @@ fun RefillCommandCenter(
                         Text(
                             text = "Patient ${currentSequencerStep + 1} of ${sequencerIndicesBySelection.size}",
                             style = CarefluxTheme.typography.metadata,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.primary
                         )
                         Card(
@@ -3991,7 +3991,7 @@ fun RefillCommandCenter(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
-                                Text("To: ${currentCustomer.name}", fontWeight = FontWeight.Bold, style = CarefluxTheme.typography.body)
+                                Text("To: ${currentCustomer.name}", fontWeight = FontWeight.Medium, style = CarefluxTheme.typography.body)
                                 Text("Phone: ${currentCustomer.phoneNumber}", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(messageText, style = CarefluxTheme.typography.bodySecondary, lineHeight = 16.sp)
@@ -4017,7 +4017,7 @@ fun RefillCommandCenter(
                         colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = Color.White),
                         shape = CarefluxTheme.shapes.button
                     ) {
-                        Text(if (currentSequencerStep < sequencerIndicesBySelection.size - 1) "Launch Chat & Next" else "Launch Chat & Finish", fontWeight = FontWeight.Bold)
+                        Text(if (currentSequencerStep < sequencerIndicesBySelection.size - 1) "Launch Chat & Next" else "Launch Chat & Finish", fontWeight = FontWeight.Medium)
                     }
                 },
                 dismissButton = {
@@ -4042,7 +4042,7 @@ fun RefillCommandCenter(
         AlertDialog(
             onDismissRequest = { showBulkSmsConfirmDialog = false },
             icon = { Icon(Icons.Filled.FlashOn, contentDescription = null, tint = CarefluxTheme.colors.primary, modifier = Modifier.size(36.dp)) },
-            title = { Text("Confirm Bulk Multi-Channel Dispatch", fontWeight = FontWeight.Bold, style = CarefluxTheme.typography.cardTitle) },
+            title = { Text("Confirm Bulk Multi-Channel Dispatch", fontWeight = FontWeight.Medium, style = CarefluxTheme.typography.cardTitle) },
             text = {
                 Text("Are you sure you want to send refill reminders to the ${selectedIds.size} selected patient(s) via Twilio (WhatsApp/SMS)?", style = CarefluxTheme.typography.body)
             },
@@ -4082,7 +4082,7 @@ fun RefillCommandCenter(
                     colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = Color.White),
                     shape = CarefluxTheme.shapes.button
                 ) {
-                    Text("Proceed", fontWeight = FontWeight.Bold)
+                    Text("Proceed", fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -4123,7 +4123,7 @@ fun RefillCommandCenter(
                         Text(
                             text = "${selectedIds.size} Refills Selected",
                             style = CarefluxTheme.typography.cardTitle,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.primary
                         )
                         Text(
@@ -4136,12 +4136,12 @@ fun RefillCommandCenter(
                         TextButton(
                             onClick = { chronicMedsDue.forEach { selectedRefills[it.id] = true } }
                         ) {
-                            Text("Select All", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                            Text("Select All", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                         }
                         TextButton(
                             onClick = { selectedRefills.clear() }
                         ) {
-                            Text("Deselect All", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
+                            Text("Deselect All", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurfaceVariant)
                         }
                     }
                 }
@@ -4159,7 +4159,7 @@ fun RefillCommandCenter(
                         Text(
                             text = "Dispatching Twilio Multi-Channel: $bulkSentCount / $bulkTotalCount completed...",
                             style = CarefluxTheme.typography.bodySecondary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 } else {
@@ -4180,7 +4180,7 @@ fun RefillCommandCenter(
                         ) {
                             Icon(Icons.Filled.FlashOn, contentDescription = null, modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(3.dp))
-                            Text("Bulk SMS", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("Bulk SMS", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, maxLines = 1)
                         }
 
                         Button(
@@ -4198,7 +4198,7 @@ fun RefillCommandCenter(
                         ) {
                             Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(3.dp))
-                            Text("WhatsApp", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("WhatsApp", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, maxLines = 1)
                         }
                     }
                 }
@@ -4253,7 +4253,7 @@ fun RefillCommandCenter(
                                     Text(
                                         text = customer.name,
                                         style = CarefluxTheme.typography.body,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     // Status Badge
                                     if (isOverdue) {
@@ -4265,7 +4265,7 @@ fun RefillCommandCenter(
                                                 text = "OVERDUE",
                                                 color = CarefluxTheme.colors.error,
                                                 style = CarefluxTheme.typography.metadata,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
@@ -4278,7 +4278,7 @@ fun RefillCommandCenter(
                                                 text = "DUE IN $daysDiff DAYS",
                                                 color = CarefluxTheme.colors.onSurface,
                                                 style = CarefluxTheme.typography.metadata,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
@@ -4290,7 +4290,7 @@ fun RefillCommandCenter(
                                 Text(
                                     text = med.medicationName,
                                     style = CarefluxTheme.typography.bodySecondary,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.primary,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -4350,7 +4350,7 @@ fun RefillCommandCenter(
                                                 text = "Due: ${SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(med.nextRefillDate))}",
                                                 style = CarefluxTheme.typography.metadata,
                                                 color = CarefluxTheme.colors.primary,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Medium
                                             )
                                         }
                                     }
@@ -4385,7 +4385,7 @@ fun EmptyStatePlaceholder(message: String, tip: String) {
             Text(
                 text = message,
                 style = CarefluxTheme.typography.cardTitle,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurface
             )
             Text(
@@ -4418,7 +4418,7 @@ fun ClinicalFollowUpsQueue(
         Text(
             text = "Clinical Follow-ups Queue",
             style = CarefluxTheme.typography.cardTitle,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             color = CarefluxTheme.colors.onSurface
         )
         Text(
@@ -4473,7 +4473,7 @@ fun ClinicalFollowUpsQueue(
                                         Text(
                                             text = customer.name,
                                             style = CarefluxTheme.typography.cardTitle,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = CarefluxTheme.colors.onSurface
                                         )
                                         Text(
@@ -4493,7 +4493,7 @@ fun ClinicalFollowUpsQueue(
                                         label = {
                                             Text(
                                                 text = if (isPending) "Pending Follow-up" else "Resolved",
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 style = CarefluxTheme.typography.metadata
                                             )
                                         }
@@ -4504,7 +4504,7 @@ fun ClinicalFollowUpsQueue(
 
                                 Text(
                                     text = interv.presentation,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     style = CarefluxTheme.typography.bodySecondary,
                                     color = CarefluxTheme.colors.onSurface
                                 )
@@ -4553,7 +4553,7 @@ fun ClinicalFollowUpsQueue(
                                             ) {
                                                 Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                Text("Mark Resolved", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
+                                                Text("Mark Resolved", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
                                             }
 
                                             Button(
@@ -4575,14 +4575,14 @@ fun ClinicalFollowUpsQueue(
                                             ) {
                                                 Icon(Icons.Filled.Chat, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                Text("WhatsApp Triage Follow-up", color = Color.White, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
+                                                Text("WhatsApp Triage Follow-up", color = Color.White, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
                                             }
                                         }
                                     } else {
                                         Text(
                                             text = "Closed Protocol",
                                             style = CarefluxTheme.typography.metadata,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = CarefluxTheme.colors.success
                                         )
                                     }
@@ -4664,7 +4664,7 @@ fun PatientTreatmentHistoryDialog(
                     Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = CarefluxTheme.colors.primary, modifier = Modifier.size(20.dp))
                 }
                 Column {
-                    Text("Treatment & Medication History PDF", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                    Text("Treatment & Medication History PDF", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
                     Text("Patient: ${customer.name}", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                 }
             }
@@ -4739,7 +4739,7 @@ fun PatientTreatmentHistoryDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Records Found:", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
-                            Text("${filteredMeds.size} Medications", style = CarefluxTheme.typography.body, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                            Text("${filteredMeds.size} Medications", style = CarefluxTheme.typography.body, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Row(
@@ -4748,7 +4748,7 @@ fun PatientTreatmentHistoryDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Total Cumulative Spend:", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
-                            Text(String.format("₦%,.2f", totalCost), style = CarefluxTheme.typography.body, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.success)
+                            Text(String.format("₦%,.2f", totalCost), style = CarefluxTheme.typography.body, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.success)
                         }
                     }
                 }
@@ -4756,7 +4756,7 @@ fun PatientTreatmentHistoryDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 if (filteredMeds.isNotEmpty()) {
-                    Text("Recent Items in Dataset:", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
+                    Text("Recent Items in Dataset:", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurfaceVariant)
                     Spacer(modifier = Modifier.height(4.dp))
                     filteredMeds.take(3).forEach { med ->
                         val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(if (med.dateAdded > 0) med.dateAdded else med.nextRefillDate))
@@ -4811,7 +4811,7 @@ fun PatientTreatmentHistoryDialog(
                 ) {
                     Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Generate & Open PDF Document", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
+                    Text("Generate & Open PDF Document", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium)
                 }
 
                 Row(
@@ -4870,7 +4870,7 @@ fun PatientTreatmentHistoryDialog(
                     modifier = Modifier.align(Alignment.End),
                     shape = CarefluxTheme.shapes.button
                 ) {
-                    Text("Close", color = CarefluxTheme.colors.onSurfaceVariant, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.SemiBold)
+                    Text("Close", color = CarefluxTheme.colors.onSurfaceVariant, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium)
                 }
             }
         },
@@ -4906,7 +4906,7 @@ fun InAppPdfPreviewDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Patient Report: $customerName", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                Text("Patient Report: $customerName", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
                 IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
                     Icon(Icons.Filled.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
                 }
