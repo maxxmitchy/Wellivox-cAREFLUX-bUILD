@@ -7421,37 +7421,47 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun retractRescueListing(listing: RescueListing) {
         viewModelScope.launch {
-            if (listing.firestoreId.isEmpty()) return@launch
+            val actorUid = getCurrentUserUid()
+            val branchId = getActiveBranchId()
+            if (listing.firestoreId.isBlank() || actorUid.isBlank() || branchId.isBlank()) return@launch
+
             try {
-                // Firestore is authoritative for marketplace publication state.
-                // Never delete the local listing first: if the remote mutation
-                // fails, doing so creates a false local retraction and can hide
-                // a listing that is still claimable by another pharmacy.
-                val remoteResult = repository.deleteRemoteDocument(
+                // Retraction is an auditable state transition, never a destructive delete.
+                // Fail closed on branch, actor, ownership, and lifecycle invariants so an
+                // offline/stale client cannot erase or retract another pharmacy's listing.
+                if (!isUserAuthorizedForBranch(branchId)) return@launch
+                if (listing.branchId.isBlank() || listing.branchId != branchId) return@launch
+                if (listing.ownerUid.isBlank() || listing.ownerUid != actorUid) return@launch
+                if (listing.ownerDeviceId != deviceId || !listing.status.equals("Available", ignoreCase = true)) return@launch
+
+                val now = System.currentTimeMillis()
+                val result = repository.upsertRemoteDocument(
                     "expiry_rescue_listings",
-                    listing.firestoreId
+                    listing.firestoreId,
+                    mapOf(
+                        "status" to "Retracted",
+                        "retractedAt" to now,
+                        "retractedByUid" to actorUid,
+                        "retractedByBranchId" to branchId,
+                        "updatedAt" to now
+                    )
                 )
-                remoteResult.fold(
+                result.fold(
                     onSuccess = {
-                        // Only remove the local projection after the authoritative
-                        // remote delete succeeds. A retry is safe if the worker/UI
-                        // is interrupted after the remote delete.
+                        // Local projection is removed only after the authoritative remote
+                        // state transition succeeds.
                         repository.deleteRescueListingByFirestoreId(listing.firestoreId)
                     },
                     onFailure = { error ->
                         android.util.Log.w(
                             "PharmacyViewModel",
-                            "Rescue listing retraction rejected; local listing retained",
+                            "Rescue retraction rejected; local listing retained",
                             error
                         )
                     }
                 )
             } catch (e: Exception) {
-                android.util.Log.w(
-                    "PharmacyViewModel",
-                    "Rescue listing retraction failed; local listing retained",
-                    e
-                )
+                android.util.Log.e("PharmacyViewModel", "Rescue retraction failed", e)
             }
         }
     }
