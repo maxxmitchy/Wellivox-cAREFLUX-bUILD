@@ -130,7 +130,7 @@ fun InventoryDetailSheet(
                 text = "Product Details & Stock Actions",
                 style = CarefluxTheme.typography.screenTitle,
                 fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurface
             )
         }
@@ -166,7 +166,7 @@ fun InventoryDetailSheet(
                                 text = item.name,
                                 style = CarefluxTheme.typography.screenTitle,
                                 fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface
                             )
 
@@ -193,7 +193,7 @@ fun InventoryDetailSheet(
                                 text = "${item.stockQuantity}",
                                 style = CarefluxTheme.typography.kpiNumber,
                                 fontSize = 28.sp,
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.Medium,
                                 color = if (status.isOutOfStock) Color(0xFFC81E1E) else CarefluxTheme.colors.primary
                             )
                             Text(
@@ -220,7 +220,7 @@ fun InventoryDetailSheet(
                                         else -> Color(0xFF03543F)
                                     },
                                     style = CarefluxTheme.typography.metadata,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
@@ -236,7 +236,7 @@ fun InventoryDetailSheet(
                 text = "Operational Actions",
                 style = CarefluxTheme.typography.sectionTitle,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurface
             )
 
@@ -348,7 +348,7 @@ fun InventoryDetailSheet(
                         text = "Stock Position & Review Status",
                         style = CarefluxTheme.typography.sectionTitle,
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
 
@@ -360,7 +360,7 @@ fun InventoryDetailSheet(
                         Text(
                             text = "${item.minRequiredStock} units",
                             style = CarefluxTheme.typography.body,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                     }
 
@@ -372,7 +372,7 @@ fun InventoryDetailSheet(
                         Text(
                             text = if (item.stockQuantity <= item.minRequiredStock) "Below threshold (${item.minRequiredStock} units)" else "Above threshold",
                             style = CarefluxTheme.typography.body,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = if (item.stockQuantity <= item.minRequiredStock) Color(0xFFB45309) else CarefluxTheme.colors.onSurface
                         )
                     }
@@ -386,7 +386,7 @@ fun InventoryDetailSheet(
                         Text(
                             text = reconStr,
                             style = CarefluxTheme.typography.body,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = if (status.needsReview) Color(0xFFB45309) else CarefluxTheme.colors.onSurface
                         )
                     }
@@ -424,7 +424,7 @@ fun InventoryDetailSheet(
                             text = "Batch Lots Breakdown",
                             style = CarefluxTheme.typography.sectionTitle,
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
                         Text(
@@ -444,7 +444,7 @@ fun InventoryDetailSheet(
                                 Text(
                                     text = "Primary Lot: ${item.batchNumber.ifBlank { "Unassigned" }}",
                                     style = CarefluxTheme.typography.body,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 if (item.expiryDate > 0) {
                                     Text(
@@ -475,12 +475,12 @@ fun InventoryDetailSheet(
                                         Text(
                                             text = "Batch ${batch.batchNumber}",
                                             style = CarefluxTheme.typography.body,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Medium
                                         )
                                         Text(
                                             text = "${batch.stockQuantity} units",
                                             style = CarefluxTheme.typography.body,
-                                            fontWeight = FontWeight.Black
+                                            fontWeight = FontWeight.Medium
                                         )
                                     }
 
@@ -532,7 +532,7 @@ fun InventoryDetailSheet(
                         text = "Commercial Information",
                         style = CarefluxTheme.typography.sectionTitle,
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
 
@@ -544,7 +544,7 @@ fun InventoryDetailSheet(
                         Text(
                             text = if (item.price > 0) "₦%,.2f".format(Locale.getDefault(), item.price) else "Not set",
                             style = CarefluxTheme.typography.body,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.primary
                         )
                     }
@@ -557,7 +557,7 @@ fun InventoryDetailSheet(
                         Text(
                             text = item.category.ifBlank { "General" },
                             style = CarefluxTheme.typography.body,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                     }
 
@@ -581,7 +581,7 @@ fun InventoryDetailSheet(
                             Text(
                                 text = "${item.totalSoldQuantity} units",
                                 style = CarefluxTheme.typography.body,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -610,7 +610,7 @@ fun InventoryDetailSheet(
                             text = "Historical Inventory Movements",
                             style = CarefluxTheme.typography.sectionTitle,
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
                         Icon(Icons.Default.History, contentDescription = null, tint = CarefluxTheme.colors.onSurfaceVariant)
@@ -641,7 +641,7 @@ fun InventoryDetailSheet(
                                         Text(
                                             text = entry.transactionType.replace("_", " "),
                                             style = CarefluxTheme.typography.body,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             fontSize = 13.sp
                                         )
                                         Text(
@@ -663,7 +663,7 @@ fun InventoryDetailSheet(
                                     Text(
                                         text = "${entry.quantity} units",
                                         style = CarefluxTheme.typography.body,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.onSurface
                                     )
                                 }
