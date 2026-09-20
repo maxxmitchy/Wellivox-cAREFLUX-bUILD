@@ -254,7 +254,7 @@ fun CarefluxAITab(
                     Text(
                         text = "Task Compliance Verification",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
