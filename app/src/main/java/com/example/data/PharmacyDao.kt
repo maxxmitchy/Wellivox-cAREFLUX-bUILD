@@ -802,7 +802,7 @@ interface PharmacyDao {
             }
         }
         val allAuthoritativeBatches = getBatchesForItemAndBranchDirect(updatedItem.id, updatedItem.branchId)
-        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE }
+        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE && it.expiryDate > now }
         val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
         if (calculatedTotalStock < 0) {
             throw IllegalArgumentException("Item stockQuantity cannot be negative: $calculatedTotalStock")
@@ -967,7 +967,7 @@ interface PharmacyDao {
             )
         }
         val allAuthoritativeBatches = getBatchesForItemAndBranchDirect(updatedItem.id, updatedItem.branchId)
-        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE }
+        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE && it.expiryDate > now }
         val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
         if (calculatedTotalStock < 0) {
             throw IllegalArgumentException("Item stockQuantity cannot be negative: $calculatedTotalStock")
@@ -1339,7 +1339,7 @@ interface PharmacyDao {
 
         // 7. Query database for authoritative post-mutation batch set
         val allAuthoritativeBatches = getBatchesForItemAndBranchDirect(targetItemId, branchId)
-        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE }
+        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE && it.expiryDate > now }
         val calculatedPostMutationStock = activeBatches.sumOf { it.stockQuantity }.coerceAtLeast(0)
 
         // 8. Persist InventoryItem.stockQuantity using database-derived value
@@ -3498,29 +3498,3 @@ interface PharmacyDao {
     suspend fun getPurchaseReceiptsByPoId(poId: Long): List<PurchaseReceiptRecord>
 
     @Query("SELECT * FROM purchase_receipts WHERE poId = :poId ORDER BY receivedAt DESC")
-    fun getPurchaseReceiptsByPoIdFlow(poId: Long): Flow<List<PurchaseReceiptRecord>>
-
-    @Query("SELECT * FROM purchase_receipts WHERE branchId = :branchId ORDER BY receivedAt DESC")
-    fun getPurchaseReceiptsByBranch(branchId: String): Flow<List<PurchaseReceiptRecord>>
-
-    @Query("DELETE FROM purchase_orders")
-    suspend fun clearPurchaseOrders()
-
-    @Query("DELETE FROM purchase_order_lines")
-    suspend fun clearPurchaseOrderLines()
-
-    @Query("DELETE FROM purchase_receipts")
-    suspend fun clearPurchaseReceiptRecords()
-
-    @Query("DELETE FROM suppliers")
-    suspend fun clearSuppliers()
-
-    // --- Procurement Transactions ---
-
-    @Transaction
-    suspend fun executePurchaseOrderCreationTransaction(
-        po: PurchaseOrder,
-        lines: List<PurchaseOrderLine>,
-        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
-    ): Long {
-        if (po.branchId.isBlank()) throw IllegalArgumentException("PurchaseOrder branchId cannot be blank")
