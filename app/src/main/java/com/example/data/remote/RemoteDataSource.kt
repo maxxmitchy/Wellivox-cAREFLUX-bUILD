@@ -9,6 +9,8 @@ interface RemoteDataSource {
     fun getCurrentUserEmail(): String?
 
     suspend fun getPharmacistBranchId(uid: String): String?
+    /** Active operating branch; falls back to primary branch for legacy implementations. */
+    suspend fun getPharmacistActiveBranchId(uid: String): String? = getPharmacistBranchId(uid)
     suspend fun getPharmacistRole(uid: String): String?
     suspend fun getPharmacistIsSystemAdmin(uid: String): Boolean
 
