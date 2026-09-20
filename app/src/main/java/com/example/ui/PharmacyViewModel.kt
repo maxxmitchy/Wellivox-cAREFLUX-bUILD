@@ -219,6 +219,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val communicationWorkspaceStep: StateFlow<com.example.data.communication.CommunicationLifecycleStep> = _communicationWorkspaceStep.asStateFlow()
 
     private val _activeCommunicationDraft = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.communication.CommunicationDraftItem?>(null)
+    private val _activeCommunicationContext = kotlinx.coroutines.flow.MutableStateFlow<CommunicationContext?>(null)
+    val activeCommunicationContext: StateFlow<CommunicationContext?> = _activeCommunicationContext.asStateFlow()
+
+    data class CommunicationContext(
+        val opportunityId: String,
+        val opportunityTitle: String,
+        val opportunityType: String,
+        val triggerReason: String,
+        val recommendedAction: String
+    )
+
     val activeCommunicationDraft: StateFlow<com.example.data.communication.CommunicationDraftItem?> = _activeCommunicationDraft.asStateFlow()
 
     private val _communicationFilterStatus = kotlinx.coroutines.flow.MutableStateFlow("ALL")
@@ -6142,6 +6153,32 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         } catch (e: Exception) {
             e.printStackTrace()
         }
+    }
+
+    fun startCommunicationForOpportunity(
+        customer: com.example.data.Customer,
+        opportunityId: String,
+        opportunityTitle: String,
+        opportunityType: String,
+        triggerReason: String,
+        recommendedAction: String,
+        template: com.example.data.communication.ClinicalTemplatePreset? = null,
+        onIdentityError: ((String) -> Unit)? = null
+    ): Boolean {
+        _activeCommunicationContext.value = CommunicationContext(
+            opportunityId = opportunityId,
+            opportunityTitle = opportunityTitle,
+            opportunityType = opportunityType,
+            triggerReason = triggerReason,
+            recommendedAction = recommendedAction
+        )
+        val started = startNewCommunication(
+            customer = customer,
+            template = template,
+            onIdentityError = onIdentityError
+        )
+        if (!started) _activeCommunicationContext.value = null
+        return started
     }
 
     fun startNewCommunication(
