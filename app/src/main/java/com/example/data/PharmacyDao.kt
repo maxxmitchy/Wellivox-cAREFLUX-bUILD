@@ -167,7 +167,25 @@ interface PharmacyDao {
         require(outbox.branchId.isNotBlank() && outbox.originatingUserUid.isNotBlank()) { "Engagement outbox lineage missing" }
         val existing = getEngagementByGlobalId(record.globalId)
         if (existing == null) insertEngagementRecord(record) else updateEngagementRecord(record.copy(id = existing.id))
-        insertOutboxRecord(outbox.copy(entityId = record.globalId))
+        val existingOutbox = getOutboxRecordByClientTxId(record.clientTransactionId)
+        if (existingOutbox == null) {
+            insertOutboxRecord(outbox.copy(entityId = record.globalId))
+        } else {
+            updateOutboxRecord(
+                existingOutbox.copy(
+                    entityType = outbox.entityType,
+                    entityId = record.globalId,
+                    operationType = outbox.operationType,
+                    payloadJson = outbox.payloadJson,
+                    branchId = outbox.branchId,
+                    status = "PENDING",
+                    retryCount = 0,
+                    lastAttemptAt = 0L,
+                    errorMessage = null,
+                    processingToken = ""
+                )
+            )
+        }
     }
 
     // --- Customers Opers ---
