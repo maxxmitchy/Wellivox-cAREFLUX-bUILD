@@ -130,13 +130,13 @@ fun CommunicationWorkspaceScreen(
                         text = "COMMUNICATION",
                         style = CarefluxTheme.typography.taskStatus,
                         color = CarefluxTheme.colors.primary,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Communication Workspace",
                         style = CarefluxTheme.typography.screenTitle,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
                     val displayBranch = currentBranchName?.takeIf { it.isNotBlank() && !it.startsWith("BRANCH_") } ?: "Careflux Pharmacy"
@@ -172,12 +172,12 @@ fun CommunicationWorkspaceScreen(
                             text = "ENGAGEMENT CONTEXT",
                             style = CarefluxTheme.typography.taskStatus,
                             color = CarefluxTheme.colors.primary,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = context.opportunityTitle,
                             style = CarefluxTheme.typography.bodySecondary,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
                         Text(
@@ -367,12 +367,12 @@ fun SteppedWorkflowView(
                     text = "WORKFLOW",
                     style = CarefluxTheme.typography.taskStatus,
                     color = CarefluxTheme.colors.onSurfaceVariant,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "${currentStep.stepNumber} of 6 • ${currentStep.title}",
                     style = CarefluxTheme.typography.bodySecondary,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
                 )
             }
@@ -511,7 +511,7 @@ fun LifecycleStepIndicator(
                     Text(
                         text = "${step.stepNumber}. ${step.title}",
                         style = CarefluxTheme.typography.metadata,
-                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                        fontWeight = if (isCurrent) FontWeight.Medium else FontWeight.Normal,
                         color = if (!isAllowed && !isCurrent) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.onSurface
                     )
                 },
@@ -741,7 +741,7 @@ fun PatientIdentifyCard(
                     Text(
                         text = customer.name,
                         style = CarefluxTheme.typography.sectionTitle,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = customer.phoneNumber.ifBlank { "No phone recorded" },
@@ -796,7 +796,7 @@ fun PatientIdentifyCard(
                         Text(
                             text = "${associatedAlert.alertType}: ${associatedAlert.medicationName}",
                             style = CarefluxTheme.typography.bodySecondary,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
                     }
@@ -854,7 +854,7 @@ fun ReviewClinicalContextView(
         Text(
             text = "Step 2 of 6: Clinical & Safety Review",
             style = CarefluxTheme.typography.sectionTitle,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Medium
         )
         Text(
             text = "Verify patient context, medication history, and communication frequency safeguard rules.",
@@ -877,7 +877,7 @@ fun ReviewClinicalContextView(
                     Text(
                         text = "TARGET RECIPIENT",
                         style = CarefluxTheme.typography.metadata,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.primary
                     )
                     CarefluxGhostButton(text = "Change patient", onClick = onChangeRecipient)
@@ -885,7 +885,7 @@ fun ReviewClinicalContextView(
                 Text(
                     text = draft.customerName.ifBlank { "Unregistered Recipient" },
                     style = CarefluxTheme.typography.sectionTitle,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = draft.phoneNumber,
@@ -924,7 +924,7 @@ fun ReviewClinicalContextView(
                     Text(
                         text = "Anti-Fatigue & Delivery Policy Guardrails",
                         style = CarefluxTheme.typography.sectionTitle,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = if (isQuietHours) CarefluxTheme.colors.onSurface else CarefluxTheme.colors.primary
                     )
                 }
@@ -970,7 +970,7 @@ fun ReviewClinicalContextView(
         Text(
             text = "Active Prescribed Regimens (${customerMeds.size})",
             style = CarefluxTheme.typography.sectionTitle,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Medium
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -1004,7 +1004,7 @@ fun ReviewClinicalContextView(
                                 Text(
                                     text = med.medicationName,
                                     style = CarefluxTheme.typography.bodySecondary,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = "${med.customDosage} • ${med.cycleDays} days supply",
@@ -1015,7 +1015,7 @@ fun ReviewClinicalContextView(
                             Text(
                                 text = "Cycle: ${med.cycleDays}d",
                                 style = CarefluxTheme.typography.metadata,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -1117,7 +1117,7 @@ fun ComposeMessageView(
             Text(
                 text = "Channel:",
                 style = CarefluxTheme.typography.metadata,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
             FilterChip(
                 selected = selectedChannel == "SMS",
@@ -1157,7 +1157,7 @@ fun ComposeMessageView(
         engagementContext?.let { context ->
             CarefluxCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("RECOMMENDED ENGAGEMENT", style = CarefluxTheme.typography.taskStatus, color = CarefluxTheme.colors.primary, fontWeight = FontWeight.Bold)
+                    Text("RECOMMENDED ENGAGEMENT", style = CarefluxTheme.typography.taskStatus, color = CarefluxTheme.colors.primary, fontWeight = FontWeight.Medium)
                     Text(context.recommendedAction, style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurface)
                 }
             }
@@ -1167,7 +1167,7 @@ fun ComposeMessageView(
         Text(
             text = if (engagementContext != null) "Recommended templates" else "Clinical template presets",
             style = CarefluxTheme.typography.bodySecondary,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             color = CarefluxTheme.colors.onSurface
         )
         Spacer(modifier = Modifier.height(4.dp))
@@ -1219,7 +1219,7 @@ fun ComposeMessageView(
             Text(
                 text = "Estimated Provider Cost: $costEstimate",
                 style = CarefluxTheme.typography.metadata,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.primary
             )
         }
@@ -1306,7 +1306,7 @@ fun ApproveMessageView(
         Text(
             text = "Step 4 of 6: Clinical Verification & Approval",
             style = CarefluxTheme.typography.sectionTitle,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Medium
         )
         Text(
             text = "Pharmacist clinical sign-off is required before any message can be queued or dispatched.",
@@ -1329,7 +1329,7 @@ fun ApproveMessageView(
                     Text(
                         text = "OUTBOUND PREVIEW (${draft.channel})",
                         style = CarefluxTheme.typography.metadata,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.primary
                     )
                     AssistChip(
@@ -1342,7 +1342,7 @@ fun ApproveMessageView(
                 Text(
                     text = "To: ${draft.customerName} (${draft.phoneNumber})",
                     style = CarefluxTheme.typography.bodySecondary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1372,7 +1372,7 @@ fun ApproveMessageView(
                 Text(
                     text = "Pharmacist Clinical Sign-Off",
                     style = CarefluxTheme.typography.sectionTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.primary
                 )
                 Text(
@@ -1472,7 +1472,7 @@ fun SendDispatchView(
         Text(
             text = "Step 5 of 6: Explicit External Dispatch",
             style = CarefluxTheme.typography.sectionTitle,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Medium
         )
         Text(
             text = "Final gate before network transmission. External actions are NEVER triggered automatically.",
@@ -1505,7 +1505,7 @@ fun SendDispatchView(
                         Text(
                             text = "Clinical Approval Required",
                             style = CarefluxTheme.typography.sectionTitle,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.error
                         )
                         Text(
@@ -1538,7 +1538,7 @@ fun SendDispatchView(
                         Text(
                             text = "Status: APPROVED by ${draft.approvedByName ?: "Staff Pharmacist"}",
                             style = CarefluxTheme.typography.sectionTitle,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.primary
                         )
                         draft.approvalId?.takeIf { it.isNotBlank() }?.let {
@@ -1580,7 +1580,7 @@ fun SendDispatchView(
                     Text(
                         text = if (isOnline) "Network Status: Online (Live Carrier Dispatch)" else "Network Status: Offline (Durable Outbox Mode)",
                         style = CarefluxTheme.typography.sectionTitle,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = if (isOnline) CarefluxTheme.colors.primary else CarefluxTheme.colors.secondary
                     )
                 }
@@ -1609,7 +1609,7 @@ fun SendDispatchView(
                 Text(
                     text = "DISPATCH MANIFEST",
                     style = CarefluxTheme.typography.metadata,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.primary
                 )
                 Spacer(modifier = Modifier.height(4.dp))
@@ -1685,7 +1685,7 @@ fun VerifyDeliveryView(
         Text(
             text = "Step 6 of 6: Delivery Verification",
             style = CarefluxTheme.typography.sectionTitle,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Medium
         )
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -1702,7 +1702,7 @@ fun VerifyDeliveryView(
                 Text(
                     text = if (draft.status == CommunicationStatus.DELIVERED) "Delivered to Handset" else "Confirmed Sent via Gateway",
                     style = CarefluxTheme.typography.sectionTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.primary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -1724,7 +1724,7 @@ fun VerifyDeliveryView(
                 Text(
                     text = "Offline / Sync Pending",
                     style = CarefluxTheme.typography.sectionTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -1747,7 +1747,7 @@ fun VerifyDeliveryView(
                 Text(
                     text = "Dispatch Failed",
                     style = CarefluxTheme.typography.sectionTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.error
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -2161,7 +2161,7 @@ fun AuditLogItemCard(
                     Text(
                         text = log.recipientPhone,
                         style = CarefluxTheme.typography.bodySecondary,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         fontFamily = FontFamily.Monospace
                     )
                 }
@@ -2227,7 +2227,7 @@ fun StatusSemanticBadge(status: CommunicationStatus) {
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Box(Modifier.size(7.dp).background(color, CircleShape))
-            Text(label, color = color, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
+            Text(label, color = color, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -2252,7 +2252,7 @@ fun StatusStringBadge(status: String) {
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Box(Modifier.size(7.dp).background(color, CircleShape))
-            Text(status.uppercase(), color = color, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
+            Text(status.uppercase(), color = color, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -2271,7 +2271,7 @@ fun AuditDetailDialog(
         title = {
             Text(
                 text = "Communication Audit Record #${log.id}",
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -2284,7 +2284,7 @@ fun AuditDetailDialog(
                 Text(text = "Provider SID: ${log.twilioSid ?: "None"}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                 Text(text = "Recipient: ${log.recipientPhone}")
                 Text(text = "Channel: ${log.channel}")
-                Text(text = "Delivery Status: ${log.deliveryStatus}", fontWeight = FontWeight.Bold)
+                Text(text = "Delivery Status: ${log.deliveryStatus}", fontWeight = FontWeight.Medium)
                 Text(text = "Originating User: ${log.originatingUserUid}")
                 Text(text = "Branch: ${log.branchId}")
                 Text(text = "Cost Estimate: ${log.costEstimate}")
@@ -2292,7 +2292,7 @@ fun AuditDetailDialog(
                     Text(text = "Error: $it", color = CarefluxTheme.colors.error)
                 }
                 Spacer(modifier = Modifier.height(6.dp))
-                Text(text = "Message Content:", fontWeight = FontWeight.SemiBold)
+                Text(text = "Message Content:", fontWeight = FontWeight.Medium)
                 Surface(
                     color = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f),
                     shape = RoundedCornerShape(6.dp),
@@ -2328,7 +2328,7 @@ fun DraftDetailDialog(
         title = {
             Text(
                 text = "Draft & Authorization Details",
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -2341,7 +2341,7 @@ fun DraftDetailDialog(
                 Text(text = "Global ID: ${draft.globalId}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                 Text(text = "Recipient: ${draft.customerName} (${draft.phoneNumber})")
                 Text(text = "Channel: ${draft.channel}")
-                Text(text = "Status: ${draft.status.displayName}", fontWeight = FontWeight.Bold)
+                Text(text = "Status: ${draft.status.displayName}", fontWeight = FontWeight.Medium)
                 Text(text = "Approved By: ${draft.approvedByName ?: "Not Yet Approved"}")
                 draft.approvalNotes?.let {
                     Text(text = "Approval Notes: $it")
