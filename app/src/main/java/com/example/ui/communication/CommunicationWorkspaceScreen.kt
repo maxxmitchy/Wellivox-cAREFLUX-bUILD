@@ -1808,26 +1808,20 @@ fun VerifyDeliveryView(
             CarefluxButton(
                 text = "View in Audit",
                 onClick = onViewAudit,
+                icon = Icons.Default.ListAlt,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("view_in_audit_btn")
-            ) {
-                Icon(Icons.Default.ListAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("View in Audit")
-            }
+            )
 
             CarefluxButton(
                 text = "New message",
                 onClick = onNewMessage,
+                icon = Icons.Default.Add,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("new_communication_btn")
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("New Message")
-            }
+            )
         }
     }
 }
@@ -2035,7 +2029,6 @@ fun QueueItemCard(
                         CommunicationStatus.OFFLINE_PENDING, CommunicationStatus.QUEUED -> CarefluxButton(text = "View status", onClick = { onOpen(CommunicationLifecycleStep.VERIFY) })
                         else -> CarefluxButton(text = "View", onClick = { onOpen(CommunicationLifecycleStep.VERIFY) })
                     }
-                }
                 }
             }
         }
