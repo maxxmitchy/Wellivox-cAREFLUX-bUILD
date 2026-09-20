@@ -105,6 +105,7 @@ fun CustomerEngagementTab(
     var categoryFilter by remember { mutableStateOf<OpportunityCategory?>(null) } // null = All
     var searchQuery by remember { mutableStateOf("") }
     var selectedOpportunity by remember { mutableStateOf<PharmacyOpportunity?>(null) }
+    var selectedCustomer by remember { mutableStateOf<Customer?>(null) }
 
     // Staging Feedback State
     var showStagingSuccessDialog by remember { mutableStateOf(false) }
@@ -345,7 +346,8 @@ fun CustomerEngagementTab(
                     OpportunityItemCard(
                         opportunity = opp,
                         formatPrice = formatPrice,
-                        onStageClick = { selectedOpportunity = opp }
+                        onStageClick = { selectedOpportunity = opp },
+                        onCustomerClick = { customer -> selectedCustomer = customer }
                     )
                 }
             }
@@ -582,6 +584,47 @@ fun CustomerEngagementTab(
     }
 
     // =============================================================
+    // CUSTOMER PROFILE DIALOG
+    if (selectedCustomer != null) {
+        val customer = selectedCustomer!!
+        val branchId = viewModel.getActiveBranchId()
+        val customerMedications = customerMeds.filter {
+            it.customerId == customer.id && (it.branchId.isBlank() || branchId.isBlank() || it.branchId == branchId)
+        }
+        val timeline = customerMedications.map {
+            CustomerTimelineEvent(
+                timestamp = it.dateAdded,
+                title = "Medication profile added",
+                detail = "Medication profile entry",
+                icon = Icons.Filled.Medication
+            )
+        } + listOf(
+            CustomerTimelineEvent(
+                timestamp = customer.lastInteractionAt,
+                title = "Customer interaction",
+                detail = "Latest recorded customer interaction in Careflux",
+                icon = Icons.Filled.Person
+            )
+        )
+        Dialog(onDismissRequest = { selectedCustomer = null }) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = CarefluxTheme.colors.background,
+                tonalElevation = 2.dp
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    CarefluxCustomerProfile(
+                        customer = customer,
+                        medications = customerMedications,
+                        timeline = timeline,
+                        onClose = { selectedCustomer = null }
+                    )
+                }
+            }
+        }
+    }
+
     // STAGING COCKPIT DIALOG (Stage for Review)
     // =============================================================
     if (selectedOpportunity != null) {
@@ -1036,7 +1079,8 @@ fun CustomerEngagementTab(
 fun OpportunityItemCard(
     opportunity: PharmacyOpportunity,
     formatPrice: (Double) -> String,
-    onStageClick: () -> Unit
+    onStageClick: () -> Unit,
+    onCustomerClick: (Customer) -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(10.dp),
