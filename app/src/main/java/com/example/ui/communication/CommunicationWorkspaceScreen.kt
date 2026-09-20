@@ -72,6 +72,8 @@ fun CommunicationWorkspaceScreen(
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val lastSyncedTime by viewModel.lastSyncedTime.collectAsStateWithLifecycle()
     val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
+    val engagementContext by viewModel.activeCommunicationContext.collectAsStateWithLifecycle()
+
 
     val pendingCommOutboxCount = remember(outboxRecords) {
         outboxRecords.count { record ->
@@ -158,6 +160,39 @@ fun CommunicationWorkspaceScreen(
                     modifier = Modifier.testTag("comm_workspace_new_message_btn"),
                     testTag = "comm_workspace_new_message_button"
                 )
+            }
+
+            engagementContext?.let { context ->
+                Surface(
+                    color = CarefluxTheme.colors.surface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "ENGAGEMENT CONTEXT",
+                            style = CarefluxTheme.typography.taskStatus,
+                            color = CarefluxTheme.colors.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = context.opportunityTitle,
+                            style = CarefluxTheme.typography.bodySecondary,
+                            fontWeight = FontWeight.Bold,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        Text(
+                            text = context.triggerReason,
+                            style = CarefluxTheme.typography.metadata,
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
 
             // Contextual Truthful Sync / Connectivity Banner
