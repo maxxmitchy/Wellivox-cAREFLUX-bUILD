@@ -284,7 +284,7 @@ fun OperationsWorkspace(
             // Sub-Tab Navigation Bar
             ScrollableTabRow(
                 selectedTabIndex = activeSubTab.ordinal,
-                edgePadding = 0.dp,
+                edgePadding = 12.dp,
                 containerColor = CarefluxTheme.colors.surface,
                 contentColor = CarefluxTheme.colors.primary,
                 indicator = { tabPositions ->
@@ -332,7 +332,8 @@ fun OperationsWorkspace(
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     color = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip
                                 )
                                 if (badgeCount > 0) {
                                     val badgeBg = if (tab == OperationsSubTab.EXCEPTIONS) CarefluxTheme.colors.error else CarefluxTheme.colors.primary
@@ -407,7 +408,9 @@ fun OperationsWorkspace(
         )
         ConnectivityBanner(
             state = connectivityState,
-            onRetryClick = { viewModel.triggerImmediateSync() }
+            onRetryClick = { viewModel.triggerImmediateSync() },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            testTag = "operations_connectivity_banner"
         )
 
         // Workspace Sub-surface Content
