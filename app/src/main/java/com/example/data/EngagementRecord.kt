@@ -30,6 +30,7 @@ data class EngagementRecord(
     val status: String = "IDENTIFIED",
     val outcome: String = "NONE",
     val communicationDraftId: Int? = null,
+    val communicationDraftKey: String? = null,
     val outboundSmsLogId: Int? = null,
     val scheduledFor: Long? = null,
     val notes: String = "",
