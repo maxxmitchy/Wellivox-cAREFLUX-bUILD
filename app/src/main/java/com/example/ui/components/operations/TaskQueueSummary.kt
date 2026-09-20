@@ -128,7 +128,7 @@ fun TaskCounterChip(
         Text(
             text = label,
             style = CarefluxTheme.typography.bodySecondary,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
             color = textColor
         )
         Spacer(modifier = Modifier.width(6.dp))
@@ -144,7 +144,7 @@ fun TaskCounterChip(
             Text(
                 text = count.toString(),
                 style = CarefluxTheme.typography.taskStatus,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 color = if (isSelected) CarefluxTheme.colors.onPrimary else if (badgeColor != null) Color.White else CarefluxTheme.colors.onSurfaceVariant
             )
         }
