@@ -124,7 +124,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                 Text(
                     text = if (activeSubTab == "promo") "Promo Studio" else "AI Content Engine",
                     style = CarefluxTheme.typography.screenTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.primary
                 )
                 Text(
@@ -142,7 +142,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                     ) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("History", fontWeight = FontWeight.Bold)
+                        Text("History", fontWeight = FontWeight.Medium)
                     }
                 } else {
                     Button(
@@ -155,7 +155,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                     ) {
                         Icon(Icons.Filled.AutoAwesome, contentDescription = "Generate", modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("New Content", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text("New Content", fontWeight = FontWeight.Medium, fontSize = 12.sp)
                     }
                 }
             } else {
@@ -166,7 +166,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Reset Design", fontWeight = FontWeight.Bold)
+                        Text("Reset Design", fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -206,7 +206,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
             text = "CONTENT MODE",
             style = CarefluxTheme.typography.taskStatus,
             color = CarefluxTheme.colors.onSurfaceVariant,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier
                 .padding(horizontal = 2.dp)
                 .semantics { heading() }
@@ -251,7 +251,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                                 Text(
                                     text = "No content generated yet.",
                                     style = CarefluxTheme.typography.cardTitle,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.onSurface
                                 )
                                 Text(
@@ -267,7 +267,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                                     colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = CarefluxTheme.colors.onPrimary),
                                     shape = CarefluxTheme.shapes.button
                                 ) {
-                                    Text("Generate Fresh Content", fontWeight = FontWeight.Bold)
+                                    Text("Generate Fresh Content", fontWeight = FontWeight.Medium)
                                 }
                             }
                         }
@@ -294,7 +294,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                             Text(
                                 text = "Library & Generated History",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Surface(
@@ -304,7 +304,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                                 Text(
                                     text = "${filteredHistory.size} Carousels",
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.primary,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
@@ -384,7 +384,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                                                     Text(
                                                         text = carousel.topicTitle,
                                                         style = CarefluxTheme.typography.cardTitle,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.Medium,
                                                         color = CarefluxTheme.colors.onSurface,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
@@ -412,7 +412,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                                                             Text(
                                                                 text = carousel.visualTheme.ifBlank { "Educational" },
                                                                 fontSize = 9.sp,
-                                                                fontWeight = FontWeight.SemiBold,
+                                                                fontWeight = FontWeight.Medium,
                                                                 color = CarefluxTheme.colors.primary,
                                                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                                             )
@@ -444,7 +444,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                     Text(
                         text = "Visual Palette & Style",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -466,7 +466,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                                             .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
                                     )
                                 },
-                                label = { Text(theme.name, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) }
+                                label = { Text(theme.name, fontWeight = if (isSel) FontWeight.Medium else FontWeight.Normal) }
                             )
                         }
                     }
@@ -475,7 +475,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                     Text(
                         text = "Content Strategy Focus",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
@@ -502,7 +502,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                             }
                             Spacer(modifier = Modifier.width(16.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("High Stock Priority", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                Text("High Stock Priority", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleSmall)
                                 Text("Generate patient education around top in-stock products", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -526,7 +526,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                             }
                             Spacer(modifier = Modifier.width(16.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Surprise & Discover", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                Text("Surprise & Discover", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleSmall)
                                 Text("Intelligently select 15 complementary products", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -550,7 +550,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                             }
                             Spacer(modifier = Modifier.width(16.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Curated Product Selection", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                Text("Curated Product Selection", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleSmall)
                                 Text("Handpick up to 15 medications from inventory", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -574,7 +574,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                             }
                             Spacer(modifier = Modifier.width(16.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Custom Studio Creator", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                Text("Custom Studio Creator", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleSmall)
                                 Text("Author clinical carousels slide-by-slide offline", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -585,7 +585,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
             
             is ContentEngineState.SelectSpecificProducts -> {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    Text("Select Visual Theme:", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Select Visual Theme:", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
                         AllThemes.forEach { theme ->
                             FilterChip(
@@ -598,7 +598,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                     }
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    Text("Select up to 15 items (${state.selectedIds.size}/15)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Select up to 15 items (${state.selectedIds.size}/15)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
                     Spacer(modifier = Modifier.height(16.dp))
                     
                     LazyColumn(modifier = Modifier.weight(1f)) {
@@ -617,7 +617,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Column {
-                                    Text(item.name, fontWeight = FontWeight.Bold)
+                                    Text(item.name, fontWeight = FontWeight.Medium)
                                     Text("${item.stockQuantity} in stock • ${item.category}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                                 }
                             }
@@ -661,7 +661,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                             Text(
                                 text = "Synthesizing Content...",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(6.dp))
@@ -698,7 +698,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                             Text(
                                 text = "AI Generation Limit Reached",
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(8.dp))
@@ -736,7 +736,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                             Text(
                                 text = "An Error Occurred",
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(8.dp))
@@ -782,7 +782,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Format:", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Format:", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                         Spacer(modifier = Modifier.width(8.dp))
                         FilterChip(
                             selected = !isStoryFormat,
@@ -799,7 +799,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    Text("Design Style:", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("Design Style:", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()).fillMaxWidth().padding(vertical = 4.dp),
@@ -838,7 +838,7 @@ fun AIContentEngineTab(viewModel: AIContentEngineViewModel) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Icon(Icons.Filled.Add, contentDescription = "Add Slide", modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
                                         Spacer(modifier = Modifier.height(8.dp))
-                                        Text("Add Slide", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        Text("Add Slide", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             }
@@ -911,7 +911,7 @@ fun SlideEditDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Edit Slide #${slide.slideNumber} Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Edit Slide #${slide.slideNumber} Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             }
         },
         text = {
@@ -938,7 +938,7 @@ fun SlideEditDialog(
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Slide Image (Optional)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text("Slide Image (Optional)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                     if (!imageUri.isNullOrBlank()) {
                         Box(
                             modifier = Modifier
@@ -987,7 +987,7 @@ fun SlideEditDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Bullet Key Points", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Bullet Key Points", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         IconButton(
                             onClick = { keyPoints.add("New key point text") },
                             modifier = Modifier.size(32.dp)
@@ -1031,7 +1031,7 @@ fun SlideEditDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Recommended Products", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Recommended Products", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         IconButton(
                             onClick = { recommendedProducts.add("Recommended Product Name") },
                             modifier = Modifier.size(32.dp)
@@ -1190,7 +1190,7 @@ fun SlidePreview(
             ) {
                 Icon(Icons.Filled.Edit, contentDescription = "Edit Elements", modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Edit Details", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Edit Details", fontSize = 11.sp, fontWeight = FontWeight.Medium)
             }
             
             Button(
@@ -1228,7 +1228,7 @@ fun SlidePreview(
             ) {
                 Icon(Icons.Filled.Share, contentDescription = "View", modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("View Image", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("View Image", fontSize = 11.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -1384,7 +1384,7 @@ fun SlideContent(
                     Text(
                         text = "CAREFLUX",
                         color = theme.textColor,
-                        fontWeight = FontWeight.Black,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 11.sp,
                         letterSpacing = 1.5.sp
                     )
@@ -1404,7 +1404,7 @@ fun SlideContent(
                         text = "${slide.slideNumber}/$totalSlides",
                         color = if (theme.isLight) Color.White else Color.Black,
                         fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -1460,7 +1460,7 @@ fun SlideContent(
                     textStyle = androidx.compose.ui.text.TextStyle(
                         color = theme.textColor, 
                         fontSize = if (layoutTheme == SlideLayoutTheme.PHARMA_EDITORIAL) 23.sp else 20.sp, 
-                        fontWeight = FontWeight.Black, 
+                        fontWeight = FontWeight.Medium, 
                         lineHeight = 28.sp
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -1557,7 +1557,7 @@ fun SlideContent(
                                                 text = "0${i + 1}",
                                                 color = theme.textColor,
                                                 fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Medium
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(10.dp))
@@ -1595,7 +1595,7 @@ fun SlideContent(
                                             text = point,
                                             color = theme.textColor,
                                             fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Medium
                                         )
                                     }
                                 }
@@ -1630,7 +1630,7 @@ fun SlideContent(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Available on CareFlux:",
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = theme.accentColor,
                                 fontSize = 11.sp
                             )
@@ -1662,7 +1662,7 @@ fun SlideContent(
                         text = "Swipe to learn more ->",
                         color = theme.textColor.copy(alpha = 0.5f),
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             } else {
@@ -1675,13 +1675,13 @@ fun SlideContent(
                         text = "✔ Expert Recommended",
                         color = theme.accentColor,
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "✔ Trusted Safety",
                         color = theme.accentColor,
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -1725,7 +1725,7 @@ fun PromoStudioContent(
                     Text(
                         text = "Rendering High-Res 1080x1080 Promotional Grid...",
                         style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(4.dp))
@@ -1791,7 +1791,7 @@ fun PromoSelectionScreen(
                     Text(
                         text = "Promo Grid Selection",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     IconButton(
                         onClick = { showHelpInfo = !showHelpInfo },
@@ -1814,7 +1814,7 @@ fun PromoSelectionScreen(
                     Text(
                         text = "${state.selectedItems.size} / 4 Selected",
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = if (state.selectedItems.size == 4) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
@@ -1988,12 +1988,12 @@ fun PromoSelectionScreen(
                                         contentScale = androidx.compose.ui.layout.ContentScale.Crop
                                     )
                                 } else {
-                                    Text(item.name.firstOrNull()?.toString()?.uppercase() ?: "P", fontWeight = FontWeight.Bold)
+                                    Text(item.name.firstOrNull()?.toString()?.uppercase() ?: "P", fontWeight = FontWeight.Medium)
                                 }
                             }
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(item.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                Text(item.name, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
                                 Text("${item.brand.ifEmpty { "Generic" }} • ₦${String.format("%,.2f", item.price)}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                             }
                         }
@@ -2033,7 +2033,7 @@ fun PromoConfigurationScreen(
                 Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
             }
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Configure Grid Offers", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Configure Grid Offers", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
         }
 
         Text(
@@ -2046,7 +2046,7 @@ fun PromoConfigurationScreen(
         Text(
             text = "Select Professional Graphic Design Template:",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(bottom = 8.dp)
         )
 
@@ -2082,7 +2082,7 @@ fun PromoConfigurationScreen(
                         ) {
                             Text(
                                 text = tStyle.displayName,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 modifier = Modifier.weight(1f)
@@ -2107,7 +2107,7 @@ fun PromoConfigurationScreen(
         Text(
             text = "Pharmacy & Branding Header (Editable):",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(bottom = 8.dp)
         )
 
@@ -2175,14 +2175,14 @@ fun PromoConfigurationScreen(
                                     contentScale = androidx.compose.ui.layout.ContentScale.Crop
                                 )
                             } else {
-                                Text(item.name.firstOrNull()?.toString()?.uppercase() ?: "P", fontWeight = FontWeight.Bold)
+                                Text(item.name.firstOrNull()?.toString()?.uppercase() ?: "P", fontWeight = FontWeight.Medium)
                             }
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = "Product #${index + 1}: ${item.name}",
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -2257,7 +2257,7 @@ fun PromoConfigurationScreen(
             Text(
                 text = "Medical Outreach Event Details (Editable):",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
 
@@ -2328,7 +2328,7 @@ fun PromoConfigurationScreen(
         Text(
             text = "Footer Tagline & Sign-off:",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(bottom = 8.dp)
         )
 
@@ -2347,7 +2347,7 @@ fun PromoConfigurationScreen(
         Text(
             text = "Choose Design Color Theme:",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(bottom = 8.dp)
         )
 
@@ -2401,7 +2401,7 @@ fun PromoConfigurationScreen(
                         Text(
                             text = theme.displayName,
                             color = theme.headerTextColor,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -2479,7 +2479,7 @@ fun PromoConfigurationScreen(
         ) {
             Icon(Icons.Filled.AutoAwesome, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Generate High-Res Grid Graphic", fontWeight = FontWeight.Bold)
+            Text("Generate High-Res Grid Graphic", fontWeight = FontWeight.Medium)
         }
         
         Spacer(modifier = Modifier.height(16.dp))
@@ -2543,7 +2543,7 @@ fun CarefluxLiveStudioEditor(
                     Text(
                         "Pixel-Perfect Live Editor",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
@@ -2630,7 +2630,7 @@ fun CarefluxLiveStudioEditor(
             ) {
                 Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Export PNG", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Export PNG", fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
 
@@ -2683,7 +2683,7 @@ fun CarefluxLiveStudioEditor(
                 FilterChip(
                     selected = isSelected,
                     onClick = { viewModel.updateActiveEditSection(secKey) },
-                    label = { Text(secLabel, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
+                    label = { Text(secLabel, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = CarefluxTheme.colors.primary,
                         selectedLabelColor = CarefluxTheme.colors.onPrimary
@@ -2711,7 +2711,7 @@ fun CarefluxLiveStudioEditor(
                         Text(
                             text = "Editing Product #${pIdx + 1}: ${prod.name.replace("\n", " ")}",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -2722,7 +2722,7 @@ fun CarefluxLiveStudioEditor(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Product Image:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("Product Image:", fontWeight = FontWeight.Medium, fontSize = 13.sp)
                             Button(
                                 onClick = { productImagePickerLauncher.launch("image/*") },
                                 shape = RoundedCornerShape(8.dp),
@@ -2772,7 +2772,7 @@ fun CarefluxLiveStudioEditor(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         // Card Background Tint Selector
-                        Text("Card Container Tint Color:", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text("Card Container Tint Color:", fontWeight = FontWeight.Medium, fontSize = 12.sp)
                         Spacer(modifier = Modifier.height(6.dp))
                         val bgTints = listOf(
                             "#E8ECE0" to "Olive",
@@ -2808,7 +2808,7 @@ fun CarefluxLiveStudioEditor(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         // Badge Icon Selector
-                        Text("Badge Emblem Icon:", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text("Badge Emblem Icon:", fontWeight = FontWeight.Medium, fontSize = 12.sp)
                         Spacer(modifier = Modifier.height(6.dp))
                         val badgeIcons = listOf(
                             "droplet" to "Droplet 💧",
@@ -2835,7 +2835,7 @@ fun CarefluxLiveStudioEditor(
                         Text(
                             text = "Editing Business Header & Signature",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -2887,7 +2887,7 @@ fun CarefluxLiveStudioEditor(
                         Text(
                             text = "Editing Bottom Feature Trust Bar (4 Items)",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -2975,13 +2975,13 @@ fun CarefluxLiveStudioEditor(
                         Text(
                             text = "Editing Canvas Background & Leaf Accents",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(12.dp))
 
                         // Background Color Options
-                        Text("Canvas Background Tone:", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text("Canvas Background Tone:", fontWeight = FontWeight.Medium, fontSize = 12.sp)
                         Spacer(modifier = Modifier.height(6.dp))
                         val bgColors = listOf(
                             "#F8F7F0" to "Warm Cream",
@@ -3009,7 +3009,7 @@ fun CarefluxLiveStudioEditor(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Show Corner Decorative Leaves", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("Show Corner Decorative Leaves", fontWeight = FontWeight.Medium, fontSize = 13.sp)
                             Switch(
                                 checked = state.showLeaves,
                                 onCheckedChange = { viewModel.updateBackgroundConfig(state.bgColorHex, it, state.leavesOpacity) }
@@ -3206,7 +3206,7 @@ fun MusicAndVideoExportSection(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
-                        Text("Add Music & Export MP4 Video", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        Text("Add Music & Export MP4 Video", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleMedium)
                         Text("Create animated MP4 slideshow with audio track", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     }
                 }
@@ -3214,7 +3214,7 @@ fun MusicAndVideoExportSection(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            Text("1. Select Royalty-Free Background Music:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+            Text("1. Select Royalty-Free Background Music:", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
             Spacer(modifier = Modifier.height(8.dp))
 
             LazyRow(
@@ -3252,7 +3252,7 @@ fun MusicAndVideoExportSection(
                             ) {
                                 Text(
                                     track.title,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     fontSize = 11.sp,
                                     maxLines = 1,
                                     modifier = Modifier.weight(1f)
@@ -3324,7 +3324,7 @@ fun MusicAndVideoExportSection(
                                     Column {
                                         Text(
                                             getUriFileName(context, promoState.customAudioUri),
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             style = MaterialTheme.typography.bodyMedium,
                                             maxLines = 1
                                         )
@@ -3394,14 +3394,14 @@ fun MusicAndVideoExportSection(
                     ) {
                         Icon(Icons.Filled.UploadFile, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Select Audio File (MP3, WAV, AAC, M4A)", fontWeight = FontWeight.Bold)
+                        Text("Select Audio File (MP3, WAV, AAC, M4A)", fontWeight = FontWeight.Medium)
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            Text("2. Video Format & Aspect Ratio:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+            Text("2. Video Format & Aspect Ratio:", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
             Spacer(modifier = Modifier.height(8.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -3410,7 +3410,7 @@ fun MusicAndVideoExportSection(
                     FilterChip(
                         selected = isSel,
                         onClick = { viewModel.updateVideoAspectRatio(aspect) },
-                        label = { Text(aspect.label, fontSize = 11.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) },
+                        label = { Text(aspect.label, fontSize = 11.sp, fontWeight = if (isSel) FontWeight.Medium else FontWeight.Normal) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -3430,7 +3430,7 @@ fun MusicAndVideoExportSection(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         "Encoding HD MP4 Video... ${(promoState.videoEncodingProgress * 100).toInt()}%",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -3479,7 +3479,7 @@ fun MusicAndVideoExportSection(
                 ) {
                     Icon(Icons.Filled.Movie, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Export MP4 Video with Music", fontWeight = FontWeight.Bold)
+                    Text("Export MP4 Video with Music", fontWeight = FontWeight.Medium)
                 }
             }
 
@@ -3495,7 +3495,7 @@ fun MusicAndVideoExportSection(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("MP4 Video Animated Post Ready!", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text("MP4 Video Animated Post Ready!", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                         Button(
@@ -3513,7 +3513,7 @@ fun MusicAndVideoExportSection(
                         ) {
                             Icon(Icons.Filled.Share, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Share MP4 Video", fontWeight = FontWeight.Bold)
+                            Text("Share MP4 Video", fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -3536,7 +3536,7 @@ fun PromoSuccessScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
         ) {
-            Text("Promo Graphic Ready!", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Promo Graphic Ready!", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
         }
 
         Text(
@@ -3658,7 +3658,7 @@ fun PromoSuccessScreen(
         ) {
             Icon(Icons.Filled.Share, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Share PNG Image Grid to WhatsApp", fontWeight = FontWeight.Bold)
+            Text("Share PNG Image Grid to WhatsApp", fontWeight = FontWeight.Medium)
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -3672,7 +3672,7 @@ fun PromoSuccessScreen(
         ) {
             Icon(Icons.Filled.Refresh, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Create New Promotion", fontWeight = FontWeight.SemiBold)
+            Text("Create New Promotion", fontWeight = FontWeight.Medium)
         }
         
         Spacer(modifier = Modifier.height(16.dp))
@@ -3718,7 +3718,7 @@ fun ManualCarouselCreation(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Manual Carousel Creator", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Manual Carousel Creator", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
             IconButton(onClick = { viewModel.setIdle() }) {
                 Icon(Icons.Filled.Close, contentDescription = "Cancel")
             }
@@ -3764,7 +3764,7 @@ fun ManualCarouselCreation(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Slide Deck Cards (${state.slides.size} slides)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Slide Deck Cards (${state.slides.size} slides)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             
             TextButton(
                 onClick = {
@@ -3794,7 +3794,7 @@ fun ManualCarouselCreation(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Slide #${index + 1}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                        Text("Slide #${index + 1}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         
                         if (state.slides.size > 1) {
                             IconButton(
@@ -3877,7 +3877,7 @@ fun ManualCarouselCreation(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    Text("Slide Image (Optional)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                    Text("Slide Image (Optional)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.height(4.dp))
                     if (!slide.imageUri.isNullOrBlank()) {
                         Box(
