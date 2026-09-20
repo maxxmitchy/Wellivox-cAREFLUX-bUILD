@@ -125,7 +125,7 @@ fun CarefluxStatCard(
                 text = title.uppercase(),
                 style = CarefluxTheme.typography.metadata,
                 color = CarefluxTheme.colors.onSurfaceVariant,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 fontSize = 9.sp,
                 letterSpacing = 0.5.sp
             )
@@ -178,7 +178,7 @@ fun CarefluxSectionHeader(
                     Text(
                         text = count.toString(),
                         style = CarefluxTheme.typography.metadata,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = CarefluxTheme.colors.onSecondaryContainer
                     )
                 }
@@ -190,7 +190,7 @@ fun CarefluxSectionHeader(
                 text = actionLabel,
                 style = CarefluxTheme.typography.buttonLabel,
                 color = CarefluxTheme.colors.primary,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clickable { onActionClick() }
                     .padding(4.dp)
