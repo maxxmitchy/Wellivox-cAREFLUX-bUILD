@@ -37,13 +37,13 @@ class RescueLifecycleTest {
     }
 
     @Test
-    @Test
     fun accepted_listing_can_explicitly_enter_awaiting_handoff_before_custody() {
         assertTrue(RescueLifecycleRules.requireValidTransition("Accepted", "In handoff"))
         assertTrue(RescueLifecycleRules.requireValidTransition("In handoff", "In custody"))
         assertFalse(RescueLifecycleRules.requireValidTransition("In handoff", "Available"))
     }
 
+    @Test
     fun actual_remote_listing_transitions_are_allowed() {
         assertTrue(RescueLifecycleRules.requireValidTransition("Available", "Accepted"))
         assertTrue(RescueLifecycleRules.requireValidTransition("Accepted", "In custody"))
