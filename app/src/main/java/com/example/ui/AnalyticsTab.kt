@@ -56,7 +56,7 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
     val medicationSales by viewModel.medicationSales.collectAsStateWithLifecycle()
     val currentPharmacistName by viewModel.currentPharmacistName.collectAsStateWithLifecycle()
     val claimingAlertItemIds by viewModel.claimingAlertItemIds.collectAsStateWithLifecycle()
-    val activeStaffName = currentPharmacistName?.ifBlank { "Staff Pharmacist" } ?: "Staff Pharmacist"
+    val engagementRecords by viewModel.engagementRecords.collectAsStateWithLifecycle()\n    val activeStaffName = currentPharmacistName?.ifBlank { "Staff Pharmacist" } ?: "Staff Pharmacist"
 
     val asOf = remember { System.currentTimeMillis() }
     val timeNow = asOf
@@ -85,6 +85,16 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
             asOf = asOf
         )
     }
+
+    // --- Closed-Loop Care & Engagement ---
+    // Engagement records are already branch-scoped by PharmacyViewModel. Analytics must
+    // report only durable lifecycle state; drafts, UI state, and optimistic dispatches are excluded.
+    val activeEngagements = engagementRecords.count { it.status in setOf("IDENTIFIED", "STAGED", "AWAITING_APPROVAL", "APPROVED", "QUEUED", "CONTACTED") }
+    val deliveredEngagements = engagementRecords.count { it.status == "DELIVERED" }
+    val resolvedEngagements = engagementRecords.count { it.status == "RESOLVED" }
+    val responseOutcomes = engagementRecords.count { it.outcome in setOf("CUSTOMER_RESPONDED", "CUSTOMER_VISITED", "REFILL_DECLINED") }
+    val completedRefills = engagementRecords.count { it.outcome == "REFILL_COMPLETED" }
+    val deliveryFailures = engagementRecords.count { it.status == "DELIVERY_FAILED" }
 
     // --- Financial Overview ---
     val monthlyRevenue = dashboardMetrics.currentRevenue
