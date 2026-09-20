@@ -531,7 +531,7 @@ fun LifecycleStepIndicator(
                         Icon(
                             Icons.Default.RadioButtonChecked,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = CarefluxTheme.colors.primary,
                             modifier = Modifier.size(16.dp)
                         )
                     } else if (!isAllowed) {
@@ -619,7 +619,7 @@ fun IdentifyRecipientView(
                 Icon(
                     Icons.Default.Info,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = CarefluxTheme.colors.primary,
                     modifier = Modifier.size(24.dp)
                 )
                 Text(
@@ -2228,9 +2228,7 @@ fun AuditLogItemCard(
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(log.timestamp))
     }
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    CarefluxCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("audit_item_${log.id}")
@@ -2245,7 +2243,7 @@ fun AuditLogItemCard(
                     Icon(
                         if (log.channel.equals("WhatsApp", ignoreCase = true)) Icons.Default.Chat else Icons.Default.Sms,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = CarefluxTheme.colors.primary,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
