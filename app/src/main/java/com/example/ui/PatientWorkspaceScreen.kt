@@ -174,10 +174,10 @@ fun PatientWorkspaceScreen(
                     "PATIENT CARE",
                     style = MaterialTheme.typography.labelMedium,
                     color = TealPrimary,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.height(2.dp))
-                Text("Patients", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Patients", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
                 Text(
                     if (customers.isEmpty()) "Manage medicines, refills and follow-ups"
                     else "${customers.size} patient${if (customers.size == 1) "" else "s"} in this workspace",
@@ -194,7 +194,7 @@ fun PatientWorkspaceScreen(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(5.dp))
-                Text("Add Patient", fontWeight = FontWeight.SemiBold)
+                Text("Add Patient", fontWeight = FontWeight.Medium)
             }
         }
 
@@ -302,7 +302,7 @@ private enum class PatientFilter { ALL, ATTENTION, REFILLS, FOLLOW_UP }
 private fun PatientFilterChip(label: String, selected: Boolean, onClick: () -> Unit, tag: String) {
     AssistChip(
         onClick = onClick,
-        label = { Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
+        label = { Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal) },
         modifier = Modifier.height(48.dp).testTag(tag),
         colors = AssistChipDefaults.assistChipColors(
             containerColor = if (selected) TealSurface else SlateBackgroundLight,
@@ -340,7 +340,7 @@ private fun PatientWorkspaceCard(
                     Text(
                         patient.name.ifBlank { "Unnamed patient" },
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -389,7 +389,7 @@ private fun PatientStatusBadge(icon: androidx.compose.ui.graphics.vector.ImageVe
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = TealPrimary)
         Spacer(Modifier.width(4.dp))
-        Text(label, fontSize = 11.sp, color = TealPrimary, fontWeight = FontWeight.SemiBold)
+        Text(label, fontSize = 11.sp, color = TealPrimary, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -405,7 +405,7 @@ private fun PatientWorkspaceEmptyState(modifier: Modifier = Modifier, onAddPatie
             contentAlignment = Alignment.Center
         ) { Icon(Icons.Filled.Person, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(34.dp)) }
         Spacer(Modifier.height(14.dp))
-        Text("No patients yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("No patients yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(6.dp))
         Text(
             text = "Add your first patient to manage medicines, refills and clinical follow-ups.",
@@ -445,7 +445,7 @@ private fun PatientWorkspaceNoResults(
         Text(
             text = if (query.isBlank()) "Nothing needs attention" else "No matching patients",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.Medium
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -487,7 +487,7 @@ private fun PatientWorkspaceDetailSheet(
                 ) { Icon(Icons.Filled.Person, contentDescription = null, tint = TealPrimary) }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(patient.name.ifBlank { "Unnamed patient" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(patient.name.ifBlank { "Unnamed patient" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
                     if (patient.phoneNumber.isNotBlank()) Text(patient.phoneNumber, color = SlateTextMedium)
                     val demographics = listOfNotNull(
                         patient.age.takeIf { it > 0 }?.let { "$it yrs" },
@@ -502,20 +502,20 @@ private fun PatientWorkspaceDetailSheet(
             if (refillAttention) { PatientStatusBadge(Icons.Filled.CalendarMonth, "Refill attention"); Spacer(Modifier.height(10.dp)) }
 
             if (patient.allergies.isNotBlank()) {
-                Text("Allergies", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text("Allergies", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(4.dp))
-                Text(patient.allergies, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                Text(patient.allergies, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(12.dp))
             }
 
             if (patient.notes.isNotBlank()) {
-                Text("Notes", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text("Notes", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(4.dp))
                 Text(patient.notes)
                 Spacer(Modifier.height(12.dp))
             }
 
-            Text("Medications", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Text("Medications", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(6.dp))
             if (medications.isEmpty()) {
                 Text("No medication records yet.", color = SlateTextMedium)
@@ -523,7 +523,7 @@ private fun PatientWorkspaceDetailSheet(
                 medications.take(8).forEach { medication ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight)) {
                         Column(Modifier.padding(10.dp)) {
-                            Text(medication.medicationName, fontWeight = FontWeight.SemiBold)
+                            Text(medication.medicationName, fontWeight = FontWeight.Medium)
                             if (medication.customDosage.isNotBlank()) Text(medication.customDosage, style = MaterialTheme.typography.bodySmall)
                             if (medication.nextRefillDate > 0L) {
                                 Text(
@@ -545,7 +545,7 @@ private fun PatientWorkspaceDetailSheet(
             }
 
             Spacer(Modifier.height(14.dp))
-            Text("Clinical care", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Text("Clinical care", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(6.dp))
             if (interventions.isEmpty()) {
                 Text("No clinical intervention records yet.", color = SlateTextMedium)
@@ -553,7 +553,7 @@ private fun PatientWorkspaceDetailSheet(
                 interventions.sortedByDescending { it.dateAdded }.take(5).forEach { intervention ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight)) {
                         Column(Modifier.padding(10.dp)) {
-                            Text(intervention.interventionType.ifBlank { "Clinical intervention" }, fontWeight = FontWeight.SemiBold)
+                            Text(intervention.interventionType.ifBlank { "Clinical intervention" }, fontWeight = FontWeight.Medium)
                             if (intervention.currentStatus.isNotBlank()) Text("Status: ${intervention.currentStatus}", style = MaterialTheme.typography.bodySmall, color = SlateTextMedium)
                             if (intervention.presentation.isNotBlank()) Text("Presentation: ${intervention.presentation}", style = MaterialTheme.typography.bodySmall)
                             if (intervention.testResults.isNotBlank()) Text("Tests: ${intervention.testResults}", style = MaterialTheme.typography.bodySmall)
@@ -602,7 +602,7 @@ private fun PatientWorkspaceDetailSheet(
                 Text(
                     text = "Remove Medication Record?",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             },
             text = {
@@ -622,7 +622,7 @@ private fun PatientWorkspaceDetailSheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("confirm_remove_medication_button")
                 ) {
-                    Text("Remove Record", fontWeight = FontWeight.Bold)
+                    Text("Remove Record", fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -645,7 +645,7 @@ private fun PatientWorkspaceDetailSheet(
                 Text(
                     text = "Delete Patient Record?",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             },
             text = {
@@ -665,7 +665,7 @@ private fun PatientWorkspaceDetailSheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("confirm_delete_patient_button")
                 ) {
-                    Text("Delete Patient", fontWeight = FontWeight.Bold)
+                    Text("Delete Patient", fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
