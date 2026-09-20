@@ -139,8 +139,6 @@ fun CustomerEngagementTab(
     var searchQuery by remember { mutableStateOf("") }
     var selectedOpportunity by remember { mutableStateOf<PharmacyOpportunity?>(null) }
     var selectedCustomer by remember { mutableStateOf<Customer?>(null) }
-    var selectedInventoryAction by remember { mutableStateOf<PharmacyOpportunity?>(null) }
-    var inventoryActionMessage by remember { mutableStateOf<String?>(null) }
 
     // Staging Feedback State
     var showStagingSuccessDialog by remember { mutableStateOf(false) }
@@ -456,7 +454,7 @@ fun CustomerEngagementTab(
                     OpportunityItemCard(
                         opportunity = opp,
                         formatPrice = formatPrice,
-                        onStageClick = { if (opp.category == OpportunityCategory.INVENTORY) selectedInventoryAction = opp else selectedOpportunity = opp },
+                        onStageClick = { if (opp.category == OpportunityCategory.INVENTORY) createInventoryActionTask(opp) else selectedOpportunity = opp },
                         onCustomerClick = { customer -> selectedCustomer = customer }
                     )
                 }
@@ -1114,6 +1112,51 @@ fun CustomerEngagementTab(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // =============================================================
+    // INVENTORY ACTION FEEDBACK
+    // =============================================================
+    if (inventoryActionMessage != null) {
+        Dialog(onDismissRequest = { inventoryActionMessage = null }) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = CarefluxTheme.colors.surface,
+                modifier = Modifier.padding(16.dp),
+                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.TaskAlt,
+                        contentDescription = null,
+                        tint = CarefluxTheme.colors.primary,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Text(
+                        "Inventory action",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = CarefluxTheme.colors.onSurface
+                    )
+                    Text(
+                        inventoryActionMessage!!,
+                        fontSize = 11.sp,
+                        color = CarefluxTheme.colors.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    CarefluxButton(
+                        text = "Done",
+                        onClick = { inventoryActionMessage = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "engagement_inventory_action_done"
+                    )
                 }
             }
         }
