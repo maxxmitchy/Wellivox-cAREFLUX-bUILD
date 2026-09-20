@@ -147,7 +147,7 @@ fun PurchaseOrderDetailSheet(
                 Text(
                     text = currentPo.poNumber.ifBlank { "PO #${currentPo.id}" },
                     style = CarefluxTheme.typography.screenTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
                 )
                 Text(
@@ -172,7 +172,7 @@ fun PurchaseOrderDetailSheet(
                 Text(
                     text = displayStatus,
                     style = CarefluxTheme.typography.caption.copy(
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 12.sp
                     ),
                     color = statusContent
@@ -279,7 +279,7 @@ fun PurchaseOrderDetailSheet(
                         Text(
                             text = "Order Summary",
                             style = CarefluxTheme.typography.subheading,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
 
@@ -306,7 +306,7 @@ fun PurchaseOrderDetailSheet(
                             Text("Total Order Value", style = CarefluxTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurfaceVariant)
                             Text(
                                 if (currentPo.totalCost > 0.0) "₦%,.2f".format(Locale.getDefault(), currentPo.totalCost) else "₦0.00",
-                                style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Bold),
+                                style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Medium),
                                 color = CarefluxTheme.colors.primary
                             )
                         }
@@ -330,7 +330,7 @@ fun PurchaseOrderDetailSheet(
                     Text(
                         text = "Ordered Items (${poLines.size})",
                         style = CarefluxTheme.typography.headline,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
 
@@ -380,7 +380,7 @@ fun PurchaseOrderDetailSheet(
                     Text(
                         text = "Receipt History (${receiptHistory.size})",
                         style = CarefluxTheme.typography.headline,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
                 }
@@ -410,7 +410,7 @@ fun PurchaseOrderDetailSheet(
                     },
                     modifier = Modifier.testTag("confirm_submit_po_button")
                 ) {
-                    Text("Submit", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                    Text("Submit", fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                 }
             },
             dismissButton = {
@@ -440,7 +440,7 @@ fun PurchaseOrderDetailSheet(
                     },
                     modifier = Modifier.testTag("confirm_approve_po_button")
                 ) {
-                    Text("Approve", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                    Text("Approve", fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                 }
             },
             dismissButton = {
@@ -470,7 +470,7 @@ fun PurchaseOrderDetailSheet(
                     },
                     modifier = Modifier.testTag("confirm_dispatch_po_button")
                 ) {
-                    Text("Dispatch", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                    Text("Dispatch", fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                 }
             },
             dismissButton = {
@@ -500,7 +500,7 @@ fun PurchaseOrderDetailSheet(
                     },
                     modifier = Modifier.testTag("confirm_close_po_button")
                 ) {
-                    Text("Close Order", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                    Text("Close Order", fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                 }
             },
             dismissButton = {
@@ -562,7 +562,7 @@ fun PurchaseOrderDetailSheet(
                     },
                     modifier = Modifier.testTag("confirm_cancel_po_button")
                 ) {
-                    Text("Cancel Order", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.error)
+                    Text("Cancel Order", fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.error)
                 }
             },
             dismissButton = {
@@ -637,7 +637,7 @@ fun PurchaseOrderLineCard(
                     Text(
                         text = line.productNameSnapshot,
                         style = CarefluxTheme.typography.subheading,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
                     if (line.dosageSnapshot.isNotBlank()) {
@@ -660,7 +660,7 @@ fun PurchaseOrderLineCard(
                 ) {
                     Text(
                         text = if (isFullyReceived) "${line.quantityReceived} / ${line.quantityOrdered} Fulfilled" else "${line.quantityReceived} / ${line.quantityOrdered} Recv",
-                        style = CarefluxTheme.typography.caption.copy(fontWeight = FontWeight.Bold),
+                        style = CarefluxTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
                         color = badgeContent
                     )
                 }
@@ -689,7 +689,7 @@ fun PurchaseOrderLineCard(
 
                 Text(
                     text = "Total: ₦%,.2f".format(Locale.getDefault(), line.totalCost),
-                    style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                    style = CarefluxTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                     color = CarefluxTheme.colors.onSurface
                 )
             }
@@ -737,7 +737,7 @@ fun GoodsReceiptDialog(
             Text(
                 text = "Receive Goods Intake",
                 style = CarefluxTheme.typography.headline,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -748,7 +748,7 @@ fun GoodsReceiptDialog(
                 Text(
                     text = "${line.productNameSnapshot} (${line.dosageSnapshot})",
                     style = CarefluxTheme.typography.subheading,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.primary
                 )
 
@@ -848,7 +848,7 @@ fun GoodsReceiptDialog(
                 },
                 modifier = Modifier.testTag("confirm_receive_goods_button")
             ) {
-                Text("Confirm Intake", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                Text("Confirm Intake", fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
             }
         },
         dismissButton = {
@@ -888,7 +888,7 @@ fun PurchaseReceiptHistoryCard(
                 Text(
                     text = "Batch: ${receipt.batchNumber}",
                     style = CarefluxTheme.typography.subheading,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
                 )
                 Box(
@@ -900,7 +900,7 @@ fun PurchaseReceiptHistoryCard(
                     Text(
                         text = "+${receipt.quantityReceived} units",
                         style = CarefluxTheme.typography.caption,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.syncSynced
                     )
                 }
