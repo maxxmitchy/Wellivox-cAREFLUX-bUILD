@@ -616,5 +616,10 @@ fun OperationsTaskQueueView(
                 )
             }
         }
+        // Bottom clearance above app navigation.
+        item {
+            Spacer(modifier = Modifier.height(88.dp))
+        }
+
     }
 }
