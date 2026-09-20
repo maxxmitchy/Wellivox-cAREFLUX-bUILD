@@ -6249,7 +6249,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val actorUid = authRepository.getCurrentUser()?.uid?.takeIf { it.isNotBlank() } ?: return@launch
             val existing = repository.pharmacyDao.getEngagementsForBranchDirect(branchId).firstOrNull { it.id == engagementId } ?: return@launch
             if (existing.branchId != branchId || existing.originatingUserUid.isBlank() || existing.originatingUserUid != actorUid) return@launch
-            if (existing.status in setOf("RESOLVED", "DISMISSED", "EXPIRED") && status != "RESCHEDULED") return@launch
+            if (existing.status in setOf("RESOLVED", "DISMISSED", "EXPIRED")) return@launch
             val now = System.currentTimeMillis()
             persistEngagementUpdate(existing.copy(
                 status = status, outcome = outcome, notes = notes.ifBlank { existing.notes },
