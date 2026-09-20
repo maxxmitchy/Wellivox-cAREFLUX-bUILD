@@ -212,7 +212,7 @@ class MainActivity : ComponentActivity() {
                                 Text(
                                     text = "Node Suspension Active",
                                     style = MaterialTheme.typography.headlineMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                     textAlign = TextAlign.Center
                                 )
@@ -608,11 +608,11 @@ fun PharmacyRootScreen(
                         modifier = Modifier.size(40.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
-                    Text("Careflux Menu", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Careflux Menu", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
                 }
                 androidx.compose.material3.HorizontalDivider()
                 androidx.compose.material3.NavigationDrawerItem(
-                    label = { Text("Pharmacy Home", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                    label = { Text("Pharmacy Home", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
                     selected = activeTab == "home",
                     onClick = {
                         activeTab = "home"
@@ -622,7 +622,7 @@ fun PharmacyRootScreen(
                     modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                 )
                 androidx.compose.material3.NavigationDrawerItem(
-                    label = { Text("Operations Workspace", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                    label = { Text("Operations Workspace", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
                     selected = activeTab == "operations",
                     onClick = {
                         activeTab = "operations"
@@ -632,7 +632,7 @@ fun PharmacyRootScreen(
                     modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                 )
                 androidx.compose.material3.NavigationDrawerItem(
-                    label = { Text("Branch & Team Roster", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                    label = { Text("Branch & Team Roster", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
                     selected = activeTab == "branch_team",
                     onClick = {
                         activeTab = "branch_team"
@@ -643,7 +643,7 @@ fun PharmacyRootScreen(
                 )
                 if (isProcurementEnabled) {
                     androidx.compose.material3.NavigationDrawerItem(
-                        label = { Text("Procurement & Stock Transfers", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                        label = { Text("Procurement & Stock Transfers", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
                         selected = activeTab == "procurement",
                         onClick = {
                             activeTab = "procurement"
@@ -654,7 +654,7 @@ fun PharmacyRootScreen(
                     )
                 }
                 androidx.compose.material3.NavigationDrawerItem(
-                    label = { Text("Analytics Dashboard", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                    label = { Text("Analytics Dashboard", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
                     selected = activeTab == "analytics",
                     onClick = {
                         activeTab = "analytics"
@@ -665,7 +665,7 @@ fun PharmacyRootScreen(
                 )
                 if (isMessagingEnabled) {
                     androidx.compose.material3.NavigationDrawerItem(
-                        label = { Text("Communication Workspace", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                        label = { Text("Communication Workspace", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
                         selected = activeTab == "communication_workspace",
                         onClick = {
                             activeTab = "communication_workspace"
@@ -675,7 +675,7 @@ fun PharmacyRootScreen(
                         modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                     )
                     androidx.compose.material3.NavigationDrawerItem(
-                        label = { Text("Customer Engagement", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                        label = { Text("Customer Engagement", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
                         selected = activeTab == "customer_engagement",
                         onClick = {
                             activeTab = "customer_engagement"
@@ -688,7 +688,7 @@ fun PharmacyRootScreen(
  
                 if (isAiContentEnabled) {
                     androidx.compose.material3.NavigationDrawerItem(
-                        label = { Text("AI Content Engine", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                        label = { Text("AI Content Engine", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
                         selected = activeTab == "ai_content_engine",
                         onClick = {
                             activeTab = "ai_content_engine"
@@ -700,7 +700,7 @@ fun PharmacyRootScreen(
                 }
                 if (isTriageEnabled) {
                     androidx.compose.material3.NavigationDrawerItem(
-                        label = { Text("Pharmacy Triage", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                        label = { Text("Pharmacy Triage", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
                         selected = activeTab == "pharmacy_triage",
                         onClick = {
                             activeTab = "pharmacy_triage"
@@ -717,7 +717,7 @@ fun PharmacyRootScreen(
                                 Text(
                                     "Rescue Marketplace",
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     "Recover near-expiry stock",
@@ -748,7 +748,7 @@ fun PharmacyRootScreen(
 
                 if (isSystemAdmin) {
                     androidx.compose.material3.NavigationDrawerItem(
-                        label = { Text("Control Room (Admin)", color = TealPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp) },
+                        label = { Text("Control Room (Admin)", color = TealPrimary, fontWeight = FontWeight.Medium, fontSize = 12.sp) },
                         selected = activeTab == "admin_dashboard",
                         onClick = {
                             activeTab = "admin_dashboard"
@@ -761,7 +761,7 @@ fun PharmacyRootScreen(
 
                 if (isSystemAdmin) {
                     androidx.compose.material3.NavigationDrawerItem(
-                        label = { Text("System Settings", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                        label = { Text("System Settings", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
                         selected = false,
                         onClick = {
                             scope.launch { drawerState.close() }
@@ -773,7 +773,7 @@ fun PharmacyRootScreen(
                 }
 
                 androidx.compose.material3.NavigationDrawerItem(
-                    label = { Text("Sign Out", color = MaterialTheme.colorScheme.error, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                    label = { Text("Sign Out", color = MaterialTheme.colorScheme.error, fontSize = 12.sp, fontWeight = FontWeight.Medium) },
                     selected = false,
                     onClick = {
                         scope.launch { drawerState.close() }
@@ -794,7 +794,7 @@ fun PharmacyRootScreen(
                     Text(
                         text = "DATABASE STATUS",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(bottom = 6.dp, start = 8.dp)
                     )
@@ -902,7 +902,7 @@ fun PharmacyRootScreen(
                                 .fillMaxWidth()
                                 .verticalScroll(rememberScrollState())
                         ) {
-                            Text("Cooperative Node Profile", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text("Cooperative Node Profile", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.height(8.dp))
                             
                             Text("Pharmacy Name", style = MaterialTheme.typography.labelMedium)
@@ -966,7 +966,7 @@ fun PharmacyRootScreen(
                                 )
                                 
                                 Spacer(modifier = Modifier.height(16.dp))
-                                Text("Twilio Messaging Engine", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                Text("Twilio Messaging Engine", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     "Multi-Channel WhatsApp & SMS messaging is active and managed globally with fallback support and automated compliance rate limiting.",
@@ -979,7 +979,7 @@ fun PharmacyRootScreen(
                             HorizontalDivider()
                             Spacer(modifier = Modifier.height(14.dp))
 
-                            Text("Notification Preferences", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text("Notification Preferences", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.height(8.dp))
 
                             Card(
@@ -1003,7 +1003,7 @@ fun PharmacyRootScreen(
                                             Text(
                                                 "Master Notifications Toggle",
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Medium
                                             )
                                             Text(
                                                 "Master switch for all device notifications & background alerts",
@@ -1030,7 +1030,7 @@ fun PharmacyRootScreen(
                                         Text(
                                             "Alert Categories",
                                             style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = TealPrimary
                                         )
                                         Spacer(modifier = Modifier.height(6.dp))
@@ -1042,7 +1042,7 @@ fun PharmacyRootScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text("Customer Refill Reminders", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                                Text("Customer Refill Reminders", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                                                 Text("Upcoming medication due dates & refill window alerts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Switch(
@@ -1059,7 +1059,7 @@ fun PharmacyRootScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text("Expiry & Aging Stock", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                                Text("Expiry & Aging Stock", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                                                 Text("Critical, urgent, and near-expiry FEFO notifications", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Switch(
@@ -1076,7 +1076,7 @@ fun PharmacyRootScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text("Low Stock & Restock Warnings", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                                Text("Low Stock & Restock Warnings", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                                                 Text("Threshold replenishment alerts & inventory dips", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Switch(
@@ -1093,7 +1093,7 @@ fun PharmacyRootScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text("Restock Cutoff Reminders (3–6 PM)", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                                Text("Restock Cutoff Reminders (3–6 PM)", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                                                 Text("Daily supplier ordering window deadline warnings", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Switch(
@@ -1110,7 +1110,7 @@ fun PharmacyRootScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text("Clinical Inquiries & Interventions", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                                Text("Clinical Inquiries & Interventions", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                                                 Text("Day 3/7/14 care protocol and custom follow-up alarms", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Switch(
@@ -1127,7 +1127,7 @@ fun PharmacyRootScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text("Cycle Count & Inventory Audits", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                                Text("Cycle Count & Inventory Audits", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                                                 Text("Randomized 5-item daily physical inventory audit tasks", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Switch(
@@ -1144,7 +1144,7 @@ fun PharmacyRootScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text("Direct Task Assignments", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                                Text("Direct Task Assignments", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                                                 Text("Alerts when a manager assigns operational tasks directly to you", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Switch(
@@ -1161,7 +1161,7 @@ fun PharmacyRootScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text("Inter-Branch Stock Transfers", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                                Text("Inter-Branch Stock Transfers", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                                                 Text("Incoming stock transit & verification requests from other nodes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Switch(
@@ -1188,7 +1188,7 @@ fun PharmacyRootScreen(
                                 Spacer(modifier = Modifier.height(16.dp))
                                 HorizontalDivider()
                                 Spacer(modifier = Modifier.height(12.dp))
-                                Text("Data Management (System Admin Only)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                Text("Data Management (System Admin Only)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.error)
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Button(
                                     onClick = { showClearDbDialog = true },
@@ -1244,7 +1244,7 @@ fun PharmacyRootScreen(
                 title = {
                     Text(
                         text = "Wipe Database & Start Fresh?",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center
                     )
                 },
@@ -1262,7 +1262,7 @@ fun PharmacyRootScreen(
                         Text(
                             text = "Careflux will restart from scratch with no records in the database.",
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -1327,7 +1327,7 @@ fun PharmacyRootScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Import / Export Data Hub",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             style = MaterialTheme.typography.titleLarge
                         )
                     }
@@ -1443,7 +1443,7 @@ fun PharmacyRootScreen(
                 },
                 confirmButton = {
                     TextButton(onClick = { showExportDialog = false }) {
-                        Text("Done", fontWeight = FontWeight.Bold)
+                        Text("Done", fontWeight = FontWeight.Medium)
                     }
                 }
             )
@@ -1464,7 +1464,7 @@ fun PharmacyRootScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Synchronization Status",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             style = MaterialTheme.typography.titleLarge
                         )
                     }
@@ -1506,7 +1506,7 @@ fun PharmacyRootScreen(
                             Text(
                                 text = "Authoritative Status Details:",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             val branchDisplay = currentBranchName ?: viewModel.currentPharmacistBranchId.value ?: "Branch unassigned"
@@ -1561,7 +1561,7 @@ fun PharmacyRootScreen(
                             onClick = { showSyncStatusDialog = false },
                             modifier = Modifier.testTag("sync_status_dialog_dismiss")
                         ) {
-                            Text("Dismiss", fontWeight = FontWeight.Bold)
+                            Text("Dismiss", fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -1970,7 +1970,7 @@ fun PharmacyRootScreen(
                 Text(
                     text = "SMS Dispatch Failed",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.error
                 )
             },
@@ -1982,7 +1982,7 @@ fun PharmacyRootScreen(
                     )
                     Text(
                         text = "Status: ${failedLog.deliveryStatus}",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -1990,7 +1990,7 @@ fun PharmacyRootScreen(
                     Text(
                         text = "Message Content:",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Box(
                         modifier = Modifier
@@ -2089,7 +2089,7 @@ fun HeaderSection(
                 Text(
                     text = "Careflux",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onBackground,
                     letterSpacing = (-0.5).sp
                 )
@@ -2129,7 +2129,7 @@ fun HeaderSection(
                     Text(
                         text = syncLabel,
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = dotColor
                     )
                     Spacer(modifier = Modifier.width(2.dp))
@@ -2176,7 +2176,7 @@ fun HeaderSection(
                     ) {
                         Text(
                             text = cartCount.toString(),
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             fontSize = 10.sp
                         )
                     }
@@ -2290,7 +2290,7 @@ fun LowStockBanner(
                     text = "Critical Inventory Warning",
                     style = MaterialTheme.typography.titleSmall,
                     color = WarningRed,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "$lowStockCount medication line(s) have dropped below the required threshold.",
@@ -2413,14 +2413,14 @@ fun StatBox(
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Medium,
                 color = textColor
             )
             Text(
                 text = title.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
                 color = subTextColor,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 fontSize = 8.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -2539,7 +2539,7 @@ fun TabButton(
                         color = Color.White,
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -2549,7 +2549,7 @@ fun TabButton(
             text = title,
             style = MaterialTheme.typography.labelSmall,
             fontSize = 11.sp,
-            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (isActive) FontWeight.Medium else FontWeight.Medium,
             color = activeContentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -2611,7 +2611,7 @@ fun InventoryTabContent(
                 Text(
                     text = "Confirm Delete Product",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             },
@@ -2630,7 +2630,7 @@ fun InventoryTabContent(
                     Text(
                         text = "Audit Justification Required",
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.error
                     )
                     
@@ -2765,7 +2765,7 @@ fun InventoryTabContent(
                 text = "Filter:",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(end = 2.dp)
             )
 
@@ -2803,7 +2803,7 @@ fun InventoryTabContent(
                                 text = "Low Stock",
                                 color = if (activeLowStock) Color.White else WarningRed,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -2842,7 +2842,7 @@ fun InventoryTabContent(
                             color = if (isSelected) Color.White 
                                     else SlateTextMedium,
                             fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Medium
                         )
                     }
                 }
@@ -2980,7 +2980,7 @@ fun InventoryCard(
                         Text(
                             text = item.name,
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -3036,7 +3036,7 @@ fun InventoryCard(
                                     Text(
                                         text = item.dosage,
                                         fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
@@ -3053,7 +3053,7 @@ fun InventoryCard(
                                     Text(
                                         text = "⚡ Fast",
                                         fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
@@ -3069,7 +3069,7 @@ fun InventoryCard(
                                     Text(
                                         text = item.unitForm,
                                         fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
@@ -3083,7 +3083,7 @@ fun InventoryCard(
                         Text(
                             text = "₦${"%,.2f".format(item.price)}",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary,
                             fontSize = 13.sp,
                             maxLines = 1
@@ -3104,7 +3104,7 @@ fun InventoryCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Stock: ", style = MaterialTheme.typography.labelMedium, color = SlateTextMedium)
-                    Text("${item.stockQuantity} units", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = textAmtColor)
+                    Text("${item.stockQuantity} units", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = textAmtColor)
                     Text(" (Min: ${item.minRequiredStock})", style = MaterialTheme.typography.labelSmall, color = SlateTextMedium.copy(alpha = 0.7f))
                 }
 
@@ -3121,7 +3121,7 @@ fun InventoryCard(
                                 text = "LOW STOCK",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarningRed,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 fontSize = 9.sp,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
@@ -3136,7 +3136,7 @@ fun InventoryCard(
                     ) {
                         Icon(Icons.Filled.Add, null, modifier = Modifier.size(10.dp))
                         Spacer(modifier = Modifier.width(2.dp))
-                        Text("Add 10", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                        Text("Add 10", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, fontSize = 10.sp)
                     }
                 }
             }
@@ -3180,7 +3180,7 @@ fun CustomScrollableFilterRow(
                         color = if (isSelected) Color.White 
                                 else SlateTextMedium,
                         fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Medium
                     )
                 }
             }
@@ -3216,7 +3216,7 @@ fun VolumesTabContent(
                 Text(
                     text = "Prescription Volumes",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "Track medication fills & efficiency curves.",
@@ -3249,7 +3249,7 @@ fun VolumesTabContent(
             text = "Workflow History",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.outline,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Medium
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -3310,7 +3310,7 @@ fun CustomPrescriptionVolumeChart(volumes: List<DailyPrescriptionVolume>) {
                 text = "Prescription Filling Curves (7-Day Log)",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -3335,7 +3335,7 @@ fun CustomPrescriptionVolumeChart(volumes: List<DailyPrescriptionVolume>) {
                         Text(
                             text = data.volume.toString(),
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary,
                             fontSize = 10.sp
                         )
@@ -3421,7 +3421,7 @@ fun VolumeLogCard(
                     Text(
                         text = log.dateString,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     if (log.imageUri != null) {
@@ -3448,7 +3448,7 @@ fun VolumeLogCard(
             Text(
                 text = "${log.volume} Rx",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Medium,
                 color = TealTertiary
             )
 
@@ -3504,7 +3504,7 @@ fun VolumeLogDetailsDialog(
                     Text(
                         text = log.dateString,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
 
@@ -3517,7 +3517,7 @@ fun VolumeLogDetailsDialog(
                     Text(
                         text = "${log.volume} Rx",
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = TealPrimary
                     )
                 }
@@ -3565,7 +3565,7 @@ fun VolumeLogDetailsDialog(
                     Text(
                         text = workloadText,
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = workloadColor
                     )
                 }
@@ -3576,7 +3576,7 @@ fun VolumeLogDetailsDialog(
                         Text(
                             text = "SHIFT ATTACHMENT",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.outline
                         )
                         Spacer(modifier = Modifier.height(6.dp))
@@ -3629,7 +3629,7 @@ fun VolumeLogDetailsDialog(
                     Text(
                         text = "SHIFT LOG REPORT (MARKDOWN)",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.outline
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -3714,7 +3714,7 @@ fun parseMarkdownToAnnotatedString(text: String, primaryColor: Color): Annotated
             if (text.startsWith("**", i)) {
                 val end = text.indexOf("**", i + 2)
                 if (end != -1) {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Medium)) {
                         append(text.substring(i + 2, end))
                     }
                     i = end + 2
@@ -3767,7 +3767,7 @@ fun CompactMarkdownView(text: String) {
                     Text(
                         text = parseMarkdownToAnnotatedString(trimmed.removePrefix("### "), MaterialTheme.colorScheme.primary),
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                     )
@@ -3776,7 +3776,7 @@ fun CompactMarkdownView(text: String) {
                     Text(
                         text = parseMarkdownToAnnotatedString(trimmed.removePrefix("## "), MaterialTheme.colorScheme.primary),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(top = 6.dp, bottom = 3.dp)
                     )
@@ -3785,7 +3785,7 @@ fun CompactMarkdownView(text: String) {
                     Text(
                         text = parseMarkdownToAnnotatedString(trimmed.removePrefix("# "), MaterialTheme.colorScheme.primary),
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Black,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                     )
@@ -3799,7 +3799,7 @@ fun CompactMarkdownView(text: String) {
                         Text(
                             text = "•",
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.padding(end = 8.dp)
                         )
@@ -3879,7 +3879,7 @@ fun EmptyStatePlaceholder(
         Text(
             text = message,
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
@@ -3984,7 +3984,7 @@ fun AddEditMedDialog(
             Text(
                 text = "New Medication Record",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -4148,7 +4148,7 @@ fun AddEditMedDialog(
                     ) {
                         Text(
                             "⚡ High-Velocity Product",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             fontSize = 12.sp,
                             color = if (isFastMoving) Color(0xFF92400E) else MaterialTheme.colorScheme.onSurface
                         )
@@ -4258,7 +4258,7 @@ fun EditStockQuantityDialog(
             Text(
                 text = "Edit Medication",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -4411,7 +4411,7 @@ fun EditStockQuantityDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("⚡ High-Velocity Product", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (isFastMoving) Color(0xFF92400E) else MaterialTheme.colorScheme.onSurface)
+                        Text("⚡ High-Velocity Product", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = if (isFastMoving) Color(0xFF92400E) else MaterialTheme.colorScheme.onSurface)
                         Text("Triggers 7-day rolling cycle count audits instead of standard 14-day cycle", fontSize = 10.sp, color = Color.Gray)
                     }
                     Switch(
@@ -4444,7 +4444,7 @@ fun EditStockQuantityDialog(
                                 Text(
                                     text = "Audit Justification Required",
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -4478,7 +4478,7 @@ fun EditStockQuantityDialog(
                             Text(
                                 text = "Select Standardized Audit Reason:",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             
@@ -4522,7 +4522,7 @@ fun EditStockQuantityDialog(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "COMPLIANCE STOCK MANAGEMENT",
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 11.sp,
                     color = Color(0xFF10B981),
                     letterSpacing = 1.sp
@@ -4552,7 +4552,7 @@ fun EditStockQuantityDialog(
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = Color(0xFF10B981))
-                                Text("Inter-Branch Stock Transfer", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("Inter-Branch Stock Transfer", fontWeight = FontWeight.Medium, fontSize = 13.sp)
                             }
                             Icon(if (showTransferForm) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
                         }
@@ -4585,7 +4585,7 @@ fun EditStockQuantityDialog(
                                             text = "⚠️ COMPLIANCE BLOCK: This medication batch has EXPIRED and cannot be transferred to any other branch.",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onErrorContainer,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Medium
                                         )
                                     }
                                 }
@@ -4634,7 +4634,7 @@ fun EditStockQuantityDialog(
                                 modifier = Modifier.align(Alignment.End),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
                             ) {
-                                Text("Execute Transfer", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Text("Execute Transfer", color = Color.Black, fontWeight = FontWeight.Medium, fontSize = 11.sp)
                             }
                         }
                     }
@@ -4655,7 +4655,7 @@ fun EditStockQuantityDialog(
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.KeyboardReturn, contentDescription = null, tint = Color(0xFF10B981))
-                                Text("Customer Product Return", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("Customer Product Return", fontWeight = FontWeight.Medium, fontSize = 13.sp)
                             }
                             Icon(if (showReturnForm) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
                         }
@@ -4704,7 +4704,7 @@ fun EditStockQuantityDialog(
                                 modifier = Modifier.align(Alignment.End),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
                             ) {
-                                Text("Log Return", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Text("Log Return", color = Color.Black, fontWeight = FontWeight.Medium, fontSize = 11.sp)
                             }
                         }
                     }
@@ -4725,7 +4725,7 @@ fun EditStockQuantityDialog(
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.DeleteForever, contentDescription = null, tint = Color(0xFF10B981))
-                                Text("Expiry / Spoilage Write-Off", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("Expiry / Spoilage Write-Off", fontWeight = FontWeight.Medium, fontSize = 13.sp)
                             }
                             Icon(if (showWriteoffForm) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
                         }
@@ -4765,7 +4765,7 @@ fun EditStockQuantityDialog(
                                 modifier = Modifier.align(Alignment.End),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
                             ) {
-                                Text("Log Stock Loss", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Text("Log Stock Loss", color = Color.Black, fontWeight = FontWeight.Medium, fontSize = 11.sp)
                             }
                         }
                     }
@@ -4864,7 +4864,7 @@ fun LogVolumeDialog(
                 Text(
                     text = "Log Daily Shift Rx Volume",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
         },
@@ -4923,7 +4923,7 @@ fun LogVolumeDialog(
                             Text(
                                 text = "Live Markdown Preview",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = TealPrimary
                             )
                             Text(
@@ -4954,7 +4954,7 @@ fun LogVolumeDialog(
                 Text(
                     text = "Shift Image Attachment (Optional)",
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.outline
                 )
 
@@ -5092,7 +5092,7 @@ fun DiscardChangesConfirmationDialog(
             Text(
                 text = "Unsaved Changes",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -5150,7 +5150,7 @@ fun CategoryFlowSelection(
                     text = cat,
                     color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
@@ -5695,7 +5695,7 @@ fun AddToCartDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("Add to Cart", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Add to Cart", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
         },
         text = {
             Column {
@@ -5840,7 +5840,7 @@ fun CartTabContent(
                 Text(
                     text = "Clear Cart?",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             },
             text = {
@@ -5891,7 +5891,7 @@ fun CartTabContent(
                 Text(
                     text = "Current Cart",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             }
             EmptyStatePlaceholder(message = "Cart is empty", tip = "Add items from the Stock tab.")
@@ -5922,7 +5922,7 @@ fun CartTabContent(
                             Text(
                                 "Current Cart",
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                         Text(
@@ -5948,7 +5948,7 @@ fun CartTabContent(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Clear Cart", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Text("Clear Cart", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         // Cute pill showing total items inside the cart
@@ -5960,7 +5960,7 @@ fun CartTabContent(
                                 text = "${cartItems.size} ${if (cartItems.size == 1) "Med" else "Meds"}",
                                 color = TealPrimary,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -5991,7 +5991,7 @@ fun CartTabContent(
                                     text = "Clinical Contraindication Warning!",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                             Spacer(modifier = Modifier.height(6.dp))
@@ -6052,7 +6052,7 @@ fun CartTabContent(
                                 Text(
                                     text = item.inventoryItem.name,
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
@@ -6091,7 +6091,7 @@ fun CartTabContent(
                                 Text(
                                     text = "₦${"%,.2f".format(item.inventoryItem.price * item.quantity)}",
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = TealPrimary
                                 )
                             }
@@ -6161,7 +6161,7 @@ fun CartTabContent(
                             Text(
                                 text = "LOGISTICS & DISPATCH SETTINGS",
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.outline
                             )
                         }
@@ -6211,7 +6211,7 @@ fun CartTabContent(
                                         Text(
                                             text = label,
                                             style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                                             color = if (isSelected) TealPrimary else AppThemeManager.slateTextMedium
                                         )
                                     }
@@ -6251,7 +6251,7 @@ fun CartTabContent(
                             Text(
                                 text = "Select Financial Settlement Mode",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.outline
                             )
                             Row(
@@ -6288,7 +6288,7 @@ fun CartTabContent(
                                             Text(
                                                 text = payMode,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                                                 color = if (isSelected) TealPrimary else AppThemeManager.slateTextMedium
                                             )
                                         }
@@ -6309,14 +6309,14 @@ fun CartTabContent(
                                 Text(
                                     text = "Client Account Association",
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.outline
                                 )
                                 if (selectedCustomer != null) {
                                     Text(
                                         text = "Tagged Account",
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = TealPrimary
                                     )
                                 } else {
@@ -6456,7 +6456,7 @@ fun CartTabContent(
                                                 Column {
                                                     Text(
                                                         text = "Walk-in Customer / Cash Sale",
-                                                        fontWeight = if (selectedCustomer == null) FontWeight.Bold else FontWeight.Normal,
+                                                        fontWeight = if (selectedCustomer == null) FontWeight.Medium else FontWeight.Normal,
                                                         color = if (selectedCustomer == null) TealPrimary else MaterialTheme.colorScheme.onSurface,
                                                         fontSize = 13.sp
                                                     )
@@ -6505,7 +6505,7 @@ fun CartTabContent(
                                             Text(
                                                 text = "MATCHING CONTACTS (${filteredCustomers.size})",
                                                 fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = TealPrimary,
                                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                                             )
@@ -6524,7 +6524,7 @@ fun CartTabContent(
                                                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                                             Text(
                                                                 text = cust.name,
-                                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Medium,
                                                                 color = if (isSelected) TealPrimary else MaterialTheme.colorScheme.onSurface,
                                                                 fontSize = 13.sp,
                                                                 maxLines = 1,
@@ -6558,7 +6558,7 @@ fun CartTabContent(
                                                                 Text(
                                                                     text = "${cust.loyaltyPoints} pts",
                                                                     fontSize = 9.5.sp,
-                                                                    fontWeight = FontWeight.Bold,
+                                                                    fontWeight = FontWeight.Medium,
                                                                     color = TealPrimary,
                                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                                 )
@@ -6623,7 +6623,7 @@ fun CartTabContent(
                                     Text(
                                         text = "REGULATORY PRESCRIPTION COMPLIANCE",
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.outline
                                     )
                                 }
@@ -6656,7 +6656,7 @@ fun CartTabContent(
                                         text = "⚠️ Prescription check recommended: Cart contains potentially regulated (POM) medications.",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AppThemeManager.pendingOrange,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                             }
@@ -6709,7 +6709,7 @@ fun CartTabContent(
                             Text(
                                 "DISPENSING TRANSACTION BREAKDOWN",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -6747,13 +6747,13 @@ fun CartTabContent(
                             Text(
                                 "Total Due",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 "₦${"%,.2f".format(total)}",
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.Medium,
                                 color = if (total > 0.0) OKGreen else TealPrimary
                             )
                         }
@@ -6781,7 +6781,7 @@ fun CartTabContent(
                                         text = "CRITICAL COMPLIANCE BLOCK: One or more medications in your cart have EXPIRED and cannot be sold. Please remove them to continue.",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onErrorContainer,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                             }
@@ -6877,7 +6877,7 @@ fun CartTabContent(
                             Text(
                                 "Send Invoice",
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
@@ -6924,7 +6924,7 @@ fun CartTabContent(
                             Text(
                                 "Finalize Sale",
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -6994,7 +6994,7 @@ fun DataHubOptionItem(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
@@ -7022,7 +7022,7 @@ fun DataHubOptionItem(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Export", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Export", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
                 
                 // Import Button
@@ -7042,7 +7042,7 @@ fun DataHubOptionItem(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Import", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Import", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -7092,7 +7092,7 @@ fun CompactDashboardStatsBar(
                     Text(
                         text = medsCount.toString(),
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = TealTertiary
                     )
                 }
@@ -7111,7 +7111,7 @@ fun CompactDashboardStatsBar(
                     Text(
                         text = lowStockCount.toString(),
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = if (lowStockCount > 0) WarningRed else TealTertiary
                     )
                 }
@@ -7130,7 +7130,7 @@ fun CompactDashboardStatsBar(
                     Text(
                         text = todayVolume.toString(),
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = TealTertiary
                     )
                 }
@@ -7149,7 +7149,7 @@ fun CompactDashboardStatsBar(
                     Text(
                         text = pendingAlerts.toString(),
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = TealTertiary
                     )
                 }
@@ -7164,7 +7164,7 @@ fun CompactDashboardStatsBar(
                     text = if (isExpanded) "Hide" else "Stats",
                     color = TealPrimary,
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 11.sp
                 )
                 Icon(
@@ -7282,7 +7282,7 @@ fun GlobalSyncStatusBanner(
                     Text(
                         text = statusHeader,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = Color.White
                     )
 
@@ -7372,7 +7372,7 @@ fun WorkspaceInitializationCard(
                 Text(
                     text = "Initialize Professional Workspace",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = Color.White
                 )
             }
@@ -7403,7 +7403,7 @@ fun WorkspaceInitializationCard(
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("✔", color = TealPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("✔", color = TealPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         Text(
                             text = item,
                             fontSize = 11.sp,
@@ -7436,7 +7436,7 @@ fun WorkspaceInitializationCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Initializing Production Workspace...", fontWeight = FontWeight.Bold)
+                    Text("Initializing Production Workspace...", fontWeight = FontWeight.Medium)
                 } else {
                     Icon(
                         imageVector = Icons.Filled.ElectricBolt,
@@ -7445,7 +7445,7 @@ fun WorkspaceInitializationCard(
                         tint = Color.Black
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Initialize Production Workspace", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("Initialize Production Workspace", fontWeight = FontWeight.Medium, fontSize = 13.sp)
                 }
             }
         }
@@ -7508,7 +7508,7 @@ fun PriorityFollowUpInbox(
                 Text(
                     text = "Priority Care:",
                     style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = TealPrimary,
                     fontSize = 11.sp
                 )
@@ -7535,7 +7535,7 @@ fun PriorityFollowUpInbox(
                         text = "Manage Inbox",
                         style = MaterialTheme.typography.labelSmall,
                         color = TealPrimary,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 11.sp
                     )
                     Icon(
@@ -7601,7 +7601,7 @@ fun PriorityFollowUpInbox(
                             Text(
                                 text = "Priority Care Inbox",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             Box(
                                 modifier = Modifier
@@ -7612,7 +7612,7 @@ fun PriorityFollowUpInbox(
                                     text = pendingAlerts.size.toString(),
                                     color = Color.White,
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
@@ -7659,7 +7659,7 @@ fun PriorityFollowUpInbox(
                                 text = "Scan Radar",
                                 fontSize = 11.sp,
                                 color = TealPrimary,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -7698,7 +7698,7 @@ fun PriorityFollowUpInbox(
                                             Text(
                                                 text = alert.customerName,
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 modifier = Modifier.weight(1f, fill = false),
                                                 maxLines = 2,
                                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -7712,7 +7712,7 @@ fun PriorityFollowUpInbox(
                                                     text = alert.alertType,
                                                     color = TealPrimary,
                                                     fontSize = 8.sp,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     maxLines = 1
                                                 )
                                             }
@@ -7804,7 +7804,7 @@ fun PriorityFollowUpInbox(
                         TextButton(
                             onClick = { showOverlayDialog = false }
                         ) {
-                            Text("Close", color = TealPrimary, fontWeight = FontWeight.Bold)
+                            Text("Close", color = TealPrimary, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -7838,7 +7838,7 @@ fun RenderPostDispatchConfirmAlert(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Filled.FactCheck, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(36.dp)) },
-        title = { Text("Complete & Update Patient Note", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) },
+        title = { Text("Complete & Update Patient Note", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -7866,7 +7866,7 @@ fun RenderPostDispatchConfirmAlert(
                         text = validationError ?: "",
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 } else {
                     Row(
@@ -7939,7 +7939,7 @@ fun RenderPostDispatchConfirmMedData(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Filled.Upcoming, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(36.dp)) },
-        title = { Text("Reschedule Next Refill Cycle", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) },
+        title = { Text("Reschedule Next Refill Cycle", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
@@ -7960,14 +7960,14 @@ fun RenderPostDispatchConfirmMedData(
                         Text(
                             text = sdf.format(java.util.Date(selectedDateMs)),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = TealPrimary
                         )
                     }
                 }
 
                 // Presets
-                Text("Quick Adjust Date Presets:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text("Quick Adjust Date Presets:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -8097,7 +8097,7 @@ fun CsvImportDiscrepancyDialog(
                         Text(
                             text = "Stock Discrepancy Warning",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -8106,7 +8106,7 @@ fun CsvImportDiscrepancyDialog(
                     text = "Item ${idx + 1} of ${discrepancies.size} matching items found",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
             }
         },
@@ -8141,11 +8141,11 @@ fun CsvImportDiscrepancyDialog(
                             Text(
                                 "CURRENT IN STOCK",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text(existing.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            Text(existing.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             if (existing.dosage.isNotBlank() && existing.dosage != "N/A") {
                                 Text("Dosage: ${existing.dosage}", style = MaterialTheme.typography.bodySmall)
                             }
@@ -8153,7 +8153,7 @@ fun CsvImportDiscrepancyDialog(
                             Text(
                                 "Quantity: ${existing.stockQuantity} units",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
@@ -8178,11 +8178,11 @@ fun CsvImportDiscrepancyDialog(
                             Text(
                                 "NEW CSV RECORD",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text(csv.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            Text(csv.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             if (csv.dosage.isNotBlank() && csv.dosage != "N/A") {
                                 Text("Dosage: ${csv.dosage}", style = MaterialTheme.typography.bodySmall)
                             }
@@ -8190,7 +8190,7 @@ fun CsvImportDiscrepancyDialog(
                             Text(
                                 "Quantity: ${csv.stockQuantity} units",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
@@ -8209,7 +8209,7 @@ fun CsvImportDiscrepancyDialog(
                 Text(
                     "Select Resolution Action:",
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
@@ -8227,7 +8227,7 @@ fun CsvImportDiscrepancyDialog(
                     Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Replace Existing Item", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+                        Text("Replace Existing Item", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodySmall)
                         Text("Overwrites stock with ${csv.stockQuantity} units & CSV details", style = MaterialTheme.typography.labelSmall)
                     }
                 }
@@ -8245,7 +8245,7 @@ fun CsvImportDiscrepancyDialog(
                     Icon(Icons.Filled.AddCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Update / Add Quantity (+${csv.stockQuantity})", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+                        Text("Update / Add Quantity (+${csv.stockQuantity})", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodySmall)
                         Text("Combined total will be ${existing.stockQuantity + csv.stockQuantity} units", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f))
                     }
                 }
@@ -8260,7 +8260,7 @@ fun CsvImportDiscrepancyDialog(
                     Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Skip This CSV Line", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+                        Text("Skip This CSV Line", fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodySmall)
                         Text("Keep current stock (${existing.stockQuantity} units) unchanged", style = MaterialTheme.typography.labelSmall)
                     }
                 }
@@ -8273,7 +8273,7 @@ fun CsvImportDiscrepancyDialog(
                     Text(
                         "Apply to All Remaining (${discrepancies.size - idx} items):",
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(6.dp))
