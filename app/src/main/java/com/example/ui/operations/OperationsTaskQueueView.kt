@@ -41,7 +41,7 @@ import com.example.ui.theme.TealPrimary
  * Comprehensive task management with filters, sorting, search,
  * manager live delegation, and deep-link highlight resolution.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OperationsTaskQueueView(
     tasks: List<OperationTask>,
@@ -188,74 +188,68 @@ fun OperationsTaskQueueView(
                     testTag = "task_queue_filter_bar"
                 )
 
-                // Sort Options & Resolved Toggle Row
-                Row(
+                // Sort and history controls flow instead of squeezing into one mobile row.
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
+                    Icon(
+                        imageVector = Icons.Default.Sort,
+                        contentDescription = "Sort order",
+                        tint = CarefluxTheme.colors.onSurfaceVariant,
                         modifier = Modifier
-                            .weight(1f)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Sort,
-                            contentDescription = "Sort order",
-                            tint = CarefluxTheme.colors.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            "Sort:",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CarefluxTheme.colors.onSurfaceVariant
-                        )
+                            .size(14.dp)
+                            .align(Alignment.CenterVertically)
+                    )
+                    Text(
+                        "Sort:",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CarefluxTheme.colors.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
 
-                        val sortOptions = listOf(
-                            0 to "⏱️ Latest",
-                            1 to "🚨 Priority",
-                            2 to "⏳ SLA / Due"
-                        )
+                    val sortOptions = listOf(
+                        0 to "⏱️ Latest",
+                        1 to "🚨 Priority",
+                        2 to "⏳ SLA / Due"
+                    )
 
-                        sortOptions.forEach { (modeId, label) ->
-                            val isSelected = sortMode == modeId
-                            Surface(
-                                onClick = { sortMode = modeId },
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (isSelected) TealPrimary.copy(alpha = 0.15f) else Color.Transparent,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) TealPrimary else CarefluxTheme.colors.outlineVariant
-                                )
+                    sortOptions.forEach { (modeId, label) ->
+                        val isSelected = sortMode == modeId
+                        Surface(
+                            onClick = { sortMode = modeId },
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (isSelected) TealPrimary.copy(alpha = 0.15f) else Color.Transparent,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) TealPrimary else CarefluxTheme.colors.outlineVariant
+                            )
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    if (isSelected) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(5.dp)
-                                                .clip(CircleShape)
-                                                .background(TealPrimary)
-                                        )
-                                    }
-                                    Text(
-                                        text = label,
-                                        fontSize = 10.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) TealPrimary else CarefluxTheme.colors.onSurfaceVariant
+                                if (isSelected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(TealPrimary)
                                     )
                                 }
+                                Text(
+                                    text = label,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) TealPrimary else CarefluxTheme.colors.onSurfaceVariant
+                                )
                             }
                         }
                     }
 
-                    // Resolved history button
                     val isResolvedActive = selectedFilterKey == "resolved"
                     Surface(
                         onClick = {
@@ -264,7 +258,7 @@ fun OperationsTaskQueueView(
                         shape = RoundedCornerShape(6.dp),
                         color = if (isResolvedActive) CarefluxTheme.colors.primary.copy(alpha = 0.15f) else Color.Transparent,
                         border = BorderStroke(1.dp, if (isResolvedActive) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant),
-                        modifier = Modifier.padding(start = 6.dp).testTag("filter_resolved_btn")
+                        modifier = Modifier.testTag("filter_resolved_btn")
                     ) {
                         Text(
                             text = if (isResolvedActive) "✓ Showing Resolved" else "Resolved",
