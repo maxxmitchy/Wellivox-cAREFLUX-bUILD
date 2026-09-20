@@ -41,6 +41,7 @@ import com.example.data.communication.CommunicationStatus
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.controls.CarefluxButton
 import com.example.ui.components.controls.CarefluxGhostButton
+import com.example.ui.components.controls.CarefluxIconButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
 import com.example.ui.components.status.ConnectivityBanner
 import com.example.ui.components.status.ConnectivityMode
@@ -121,14 +122,12 @@ fun CommunicationWorkspaceScreen(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
+                CarefluxIconButton(
                     onClick = onNavigateBack,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                        .testTag("comm_workspace_back_button")
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    testTag = "comm_workspace_back_button"
+                )
                 Spacer(modifier = Modifier.width(4.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -641,9 +640,12 @@ fun IdentifyRecipientView(
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (searchQuery.isNotBlank()) {
-                    IconButton(onClick = { searchQuery = "" }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear")
-                    }
+                    CarefluxIconButton(
+                        onClick = { searchQuery = "" },
+                        icon = Icons.Default.Clear,
+                        contentDescription = "Clear",
+                        testTag = "comm_recipient_search_clear"
+                    )
                 }
             },
             singleLine = true,
