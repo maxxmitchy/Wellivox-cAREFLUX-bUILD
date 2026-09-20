@@ -1457,4 +1457,32 @@ test('97. AdminAuditLogs_ReadRestrictedToAdminOnly: Non-admins cannot read admin
   await assertFails(dbA.doc('admin_audit_logs/admin_log1').get());
   await assertFails(dbMgr.doc('admin_audit_logs/admin_log1').get());
   await assertSucceeds(dbAdmin.doc('admin_audit_logs/admin_log1').get());
+
+
+test('branch engagement records are branch-scoped and writable by authorized staff', async () => {
+  const dbA = testEnv.authenticatedContext('pharm_a').firestore();
+  const dbB = testEnv.authenticatedContext('pharm_b').firestore();
+
+  await assertSucceeds(dbA.doc('branch_engagements/engagement_a').set({
+    globalId: 'engagement_a',
+    branchId: 'BRANCH_A',
+    customerId: 1,
+    status: 'STAGED',
+    outcome: 'NONE'
+  }));
+
+  await assertSucceeds(dbA.doc('branch_engagements/engagement_a').get());
+  await assertSucceeds(dbA.doc('branch_engagements/engagement_a').update({ status: 'DELIVERED' }));
+  await assertSucceeds(dbA.doc('branch_engagements/engagement_a').delete());
+
+  await assertFails(dbA.doc('branch_engagements/engagement_b').set({
+    globalId: 'engagement_b',
+    branchId: 'BRANCH_B',
+    customerId: 2,
+    status: 'STAGED',
+    outcome: 'NONE'
+  }));
+
+  await assertFails(dbB.doc('branch_engagements/engagement_a').get());
+});
 });
