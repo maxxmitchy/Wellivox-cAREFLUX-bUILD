@@ -252,6 +252,19 @@ class Phase27_11CDurableBatchSynchronizationTest {
         assertEquals(1L, createdBatch.version)
         assertTrue("globalId must be populated", createdBatch.globalId.isNotBlank())
         assertTrue("updatedAt must be populated", createdBatch.updatedAt > 0L)
+
+        val batchOutbox = dao.getPendingOutboxRecords()
+            .firstOrNull { it.entityType == "INVENTORY_BATCH" }
+        assertNotNull("Initial stock intake must create a durable batch outbox", batchOutbox)
+        assertEquals(createdBatch.globalId, batchOutbox!!.entityId)
+        val batchPayload = org.json.JSONObject(batchOutbox.payloadJson)
+        assertEquals(createdBatch.id, batchPayload.getInt("id"))
+        assertEquals(itemId.toInt(), batchPayload.getInt("inventoryItemId"))
+        assertEquals(createdBatch.globalId, batchPayload.getString("globalId"))
+        assertEquals(createdBatch.version, batchPayload.getLong("version"))
+        assertEquals(createdBatch.stockQuantity, batchPayload.getInt("stockQuantity"))
+        assertEquals(branchId, batchPayload.getString("branchId"))
+        assertEquals(userUid, batchPayload.getString("originatingUserUid"))
     }
 
     @Test

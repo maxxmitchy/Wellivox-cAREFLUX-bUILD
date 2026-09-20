@@ -127,6 +127,12 @@ fun PharmacyHomeScreen(
     val failedOutboxCount = remember(outboxRecords) {
         outboxRecords.count { record -> record.status == "FAILED" || record.status == "BLOCKED" }
     }
+    val latestOutboxError = remember(outboxRecords) {
+        outboxRecords
+            .filter { (it.status == "FAILED" || it.status == "BLOCKED") && !it.errorMessage.isNullOrBlank() }
+            .maxByOrNull { maxOf(it.lastAttemptAt, it.createdAt) }
+            ?.errorMessage
+    }
     val authoritativeLastSynced = remember(outboxRecords, lastSyncedTime) {
         outboxRecords.filter { it.status == "SYNCED" && it.lastAttemptAt > 0L }
             .maxOfOrNull { it.lastAttemptAt } ?: lastSyncedTime
@@ -140,7 +146,8 @@ fun PharmacyHomeScreen(
             syncState = syncState,
             lastSyncedTime = authoritativeLastSynced,
             pendingCount = pendingOutboxCount,
-            failedCount = failedOutboxCount
+            failedCount = failedOutboxCount,
+            outboxErrorMessage = latestOutboxError
         )
     }
 
@@ -916,7 +923,8 @@ fun deriveFallbackConnectivityState(
     syncState: PharmacyViewModel.SyncState,
     lastSyncedTime: Long,
     pendingCount: Int = 0,
-    failedCount: Int = 0
+    failedCount: Int = 0,
+    outboxErrorMessage: String? = null
 ): ConnectivityState {
     val mode = resolveConnectivityMode(
         isOnline = isOnline,
@@ -930,7 +938,11 @@ fun deriveFallbackConnectivityState(
         pendingCount = pendingCount,
         failedCount = failedCount,
         lastSyncedTime = lastSyncedTime,
-        errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) syncState.message else null
+        errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) {
+            syncState.message
+        } else {
+            outboxErrorMessage
+        }
     )
 }
 
