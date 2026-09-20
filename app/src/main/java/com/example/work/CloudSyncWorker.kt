@@ -1426,7 +1426,7 @@ class CloudSyncWorker(
                             } else if (lastUpdated > localItem.lastUpdated) {
                                 val now = System.currentTimeMillis()
                                 val activeBatches = dao.getActiveBatchesForItemAndBranchDirect(id, docBranchId)
-                                    .filter { it.status == com.example.data.BatchStatus.ACTIVE && it.expiryDate > now }
+                                    .filter { it.status == com.example.data.BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
                                 val finalStock = if (activeBatches.isNotEmpty()) activeBatches.sumOf { it.stockQuantity } else stockQuantity
                                 val updatedLocalItem = localItem.copy(
                                     name = name,
