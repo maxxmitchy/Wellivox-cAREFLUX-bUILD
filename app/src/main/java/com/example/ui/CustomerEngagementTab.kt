@@ -769,20 +769,35 @@ fun CustomerEngagementTab(
                                 )
                             }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                CarefluxGhostButton(
+                                    text = "Declined",
+                                    onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESPONDED", "REFILL_DECLINED") },
+                                    enabled = engagement.status !in setOf("RESOLVED", "DISMISSED")
+                                )
+                                CarefluxGhostButton(
+                                    text = "Collected",
+                                    onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESOLVED", "MEDICATION_COLLECTED") },
+                                    enabled = engagement.status != "RESOLVED"
+                                )
+                                CarefluxGhostButton(
+                                    text = "Stock Resolved",
+                                    onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESOLVED", "STOCK_RESOLVED") },
+                                    enabled = engagement.status != "RESOLVED"
+                                )
                                 CarefluxSecondaryButton(
                                     text = "Reschedule",
                                     onClick = { rescheduleEngagementId = engagement.id },
-                                    enabled = engagement.status !in setOf("RESOLVED", "DISMISSED"),
-                                    modifier = Modifier.weight(1f)
+                                    enabled = engagement.status !in setOf("RESOLVED", "DISMISSED")
                                 )
                                 CarefluxDestructiveButton(
                                     text = "Dismiss",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "DISMISSED", "OPPORTUNITY_DISMISSED") },
-                                    enabled = engagement.status != "DISMISSED",
-                                    modifier = Modifier.weight(1f)
+                                    enabled = engagement.status != "DISMISSED"
                                 )
                             }
                         }
