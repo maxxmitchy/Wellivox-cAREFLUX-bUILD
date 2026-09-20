@@ -2008,6 +2008,7 @@ fun QueueItemCard(
             ) {
                 CarefluxIconButton(
                     onClick = onDelete,
+                    icon = Icons.Default.DeleteOutline,
                     contentDescription = "Delete draft",
                     tint = CarefluxTheme.colors.error,
                     testTag = "delete_draft_btn_" + draft.id
