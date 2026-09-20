@@ -1309,7 +1309,6 @@ fun CustomerEngagementTab(
                             modifier = Modifier.height(36.dp),
                             testTag = "stage_opportunity_for_review"
                         )
-                        }
                     }
                 }
             }
