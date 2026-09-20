@@ -2522,6 +2522,7 @@ interface PharmacyDao {
         val itemIds = mutableSetOf<Int>()
         val batchDeductionQuantities = mutableMapOf<Int, Int>()
         val authoritativeBatchesMap = mutableMapOf<Int, InventoryBatch>()
+        val authoritativeOutboxOverrides = mutableMapOf<String, com.example.data.sync.SyncOutboxRecord>()
 
         // 1. Authoritative validation of graph lineage: Transaction -> SaleLineItem -> SaleLineBatchAllocation -> InventoryBatch -> InventoryItem
         for (pair in saleLinesWithAllocations) {
@@ -2715,13 +2716,25 @@ interface PharmacyDao {
             }
             if (lineOutbox != null) {
                 val linePayload = org.json.JSONObject(lineOutbox.payloadJson)
-                linePayload.put(
-                    "batchAllocations",
-                    org.json.JSONArray(allocationPayload.map { org.json.JSONObject(it) })
-                )
-                insertOutboxRecord(
+                val allocationsJson = org.json.JSONArray()
+                persistedAllocations.forEach { allocation ->
+                    allocationsJson.put(
+                        org.json.JSONObject(
+                            mapOf(
+                                "inventoryItemId" to allocation.inventoryItemId,
+                                "inventoryBatchId" to allocation.inventoryBatchId,
+                                "batchGlobalId" to allocation.batchGlobalId,
+                                "batchNumberSnapshot" to allocation.batchNumberSnapshot,
+                                "quantity" to allocation.quantity,
+                                "unitCost" to allocation.unitCost,
+                                "branchId" to allocation.branchId
+                            )
+                        )
+                    )
+                }
+                linePayload.put("batchAllocations", allocationsJson)
+                authoritativeOutboxOverrides["${lineOutbox.entityType}|${lineOutbox.entityId}"] =
                     lineOutbox.copy(payloadJson = linePayload.toString())
-                )
             }
         }
 
@@ -2798,7 +2811,10 @@ interface PharmacyDao {
                 throw IllegalArgumentException("Outbox payloadJson cannot be blank")
             }
             org.json.JSONObject(outbox.payloadJson)
-            insertOutboxRecord(outbox)
+            val effectiveOutbox = authoritativeOutboxOverrides[
+                "${outbox.entityType}|${outbox.entityId}"
+            ] ?: outbox
+            insertOutboxRecord(effectiveOutbox)
         }
     }
 
@@ -3498,93 +3514,3 @@ interface PharmacyDao {
     }
 
     @Transaction
-    suspend fun executePurchaseOrderStatusTransitionTransaction(
-        poId: Long,
-        newStatus: String,
-        branchId: String,
-        userUid: String,
-        outboxRecord: com.example.data.sync.SyncOutboxRecord,
-        expectedVersion: Long? = null,
-        notes: String? = null
-    ) {
-        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
-        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
-        if (newStatus !in PurchaseOrder.VALID_STATUSES) throw IllegalArgumentException("Invalid target PO status: $newStatus")
-
-        val po = getPurchaseOrderById(poId)
-            ?: throw IllegalArgumentException("PurchaseOrder $poId does not exist")
-        if (po.branchId != branchId) {
-            throw IllegalArgumentException("Branch mismatch: PO branch '${po.branchId}' vs requested '$branchId'")
-        }
-        val targetVersion = expectedVersion ?: po.version
-        if (po.version != targetVersion) {
-            throw IllegalStateException("Stale PO state: expected version $targetVersion, found current version ${po.version}")
-        }
-        if (!PurchaseOrder.canTransition(po.status, newStatus)) {
-            throw IllegalStateException("Illegal PO status transition: '${po.status}' -> '$newStatus'")
-        }
-
-        val now = System.currentTimeMillis()
-        val finalNotes = notes ?: po.notes
-
-        val updatedRows = compareAndSwapPurchaseOrderStatus(
-            poId = poId,
-            branchId = branchId,
-            expectedVersion = targetVersion,
-            newStatus = newStatus,
-            updatedAt = now,
-            now = now,
-            userUid = userUid,
-            notes = finalNotes
-        )
-
-        if (updatedRows != 1) {
-            throw IllegalStateException("Stale PO state: atomic update failed for PO $poId (expected version $targetVersion)")
-        }
-
-        if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid.isBlank()) {
-            throw IllegalArgumentException("Outbox lineage mismatch")
-        }
-        insertOutboxRecord(outboxRecord)
-    }
-
-    @Transaction
-    suspend fun executeGoodsReceiptTransaction(
-        poId: Long,
-        poLineId: Long,
-        branchId: String,
-        quantityReceived: Int,
-        batchNumber: String,
-        expiryDate: Long,
-        unitCost: Double,
-        supplierInvoiceNumber: String = "",
-        clientTransactionId: String,
-        receiptGlobalId: String,
-        userUid: String,
-        outboxRecords: List<com.example.data.sync.SyncOutboxRecord> = emptyList(),
-        expectedPoVersion: Long? = null,
-        expectedLineVersion: Long? = null
-    ): Long {
-        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
-        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
-        if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
-        if (receiptGlobalId.isBlank()) throw IllegalArgumentException("receiptGlobalId cannot be blank")
-        if (quantityReceived <= 0) throw IllegalArgumentException("quantityReceived must be > 0: $quantityReceived")
-        if (unitCost <= 0.0) throw IllegalArgumentException("unitCost must be > 0: $unitCost")
-        if (batchNumber.isBlank()) throw IllegalArgumentException("batchNumber cannot be blank")
-        if (batchNumber.startsWith("MIGRATED-LEGACY-") || batchNumber.startsWith("LOT-") ||
-            batchNumber.equals("N/A", ignoreCase = true) || batchNumber.equals("None", ignoreCase = true)
-        ) {
-            throw IllegalArgumentException("Synthetic or placeholder batch number rejected: $batchNumber")
-        }
-        val now = System.currentTimeMillis()
-        if (expiryDate <= now) {
-            throw IllegalArgumentException("expiryDate must be in the future (expiryDate=$expiryDate, now=$now)")
-        }
-
-        // 1. Critical Idempotency Check BEFORE any physical inventory mutation
-        val existingReceipt = getPurchaseReceiptByClientTransactionId(clientTransactionId)
-        if (existingReceipt != null) {
-            val line = getPurchaseOrderLineById(poLineId)
-            val isIdentical = existingReceipt.receiptGlobalId == receiptGlobalId &&
-                    existingReceipt.poId == poId &&
