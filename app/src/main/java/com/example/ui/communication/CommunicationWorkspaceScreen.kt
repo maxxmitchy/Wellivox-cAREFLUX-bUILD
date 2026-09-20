@@ -2303,55 +2303,51 @@ fun AuditLogItemCard(
  */
 @Composable
 fun StatusSemanticBadge(status: CommunicationStatus) {
-    val (bgColor, textColor) = when (status) {
-        CommunicationStatus.DRAFT -> Color(0xFFF1F5F9) to Color(0xFF475569)
-        CommunicationStatus.AWAITING_APPROVAL -> Color(0xFFFEF3C7) to Color(0xFFB45309)
-        CommunicationStatus.APPROVED -> Color(0xFFEEF2FF) to Color(0xFF4338CA)
-        CommunicationStatus.QUEUED -> Color(0xFFE0F2FE) to Color(0xFF0369A1)
-        CommunicationStatus.SENDING -> Color(0xFFE0E7FF) to Color(0xFF3730A3)
-        CommunicationStatus.SENT -> Color(0xFFD1FAE5) to Color(0xFF065F46)
-        CommunicationStatus.DELIVERED -> Color(0xFFCCFBF1) to Color(0xFF0F766E)
-        CommunicationStatus.FAILED -> Color(0xFFFEE2E2) to Color(0xFFB91C1C)
-        CommunicationStatus.OFFLINE_PENDING -> Color(0xFFFFFBEB) to Color(0xFFD97706)
+    val label = status.displayName
+    val color = when (status) {
+        CommunicationStatus.FAILED -> CarefluxTheme.colors.error
+        CommunicationStatus.SENT, CommunicationStatus.DELIVERED -> CarefluxTheme.colors.primary
+        CommunicationStatus.AWAITING_APPROVAL, CommunicationStatus.OFFLINE_PENDING -> CarefluxTheme.colors.secondary
+        else -> CarefluxTheme.colors.onSurfaceVariant
     }
-
     Surface(
-        color = bgColor,
-        shape = RoundedCornerShape(12.dp)
+        color = CarefluxTheme.colors.surface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
     ) {
-        Text(
-            text = status.displayName,
-            color = textColor,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(Modifier.size(7.dp).background(color, CircleShape))
+            Text(label, color = color, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
 @Composable
 fun StatusStringBadge(status: String) {
-    val s = status.lowercase()
-    val (bgColor, textColor) = when {
-        s.contains("delivered") -> Color(0xFFCCFBF1) to Color(0xFF0F766E)
-        s.contains("sent") -> Color(0xFFD1FAE5) to Color(0xFF065F46)
-        s.contains("queued") -> Color(0xFFE0F2FE) to Color(0xFF0369A1)
-        s.contains("failed") -> Color(0xFFFEE2E2) to Color(0xFFB91C1C)
-        s.contains("blocked") -> Color(0xFFFEF2F2) to Color(0xFF991B1B)
-        else -> Color(0xFFF1F5F9) to Color(0xFF475569)
+    val normalized = status.lowercase()
+    val color = when {
+        normalized.contains("failed") || normalized.contains("blocked") -> CarefluxTheme.colors.error
+        normalized.contains("delivered") || normalized.contains("sent") -> CarefluxTheme.colors.primary
+        normalized.contains("queued") -> CarefluxTheme.colors.secondary
+        else -> CarefluxTheme.colors.onSurfaceVariant
     }
-
     Surface(
-        color = bgColor,
-        shape = RoundedCornerShape(12.dp)
+        color = CarefluxTheme.colors.surface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
     ) {
-        Text(
-            text = status.uppercase(),
-            color = textColor,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(Modifier.size(7.dp).background(color, CircleShape))
+            Text(status.uppercase(), color = color, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
