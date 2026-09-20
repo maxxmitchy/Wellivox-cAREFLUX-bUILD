@@ -92,6 +92,20 @@ class SyncUxTruthTest {
     }
 
     @Test
+    fun deriveFallbackConnectivityStateSurfacesLatestOutboxFailureReason() {
+        val state = deriveFallbackConnectivityState(
+            isOnline = true,
+            syncState = PharmacyViewModel.SyncState.Synced,
+            lastSyncedTime = 1700000000000L,
+            pendingCount = 0,
+            failedCount = 1,
+            outboxErrorMessage = "Inventory timestamp conflict"
+        )
+        assertEquals(com.example.ui.components.status.ConnectivityMode.SYNC_ERROR, state.mode)
+        assertEquals("Inventory timestamp conflict", state.errorMessage)
+    }
+
+    @Test
     fun deriveFallbackConnectivityStateProperlyMapsAllOutboxMetrics() {
         val state = deriveFallbackConnectivityState(
             isOnline = true,
