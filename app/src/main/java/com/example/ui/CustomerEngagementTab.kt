@@ -19,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +34,7 @@ import com.example.data.communication.CommunicationStatus
 import com.example.data.sync.SyncOutboxRecord
 import com.example.ui.theme.*
 import com.example.ui.components.surfaces.CarefluxCard
+import com.example.ui.components.surfaces.CarefluxStatCard
 import com.example.ui.components.controls.CarefluxButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
 import com.example.ui.components.controls.CarefluxDestructiveButton
@@ -154,6 +154,39 @@ fun CustomerEngagementTab(
     var lastStagedTitle by remember { mutableStateOf("") }
 
     val formatPrice: (Double) -> String = { "₦%,.2f".format(it) }
+
+    val engagementMetrics = remember(engagementRecords) {
+        val active = engagementRecords.count { it.status !in setOf("RESOLVED", "DISMISSED", "EXPIRED") }
+        val pending = engagementRecords.count { it.status in setOf("STAGED", "AWAITING_APPROVAL", "APPROVED", "QUEUED", "CONTACTED") }
+        val delivered = engagementRecords.count { it.status == "DELIVERED" }
+        val resolved = engagementRecords.count { it.status == "RESOLVED" }
+        val refills = engagementRecords.count { it.outcome == "REFILL_COMPLETED" }
+        listOf("Active" to active, "Pending" to pending, "Delivered" to delivered, "Resolved" to resolved, "Refills" to refills)
+    }
+
+    item {
+        androidx.compose.foundation.lazy.LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 2.dp)
+        ) {
+            items(engagementMetrics) { metric ->
+                CarefluxStatCard(
+                    title = metric.first,
+                    value = metric.second.toString(),
+                    icon = when (metric.first) {
+                        "Delivered" -> Icons.Filled.CheckCircle
+                        "Resolved" -> Icons.Filled.TaskAlt
+                        "Refills" -> Icons.Filled.Replay
+                        "Pending" -> Icons.Filled.Schedule
+                        else -> Icons.Filled.Timeline
+                    },
+                    modifier = Modifier.width(132.dp),
+                    testTag = "engagement_metric_" + metric.first.lowercase()
+                )
+            }
+        }
+    }
 
     // Inventory opportunities are operational work, not patient communication.
     // Creating a real OperationTask keeps the action durable, branch-scoped and offline-first.
@@ -514,18 +547,13 @@ fun CustomerEngagementTab(
                         }
 
                         if (onNavigateToWorkspace != null) {
-                            Button(
+                            CarefluxButton(
+                                text = "Open Workspace",
                                 onClick = onNavigateToWorkspace,
-                                colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = Modifier.height(32.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(Icons.Filled.Launch, null, modifier = Modifier.size(12.dp), tint = Color.Black)
-                                    Text("Open Workspace", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
+                                icon = Icons.Filled.Launch,
+                                modifier = Modifier.height(36.dp),
+                                testTag = "open_communication_workspace"
+                            )
                         }
                     }
                 }
@@ -1383,25 +1411,24 @@ fun CustomerEngagementTab(
                     )
 
                     if (onNavigateToWorkspace != null) {
-                        Button(
+                        CarefluxButton(
+                            text = "Open Communication Workspace",
                             onClick = {
                                 showStagingSuccessDialog = false
                                 onNavigateToWorkspace()
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.fillMaxWidth().height(36.dp)
-                        ) {
-                            Text("Open Communication Workspace", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                            icon = Icons.Filled.Launch,
+                            modifier = Modifier.fillMaxWidth().height(36.dp),
+                            testTag = "staging_open_workspace"
+                        )
 
-                    OutlinedButton(
-                        onClick = { showStagingSuccessDialog = false },
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth().height(36.dp)
-                    ) {
-                        Text("Done", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        CarefluxSecondaryButton(
+                            text = "Done",
+                            onClick = { showStagingSuccessDialog = false },
+                            modifier = Modifier.fillMaxWidth().height(36.dp),
+                            testTag = "staging_done"
+                        )
+
                     }
                 }
             }
