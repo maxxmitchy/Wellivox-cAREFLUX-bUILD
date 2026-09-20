@@ -2617,12 +2617,38 @@ interface PharmacyDao {
         }
 
         // 2. Authoritative Batch Stock Mutation & Verification
+        val suppliedBatchIds = updatedBatches.map { it.id }.toSet()
+        val allocatedBatchIds = batchDeductionQuantities.keys
+        if (suppliedBatchIds != allocatedBatchIds) {
+            throw IllegalArgumentException(
+                "Checkout batch mutation set does not exactly match sale allocations. " +
+                    "Supplied=$suppliedBatchIds, Allocated=$allocatedBatchIds"
+            )
+        }
+
         for ((batchId, totalDeductQty) in batchDeductionQuantities) {
             val batch = authoritativeBatchesMap[batchId]!!
+            val requestedUpdatedBatch = updatedBatches.first { it.id == batchId }
             if (batch.stockQuantity < totalDeductQty) {
                 throw IllegalArgumentException("Insufficient stock in batch ${batch.id} (${batch.batchNumber}). Required: $totalDeductQty, Available: ${batch.stockQuantity}")
             }
-            val newStock = batch.stockQuantity - totalDeductQty
+            if (requestedUpdatedBatch.inventoryItemId != batch.inventoryItemId ||
+                requestedUpdatedBatch.branchId != saleTransaction.branchId ||
+                requestedUpdatedBatch.globalId != batch.globalId
+            ) {
+                throw IllegalArgumentException(
+                    "Updated batch ${batch.id} identity does not match authoritative sale batch"
+                )
+            }
+            val expectedStock = batch.stockQuantity - totalDeductQty
+            if (requestedUpdatedBatch.stockQuantity != expectedStock) {
+                throw IllegalArgumentException(
+                    "Stale or inconsistent batch mutation for batch ${batch.id}: " +
+                        "expected stock $expectedStock after deducting $totalDeductQty, " +
+                        "received ${requestedUpdatedBatch.stockQuantity}"
+                )
+            }
+            val newStock = expectedStock
             val updatedBatch = batch.copy(
                 stockQuantity = newStock,
                 version = batch.version + 1L,
@@ -3498,32 +3524,3 @@ interface PharmacyDao {
         outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
     ): Long {
         if (po.branchId.isBlank()) throw IllegalArgumentException("PurchaseOrder branchId cannot be blank")
-        if (po.originatingUserUid.isBlank()) throw IllegalArgumentException("PurchaseOrder originatingUserUid cannot be blank")
-        if (po.poGlobalId.isBlank()) throw IllegalArgumentException("PurchaseOrder poGlobalId cannot be blank")
-        if (po.clientTransactionId.isBlank()) throw IllegalArgumentException("PurchaseOrder clientTransactionId cannot be blank")
-        if (po.status !in PurchaseOrder.VALID_STATUSES) throw IllegalArgumentException("Invalid PO status: ${po.status}")
-        if (lines.isEmpty()) throw IllegalArgumentException("PurchaseOrder must have at least one line item")
-
-        // Idempotency check
-        val existingPo = getPurchaseOrderByClientTransactionId(po.clientTransactionId)
-        if (existingPo != null) {
-            if (existingPo.poGlobalId != po.poGlobalId || existingPo.branchId != po.branchId) {
-                throw IllegalStateException("Conflicting PO with clientTransactionId ${po.clientTransactionId} already exists")
-            }
-            return existingPo.id
-        }
-
-        for (line in lines) {
-            if (line.branchId.isBlank() || line.branchId != po.branchId) {
-                throw IllegalArgumentException("PO Line branchId (${line.branchId}) does not match PO branchId (${po.branchId})")
-            }
-            if (line.lineGlobalId.isBlank()) throw IllegalArgumentException("PO Line lineGlobalId cannot be blank")
-            if (line.quantityOrdered <= 0) throw IllegalArgumentException("PO Line quantityOrdered must be > 0: ${line.quantityOrdered}")
-            if (line.quantityReceived < 0) throw IllegalArgumentException("PO Line quantityReceived cannot be negative")
-            if (line.unitCost <= 0.0) throw IllegalArgumentException("PO Line unitCost must be > 0: ${line.unitCost}")
-            if (line.inventoryItemId <= 0) throw IllegalArgumentException("PO Line inventoryItemId must be > 0: ${line.inventoryItemId}")
-        }
-
-        val poId = insertPurchaseOrder(po)
-        val linesToInsert = lines.map { it.copy(poId = poId, poGlobalId = po.poGlobalId) }
-        insertPurchaseOrderLines(linesToInsert)
