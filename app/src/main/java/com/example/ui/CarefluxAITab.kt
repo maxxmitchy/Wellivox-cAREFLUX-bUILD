@@ -68,7 +68,7 @@ fun CarefluxAITab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Operations & Tasks", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Operations & Tasks", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
                     Text("System analysis engine by Wellivox", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
                 }
                 Button(
@@ -128,7 +128,7 @@ fun CarefluxAITab(
                                 Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
                                     Text(
                                         text = task.title, 
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         style = if (task.isCompleted) MaterialTheme.typography.bodyLarge.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
                                                 else MaterialTheme.typography.bodyLarge
                                     )
@@ -149,7 +149,7 @@ fun CarefluxAITab(
                                     ) {
                                         Icon(Icons.Filled.FactCheck, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Resolve", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                        Text("Resolve", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = Color.White)
                                     }
                                 }
                                 IconButton(onClick = { viewModel.deleteOperationTask(task) }) {
@@ -165,7 +165,7 @@ fun CarefluxAITab(
                     item { SectionTitle("AI Active Insights", Icons.Filled.AutoAwesome) }
                     
                     if (response.highPriorityTasks.isNotEmpty()) {
-                        item { Text("High Priority", fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 4.dp)) }
+                        item { Text("High Priority", fontWeight = FontWeight.Medium, modifier = Modifier.padding(vertical = 4.dp)) }
                         items(response.highPriorityTasks) { item ->
                             AITaskCard(item.title, item.description, item.urgency, onAdd = {
                                 viewModel.addOperationTask(item.title, item.description, item.urgency, "AI Priority")
@@ -174,7 +174,7 @@ fun CarefluxAITab(
                     }
 
                     if (response.inventoryAlerts.isNotEmpty()) {
-                        item { Text("Inventory", fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 4.dp)) }
+                        item { Text("Inventory", fontWeight = FontWeight.Medium, modifier = Modifier.padding(vertical = 4.dp)) }
                         items(response.inventoryAlerts) { item ->
                             AITaskCard(item.title, item.description, item.urgency, onAdd = {
                                 viewModel.addOperationTask(item.title, item.description, item.urgency, "AI Inventory")
@@ -183,7 +183,7 @@ fun CarefluxAITab(
                     }
 
                     if (response.patientFollowUps.isNotEmpty()) {
-                        item { Text("Patient Follow-Ups", fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 4.dp)) }
+                        item { Text("Patient Follow-Ups", fontWeight = FontWeight.Medium, modifier = Modifier.padding(vertical = 4.dp)) }
                         items(response.patientFollowUps) { item ->
                             AITaskCard(item.title, item.description, item.urgency, onAdd = {
                                 viewModel.addOperationTask(item.title, item.description, item.urgency, "Patient Care")
@@ -253,7 +253,7 @@ fun CarefluxAITab(
                     )
                     Text(
                         text = "Task Compliance Verification",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 17.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -275,9 +275,9 @@ fun CarefluxAITab(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(10.dp)) {
-                                    Text(text = "INTER-BRANCH STOCK RECEIPT", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = tealPrimary)
+                                    Text(text = "INTER-BRANCH STOCK RECEIPT", fontSize = 8.sp, fontWeight = FontWeight.Medium, color = tealPrimary)
                                     Spacer(modifier = Modifier.height(2.dp))
-                                    Text(text = task.title, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text(text = task.title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(text = task.description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -289,14 +289,14 @@ fun CarefluxAITab(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Select Verification Note Preset", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Select Verification Note Preset", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     TextButton(
                                         onClick = { showCustomNoteInput = !showCustomNoteInput },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                                     ) {
                                         Icon(Icons.Default.EditNote, contentDescription = null, tint = tealPrimary, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(if (showCustomNoteInput) "Hide Text Area" else "Type / Edit Note", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tealPrimary)
+                                        Text(if (showCustomNoteInput) "Hide Text Area" else "Type / Edit Note", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = tealPrimary)
                                     }
                                 }
 
@@ -346,9 +346,9 @@ fun CarefluxAITab(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(10.dp)) {
-                                    Text(text = if (isExpiryTask) "EXPIRY AUDIT NODE" else "INVENTORY RECONCILIATION NODE", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = tealPrimary)
+                                    Text(text = if (isExpiryTask) "EXPIRY AUDIT NODE" else "INVENTORY RECONCILIATION NODE", fontSize = 8.sp, fontWeight = FontWeight.Medium, color = tealPrimary)
                                     Spacer(modifier = Modifier.height(2.dp))
-                                    Text(text = task.title, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text(text = task.title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(text = task.description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -373,14 +373,14 @@ fun CarefluxAITab(
                                 Text(
                                     text = "⚡ Entered count '${auditCountedQuantityString.trim()}' will automatically update inventory stock upon verification.",
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = tealPrimary
                                 )
                             } else {
                                 Text(
                                     text = "⚠️ Counted physical stock quantity is required to resolve this audit task.",
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -392,14 +392,14 @@ fun CarefluxAITab(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Select Audit Note Preset", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Select Audit Note Preset", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     TextButton(
                                         onClick = { showCustomNoteInput = !showCustomNoteInput },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                                     ) {
                                         Icon(Icons.Default.EditNote, contentDescription = null, tint = tealPrimary, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(if (showCustomNoteInput) "Hide Text Area" else "Type / Edit Note", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tealPrimary)
+                                        Text(if (showCustomNoteInput) "Hide Text Area" else "Type / Edit Note", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = tealPrimary)
                                     }
                                 }
 
@@ -458,14 +458,14 @@ fun CarefluxAITab(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Select Outreach Preset Note", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Select Outreach Preset Note", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     TextButton(
                                         onClick = { showCustomNoteInput = !showCustomNoteInput },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                                     ) {
                                         Icon(Icons.Default.EditNote, contentDescription = null, tint = tealPrimary, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(if (showCustomNoteInput) "Hide Text Area" else "Type / Edit Note", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tealPrimary)
+                                        Text(if (showCustomNoteInput) "Hide Text Area" else "Type / Edit Note", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = tealPrimary)
                                     }
                                 }
 
@@ -515,14 +515,14 @@ fun CarefluxAITab(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Select Completion Preset Note", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Select Completion Preset Note", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     TextButton(
                                         onClick = { showCustomNoteInput = !showCustomNoteInput },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                                     ) {
                                         Icon(Icons.Default.EditNote, contentDescription = null, tint = tealPrimary, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(if (showCustomNoteInput) "Hide Text Area" else "Type / Edit Note", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tealPrimary)
+                                        Text(if (showCustomNoteInput) "Hide Text Area" else "Type / Edit Note", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = tealPrimary)
                                     }
                                 }
 
@@ -639,7 +639,7 @@ fun CarefluxAITab(
                     ),
                     colors = ButtonDefaults.buttonColors(containerColor = tealPrimary)
                 ) {
-                    Text("Confirm & Resolve Audit", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Confirm & Resolve Audit", color = Color.White, fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -674,7 +674,7 @@ fun AITaskCard(title: String, desc: String, urgency: String, onAdd: () -> Unit) 
     ) {
         Row(modifier = Modifier.padding(12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold)
+                Text(title, fontWeight = FontWeight.Medium)
                 Text(desc, style = MaterialTheme.typography.bodyMedium)
                 Text("Urgency: $urgency", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
             }
@@ -714,7 +714,7 @@ fun ManualTaskDialog(
                 Text(
                     text = "Unsaved Changes",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             },
             text = {
@@ -782,7 +782,7 @@ fun SectionTitle(title: String, icon: androidx.compose.ui.graphics.vector.ImageV
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         Spacer(modifier = Modifier.width(8.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
     }
 }
 
