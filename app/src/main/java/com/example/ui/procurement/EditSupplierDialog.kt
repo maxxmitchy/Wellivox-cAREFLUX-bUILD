@@ -54,7 +54,7 @@ fun EditSupplierDialog(
             Text(
                 text = "Edit Supplier Profile",
                 style = CarefluxTheme.typography.headline,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -170,7 +170,7 @@ fun EditSupplierDialog(
                 },
                 modifier = Modifier.testTag("confirm_edit_supplier_button")
             ) {
-                Text("Save Changes", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                Text("Save Changes", fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
             }
         },
         dismissButton = {
