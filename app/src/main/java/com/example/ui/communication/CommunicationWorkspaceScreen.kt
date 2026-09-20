@@ -1652,45 +1652,20 @@ fun SendDispatchView(
         Spacer(modifier = Modifier.weight(1f))
 
         // Big Explicit Dispatch Action Button
-        Button(
+        CarefluxButton(
+            text = if (isDispatching) "Transmitting via gateway..." else if (isOnline) "Dispatch live message via " + draft.channel else "Queue in outbox for dispatch (offline)",
             onClick = {
                 isDispatching = true
                 viewModel.dispatchCommunication(draft.id) { success, message ->
                     isDispatching = false
-                    coroutineScope.launch {
-                        snackbarHostState.showSnackbar(message)
-                    }
+                    coroutineScope.launch { snackbarHostState.showSnackbar(message) }
                 }
             },
             enabled = !isDispatching && isAuthoritativelyApproved,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (isOnline) Color(0xFF2563EB) else Color(0xFFD97706)
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .testTag("explicit_dispatch_btn")
-        ) {
-            if (isDispatching) {
-                CircularProgressIndicator(
-                    color = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text("Transmitting via Gateway...")
-            } else {
-                Icon(
-                    if (isOnline) Icons.Default.Send else Icons.Default.MoveToInbox,
-                    contentDescription = null
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (isOnline) "Dispatch Live Message via ${draft.channel}" else "Queue in Outbox for Dispatch (Offline)",
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
+            isLoading = isDispatching,
+            icon = if (isDispatching) null else if (isOnline) Icons.Default.Send else Icons.Default.MoveToInbox,
+            modifier = Modifier.fillMaxWidth().height(54.dp).testTag("explicit_dispatch_btn")
+        )
         Spacer(modifier = Modifier.height(8.dp))
 
         CarefluxGhostButton(text = "Back to approval review", onClick = onBackToApproval, modifier = Modifier.fillMaxWidth())
@@ -2258,9 +2233,7 @@ fun AuditLogItemCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val isRetryable = log.deliveryStatus.equals("TRANSIENT_FAILED", ignoreCase = true) || log.deliveryStatus.equals("QUEUED", ignoreCase = true)
                     if (isRetryable) {
-                        TextButton(onClick = onRetry) {
-                            Text("Retry", color = MaterialTheme.colorScheme.error)
-                        }
+                        CarefluxGhostButton(text = "Retry", onClick = onRetry, testTag = "retry_delivery_btn")
                     }
 
                     CarefluxGhostButton(text = "Audit details", onClick = onInspect)
@@ -2416,9 +2389,7 @@ fun DraftDetailDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss) {
-                Text("Close")
-            }
+            CarefluxButton(text = "Close", onClick = onDismiss)
         }
     )
 }
