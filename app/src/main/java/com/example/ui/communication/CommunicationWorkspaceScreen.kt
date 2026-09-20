@@ -1433,14 +1433,10 @@ fun ApproveMessageView(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            OutlinedButton(
-                onClick = onReturnToCompose,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Edit Content")
-            }
+            CarefluxSecondaryButton(text = "Edit content", onClick = onReturnToCompose, modifier = Modifier.weight(1f))
 
-            Button(
+            CarefluxButton(
+                text = "Approve for dispatch",
                 onClick = {
                     viewModel.approveCommunication(draft.id, approvalNotes) { success, msg ->
                         coroutineScope.launch {
@@ -1449,15 +1445,10 @@ fun ApproveMessageView(
                     }
                 },
                 enabled = signOffConfirmed,
-                
-                modifier = Modifier
-                    .weight(1.5f)
-                    .testTag("approve_communication_btn")
-            ) {
-                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Approve for Dispatch")
-            }
+                icon = Icons.Default.CheckCircle,
+                modifier = Modifier.weight(1.5f),
+                testTag = "approve_communication_btn"
+            )
         }
     }
 }
@@ -1799,7 +1790,7 @@ fun VerifyDeliveryView(
                     text = "Dispatch Failed",
                     style = CarefluxTheme.typography.sectionTitle,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.error
+                    color = CarefluxTheme.colors.error
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -1820,7 +1811,8 @@ fun VerifyDeliveryView(
 
         // Action Buttons: Reconcile delivery status, view audit, new message
         if (draft.status == CommunicationStatus.SENT) {
-            OutlinedButton(
+            CarefluxSecondaryButton(
+                text = "Reconcile carrier delivery status",
                 onClick = {
                     draft.outboundSmsLogId?.let { logId ->
                         isCheckingDelivery = true
@@ -1831,19 +1823,10 @@ fun VerifyDeliveryView(
                     }
                 },
                 enabled = !isCheckingDelivery,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("verify_delivery_btn")
-            ) {
-                if (isCheckingDelivery) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                } else {
-                    Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-                Text("Reconcile Carrier Delivery Status")
-            }
+                icon = if (!isCheckingDelivery) Icons.Default.Sync else null,
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "verify_delivery_btn"
+            )
         }
 
         reconciliationMsg?.let { msg ->
