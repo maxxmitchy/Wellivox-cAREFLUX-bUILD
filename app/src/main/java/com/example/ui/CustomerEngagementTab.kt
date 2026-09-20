@@ -60,6 +60,33 @@ enum class OpportunityType(val displayName: String) {
     SLOW_MOVING("Dormant Inventory")
 }
 
+enum class EngagementStatus(val displayName: String) {
+    IDENTIFIED("Identified"),
+    STAGED("Staged"),
+    AWAITING_APPROVAL("Awaiting Approval"),
+    APPROVED("Approved"),
+    QUEUED("Queued"),
+    CONTACTED("Contacted"),
+    DELIVERED("Delivered"),
+    RESPONDED("Responded"),
+    RESOLVED("Resolved"),
+    RESCHEDULED("Rescheduled"),
+    DISMISSED("Dismissed"),
+    EXPIRED("Expired")
+}
+
+enum class EngagementOutcome(val displayName: String) {
+    NONE("No outcome recorded"),
+    REFILL_COMPLETED("Refill completed"),
+    REFILL_DECLINED("Refill declined"),
+    CUSTOMER_RESPONDED("Customer responded"),
+    CUSTOMER_VISITED("Customer visited"),
+    MEDICATION_COLLECTED("Medication collected"),
+    STOCK_RESOLVED("Stock issue resolved"),
+    OPPORTUNITY_DISMISSED("Opportunity dismissed"),
+    RESCHEDULED("Engagement rescheduled")
+}
+
 /**
  * Concrete domain model for a pharmacy opportunity.
  * Derived entirely from real inventory, patient records, and prescription data.
@@ -81,7 +108,12 @@ data class PharmacyOpportunity(
     val estimatedValue: Double?,            // Strictly labeled as estimate, null if not defensible
     val estimatedValueLabel: String?,       // "Estimated opportunity value", "Estimated stock value at risk"
     val priorityScore: Int,
-    val requiresCommunication: Boolean
+    val requiresCommunication: Boolean,
+    // Closed-loop engagement lifecycle. Defaults preserve existing opportunity generation.
+    val engagementStatus: EngagementStatus = EngagementStatus.IDENTIFIED,
+    val engagementOutcome: EngagementOutcome = EngagementOutcome.NONE,
+    val customerIds: List<Int> = affectedCustomers.map { it.id },
+    val branchId: String = affectedItem.branchId
 )
 
 @Composable
