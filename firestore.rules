@@ -685,6 +685,13 @@ service cloud.firestore {
       allow delete: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
     }
 
+    match /branch_engagements/{docId} {
+      allow read: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
+      allow create: if isAuth() && (isAdmin() || (getBranchId() != null && request.resource.data.branchId == getBranchId()));
+      allow update: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId() && request.resource.data.branchId == resource.data.branchId));
+      allow delete: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
+    }
+
     match /branch_customer_alerts/{docId} {
       allow read: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
       allow create: if isAuth() && (isAdmin() || (getBranchId() != null && request.resource.data.branchId == getBranchId()));
