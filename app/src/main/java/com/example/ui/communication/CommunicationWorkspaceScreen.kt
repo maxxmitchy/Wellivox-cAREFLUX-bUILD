@@ -1074,6 +1074,10 @@ fun ComposeMessageView(
     val smsConsent = customer?.consentSmsRefills == true
     val whatsappConsent = customer?.consentWhatsApp == true
     val channelAllowed = when (selectedChannel) { "SMS" -> smsConsent; "WhatsApp" -> whatsappConsent; else -> false }
+    LaunchedEffect(smsConsent, whatsappConsent, draft.id) {
+        if (selectedChannel == "SMS" && !smsConsent) selectedChannel = if (whatsappConsent) "WhatsApp" else ""
+        else if (selectedChannel == "WhatsApp" && !whatsappConsent) selectedChannel = if (smsConsent) "SMS" else ""
+    }
 
     val charCount = messageText.length
     val smsSegments = if (charCount == 0) 1 else ((charCount - 1) / 160) + 1
@@ -1180,7 +1184,7 @@ fun ComposeMessageView(
                             .replace("{BRANCH}", draft.branchId.ifBlank { "Careflux" })
                         messageText = replaced
                         selectedCategory = preset.category
-                        selectedChannel = preset.channelRecommended
+                        selectedChannel = when (preset.channelRecommended) { "SMS" -> if (smsConsent) "SMS" else if (whatsappConsent) "WhatsApp" else ""; "WhatsApp" -> if (whatsappConsent) "WhatsApp" else if (smsConsent) "SMS" else ""; else -> "" }
                     },
                     label = { Text(preset.title, fontSize = 12.sp) }
                 )
