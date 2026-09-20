@@ -179,7 +179,10 @@ fun OperationsAuditsView(
                         Text(
                             text = if (totalInventoryCount == 0) "No cataloged inventory in this branch" else "$verifiedCount of $totalInventoryCount items count-verified in last 14 days",
                             fontSize = 10.sp,
-                            color = CarefluxTheme.colors.onSurfaceVariant
+                            color = CarefluxTheme.colors.onSurfaceVariant,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 16.dp)
                         )
 
                         if (unreconciledCount > 0 && isBranchAssigned) {
@@ -214,6 +217,9 @@ fun OperationsAuditsView(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -354,6 +360,11 @@ fun OperationsAuditsView(
                     testTag = "audit_task_card_${task.id}"
                 )
             }
+        }
+
+        // Keep the final task/action safely above the app's bottom navigation.
+        item {
+            Spacer(modifier = Modifier.height(88.dp))
         }
     }
 }
