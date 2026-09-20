@@ -36,7 +36,7 @@ fun CarefluxCustomerProfile(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(CarefluxTheme.spacing.sectionGap)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -86,7 +86,7 @@ fun CarefluxCustomerProfile(
                 } else {
                     medications.forEach { medication ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(medication.medicationName, style = CarefluxTheme.typography.bodyPrimary, fontWeight = FontWeight.SemiBold)
+                            Text(medication.medicationName, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.SemiBold)
                             Text(
                                 "${medication.customDosage} • ${medication.cycleDays}-day cycle • next refill ${dateFormat.format(Date(medication.nextRefillDate))}",
                                 style = CarefluxTheme.typography.metadata,
