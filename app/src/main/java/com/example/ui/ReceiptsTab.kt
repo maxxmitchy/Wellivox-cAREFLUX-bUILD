@@ -62,7 +62,7 @@ fun ReceiptsTab(receipts: List<Receipt>, context: Context, onDeleteReceipt: (Rec
         Text(
             text = "Receipts & Invoices History",
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(bottom = 16.dp)
         )
 
@@ -87,7 +87,7 @@ fun ReceiptsTab(receipts: List<Receipt>, context: Context, onDeleteReceipt: (Rec
                     Text(
                         text = "No Transaction History",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
@@ -116,7 +116,7 @@ fun ReceiptsTab(receipts: List<Receipt>, context: Context, onDeleteReceipt: (Rec
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(receipt.customerName, fontWeight = FontWeight.Bold)
+                                Text(receipt.customerName, fontWeight = FontWeight.Medium)
                                 Text("₦${"%,.2f".format(receipt.totalAmount)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                                 val typeLabel = if (receipt.isInvoice) "Invoice" else "Receipt"
                                 Text("$typeLabel • ${sdf.format(Date(receipt.timestamp))}", style = MaterialTheme.typography.bodySmall)
@@ -138,7 +138,7 @@ fun ReceiptsTab(receipts: List<Receipt>, context: Context, onDeleteReceipt: (Rec
 
                                 SuggestionChip(
                                     onClick = { statusMenuFor = receipt },
-                                    label = { Text(receipt.paymentStatus, color = statusTextColor, fontWeight = FontWeight.Bold) },
+                                    label = { Text(receipt.paymentStatus, color = statusTextColor, fontWeight = FontWeight.Medium) },
                                     colors = SuggestionChipDefaults.suggestionChipColors(
                                         containerColor = statusBgColor
                                     )
