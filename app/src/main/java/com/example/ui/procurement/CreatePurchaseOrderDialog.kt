@@ -98,7 +98,7 @@ fun CreatePurchaseOrderDialog(
             Text(
                 text = "Draft Purchase Order",
                 style = CarefluxTheme.typography.headline,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         },
         text = {
@@ -112,7 +112,7 @@ fun CreatePurchaseOrderDialog(
                 Text(
                     text = "Select Vendor *",
                     style = CarefluxTheme.typography.caption,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurfaceVariant
                 )
 
@@ -191,7 +191,7 @@ fun CreatePurchaseOrderDialog(
                     Text(
                         text = "Line Items (${stagedLines.size})",
                         style = CarefluxTheme.typography.subheading,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
 
@@ -239,7 +239,7 @@ fun CreatePurchaseOrderDialog(
                                     Text(
                                         text = item.name,
                                         style = CarefluxTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.onSurface
                                     )
                                     Text(
@@ -264,11 +264,11 @@ fun CreatePurchaseOrderDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Estimated Total Value:", style = CarefluxTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                        Text("Estimated Total Value:", style = CarefluxTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                         Text(
                             "₦%,.2f".format(Locale.getDefault(), totalCost),
                             style = CarefluxTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.primary
                         )
                     }
@@ -302,7 +302,7 @@ fun CreatePurchaseOrderDialog(
                 },
                 modifier = Modifier.testTag("confirm_create_po_button")
             ) {
-                Text("Draft Purchase Order", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                Text("Draft Purchase Order", fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
             }
         },
         dismissButton = {
@@ -349,7 +349,7 @@ fun AddPoLineItemDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Order Line Item", fontWeight = FontWeight.Bold) },
+        title = { Text("Add Order Line Item", fontWeight = FontWeight.Medium) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -446,7 +446,7 @@ fun AddPoLineItemDialog(
                     }
                 }
             ) {
-                Text("Add Item", fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                Text("Add Item", fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
             }
         },
         dismissButton = {
