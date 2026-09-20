@@ -6196,6 +6196,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun updateEngagementForSmsLog(logId: Int, status: String, outcome: String = "NONE") {
+        viewModelScope.launch {
+            val branchId = getActiveBranchId()
+            val existing = repository.pharmacyDao.getEngagementsForBranchDirect(branchId).firstOrNull { it.outboundSmsLogId == logId } ?: return@launch
+            val now = System.currentTimeMillis()
+            persistEngagementUpdate(existing.copy(status = status, outcome = outcome, lastEventAt = now, updatedAt = now, version = existing.version + 1))
+        }
+    }
     fun recordEngagementOutcome(engagementId: Int, status: String, outcome: String, notes: String = "", scheduledFor: Long? = null) {
         viewModelScope.launch {
             val branchId = getActiveBranchId()
@@ -6702,6 +6710,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val result = repository.reconcileDeliveryStatus(logId, userUid, branchId)
                 when (result) {
                     is com.example.transport.DeliveryStatusResult.StatusKnown -> {
+                        val normalized = result.status.uppercase()
+                        val engagementStatus = when {
+                            normalized.contains("DELIVER") -> "DELIVERED"
+                            normalized.contains("SENT") -> "CONTACTED"
+                            normalized.contains("FAIL") || normalized.contains("UNDELIVER") -> "EXPIRED"
+                            else -> "CONTACTED"
+                        }
+                        updateEngagementForSmsLog(logId, engagementStatus)
                         onResult("Delivery status updated: ${result.status} (Raw: ${result.rawStatus})")
                     }
                     is com.example.transport.DeliveryStatusResult.StatusUnknown -> {
