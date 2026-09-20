@@ -4132,18 +4132,38 @@ fun AddEditMedDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (isFastMoving) Color(0xFFFEF3C7) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                        .background(
+                            if (isFastMoving) Color(0xFFFEF3C7)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                            RoundedCornerShape(8.dp)
+                        )
                         .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("⚡ High-Velocity Product", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (isFastMoving) Color(0xFF92400E) else MaterialTheme.colorScheme.onSurface)
-                        Text("Triggers 7-day rolling cycle count audits instead of standard 14-day cycle", fontSize = 10.sp, color = Color.Gray)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            "⚡ High-Velocity Product",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = if (isFastMoving) Color(0xFF92400E) else MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "Triggers 7-day rolling cycle count audits instead of standard 14-day cycle",
+                            fontSize = 10.sp,
+                            color = Color.Gray,
+                            maxLines = 2,
+                            overflow = TextOverflow.Clip
+                        )
                     }
                     Switch(
                         checked = isFastMoving,
-                        onCheckedChange = { isFastMoving = it }
+                        onCheckedChange = { isFastMoving = it },
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     )
                 }
 
