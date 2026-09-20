@@ -719,6 +719,19 @@ fun CustomerEngagementTab(
                 detail = "Medication profile entry",
                 icon = Icons.Filled.Medication
             )
+        } + engagementRecords.filter { it.customerId == customer.id }.map {
+            CustomerTimelineEvent(
+                timestamp = it.lastEventAt,
+                title = "Engagement: " + it.status.replace("_", " ").lowercase().replaceFirstChar { ch -> ch.uppercase() },
+                detail = it.title + if (it.outcome != "NONE") " • " + it.outcome.replace("_", " ").lowercase().replaceFirstChar { ch -> ch.uppercase() } else "",
+                icon = when (it.status) {
+                    "DELIVERED" -> Icons.Filled.CheckCircle
+                    "RESPONDED" -> Icons.Filled.Reply
+                    "RESOLVED" -> Icons.Filled.TaskAlt
+                    "DISMISSED" -> Icons.Filled.Block
+                    else -> Icons.Filled.Chat
+                }
+            )
         } + listOf(
             CustomerTimelineEvent(
                 timestamp = customer.lastInteractionAt,
