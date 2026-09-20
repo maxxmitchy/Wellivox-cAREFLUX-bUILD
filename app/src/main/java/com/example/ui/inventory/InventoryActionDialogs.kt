@@ -140,7 +140,7 @@ fun ReceiveStockDialog(
                 Text(
                     text = if (hasExistingBatches) "Add New Batch" else "Receive Stock Intake",
                     style = CarefluxTheme.typography.sectionTitle,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = "${item.name} (${item.dosage})",
@@ -207,7 +207,7 @@ fun ReceiveStockDialog(
                             Text(
                                 text = "New Total: ${item.stockQuantity + qty} units",
                                 style = CarefluxTheme.typography.body,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = CarefluxTheme.colors.primary
                             )
                         }
@@ -419,7 +419,7 @@ fun AdjustStockDialog(
                 Text(
                     text = "Adjust Stock Level",
                     style = CarefluxTheme.typography.sectionTitle,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = "${item.name} (${item.dosage})",
@@ -440,7 +440,7 @@ fun AdjustStockDialog(
                     Text(
                         text = "Target Batch Lot *",
                         style = CarefluxTheme.typography.metadata,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                     Box(modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
@@ -534,7 +534,7 @@ fun AdjustStockDialog(
                         Text(
                             text = "Calculation Preview:",
                             style = CarefluxTheme.typography.metadata,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             text = "Current Stock: $currentTotalStock units",
@@ -549,7 +549,7 @@ fun AdjustStockDialog(
                         Text(
                             text = "Resulting Stock: $newTotalStock units",
                             style = CarefluxTheme.typography.body,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -651,7 +651,7 @@ fun ReconcileStockDialog(
                 Text(
                     text = "Stock Cycle Count Reconciliation",
                     style = CarefluxTheme.typography.sectionTitle,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = "${item.name} (${item.dosage})",
@@ -687,7 +687,7 @@ fun ReconcileStockDialog(
                         Text(
                             text = "$systemQty units",
                             style = CarefluxTheme.typography.body,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = CarefluxTheme.colors.onSurface
                         )
                     }
@@ -698,7 +698,7 @@ fun ReconcileStockDialog(
                     Text(
                         text = "Target Batch Lot *",
                         style = CarefluxTheme.typography.metadata,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                     Box(modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
@@ -859,7 +859,7 @@ fun TransferStockDialog(
                 Text(
                     text = "Transfer Stock to Branch",
                     style = CarefluxTheme.typography.sectionTitle,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = "${item.name} (${item.dosage})",
@@ -891,7 +891,7 @@ fun TransferStockDialog(
                         Text(
                             text = "${item.stockQuantity} units",
                             style = CarefluxTheme.typography.body,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -900,7 +900,7 @@ fun TransferStockDialog(
                 Text(
                     text = "Destination Branch *",
                     style = CarefluxTheme.typography.metadata,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
                 if (availableBranches.isNotEmpty()) {
                     Box(modifier = Modifier.fillMaxWidth()) {
@@ -1034,7 +1034,7 @@ fun DeleteInventoryItemDialog(
             Text(
                 text = "Delete Inventory Product?",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
         },
         text = {
@@ -1079,7 +1079,7 @@ fun DeleteInventoryItemDialog(
                     .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
                     .testTag("confirm_delete_inventory_button")
             ) {
-                Text("Delete Product", fontWeight = FontWeight.Bold)
+                Text("Delete Product", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
