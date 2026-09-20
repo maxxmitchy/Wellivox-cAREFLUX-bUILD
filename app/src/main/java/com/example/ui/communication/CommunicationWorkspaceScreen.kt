@@ -1968,24 +1968,50 @@ fun QueueItemCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                CarefluxButton(
+                    text = "Inspect",
+                    onClick = onViewDetails,
+                    modifier = Modifier.weight(1f)
+                )
+                when (draft.status) {
+                    CommunicationStatus.DRAFT -> CarefluxButton(
+                        text = "Resume",
+                        onClick = { onOpen(CommunicationLifecycleStep.COMPOSE) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    CommunicationStatus.AWAITING_APPROVAL -> CarefluxButton(
+                        text = "Sign-off",
+                        onClick = { onOpen(CommunicationLifecycleStep.APPROVE) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    CommunicationStatus.APPROVED -> CarefluxButton(
+                        text = if (!draft.approvalId.isNullOrBlank()) "Dispatch" else "Sign-off",
+                        onClick = { onOpen(if (!draft.approvalId.isNullOrBlank()) CommunicationLifecycleStep.SEND else CommunicationLifecycleStep.APPROVE) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    CommunicationStatus.OFFLINE_PENDING, CommunicationStatus.QUEUED -> CarefluxButton(
+                        text = "View status",
+                        onClick = { onOpen(CommunicationLifecycleStep.VERIFY) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    else -> CarefluxButton(
+                        text = "View",
+                        onClick = { onOpen(CommunicationLifecycleStep.VERIFY) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
                 CarefluxIconButton(
                     onClick = onDelete,
                     contentDescription = "Delete draft",
                     tint = CarefluxTheme.colors.error,
                     testTag = "delete_draft_btn_" + draft.id
                 )
-                CarefluxButton(text = "Inspect", onClick = onViewDetails, modifier = Modifier.weight(1f))
-                when (draft.status) {
-                    CommunicationStatus.DRAFT -> CarefluxButton(text = "Resume", onClick = { onOpen(CommunicationLifecycleStep.COMPOSE) }, modifier = Modifier.weight(1f))
-                    CommunicationStatus.AWAITING_APPROVAL -> CarefluxButton(text = "Sign-off", onClick = { onOpen(CommunicationLifecycleStep.APPROVE) }, modifier = Modifier.weight(1f))
-                    CommunicationStatus.APPROVED -> CarefluxButton(
-                        text = if (!draft.approvalId.isNullOrBlank()) "Dispatch" else "Sign-off",
-                        onClick = { onOpen(if (!draft.approvalId.isNullOrBlank()) CommunicationLifecycleStep.SEND else CommunicationLifecycleStep.APPROVE) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    CommunicationStatus.OFFLINE_PENDING, CommunicationStatus.QUEUED -> CarefluxButton(text = "View status", onClick = { onOpen(CommunicationLifecycleStep.VERIFY) }, modifier = Modifier.weight(1f))
-                    else -> CarefluxButton(text = "View", onClick = { onOpen(CommunicationLifecycleStep.VERIFY) }, modifier = Modifier.weight(1f))
-                }
             }
         }
     }
