@@ -1465,6 +1465,42 @@ interface PharmacyDao {
             globalId = if (initialBatch.globalId.isBlank()) java.util.UUID.randomUUID().toString() else initialBatch.globalId
         )
         insertInventoryBatch(batchToInsert)
+
+        // The initial intake creates a real physical batch as part of the same
+        // Room transaction. Persist a batch-specific durable outbox record too;
+        // otherwise the item aggregate can reach Firestore while its batch lineage
+        // remains local-only.
+        val batchPayload = mapOf(
+            "id" to batchToInsert.id,
+            "inventoryItemId" to batchToInsert.inventoryItemId,
+            "batchNumber" to batchToInsert.batchNumber,
+            "stockQuantity" to batchToInsert.stockQuantity,
+            "expiryDate" to batchToInsert.expiryDate,
+            "price" to batchToInsert.price,
+            "costPrice" to batchToInsert.costPrice,
+            "supplier" to batchToInsert.supplier,
+            "receivedAt" to batchToInsert.receivedAt,
+            "dateReceived" to batchToInsert.dateReceived,
+            "branchId" to batchToInsert.branchId,
+            "originatingUserUid" to batchToInsert.originatingUserUid,
+            "globalId" to batchToInsert.globalId,
+            "status" to batchToInsert.status,
+            "version" to batchToInsert.version,
+            "updatedAt" to batchToInsert.updatedAt,
+            "entityType" to "INVENTORY_BATCH"
+        )
+        insertOutboxRecord(
+            com.example.data.sync.SyncOutboxRecord(
+                branchId = batchToInsert.branchId,
+                entityType = "INVENTORY_BATCH",
+                entityId = batchToInsert.globalId,
+                operationType = "UPSERT",
+                payloadJson = org.json.JSONObject(batchPayload).toString(),
+                clientTransactionId = outboxRecord.clientTransactionId,
+                originatingUserUid = batchToInsert.originatingUserUid
+            )
+        )
+
         val ledgerToInsert = ledgerEntry.copy(
             inventoryItemId = itemId.toInt(),
             branchId = if (ledgerEntry.branchId.isBlank()) item.branchId else ledgerEntry.branchId
