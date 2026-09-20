@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1028,6 +1029,7 @@ fun CarefluxTaskCard(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .widthIn(min = 180.dp)
                                     .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
                                     .clickable(
                                         enabled = canComplete,
