@@ -73,8 +73,6 @@ class RescueLifecycleTest {
         assertFalse(RescueLifecycleRules.requireValidTransition("Sold", "In custody"))
         assertFalse(RescueLifecycleRules.requireValidTransition("Sold", "Available"))
     }
-}
-
 
     @Test
     fun rescueSaleReplay_allowsLaterSalesToReduceListingQuantity() {
