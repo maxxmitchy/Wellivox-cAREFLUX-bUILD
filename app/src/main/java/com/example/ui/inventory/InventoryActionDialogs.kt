@@ -85,8 +85,9 @@ fun ReceiveStockDialog(
         onResult: (Boolean, String) -> Unit
     ) -> Unit
 ) {
+    val hasExistingBatches = batches.isNotEmpty()
     var quantityStr by remember { mutableStateOf("") }
-    var batchNumber by remember { mutableStateOf(item.batchNumber.ifBlank { "LOT-${System.currentTimeMillis() % 100000}" }) }
+    var batchNumber by remember { mutableStateOf(if (hasExistingBatches) "" else item.batchNumber.ifBlank { "LOT-${System.currentTimeMillis() % 100000}" }) }
     var supplier by remember { mutableStateOf(item.supplier) }
     var costPriceStr by remember { mutableStateOf("") }
     var sellingPriceStr by remember { mutableStateOf(if (item.price > 0) item.price.toString() else "") }
@@ -99,7 +100,7 @@ fun ReceiveStockDialog(
             isLenient = false
         }
     }
-    val defaultExpiryStr = if (item.expiryDate > 0) sdf.format(Date(item.expiryDate)) else ""
+    val defaultExpiryStr = if (!hasExistingBatches && item.expiryDate > 0) sdf.format(Date(item.expiryDate)) else ""
     var expiryDateStr by remember { mutableStateOf(defaultExpiryStr) }
 
     val qty = quantityStr.toIntOrNull() ?: 0
@@ -122,7 +123,9 @@ fun ReceiveStockDialog(
     val parsedExpiryMs = parsedExpiry.second
 
     val isQtyValid = qty > 0
-    val isBatchValid = batchNumber.isNotBlank()
+    val normalizedBatchNumber = batchNumber.trim()
+    val isDuplicateBatch = batches.any { it.batchNumber.trim().equals(normalizedBatchNumber, ignoreCase = true) }
+    val isBatchValid = normalizedBatchNumber.isNotBlank() && !isDuplicateBatch
     val isCostValid = costPriceStr.isBlank() || (costPriceStr.toDoubleOrNull() != null && costPrice >= 0.0)
     val isSellingValid = sellingPriceStr.isBlank() || (sellingPriceStr.toDoubleOrNull() != null && sellingPrice >= 0.0)
 
@@ -135,7 +138,7 @@ fun ReceiveStockDialog(
         title = {
             Column {
                 Text(
-                    text = "Receive Stock Intake",
+                    text = if (hasExistingBatches) "Add New Batch" else "Receive Stock Intake",
                     style = CarefluxTheme.typography.sectionTitle,
                     fontWeight = FontWeight.Bold
                 )
@@ -235,7 +238,12 @@ fun ReceiveStockDialog(
                     },
                     label = { Text("Batch / Lot Number *") },
                     singleLine = true,
-                    isError = batchNumber.isBlank(),
+                    isError = batchNumber.isBlank() || isDuplicateBatch,
+                    supportingText = when {
+                        batchNumber.isBlank() -> ({ Text("Enter the new batch / lot number.") })
+                        isDuplicateBatch -> ({ Text("This batch already exists for this product.") })
+                        else -> null
+                    },
                     modifier = Modifier.fillMaxWidth().testTag("receive_batch_input")
                 )
 
@@ -337,7 +345,7 @@ fun ReceiveStockDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Receiving...")
                 } else {
-                    Text("Confirm Intake")
+                    Text(if (hasExistingBatches) "Add Batch" else "Confirm Intake")
                 }
             }
         },
