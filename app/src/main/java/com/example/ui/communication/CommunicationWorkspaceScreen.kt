@@ -1512,7 +1512,7 @@ fun SendDispatchView(
                         Text(
                             text = "This message has not yet received clinical sign-off. Return to the Approval step to obtain clinical approval before dispatching.",
                             style = CarefluxTheme.typography.bodySecondary,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            color = CarefluxTheme.colors.onSurface
                         )
                     }
                 }
@@ -1520,7 +1520,7 @@ fun SendDispatchView(
         } else {
             // Approval Confirmation Badge
             Surface(
-                color = Color(0xFFEEF2FF),
+                color = CarefluxTheme.colors.primary.copy(alpha = 0.10f),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1532,7 +1532,7 @@ fun SendDispatchView(
                     Icon(
                         Icons.Default.Verified,
                         contentDescription = null,
-                        tint = Color(0xFF4F46E5),
+                        tint = CarefluxTheme.colors.primary,
                         modifier = Modifier.size(24.dp)
                     )
                     Column {
@@ -1540,21 +1540,21 @@ fun SendDispatchView(
                             text = "Status: APPROVED by ${draft.approvedByName ?: "Staff Pharmacist"}",
                             style = CarefluxTheme.typography.sectionTitle,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF3730A3)
+                            color = CarefluxTheme.colors.primary
                         )
                         draft.approvalId?.takeIf { it.isNotBlank() }?.let {
                             Text(
                                 text = "Approval ID: $it",
                                 style = CarefluxTheme.typography.metadata,
                                 fontFamily = FontFamily.Monospace,
-                                color = Color(0xFF4338CA)
+                                color = CarefluxTheme.colors.primary
                             )
                         }
                         draft.approvalNotes?.let {
                             Text(
                                 text = "Clinical note: $it",
                                 style = CarefluxTheme.typography.bodySecondary,
-                                color = Color(0xFF4338CA)
+                                color = CarefluxTheme.colors.primary
                             )
                         }
                     }
@@ -1603,9 +1603,7 @@ fun SendDispatchView(
         Spacer(modifier = Modifier.height(14.dp))
 
         // Dispatch Summary Card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        CarefluxCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
