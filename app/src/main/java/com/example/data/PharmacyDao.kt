@@ -802,7 +802,7 @@ interface PharmacyDao {
             }
         }
         val allAuthoritativeBatches = getBatchesForItemAndBranchDirect(updatedItem.id, updatedItem.branchId)
-        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
+        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE && InventoryExpiryRules.isSaleable(it.expiryDate, now) }
         val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
         if (calculatedTotalStock < 0) {
             throw IllegalArgumentException("Item stockQuantity cannot be negative: $calculatedTotalStock")
@@ -967,7 +967,7 @@ interface PharmacyDao {
             )
         }
         val allAuthoritativeBatches = getBatchesForItemAndBranchDirect(updatedItem.id, updatedItem.branchId)
-        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
+        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE && InventoryExpiryRules.isSaleable(it.expiryDate, now) }
         val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
         if (calculatedTotalStock < 0) {
             throw IllegalArgumentException("Item stockQuantity cannot be negative: $calculatedTotalStock")
@@ -1075,7 +1075,7 @@ interface PharmacyDao {
 
         // 2. Authoritative Aggregate Calculation strictly by Inventory Engine (status == ACTIVE && expiryDate > now)
         val allBatches = getBatchesForItemAndBranchDirect(inventoryItem.id, branchId)
-        val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
+        val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && InventoryExpiryRules.isSaleable(it.expiryDate, now) }
         val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
         if (calculatedTotalStock < 0) {
             throw IllegalArgumentException("Calculated stockQuantity cannot be negative: $calculatedTotalStock")
@@ -1157,7 +1157,7 @@ interface PharmacyDao {
         updateInventoryBatch(updatedBatch)
 
         val allBatches = getBatchesForItemAndBranchDirect(inventoryItem.id, branchId)
-        val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
+        val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && InventoryExpiryRules.isSaleable(it.expiryDate, now) }
         val calculatedStock = activeBatches.sumOf { it.stockQuantity }
         if (calculatedStock < 0) {
             throw IllegalArgumentException("Calculated stockQuantity cannot be negative: $calculatedStock")
@@ -1339,7 +1339,7 @@ interface PharmacyDao {
 
         // 7. Query database for authoritative post-mutation batch set
         val allAuthoritativeBatches = getBatchesForItemAndBranchDirect(targetItemId, branchId)
-        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
+        val activeBatches = allAuthoritativeBatches.filter { it.status == BatchStatus.ACTIVE && InventoryExpiryRules.isSaleable(it.expiryDate, now) }
         val calculatedPostMutationStock = activeBatches.sumOf { it.stockQuantity }.coerceAtLeast(0)
 
         // 8. Persist InventoryItem.stockQuantity using database-derived value
@@ -1765,7 +1765,7 @@ interface PharmacyDao {
         // Recalculate parent item aggregate stock exclusively from ACTIVE and unexpired batches
         val now = System.currentTimeMillis()
         val allBatches = getBatchesForItemAndBranchDirect(incomingBatch.inventoryItemId, incomingBatch.branchId)
-        val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
+        val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && InventoryExpiryRules.isSaleable(it.expiryDate, now) }
         val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
         if (calculatedTotalStock < 0) {
             throw IllegalArgumentException("Calculated stockQuantity for parent item cannot be negative: $calculatedTotalStock")
@@ -2692,7 +2692,7 @@ interface PharmacyDao {
         for (itemId in itemIds) {
             val item = getInventoryItemById(itemId)!!
             val allBatches = getBatchesForItemAndBranchDirect(itemId, saleTransaction.branchId)
-            val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
+            val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && InventoryExpiryRules.isSaleable(it.expiryDate, now) }
             val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
             if (calculatedTotalStock < 0) {
                 throw IllegalArgumentException("Calculated stockQuantity for item $itemId cannot be negative: $calculatedTotalStock")
@@ -2957,7 +2957,7 @@ interface PharmacyDao {
                 throw IllegalArgumentException("Item $itemId branchId (${item.branchId}) does not match return branchId ($branchId)")
             }
             val allBatches = getBatchesForItemAndBranchDirect(itemId, branchId)
-            val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && (it.expiryDate <= 0L || it.expiryDate > now) }
+            val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && InventoryExpiryRules.isSaleable(it.expiryDate, now) }
             val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
             updateInventoryItem(item.copy(stockQuantity = calculatedTotalStock, lastUpdated = now))
         }
