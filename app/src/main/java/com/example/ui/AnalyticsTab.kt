@@ -42,6 +42,7 @@ import com.example.data.analytics.AnalyticsInventorySnapshot
 import com.example.data.analytics.AnalyticsSale
 import com.example.data.analytics.adjacentRollingPeriods
 import com.example.data.analytics.buildAnalyticsDashboardMetrics
+import com.example.data.analytics.engagementHealth
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -89,12 +90,19 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
     // --- Closed-Loop Care & Engagement ---
     // Engagement records are already branch-scoped by PharmacyViewModel. Analytics must
     // report only durable lifecycle state; drafts, UI state, and optimistic dispatches are excluded.
-    val activeEngagements = engagementRecords.count { it.status in setOf("IDENTIFIED", "STAGED", "AWAITING_APPROVAL", "APPROVED", "QUEUED", "CONTACTED") }
-    val deliveredEngagements = engagementRecords.count { it.status == "DELIVERED" }
-    val resolvedEngagements = engagementRecords.count { it.status == "RESOLVED" }
-    val responseOutcomes = engagementRecords.count { it.outcome in setOf("CUSTOMER_RESPONDED", "CUSTOMER_VISITED", "REFILL_DECLINED") }
-    val completedRefills = engagementRecords.count { it.outcome == "REFILL_COMPLETED" }
-    val deliveryFailures = engagementRecords.count { it.status == "DELIVERY_FAILED" }
+    val engagementMetrics = remember(engagementRecords) {
+        engagementHealth(
+            engagementRecords.map {
+                AnalyticsEngagementSnapshot(status = it.status, outcome = it.outcome)
+            }
+        )
+    }
+    val activeEngagements = engagementMetrics.activeCount
+    val deliveredEngagements = engagementMetrics.deliveredCount
+    val resolvedEngagements = engagementMetrics.resolvedCount
+    val responseOutcomes = engagementMetrics.responseCount
+    val completedRefills = engagementMetrics.completedRefillCount
+    val deliveryFailures = engagementMetrics.deliveryFailureCount
 
     // --- Financial Overview ---
     val monthlyRevenue = dashboardMetrics.currentRevenue
