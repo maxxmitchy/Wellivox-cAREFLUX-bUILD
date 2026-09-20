@@ -819,10 +819,29 @@ fun PharmacyRootScreen(
             }
         }
     ) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-        ) {
+        androidx.compose.material3.Scaffold(
+            modifier = modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                CarefluxBottomBar(
+                    activeTab = activeTab,
+                    onTabSelected = { tab ->
+                        if (tab == "more") {
+                            scope.launch { drawerState.open() }
+                        } else {
+                            activeTab = tab
+                        }
+                    },
+                    cartItemCount = cartItems.sumOf { it.quantity },
+                    pendingTasksCount = operationTasks.count { !it.isCompleted }
+                )
+            }
+        ) { rootPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(rootPadding)
+            ) {
             // --- Custom App Header ---
             val branchLocation = remember { viewModel.getPharmacyLga().ifBlank { "Location unavailable" } }
             val isDarkTheme = com.example.ui.theme.AppThemeManager.isDark
@@ -1805,22 +1824,7 @@ fun PharmacyRootScreen(
             }
         }
 
-        // --- Bottom Navigation ---
-        //
-        // Keep the bar in normal layout flow so its 64dp content height plus
-        // navigationBarsPadding() is fully reserved by the parent Column.
-        CarefluxBottomBar(
-            activeTab = activeTab,
-            onTabSelected = { tab ->
-                if (tab == "more") {
-                    scope.launch { drawerState.open() }
-                } else {
-                    activeTab = tab
-                }
-            },
-            cartItemCount = cartItems.sumOf { it.quantity },
-            pendingTasksCount = operationTasks.count { !it.isCompleted }
-        )
+        }
     }
 
     // --- Dialogs ---
