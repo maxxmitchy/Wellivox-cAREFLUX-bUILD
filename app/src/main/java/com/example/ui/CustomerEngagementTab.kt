@@ -35,6 +35,10 @@ import com.example.data.communication.CommunicationStatus
 import com.example.data.sync.SyncOutboxRecord
 import com.example.ui.theme.*
 import com.example.ui.components.surfaces.CarefluxCard
+import com.example.ui.components.controls.CarefluxButton
+import com.example.ui.components.controls.CarefluxSecondaryButton
+import com.example.ui.components.controls.CarefluxDestructiveButton
+import com.example.ui.components.controls.CarefluxGhostButton
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -683,7 +687,19 @@ fun CustomerEngagementTab(
                                     Text(engagement.customerName, style = CarefluxTheme.typography.sectionTitle, fontWeight = FontWeight.Bold)
                                     Text(engagement.title, style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
                                 }
-                                StatusSemanticBadge(engagement.status)
+                                Surface(
+                                    color = CarefluxTheme.colors.surface,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
+                                ) {
+                                    Text(
+                                        engagement.status.replace("_", " "),
+                                        style = CarefluxTheme.typography.metadata,
+                                        color = CarefluxTheme.colors.primary,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                             if (engagement.outcome != "NONE") {
                                 Text(
