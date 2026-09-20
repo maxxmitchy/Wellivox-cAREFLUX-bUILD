@@ -45,7 +45,7 @@ class CloudSyncWorker(
             var branchId: String? = null
             if (currentUserUid != null) {
                 try {
-                    branchId = repository.getPharmacistBranchId(currentUserUid)
+                    branchId = repository.getPharmacistActiveBranchId(currentUserUid)
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
