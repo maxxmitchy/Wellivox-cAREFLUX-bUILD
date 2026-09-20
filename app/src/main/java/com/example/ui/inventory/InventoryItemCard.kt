@@ -161,7 +161,7 @@ fun InventoryItemCard(
                         text = item.name.ifBlank { "Unnamed Medication" },
                         style = CarefluxTheme.typography.sectionTitle,
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -199,7 +199,7 @@ fun InventoryItemCard(
                             text = "${item.stockQuantity}",
                             style = CarefluxTheme.typography.kpiNumber,
                             fontSize = 22.sp,
-                            fontWeight = FontWeight.Black,
+                            fontWeight = FontWeight.Medium,
                             color = if (status.isOutOfStock) Color(0xFFC81E1E) else CarefluxTheme.colors.onSurface
                         )
                         Spacer(modifier = Modifier.width(3.dp))
@@ -223,7 +223,7 @@ fun InventoryItemCard(
                             color = statusFg,
                             style = CarefluxTheme.typography.metadata,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             maxLines = 1,
                             softWrap = false,
@@ -262,7 +262,7 @@ fun InventoryItemCard(
                     Text(
                         text = "₦%,.2f".format(Locale.getDefault(), item.price),
                         style = CarefluxTheme.typography.metadata,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
                 }
@@ -290,7 +290,7 @@ fun InventoryItemCard(
                         text = if (status.isExpired) "Expired $expiryStr" else "Exp: $expiryStr",
                         style = CarefluxTheme.typography.metadata,
                         color = if (status.isExpired || status.isExpiringSoon || status.hasExpiredBatch || status.hasExpiringBatch) statusFg else CarefluxTheme.colors.onSurfaceVariant,
-                        fontWeight = if (status.isExpired || status.isExpiringSoon || status.hasExpiredBatch || status.hasExpiringBatch) FontWeight.SemiBold else FontWeight.Normal
+                        fontWeight = if (status.isExpired || status.isExpiringSoon || status.hasExpiredBatch || status.hasExpiringBatch) FontWeight.Medium else FontWeight.Normal
                     )
                 }
 
@@ -322,7 +322,7 @@ fun InventoryItemCard(
                 ) {
                     Text(
                         text = "Adjust Stock",
-                        style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Bold),
+                        style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Medium),
                         fontSize = 13.sp
                     )
                 }
@@ -344,9 +344,9 @@ fun InventoryItemCard(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Dispense",
-                            style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Bold),
+                            style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Medium),
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 } else {
@@ -359,7 +359,7 @@ fun InventoryItemCard(
                     ) {
                         Text(
                             text = "Details",
-                            style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Bold),
+                            style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Medium),
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.width(4.dp))
