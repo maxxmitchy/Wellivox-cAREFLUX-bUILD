@@ -139,6 +139,7 @@ fun CustomerEngagementTab(
     var searchQuery by remember { mutableStateOf("") }
     var selectedOpportunity by remember { mutableStateOf<PharmacyOpportunity?>(null) }
     var selectedCustomer by remember { mutableStateOf<Customer?>(null) }
+    var inventoryActionMessage by remember { mutableStateOf<String?>(null) }
 
     // Staging Feedback State
     var showStagingSuccessDialog by remember { mutableStateOf(false) }
@@ -218,7 +219,6 @@ fun CustomerEngagementTab(
             } else {
                 "An active task already exists for this inventory action."
             }
-            selectedInventoryAction = null
         }
     }
 
