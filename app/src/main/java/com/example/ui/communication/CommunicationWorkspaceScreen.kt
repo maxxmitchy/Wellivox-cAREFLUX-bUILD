@@ -987,8 +987,8 @@ fun ReviewClinicalContextView(
         if (customerMeds.isEmpty()) {
             Text(
                 text = "No active prescription regimens on file for this patient profile.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = CarefluxTheme.typography.metadata,
+                color = CarefluxTheme.colors.onSurfaceVariant
             )
         } else {
             LazyColumn(
@@ -1162,30 +1162,37 @@ fun ComposeMessageView(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        // Clinical Templates Carousel
+        engagementContext?.let { context ->
+            CarefluxCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("RECOMMENDED ENGAGEMENT", style = CarefluxTheme.typography.taskStatus, color = CarefluxTheme.colors.primary, fontWeight = FontWeight.Bold)
+                    Text(context.recommendedAction, style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurface)
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
         Text(
-            text = "Clinical Template Presets",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold
+            text = if (engagementContext != null) "Recommended templates" else "Clinical template presets",
+            style = CarefluxTheme.typography.bodySecondary,
+            fontWeight = FontWeight.Bold,
+            color = CarefluxTheme.colors.onSurface
         )
-
         Spacer(modifier = Modifier.height(4.dp))
-
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             items(ClinicalTemplatePreset.PRESETS) { preset ->
+                val available = (preset.channelRecommended == "SMS" && smsConsent) || (preset.channelRecommended == "WhatsApp" && whatsappConsent)
                 SuggestionChip(
                     onClick = {
-                        val replaced = preset.templateText
+                        if (!available) return@SuggestionChip
+                        messageText = preset.templateText
                             .replace("{NAME}", draft.customerName.ifBlank { "Patient" })
                             .replace("{MED}", "your medication")
                             .replace("{BRANCH}", draft.branchId.ifBlank { "Careflux" })
-                        messageText = replaced
                         selectedCategory = preset.category
-                        selectedChannel = when (preset.channelRecommended) { "SMS" -> if (smsConsent) "SMS" else if (whatsappConsent) "WhatsApp" else ""; "WhatsApp" -> if (whatsappConsent) "WhatsApp" else if (smsConsent) "SMS" else ""; else -> "" }
+                        selectedChannel = preset.channelRecommended
                     },
+                    enabled = available,
                     label = { Text(preset.title, fontSize = 12.sp) }
                 )
             }
