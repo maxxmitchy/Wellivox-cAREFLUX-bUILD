@@ -1014,7 +1014,7 @@ fun CustomerEngagementTab(
                             }
                             Text(
                                 text = "Stage Opportunity for Review",
-                                style = MaterialTheme.typography.titleSmall,
+                                style = CarefluxTheme.typography.sectionTitle,
                                 fontWeight = FontWeight.Bold
                             )
                         }
