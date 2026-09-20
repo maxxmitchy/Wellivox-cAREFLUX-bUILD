@@ -15,7 +15,7 @@ interface PharmacyDao {
     suspend fun getOperationTaskById(id: Int): OperationTask?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertOperationTask(task: OperationTask)
+    suspend fun insertOperationTask(task: OperationTask): Long
 
     @Query("SELECT * FROM operations_tasks WHERE branchId = :branchId AND isCompleted = 0 AND inventoryItemId = :inventoryItemId AND taskType = :taskType")
     suspend fun getActiveTasksForInventoryItemAndType(branchId: String, inventoryItemId: Int, taskType: String): List<OperationTask>
@@ -1713,17 +1713,34 @@ interface PharmacyDao {
                 return false
             }
         }
-        insertOperationTask(task)
-        insertOutboxRecord(outbox)
+        val taskId = insertOperationTask(task)
+        val payload = if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson) else org.json.JSONObject()
+        payload.put("id", taskId)
+        payload.put("branchId", task.branchId)
+        payload.put("originatingUserUid", task.originatingUserUid)
+        insertOutboxRecord(
+            outbox.copy(
+                entityId = taskId.toString(),
+                payloadJson = payload.toString()
+            )
+        )
         return true
     }
 
     @Transaction
     suspend fun insertOperationTaskAndOutbox(task: OperationTask, outbox: com.example.data.sync.SyncOutboxRecord) {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
-        if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson)
-        insertOperationTask(task)
-        insertOutboxRecord(outbox)
+        val payload = if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson) else org.json.JSONObject()
+        val taskId = insertOperationTask(task)
+        payload.put("id", taskId)
+        payload.put("branchId", task.branchId)
+        payload.put("originatingUserUid", task.originatingUserUid)
+        insertOutboxRecord(
+            outbox.copy(
+                entityId = taskId.toString(),
+                payloadJson = payload.toString()
+            )
+        )
     }
 
     @Transaction
