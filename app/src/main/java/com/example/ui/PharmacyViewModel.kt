@@ -6244,7 +6244,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             customer = customer, template = template, onIdentityError = onIdentityError
         )
         if (!started) _activeCommunicationContext.value = null else createOrStageEngagement(
-            customer, opportunityId, opportunityTitle, opportunityType, triggerReason, recommendedAction, _activeCommunicationDraft.value?.id?.toIntOrNull()
+            customer, opportunityId, opportunityTitle, opportunityType, triggerReason, recommendedAction, communicationDraftKey = _activeCommunicationDraft.value?.id
         )
         return started
     }
