@@ -822,7 +822,6 @@ abstract class PharmacyDatabase : RoomDatabase() {
 
         private fun ensureRescueListingsSchema(database: SupportSQLiteDatabase) {
             try {
-                database.execSQL("DROP TABLE IF EXISTS `rescue_listings`")
                 database.execSQL("""
                     CREATE TABLE IF NOT EXISTS `rescue_listings` (
                         `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -857,13 +856,12 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     )
                 """.trimIndent())
             } catch (e: Exception) {
-                android.util.Log.w("PharmacyDatabase", "Nonfatal error recreating rescue_listings schema: ${e.message}")
+                android.util.Log.w("PharmacyDatabase", "Nonfatal error ensuring rescue_listings schema: ${e.message}")
             }
         }
 
         private fun ensureRescueCustodySchema(database: SupportSQLiteDatabase) {
             try {
-                database.execSQL("DROP TABLE IF EXISTS `rescue_custody`")
                 database.execSQL("""
                     CREATE TABLE IF NOT EXISTS `rescue_custody` (
                         `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -897,7 +895,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_inventoryBatchGlobalId` ON `rescue_custody` (`inventoryBatchGlobalId`)")
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_rescue_custody_status` ON `rescue_custody` (`status`)")
             } catch (e: Exception) {
-                android.util.Log.w("PharmacyDatabase", "Nonfatal error recreating rescue_custody schema: ${e.message}")
+                android.util.Log.w("PharmacyDatabase", "Nonfatal error ensuring rescue_custody schema: ${e.message}")
             }
         }
 
