@@ -1185,6 +1185,28 @@ fun OpportunityItemCard(
                 )
             }
 
+            if (opportunity.category == OpportunityCategory.PATIENT && opportunity.affectedCustomers.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(14.dp), tint = CarefluxTheme.colors.primary)
+                    Text("Customer context", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
+                    opportunity.affectedCustomers.take(2).forEach { customer ->
+                        AssistChip(
+                            onClick = { onCustomerClick(customer) },
+                            label = { Text(customer.name.ifBlank { "Customer" }, fontSize = 9.sp, maxLines = 1) },
+                            leadingIcon = { Icon(Icons.Filled.PersonOutline, contentDescription = null, modifier = Modifier.size(12.dp)) },
+                            modifier = Modifier.height(30.dp)
+                        )
+                    }
+                    if (opportunity.affectedCustomers.size > 2) {
+                        Text("+" + (opportunity.affectedCustomers.size - 2), fontSize = 9.sp, color = CarefluxTheme.colors.onSurfaceVariant)
+                    }
+                }
+            }
+
             HorizontalDivider(color = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.5f))
 
             // Footer: Recommended Action & CTA
