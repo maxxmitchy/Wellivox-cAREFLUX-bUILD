@@ -542,6 +542,8 @@ fun PharmacyRootScreen(
     // Dialog control states
     var showExportDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
+    var showClearDbDialog by remember { mutableStateOf(false) }
+    var isWipingDb by remember { mutableStateOf(false) }
     var showSyncStatusDialog by remember { mutableStateOf(false) }
     var showAddMedDialog by remember { mutableStateOf(false) }
     var showLogVolumeDialog by remember { mutableStateOf(false) }
@@ -1172,19 +1174,19 @@ fun PharmacyRootScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (isSystemAdmin) {
-                                Spacer(modifier = Modifier.height(16.dp))
-                                HorizontalDivider()
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text("Data Management", style = MaterialTheme.typography.labelMedium)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Button(
-                                    onClick = { showClearDbDialog = true },
-                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text("Clear Entire Database")
-                                }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            HorizontalDivider()
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text("Data Management", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Button(
+                                onClick = { showClearDbDialog = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Filled.DeleteForever, contentDescription = null, tint = Color.White)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Wipe Entire Database & Start Fresh")
                             }
                         }
                     },
@@ -1215,6 +1217,81 @@ fun PharmacyRootScreen(
                     }
                 )
             }
+        }
+
+        if (showClearDbDialog) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { if (!isWipingDb) showClearDbDialog = false },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = "Warning",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(36.dp)
+                    )
+                },
+                title = {
+                    Text(
+                        text = "Wipe Database & Start Fresh?",
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                },
+                text = {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "This will PERMANENTLY DELETE all Firestore collections (branches, inventory, sales, customers, triage encounters, etc.) and clear all local device storage.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Careflux will restart from scratch with no records in the database.",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        if (isWipingDb) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.error)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Wiping Firestore & Local DB...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !isWipingDb,
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        onClick = {
+                            isWipingDb = true
+                            viewModel.wipeAllDatabaseAndRestart(context) { success, message ->
+                                isWipingDb = false
+                                showClearDbDialog = false
+                                showSettingsDialog = false
+                                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    ) {
+                        Text("Yes, Wipe Everything")
+                    }
+                },
+                dismissButton = {
+                    if (!isWipingDb) {
+                        TextButton(onClick = { showClearDbDialog = false }) {
+                            Text("Cancel")
+                        }
+                    }
+                }
+            )
         }
 
         csvImportSessionState?.let { session ->

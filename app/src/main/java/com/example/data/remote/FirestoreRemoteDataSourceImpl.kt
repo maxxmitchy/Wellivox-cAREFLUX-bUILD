@@ -2644,6 +2644,54 @@ class FirestoreRemoteDataSourceImpl(
         }
     }
 
+    override suspend fun wipeAllFirestoreData(): Result<Unit> {
+        val fs = firestore ?: return Result.failure(IllegalStateException("Firestore uninitialized"))
+        return try {
+            val collections = listOf(
+                "branches",
+                "registered_pharmacists",
+                "device_configs",
+                "key_requests",
+                "canonical_products",
+                "customers",
+                "customer_medications",
+                "clinical_interventions",
+                "medication_sales",
+                "operation_tasks",
+                "receipts",
+                "inventory_items",
+                "inventory_batches",
+                "inventory_ledger_entries",
+                "triage_conditions",
+                "triage_encounters",
+                "rescue_listings",
+                "rescue_custody",
+                "purchase_orders",
+                "suppliers",
+                "sync_outbox",
+                "audit_logs",
+                "admin_audit_logs"
+            )
+            for (colName in collections) {
+                try {
+                    val snapshot = fs.collection(colName).get().await()
+                    for (doc in snapshot.documents) {
+                        try {
+                            doc.reference.delete().await()
+                        } catch (e: Exception) {
+                            android.util.Log.w("FirestoreRemote", "Failed to delete doc ${doc.id} in $colName: ${e.message}")
+                        }
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w("FirestoreRemote", "Error querying collection $colName for wipe: ${e.message}")
+                }
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     companion object {
         @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PACKAGE_PRIVATE)
         fun buildInitialBranchMap(

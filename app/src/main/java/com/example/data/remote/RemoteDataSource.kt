@@ -108,7 +108,8 @@ interface RemoteDataSource {
     // Multi-branch Access Operations
     fun observeUserBranchAccess(uid: String): Flow<List<Map<String, Any>>> = kotlinx.coroutines.flow.emptyFlow()
     suspend fun getUserBranchAccessRemote(uid: String): Result<List<Map<String, Any>>> = Result.success(emptyList())
-    suspend fun saveUserBranchAccessRemote(uid: String, branchId: String, data: Map<String, Any?>): Result<Unit> = Result.success(Unit)
+    suspend fun saveUserBranchAccessRemote(uid: String, branchId: String, data: Map<String, Any?>): Result<Unit>
+    suspend fun wipeAllFirestoreData(): Result<Unit> = Result.success(Unit)
 
     // Sale Sync & Outbound Operations
     suspend fun syncSaleTransaction(request: SaleSyncRequest): SyncResult

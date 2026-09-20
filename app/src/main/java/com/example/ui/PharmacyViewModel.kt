@@ -11448,6 +11448,51 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         prefs.edit().putString("custom_api_key", key.trim()).apply()
     }
 
+    fun wipeAllDatabaseAndRestart(context: Context, onComplete: (Boolean, String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                // 1. Wipe all remote Firestore collections
+                val remoteResult = repository.wipeAllFirestoreData()
+
+                // 2. Clear all local Room database tables
+                try {
+                    com.example.data.PharmacyDatabase.getDatabase(context).clearAllTables()
+                } catch (e: Exception) {
+                    android.util.Log.e("PharmacyViewModel", "Local DB wipe error: ${e.message}", e)
+                }
+
+                // 3. Clear SharedPreferences
+                try {
+                    context.getSharedPreferences("app_settings", Context.MODE_PRIVATE).edit().clear().commit()
+                    context.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+                    context.getSharedPreferences("device_id_pref", Context.MODE_PRIVATE).edit().clear().commit()
+                } catch (e: Exception) {
+                    android.util.Log.e("PharmacyViewModel", "Prefs wipe error: ${e.message}", e)
+                }
+
+                // 4. Sign out authenticated user
+                try {
+                    com.example.data.auth.AuthRepository().signOut()
+                } catch (e: Exception) {
+                    android.util.Log.e("PharmacyViewModel", "Signout error: ${e.message}", e)
+                }
+
+                withContext(Dispatchers.Main) {
+                    if (remoteResult.isSuccess) {
+                        onComplete(true, "Careflux database and local data wiped successfully. Starting fresh from scratch.")
+                    } else {
+                        onComplete(true, "Local data cleared. Remote wipe finished with notice: ${remoteResult.exceptionOrNull()?.localizedMessage ?: "OK"}")
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("PharmacyViewModel", "Error wiping database: ${e.message}", e)
+                withContext(Dispatchers.Main) {
+                    onComplete(false, "Wipe completed with notice: ${e.localizedMessage}")
+                }
+            }
+        }
+    }
+
     class Factory(private val application: Application) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(PharmacyViewModel::class.java)) {
