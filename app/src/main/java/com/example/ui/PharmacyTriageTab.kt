@@ -141,7 +141,7 @@ fun PharmacyTriageTabContent(
                 Text(
                     text = "Pharmacy Triage",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = TealPrimary
                 )
                 Text(
@@ -158,7 +158,7 @@ fun PharmacyTriageTabContent(
                 Text(
                     text = "${conditions.size} Conditions",
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = TealPrimary,
                     maxLines = 1,
                     softWrap = false,
@@ -207,7 +207,7 @@ fun PharmacyTriageTabContent(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Patient Assessment",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 12.sp,
                         color = if (isAssessment) Color.Black else SlateTextMedium
                     )
@@ -238,7 +238,7 @@ fun PharmacyTriageTabContent(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Protocol Library (${conditions.size})",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 12.sp,
                         color = if (isLibrary) Color.Black else SlateTextMedium
                     )
@@ -281,7 +281,7 @@ fun PharmacyTriageTabContent(
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = "New Protocol",
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 12.sp,
                     maxLines = 1,
                     softWrap = false
@@ -309,7 +309,7 @@ fun PharmacyTriageTabContent(
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = "Generate AI",
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 12.sp,
                     maxLines = 1,
                     softWrap = false
@@ -412,7 +412,7 @@ fun PharmacyTriageTabContent(
                     Text(
                         text = category,
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = if (isSelected) Color.Black else SlateTextMedium,
                         fontSize = 11.5.sp
                     )
@@ -441,7 +441,7 @@ fun PharmacyTriageTabContent(
                         text = "No clinical protocols found.",
                         style = MaterialTheme.typography.titleMedium,
                         color = SlateTextMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "Try refining your search or create a new entry manually/using AI.",
@@ -505,7 +505,7 @@ fun PharmacyTriageTabContent(
                                         Text(
                                             text = condition.conditionName,
                                             style = CarefluxTheme.typography.cardTitle,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = CarefluxTheme.colors.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -564,7 +564,7 @@ fun PharmacyTriageTabContent(
                                         Text(
                                             text = condition.category,
                                             fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = CarefluxTheme.colors.primary,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
@@ -577,7 +577,7 @@ fun PharmacyTriageTabContent(
                                             Text(
                                                 text = "Used ${condition.usageCount}x",
                                                 fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = CarefluxTheme.colors.onSuccessContainer,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
@@ -619,7 +619,7 @@ fun PharmacyTriageTabContent(
                                 ) {
                                     Icon(Icons.Filled.PersonSearch, contentDescription = null, modifier = Modifier.size(12.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Assess Patient", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("Assess Patient", fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                 }
                             }
                         }
@@ -674,7 +674,7 @@ fun PharmacyTriageTabContent(
                     ) {
                         Icon(Icons.Filled.PersonSearch, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Launch Guided Patient Assessment with Protocol", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Launch Guided Patient Assessment with Protocol", fontWeight = FontWeight.Medium, fontSize = 13.sp)
                     }
 
                     // Header Card
@@ -692,7 +692,7 @@ fun PharmacyTriageTabContent(
                                     Text(
                                         text = condition.conditionName,
                                         style = CarefluxTheme.typography.screenTitle,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.onSurface
                                     )
                                     if (condition.alternativeNames.isNotBlank()) {
@@ -705,7 +705,7 @@ fun PharmacyTriageTabContent(
                                 }
                                 SuggestionChip(
                                     onClick = {},
-                                    label = { Text(condition.category, fontWeight = FontWeight.Bold) }
+                                    label = { Text(condition.category, fontWeight = FontWeight.Medium) }
                                 )
                             }
                             Spacer(modifier = Modifier.height(8.dp))
@@ -720,7 +720,7 @@ fun PharmacyTriageTabContent(
                     // LIVE INTERVIEW COMPANION
                     Text(
                         "Clinical Assessment Screener",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         style = CarefluxTheme.typography.cardTitle,
                         color = CarefluxTheme.colors.onSurface
                     )
@@ -752,7 +752,7 @@ fun PharmacyTriageTabContent(
                                 ) {
                                     Text(
                                         "Structured Screening Companion",
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         style = CarefluxTheme.typography.cardTitle,
                                         color = if (evalResult.redFlagTriggered) CarefluxTheme.colors.onErrorContainer else CarefluxTheme.colors.onSurface
                                     )
@@ -806,7 +806,7 @@ fun PharmacyTriageTabContent(
                                                             style = CarefluxTheme.typography.metadata,
                                                             color = CarefluxTheme.colors.error,
                                                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                                                            fontWeight = FontWeight.Bold
+                                                            fontWeight = FontWeight.Medium
                                                         )
                                                     }
                                                 }
@@ -827,7 +827,7 @@ fun PharmacyTriageTabContent(
                                                 Text(
                                                     text = "YES",
                                                     fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = if (isYes) Color.White else CarefluxTheme.colors.onSurfaceVariant,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                                                 )
@@ -845,7 +845,7 @@ fun PharmacyTriageTabContent(
                                                 Text(
                                                     text = "NO",
                                                     fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = if (isNo) Color.White else CarefluxTheme.colors.onSurfaceVariant,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                                                 )
@@ -863,7 +863,7 @@ fun PharmacyTriageTabContent(
                                                 Text(
                                                     text = "?",
                                                     fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = if (isUncertain) Color.Black else CarefluxTheme.colors.onSurfaceVariant,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                                                 )
@@ -898,7 +898,7 @@ fun PharmacyTriageTabContent(
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 "CRITICAL REFERRAL WARNING",
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = CarefluxTheme.colors.onErrorContainer,
                                                 style = CarefluxTheme.typography.cardTitle
                                             )
@@ -913,7 +913,7 @@ fun PharmacyTriageTabContent(
                                             "Action: Professional pharmacist clinical disposition / ER handoff required.",
                                             color = CarefluxTheme.colors.onErrorContainer,
                                             style = CarefluxTheme.typography.bodySecondary,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Medium
                                         )
                                     }
                                 }
@@ -940,7 +940,7 @@ fun PharmacyTriageTabContent(
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 "Uncertain Criteria Recorded (${evalResult.uncertainQuestions.size})",
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = Color(0xFF78350F),
                                                 style = MaterialTheme.typography.bodySmall
                                             )
@@ -968,7 +968,7 @@ fun PharmacyTriageTabContent(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     "Save Assessment & Set Follow-Up",
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     style = CarefluxTheme.typography.cardTitle,
                                     color = CarefluxTheme.colors.onSurface
                                 )
@@ -1000,7 +1000,7 @@ fun PharmacyTriageTabContent(
                             ) {
                                 Icon(Icons.Filled.FolderShared, contentDescription = "Save to Dossier")
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Save to Patient Dossier", fontWeight = FontWeight.Bold)
+                                Text("Save to Patient Dossier", fontWeight = FontWeight.Medium)
                             }
                         }
                     }
@@ -1069,7 +1069,7 @@ fun PharmacyTriageTabContent(
                                 Text(
                                     condition.lastEditedBy,
                                     style = CarefluxTheme.typography.bodySecondary,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.onSurface
                                 )
                             }
@@ -1320,7 +1320,7 @@ fun PharmacyTriageTabContent(
         AlertDialog(
             onDismissRequest = { showDossierDialogFor = null },
             icon = { Icon(Icons.Filled.FolderShared, contentDescription = null, tint = CarefluxTheme.colors.primary, modifier = Modifier.size(36.dp)) },
-            title = { Text("Save Screening to Patient Dossier", fontWeight = FontWeight.Bold, style = CarefluxTheme.typography.screenTitle) },
+            title = { Text("Save Screening to Patient Dossier", fontWeight = FontWeight.Medium, style = CarefluxTheme.typography.screenTitle) },
             text = {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1330,7 +1330,7 @@ fun PharmacyTriageTabContent(
                 ) {
                     Text(
                         text = "Condition: ${condition.conditionName}",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface,
                         style = CarefluxTheme.typography.cardTitle
                     )
@@ -1351,7 +1351,7 @@ fun PharmacyTriageTabContent(
                     ) {
                         Text(
                             text = if (createNewPatient) "🆕 Register New Patient" else "🔍 Select Registered Patient",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             style = CarefluxTheme.typography.body
                         )
                         TextButton(
@@ -1426,7 +1426,7 @@ fun PharmacyTriageTabContent(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column {
-                                                Text(cust.name, fontWeight = FontWeight.Bold, style = CarefluxTheme.typography.body)
+                                                Text(cust.name, fontWeight = FontWeight.Medium, style = CarefluxTheme.typography.body)
                                                 Text(cust.phoneNumber, style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                                             }
                                             if (isSel) {
@@ -1454,7 +1454,7 @@ fun PharmacyTriageTabContent(
                     // Follow-Up Presets
                     Text(
                         "Recovery Follow-up Timeline:",
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         style = CarefluxTheme.typography.body,
                         color = CarefluxTheme.colors.onSurface
                     )
@@ -1508,7 +1508,7 @@ fun PharmacyTriageTabContent(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary, contentColor = CarefluxTheme.colors.onPrimary)
                 ) {
-                    Text("Link & Save", fontWeight = FontWeight.Bold)
+                    Text("Link & Save", fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -1613,7 +1613,7 @@ fun PharmacyTriageTabContent(
                     // DYNAMIC QUESTION BUILDER
                     // -----------------------------
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text("Dynamic Assessment Screeners Builder", style = CarefluxTheme.typography.cardTitle, color = CarefluxTheme.colors.onSurface, fontWeight = FontWeight.Bold)
+                    Text("Dynamic Assessment Screeners Builder", style = CarefluxTheme.typography.cardTitle, color = CarefluxTheme.colors.onSurface, fontWeight = FontWeight.Medium)
                     
                     Surface(
                         color = CarefluxTheme.colors.surfaceVariant,
@@ -1638,10 +1638,10 @@ fun PharmacyTriageTabContent(
                                             )
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 if (triageQuestion.required) {
-                                                    Text("Required", fontSize = 10.sp, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                                                    Text("Required", fontSize = 10.sp, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
                                                 }
                                                 if (triageQuestion.isRedFlag) {
-                                                    Text("Red Flag / Referral Trigger", fontSize = 10.sp, color = CarefluxTheme.colors.error, fontWeight = FontWeight.Bold)
+                                                    Text("Red Flag / Referral Trigger", fontSize = 10.sp, color = CarefluxTheme.colors.error, fontWeight = FontWeight.Medium)
                                                 }
                                             }
                                         }
@@ -1663,7 +1663,7 @@ fun PharmacyTriageTabContent(
                             Text(
                                 text = "Setup New Question",
                                 style = CarefluxTheme.typography.cardTitle,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface
                             )
                             OutlinedTextField(
@@ -1713,7 +1713,7 @@ fun PharmacyTriageTabContent(
                             ) {
                                 Icon(Icons.Filled.Add, contentDescription = "Add", modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Insert Question", fontWeight = FontWeight.Bold)
+                                Text("Insert Question", fontWeight = FontWeight.Medium)
                             }
                         }
                     }
@@ -1784,7 +1784,7 @@ fun PharmacyTriageTabContent(
 
                     // VERSION CONTROL AUDITOR CONTROL
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text("Version Audit Log Details", style = CarefluxTheme.typography.cardTitle, color = CarefluxTheme.colors.onSurface, fontWeight = FontWeight.Bold)
+                    Text("Version Audit Log Details", style = CarefluxTheme.typography.cardTitle, color = CarefluxTheme.colors.onSurface, fontWeight = FontWeight.Medium)
                     OutlinedTextField(
                         value = formAuditor,
                         onValueChange = { formAuditor = it },
@@ -1918,7 +1918,7 @@ fun PharmacyTriageTabContent(
                                     text = "Analyzing literature & drafting checklist guidelines...",
                                     style = CarefluxTheme.typography.bodySecondary,
                                     color = CarefluxTheme.colors.primary,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
@@ -1947,7 +1947,7 @@ fun PharmacyTriageTabContent(
                                 Column(modifier = Modifier.padding(10.dp)) {
                                     Text(
                                         text = "Success: Created template for ${state.condition.conditionName}",
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.onSuccessContainer,
                                         style = CarefluxTheme.typography.bodySecondary
                                     )
@@ -1980,7 +1980,7 @@ fun PharmacyTriageTabContent(
                         ),
                         shape = CarefluxTheme.shapes.button
                     ) {
-                        Text("Review in Form & Save", fontWeight = FontWeight.Bold)
+                        Text("Review in Form & Save", fontWeight = FontWeight.Medium)
                     }
                 } else {
                     Button(
@@ -1996,7 +1996,7 @@ fun PharmacyTriageTabContent(
                         ),
                         shape = CarefluxTheme.shapes.button
                     ) {
-                        Text("Generate Draft", fontWeight = FontWeight.Bold)
+                        Text("Generate Draft", fontWeight = FontWeight.Medium)
                     }
                 }
             },
@@ -2079,7 +2079,7 @@ fun ClinicalGuidelineRow(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = title,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = titleColor,
                     style = CarefluxTheme.typography.cardTitle
                 )
