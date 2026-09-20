@@ -6600,6 +6600,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     saveCommunicationDrafts(currentList)
                     _activeCommunicationDraft.value = updatedDraft
                     _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.VERIFY
+                    updateEngagementForCommunication(draft.id, "QUEUED", "NONE", logId.toInt())
                     onResult(false, "Device is offline. Message queued in Outbox for automatic transmission when connection is restored. (Never claimed as sent).")
                 } catch (e: Exception) {
                     onResult(false, "Offline queueing failed: ${e.localizedMessage}")
@@ -6642,6 +6643,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         saveCommunicationDrafts(currentList)
                         _activeCommunicationDraft.value = finalDraft
                         _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.VERIFY
+                        updateEngagementForCommunication(draft.id, "CONTACTED", "NONE")
                         logAuditTrail("COMMUNICATION_DISPATCH", "Message sent to $cleanPhone via ${result.channel} (SID: ${result.providerMessageId})")
                         onResult(true, "Dispatched successfully via ${result.channel} (Provider Ref: ${result.providerMessageId})")
                     }
