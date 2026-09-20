@@ -6714,7 +6714,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         val engagementStatus = when {
                             normalized.contains("DELIVER") -> "DELIVERED"
                             normalized.contains("SENT") -> "CONTACTED"
-                            normalized.contains("FAIL") || normalized.contains("UNDELIVER") -> "EXPIRED"
+                            normalized.contains("FAIL") || normalized.contains("UNDELIVER") -> "DELIVERY_FAILED"
                             else -> "CONTACTED"
                         }
                         updateEngagementForSmsLog(logId, engagementStatus)
