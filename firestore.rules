@@ -190,6 +190,24 @@ service cloud.firestore {
           (!('isSystemAdmin' in request.resource.data) || request.resource.data.isSystemAdmin == false)
         ) ||
 
+        // Branch Manager approving a pending join request. The branch_access
+        // mutation is the authorization source and must be approved in the same
+        // atomic write as the root profile activation.
+        (
+          isManager() &&
+          request.auth.uid != uid &&
+          getBranchId() != null &&
+          (!('branchId' in resource.data) || resource.data.branchId == null || resource.data.branchId == "") &&
+          getBranchId() == request.resource.data.branchId &&
+          request.resource.data.isApproved == true &&
+          request.resource.data.role in ['Pharmacist', 'Intern Pharmacist', 'Technician', 'Cashier'] &&
+          existsAfter(/databases/$(database)/documents/registered_pharmacists/$(uid)/branch_access/$(getBranchId())) &&
+          getAfter(/databases/$(database)/documents/registered_pharmacists/$(uid)/branch_access/$(getBranchId())).data.branchId == getBranchId() &&
+          getAfter(/databases/$(database)/documents/registered_pharmacists/$(uid)/branch_access/$(getBranchId())).data.isApproved == true &&
+          getAfter(/databases/$(database)/documents/registered_pharmacists/$(uid)/branch_access/$(getBranchId())).data.role == request.resource.data.role &&
+          (!('isSystemAdmin' in resource.data) || resource.data.isSystemAdmin == false)
+        ) ||
+
         // Standard Self-Updates
         (
           request.auth.uid == uid &&
