@@ -73,6 +73,7 @@ enum class EngagementStatus(val displayName: String) {
     QUEUED("Queued"),
     CONTACTED("Contacted"),
     DELIVERED("Delivered"),
+    DELIVERY_FAILED("Delivery failed"),
     RESPONDED("Responded"),
     RESOLVED("Resolved"),
     RESCHEDULED("Rescheduled"),
