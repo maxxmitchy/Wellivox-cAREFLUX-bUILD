@@ -359,4 +359,144 @@ class RescueCustodyTransactionIntegrityTest {
         assertEquals(6, dao.getRescueCustodyById(persistedCustody.id)!!.quantityRemaining)
     }
 
+    @Test
+    fun rescueHandoff_isolatedToExactBatchWhenRecipientHasMultipleBatches() = runBlocking {
+        val now = System.currentTimeMillis()
+        val sourceBranch = "branch-multi-source"
+        val recipientBranch = "branch-multi-destination"
+        val ownerUid = "owner-multi"
+        val claimantUid = "claimant-multi"
+        val productGlobalId = "product-multi"
+        val rescuedBatchGlobalId = "batch-rescued"
+        val siblingBatchGlobalId = "batch-sibling"
+        val listingId = "listing-multi"
+        val qty = 5
+
+        val sourceItem = InventoryItem(
+            id = 801, name = "Multi Batch Rescue", dosage = "100mg",
+            stockQuantity = 20, minRequiredStock = 1, category = "Test",
+            price = 1000.0, branchId = sourceBranch,
+            originatingUserUid = ownerUid, globalId = productGlobalId
+        )
+        dao.insertInventoryItem(sourceItem)
+
+        val rescuedBatch = InventoryBatch(
+            inventoryItemId = sourceItem.id, batchNumber = "RESCUED-LOT",
+            stockQuantity = 5, expiryDate = now + 60L * 24 * 60 * 60 * 1000,
+            price = 1000.0, costPrice = 500.0, status = BatchStatus.ACTIVE,
+            branchId = sourceBranch, originatingUserUid = ownerUid,
+            globalId = rescuedBatchGlobalId
+        )
+        val sourceSibling = rescuedBatch.copy(
+            id = 0, batchNumber = "SOURCE-SIBLING", stockQuantity = 15,
+            globalId = "source-sibling"
+        )
+        dao.insertInventoryBatch(rescuedBatch)
+        dao.insertInventoryBatch(sourceSibling)
+        val persistedRescuedBatch = dao.getBatchByBranchAndGlobalId(sourceBranch, rescuedBatchGlobalId)!!
+        val persistedSourceSibling = dao.getBatchByBranchAndGlobalId(sourceBranch, "source-sibling")!!
+
+        val recipientItem = InventoryItem(
+            id = 802, name = sourceItem.name, dosage = sourceItem.dosage,
+            stockQuantity = 10, minRequiredStock = 1, category = sourceItem.category,
+            price = 1200.0, branchId = recipientBranch,
+            originatingUserUid = claimantUid, globalId = productGlobalId
+        )
+        dao.insertInventoryItem(recipientItem)
+        val recipientSibling = InventoryBatch(
+            inventoryItemId = recipientItem.id, batchNumber = "DEST-SIBLING",
+            stockQuantity = 10, expiryDate = now + 90L * 24 * 60 * 60 * 1000,
+            price = 1200.0, costPrice = 700.0, status = BatchStatus.ACTIVE,
+            branchId = recipientBranch, originatingUserUid = claimantUid,
+            globalId = siblingBatchGlobalId
+        )
+        dao.insertInventoryBatch(recipientSibling)
+        val persistedRecipientItem = dao.getInventoryItemByGlobalIdAndBranch(productGlobalId, recipientBranch)!!
+        val persistedRecipientSibling = dao.getBatchByBranchAndGlobalId(recipientBranch, siblingBatchGlobalId)!!
+
+        val listing = RescueListing(
+            firestoreId = listingId, productName = sourceItem.name,
+            batchNumber = persistedRescuedBatch.batchNumber,
+            inventoryItemId = sourceItem.id, inventoryItemGlobalId = productGlobalId,
+            inventoryBatchId = persistedRescuedBatch.id, inventoryBatchGlobalId = rescuedBatchGlobalId,
+            quantity = qty, expiryDate = persistedRescuedBatch.expiryDate,
+            sellingPrice = 800.0, commissionPercentage = 10.0,
+            rescueDurationDays = 30, ownerUid = ownerUid, branchId = sourceBranch,
+            claimantUid = claimantUid, claimantBranchId = recipientBranch,
+            claimedAt = now, listedAt = now, status = "Accepted"
+        )
+
+        val recipientBatch = InventoryBatch(
+            inventoryItemId = persistedRecipientItem.id,
+            batchNumber = persistedRescuedBatch.batchNumber,
+            stockQuantity = qty, expiryDate = persistedRescuedBatch.expiryDate,
+            price = listing.sellingPrice, costPrice = persistedRescuedBatch.costPrice,
+            status = BatchStatus.ACTIVE, branchId = recipientBranch,
+            originatingUserUid = claimantUid, globalId = rescuedBatchGlobalId
+        )
+        val custody = RescueCustody(
+            firestoreListingId = listingId, sourceBranchId = sourceBranch,
+            recipientBranchId = recipientBranch, ownerUid = ownerUid,
+            claimantUid = claimantUid, productName = sourceItem.name,
+            batchNumber = persistedRescuedBatch.batchNumber,
+            inventoryBatchGlobalId = rescuedBatchGlobalId,
+            inventoryItemId = persistedRecipientItem.id, inventoryBatchId = 0,
+            quantityReceived = qty, quantityRemaining = qty,
+            expiryDate = persistedRescuedBatch.expiryDate,
+            acquisitionUnitPrice = persistedRescuedBatch.costPrice,
+            rescueSaleUnitPrice = listing.sellingPrice,
+            rescueCommissionPercentage = listing.commissionPercentage,
+            receivedAt = now, status = "IN_CUSTODY",
+            clientTransactionId = "transfer-multi", originatingUserUid = claimantUid,
+            updatedAt = now
+        )
+        val ledger = InventoryLedgerEntry(
+            inventoryItemId = sourceItem.id, itemName = sourceItem.name,
+            batchNumber = persistedRescuedBatch.batchNumber,
+            transactionType = "BRANCH_TRANSFER", quantity = -qty,
+            unitPrice = persistedRescuedBatch.costPrice,
+            totalValue = persistedRescuedBatch.costPrice * qty,
+            debitAccount = "IN_TRANSIT:transfer-multi",
+            creditAccount = "INVENTORY:$sourceBranch",
+            referenceId = "RESCUE_HANDOFF:$listingId:SOURCE",
+            actorName = claimantUid, notes = "multi batch source", branchId = sourceBranch
+        )
+        val destinationLedger = ledger.copy(
+            inventoryItemId = persistedRecipientItem.id, quantity = qty,
+            debitAccount = "INVENTORY:$recipientBranch",
+            creditAccount = "IN_TRANSIT:transfer-multi",
+            referenceId = "RESCUE_HANDOFF:$listingId:DESTINATION",
+            branchId = recipientBranch
+        )
+        val outbox = SyncOutboxRecord(
+            branchId = recipientBranch, entityType = "RESCUE_HANDOFF",
+            entityId = listingId, operationType = "RESCUE_HANDOFF_CONFIRM",
+            payloadJson = "{}", clientTransactionId = "transfer-multi",
+            originatingUserUid = claimantUid
+        )
+
+        dao.executeRescueHandoffTransaction(
+            listing, sourceItem, persistedRescuedBatch, persistedRecipientItem,
+            recipientBatch, custody, ledger, destinationLedger,
+            null, null, outbox, null, null
+        )
+
+        assertEquals(15, dao.getInventoryItemById(sourceItem.id)!!.stockQuantity)
+        assertEquals(0, dao.getBatchByBranchAndGlobalId(sourceBranch, rescuedBatchGlobalId)!!.stockQuantity)
+        assertEquals(15, dao.getBatchByIdAndBranchDirect(persistedSourceSibling.id, sourceBranch)!!.stockQuantity)
+        assertEquals(15, dao.getInventoryItemById(persistedRecipientItem.id)!!.stockQuantity)
+        assertEquals(10, dao.getBatchByIdAndBranchDirect(persistedRecipientSibling.id, recipientBranch)!!.stockQuantity)
+
+        val destinationBatches = dao.getBatchesForItemAndBranchDirect(persistedRecipientItem.id, recipientBranch)
+        assertEquals(2, destinationBatches.size)
+        assertEquals(qty, destinationBatches.first { it.globalId == rescuedBatchGlobalId }.stockQuantity)
+        assertEquals(10, destinationBatches.first { it.globalId == siblingBatchGlobalId }.stockQuantity)
+
+        val custodyRows = dao.observeRescueCustody(recipientBranch).first()
+        assertEquals(1, custodyRows.size)
+        assertEquals(rescuedBatchGlobalId, custodyRows.single().inventoryBatchGlobalId)
+        assertEquals(qty, custodyRows.single().quantityRemaining)
+    }
+
+
 }
