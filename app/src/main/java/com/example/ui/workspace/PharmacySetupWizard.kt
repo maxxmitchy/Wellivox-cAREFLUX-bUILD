@@ -146,7 +146,7 @@ fun PharmacySetupWizard(
                     Text(
                         text = "CAREFLUX WORKSPACE SETUP",
                         style = CarefluxTheme.typography.metadata,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.primary,
                         letterSpacing = 1.sp
                     )
@@ -236,7 +236,7 @@ fun PharmacySetupWizard(
                                             Text(
                                                 text = "Join Existing Branch",
                                                 style = CarefluxTheme.typography.buttonLabel,
-                                                fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal,
+                                                fontWeight = if (selectedTab == 0) FontWeight.Medium else FontWeight.Normal,
                                                 color = if (selectedTab == 0) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                                             )
                                         },
@@ -253,7 +253,7 @@ fun PharmacySetupWizard(
                                             Text(
                                                 text = "Register New Branch",
                                                 style = CarefluxTheme.typography.buttonLabel,
-                                                fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal,
+                                                fontWeight = if (selectedTab == 1) FontWeight.Medium else FontWeight.Normal,
                                                 color = if (selectedTab == 1) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                                             )
                                         },
@@ -268,7 +268,7 @@ fun PharmacySetupWizard(
                                     Text(
                                         text = "ENTER AUTHORIZED BRANCH CODE",
                                         style = CarefluxTheme.typography.metadata,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.primary
                                     )
                                     Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
@@ -341,7 +341,7 @@ fun PharmacySetupWizard(
                                                     Text(
                                                         text = role,
                                                         style = CarefluxTheme.typography.metadata,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.Medium,
                                                         color = if (isSelected) CarefluxTheme.colors.onPrimaryContainer else CarefluxTheme.colors.onSurfaceVariant,
                                                         textAlign = TextAlign.Center
                                                     )
@@ -386,7 +386,7 @@ fun PharmacySetupWizard(
                                     Text(
                                         text = "NEW PHARMACY REGISTRATION",
                                         style = CarefluxTheme.typography.metadata,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.primary
                                     )
                                     Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
@@ -481,7 +481,7 @@ fun PharmacySetupWizard(
                                                 Text(
                                                     text = "Designated Role: Branch Manager",
                                                     style = CarefluxTheme.typography.cardTitle,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = CarefluxTheme.colors.onPrimaryContainer
                                                 )
                                                 Text(
@@ -595,7 +595,7 @@ fun PharmacySetupWizard(
                                         Text(
                                             text = "AUTHORIZED BRANCH CODE",
                                             style = CarefluxTheme.typography.metadata,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = CarefluxTheme.colors.onSurfaceVariant
                                         )
                                         Spacer(modifier = Modifier.height(6.dp))
@@ -663,7 +663,7 @@ fun PharmacySetupWizard(
                                     Text(
                                         text = confirmedRole.ifBlank { viewModel.currentPharmacistRole.value ?: "Pharmacist" },
                                         style = CarefluxTheme.typography.bodySecondary,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.onSurface
                                     )
                                 }
