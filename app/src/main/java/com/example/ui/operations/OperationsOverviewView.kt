@@ -127,7 +127,7 @@ fun OperationsOverviewView(
                             Text(
                                 text = "OPERATIONS PULSE",
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.primary,
                                 letterSpacing = 1.sp
                             )
@@ -138,7 +138,7 @@ fun OperationsOverviewView(
                                     else -> "All operational nodes nominal"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = if (!isBranchAssigned || criticalTasks.isNotEmpty() || overdueTasks.isNotEmpty()) {
                                     CarefluxTheme.colors.error
                                 } else {
@@ -171,7 +171,7 @@ fun OperationsOverviewView(
                                     else -> "HEALTHY"
                                 },
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = healthColor
                             )
                         }
@@ -262,7 +262,7 @@ fun OperationsOverviewView(
                             Text(
                                 text = "Cold-Chain Node",
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface
                             )
                         }
@@ -276,7 +276,7 @@ fun OperationsOverviewView(
                             Text(
                                 text = if (lastColdChainTemp != null) String.format(Locale.getDefault(), "%.1f°C", lastColdChainTemp) else "--.-°C",
                                 fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = when {
                                     isColdChainSafe -> AppThemeManager.okGreen
                                     isColdChainExcursion -> CarefluxTheme.colors.error
@@ -339,7 +339,7 @@ fun OperationsOverviewView(
                             Text(
                                 text = "14-Day Cycle Count",
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface
                             )
                         }
@@ -349,7 +349,7 @@ fun OperationsOverviewView(
                         Text(
                             text = if (totalInventoryCount == 0) "No Inventory" else "${(reconciledRatio * 100).toInt()}% Reconciled",
                             fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = if (totalInventoryCount > 0 && reconciledRatio >= 0.8f) AppThemeManager.okGreen else if (totalInventoryCount == 0) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.warning
                         )
 
@@ -382,7 +382,7 @@ fun OperationsOverviewView(
                 Text(
                     text = "URGENT ITEMS & EXCEPTIONS",
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.primary,
                     letterSpacing = 1.sp
                 )
@@ -392,7 +392,7 @@ fun OperationsOverviewView(
                         onClick = { onNavigateToSubTab(OperationsSubTab.EXCEPTIONS) },
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Text("View Exceptions", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                        Text("View Exceptions", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(imageVector = Icons.Default.ChevronRight, contentDescription = null, modifier = Modifier.size(14.dp))
                     }
@@ -422,7 +422,7 @@ fun OperationsOverviewView(
                         Text(
                             text = "No Urgent Exceptions",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
                         Text(
@@ -482,7 +482,7 @@ private fun MetricKpiBox(
             Text(
                 text = count.toString(),
                 fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = color
             )
             Spacer(modifier = Modifier.height(2.dp))
