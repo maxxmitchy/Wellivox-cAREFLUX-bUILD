@@ -122,7 +122,7 @@ fun OperationsComplianceDialog(
                         isPatientTask -> "Clinical Outreach Verification"
                         else -> "Verify Operational Task"
                     },
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = 17.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -155,7 +155,7 @@ fun OperationsComplianceDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text(text = "INCOMING STOCK TRANSFER DETAILS", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                                Text(text = "INCOMING STOCK TRANSFER DETAILS", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 val variantDetails = listOfNotNull(
                                     itemDosage.takeIf { it.isNotBlank() },
@@ -165,11 +165,11 @@ fun OperationsComplianceDialog(
                                 Text(
                                     text = if (variantDetails.isNotBlank()) "Item: $itemName ($variantDetails)" else "Item: $itemName",
                                     fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
-                                Text(text = "Transfer Quantity: $itemQty units", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                                Text(text = "Transfer Quantity: $itemQty units", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(text = "Originating Branch: $fromBranch", fontSize = 11.sp, color = AppThemeManager.slateTextMedium)
                                 Spacer(modifier = Modifier.height(2.dp))
@@ -192,7 +192,7 @@ fun OperationsComplianceDialog(
                                 Text(
                                     text = "Select Verification Note Preset",
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = AppThemeManager.slateTextMedium
                                 )
                                 TextButton(
@@ -204,7 +204,7 @@ fun OperationsComplianceDialog(
                                     Text(
                                         text = if (showCustomNoteInput) "Hide Text Area" else "Type / Edit Note",
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = TealPrimary
                                     )
                                 }
@@ -275,11 +275,11 @@ fun OperationsComplianceDialog(
                                 Text(
                                     text = if (isExpiryTask) "EXPIRY AUDIT NODE" else "INVENTORY RECONCILIATION NODE",
                                     fontSize = 8.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = TealPrimary
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
-                                Text(text = task.title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text(text = task.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 val instructionsText = if (task.description.startsWith("Assignee:")) {
                                     task.description.substringAfter(" | instructions: ")
@@ -315,14 +315,14 @@ fun OperationsComplianceDialog(
                             Text(
                                 text = "⚡ Entered count '${auditCountedQuantityString.trim()}' will automatically update inventory stock upon verification.",
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = TealPrimary
                             )
                         } else {
                             Text(
                                 text = "⚠️ Counted physical stock quantity is required to resolve this audit task.",
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = AppThemeManager.warningRed
                             )
                         }
@@ -333,7 +333,7 @@ fun OperationsComplianceDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Preset Audit Resolution Notes", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AppThemeManager.slateTextMedium)
+                                Text("Preset Audit Resolution Notes", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
                                 TextButton(
                                     onClick = { showCustomNoteInput = !showCustomNoteInput },
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
@@ -343,7 +343,7 @@ fun OperationsComplianceDialog(
                                     Text(
                                         text = if (showCustomNoteInput) "Hide Text Area" else "Type / Edit Note",
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = TealPrimary
                                     )
                                 }
@@ -411,9 +411,9 @@ fun OperationsComplianceDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
-                                Text(text = "PATIENT CARE FOLLOW-UP", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                                Text(text = "PATIENT CARE FOLLOW-UP", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
                                 Spacer(modifier = Modifier.height(2.dp))
-                                Text(text = task.title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text(text = task.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height(2.dp))
                                 val instructionsText = if (task.description.startsWith("Assignee:")) {
                                     task.description.substringAfter(" | instructions: ")
@@ -445,7 +445,7 @@ fun OperationsComplianceDialog(
                         )
 
                         Column {
-                            Text(text = "Select Engagement Channel", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AppThemeManager.slateTextMedium)
+                            Text(text = "Select Engagement Channel", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -470,7 +470,7 @@ fun OperationsComplianceDialog(
                                         Text(
                                             text = channel,
                                             fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.SemiBold,
                                             color = if (isSelected) TealPrimary else AppThemeManager.slateTextMedium
                                         )
                                     }
@@ -484,7 +484,7 @@ fun OperationsComplianceDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Select Outreach Preset Note", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AppThemeManager.slateTextMedium)
+                                Text("Select Outreach Preset Note", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
                                 TextButton(
                                     onClick = { showCustomNoteInput = !showCustomNoteInput },
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
@@ -494,7 +494,7 @@ fun OperationsComplianceDialog(
                                     Text(
                                         text = if (showCustomNoteInput) "Hide Text Area" else "Type / Edit Note",
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = TealPrimary
                                     )
                                 }
@@ -562,9 +562,9 @@ fun OperationsComplianceDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
-                                Text(text = "BRANCH OPERATIONS TASK", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                                Text(text = "BRANCH OPERATIONS TASK", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
                                 Spacer(modifier = Modifier.height(2.dp))
-                                Text(text = task.title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Text(text = task.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height(2.dp))
                                 val instructionsText = if (task.description.startsWith("Assignee:")) {
                                     task.description.substringAfter(" | instructions: ")
@@ -587,7 +587,7 @@ fun OperationsComplianceDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Select Completion Preset Note", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AppThemeManager.slateTextMedium)
+                                Text("Select Completion Preset Note", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
                                 TextButton(
                                     onClick = { showCustomNoteInput = !showCustomNoteInput },
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
@@ -597,7 +597,7 @@ fun OperationsComplianceDialog(
                                     Text(
                                         text = if (showCustomNoteInput) "Hide Text Area" else "Type / Edit Note",
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = TealPrimary
                                     )
                                 }
@@ -674,7 +674,7 @@ fun OperationsComplianceDialog(
                             ) {
                                 Icon(Icons.Default.Warning, contentDescription = null, tint = AppThemeManager.warningRed, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Quarantine This Batch Immediately", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("Quarantine This Batch Immediately", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
 
@@ -815,7 +815,7 @@ fun OperationsComplianceDialog(
                     isPatientTask -> "Archive Clinical Log"
                     else -> "Complete Operational Task"
                 }
-                Text(confirmText, color = Color.Black, fontWeight = FontWeight.Bold)
+                Text(confirmText, color = Color.Black, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -857,7 +857,7 @@ fun OperationsManagerApprovalDialog(
                 )
                 Text(
                     text = "Manager Sign-Off",
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = 17.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -874,9 +874,9 @@ fun OperationsManagerApprovalDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
-                        Text(text = "TASK TO APPROVE", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                        Text(text = "TASK TO APPROVE", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(text = task.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text(text = task.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                         Spacer(modifier = Modifier.height(2.dp))
                         val instructionsText = if (task.description.startsWith("Assignee:")) {
                             task.description.substringAfter(" | instructions: ")
@@ -935,7 +935,7 @@ fun OperationsManagerApprovalDialog(
                         strokeWidth = 2.dp
                     )
                 } else {
-                    Text("Sign-off & Approve", color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text("Sign-off & Approve", color = Color.Black, fontWeight = FontWeight.SemiBold)
                 }
             }
         },
@@ -996,7 +996,7 @@ fun OperationsRejectDialog(
                 )
                 Text(
                     text = "Reject Task Approval",
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = 17.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -1009,7 +1009,7 @@ fun OperationsRejectDialog(
             ) {
                 Text(
                     text = "Task: ${task.title}",
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -1047,7 +1047,7 @@ fun OperationsRejectDialog(
                 if (isSaving) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
                 } else {
-                    Text("Reject & Return Task", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Reject & Return Task", color = Color.White, fontWeight = FontWeight.SemiBold)
                 }
             }
         },
@@ -1101,7 +1101,7 @@ fun OperationsReassignDialog(
                 )
                 Text(
                     text = "Reassign Operational Task",
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = 17.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -1114,7 +1114,7 @@ fun OperationsReassignDialog(
             ) {
                 Text(
                     text = "Task: ${task.title}",
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -1155,7 +1155,7 @@ fun OperationsReassignDialog(
                                 Text(
                                     text = "$name ($role)",
                                     fontSize = 12.sp,
-                                    fontWeight = if (selectedName == name) FontWeight.Bold else FontWeight.Normal
+                                    fontWeight = if (selectedName == name) FontWeight.SemiBold else FontWeight.Normal
                                 )
                             }
                         }
@@ -1195,7 +1195,7 @@ fun OperationsReassignDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
                 modifier = Modifier.testTag("btn_confirm_reassign")
             ) {
-                Text("Confirm Reassignment", fontWeight = FontWeight.Bold)
+                Text("Confirm Reassignment", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -1262,7 +1262,7 @@ fun OperationsColdChainDialog(
                 Column {
                     Text(
                         text = "1-Tap Cold-Chain Temp Log",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = 17.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -1282,7 +1282,7 @@ fun OperationsColdChainDialog(
                     .verticalScroll(rememberScrollState())
                     .padding(top = 4.dp)
             ) {
-                Text("SELECT STORAGE UNIT", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = AppThemeManager.slateTextMedium)
+                Text("SELECT STORAGE UNIT", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1295,7 +1295,7 @@ fun OperationsColdChainDialog(
                         FilterChip(
                             selected = sel,
                             onClick = { selectedUnit = unit },
-                            label = { Text(unit, fontSize = 10.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal) },
+                            label = { Text(unit, fontSize = 10.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = TealPrimary,
                                 selectedLabelColor = Color.Black
@@ -1319,7 +1319,7 @@ fun OperationsColdChainDialog(
                         Text(
                             text = tempStatusLabel,
                             fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = tempStatusColor
                         )
                         Row(
@@ -1329,13 +1329,13 @@ fun OperationsColdChainDialog(
                             Text(
                                 text = String.format("%.1f", tempVal),
                                 fontSize = 32.sp,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = tempStatusColor
                             )
                             Text(
                                 text = "°C",
                                 fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = tempStatusColor,
                                 modifier = Modifier.padding(bottom = 4.dp)
                             )
@@ -1359,13 +1359,13 @@ fun OperationsColdChainDialog(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("0°C", fontSize = 9.sp, color = AppThemeManager.slateTextMedium)
-                            Text("Ideal: 2°C–8°C", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = AppThemeManager.okGreen)
+                            Text("Ideal: 2°C–8°C", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.okGreen)
                             Text("15°C", fontSize = 9.sp, color = AppThemeManager.slateTextMedium)
                         }
                     }
                 }
 
-                Text("SAFETY & COMPLIANCE CHECKS", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = AppThemeManager.slateTextMedium)
+                Text("SAFETY & COMPLIANCE CHECKS", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = doorSealChecked,
@@ -1428,7 +1428,7 @@ fun OperationsColdChainDialog(
                 enabled = !isSubmitting,
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
             ) {
-                Text("Save Cold-Chain Audit Log", color = Color.Black, fontWeight = FontWeight.Bold)
+                Text("Save Cold-Chain Audit Log", color = Color.Black, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
