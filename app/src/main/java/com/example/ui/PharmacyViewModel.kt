@@ -10376,12 +10376,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             onFinished(false, "Authentication Error: No active user session.")
             return
         }
+
         val cleanCode = branchCode.trim().uppercase()
         if (cleanCode.isBlank()) {
             onFinished(false, "Please enter a non-empty Branch Code.")
             return
         }
+
         val deviceModelStr = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+
         viewModelScope.launch {
             val result = repository.joinBranch(
                 uid = user.uid,
@@ -10393,33 +10396,60 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 deviceModel = deviceModelStr,
                 requestedRole = role
             )
+
             result.fold(
-                onSuccess = { (branchName, finalRole) ->
+                onSuccess = { (branchName, returnedRole) ->
+                    // A successful join call means the request was accepted by Firestore,
+                    // not that membership was approved. Read the authoritative access
+                    // record before changing the active branch or local authorization.
+                    val accessResult = repository.getUserBranchAccessRemote(user.uid)
+                    val access = accessResult.getOrNull()
+                        ?.firstOrNull { (it["branchId"] as? String)?.trim()?.equals(cleanCode, ignoreCase = true) == true }
+
+                    val approved = access?.get("isApproved") as? Boolean ?: false
+
+                    if (!approved) {
+                        onFinished(
+                            true,
+                            "Join request submitted for $branchName ($cleanCode) as $returnedRole. A Branch Manager must approve access before this terminal can enter the branch."
+                        )
+                        return@fold
+                    }
+
+                    val approvedRole = access?.get("role") as? String ?: returnedRole
                     val localUser = repository.getOrCreateLocalUser(
                         globalId = user.uid,
                         fullName = user.displayName ?: user.email?.substringBefore("@") ?: "Staff Pharmacist",
-                        phoneNumber = _currentPharmacistPhone.value?.ifBlank { "+2348000000000" } ?: "+2348000000000",
-                        role = finalRole
+                        phoneNumber = _currentPharmacistPhone.value.orEmpty(),
+                        role = approvedRole
                     )
-                    repository.ensureUserBranchAccess(localUser.id, cleanCode, isPrimary = false)
+
+                    repository.ensureUserBranchAccess(
+                        localUser.id,
+                        cleanCode,
+                        isPrimary = access?.get("isPrimary") as? Boolean ?: false
+                    )
                     startObservingAuthorizedBranches()
 
                     _currentPharmacistBranchId.value = cleanCode
                     _currentPharmacistBranchName.value = branchName
-                    _currentPharmacistRole.value = finalRole
+                    _currentPharmacistRole.value = approvedRole
+
                     prefs.edit()
                         .putString("cached_branch_id", cleanCode)
                         .putString("cached_branch_name", branchName)
-                        .putString("cached_role", finalRole)
+                        .putString("cached_role", approvedRole)
                         .apply()
+
                     _branchStaffList.value = emptyList()
                     branchGenerationToken.incrementAndGet()
                     setupBranchRealtimeSync(cleanCode)
-                    onFinished(true, "Successfully joined branch: $branchName ($cleanCode).")
-                    logAuditTrail("JOIN_BRANCH", "User joined branch '$branchName' with code $cleanCode as $finalRole.")
+
+                    onFinished(true, "Access confirmed for $branchName ($cleanCode) as $approvedRole.")
+                    logAuditTrail("JOIN_BRANCH", "Access confirmed for branch '$branchName' ($cleanCode) as $approvedRole.")
                 },
                 onFailure = { e ->
-                    onFinished(false, e.localizedMessage ?: "Failed to join branch.")
+                    onFinished(false, e.localizedMessage ?: "Failed to submit branch join request.")
                 }
             )
         }
