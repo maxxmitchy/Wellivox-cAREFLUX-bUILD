@@ -731,7 +731,7 @@ fun PatientIdentifyCard(
 ) {
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = CarefluxTheme.colors.surface
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = Modifier
@@ -948,7 +948,7 @@ fun ReviewClinicalContextView(
                     Text(
                         text = if (isQuietHours) "Currently in Quiet Hours (9:00 PM – 8:00 AM). Non-critical messages will hold until morning window."
                                else "Delivery Window: Open (Outside Quiet Hours).",
-                        style = MaterialTheme.typography.bodySmall
+                        style = CarefluxTheme.typography.bodySecondary
                     )
                 }
 
@@ -964,7 +964,7 @@ fun ReviewClinicalContextView(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Frequency Guard: Max 2 automated messages / day per recipient.",
-                        style = MaterialTheme.typography.bodySmall
+                        style = CarefluxTheme.typography.bodySecondary
                     )
                 }
             }
@@ -998,7 +998,7 @@ fun ReviewClinicalContextView(
                     Surface(
                         color = CarefluxTheme.colors.surface,
                         shape = RoundedCornerShape(8.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -1031,16 +1031,13 @@ fun ReviewClinicalContextView(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Button(
+        CarefluxButton(
+            text = "Proceed to compose message",
             onClick = onProceedToCompose,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("proceed_to_compose_btn")
-        ) {
-            Text("Proceed to Compose Message")
-            Spacer(modifier = Modifier.width(6.dp))
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
-        }
+            icon = Icons.AutoMirrored.Filled.ArrowForward,
+            modifier = Modifier.fillMaxWidth(),
+            testTag = "proceed_to_compose_btn"
+        )
     }
 }
 
@@ -1327,7 +1324,7 @@ fun ApproveMessageView(
 
         // Message Preview Screen
         Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
@@ -1360,7 +1357,7 @@ fun ApproveMessageView(
                 Surface(
                     color = CarefluxTheme.colors.surface,
                     shape = RoundedCornerShape(8.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -1618,7 +1615,7 @@ fun SendDispatchView(
 
         // Dispatch Summary Card
         Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -1630,10 +1627,10 @@ fun SendDispatchView(
                     color = CarefluxTheme.colors.primary
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(text = "Recipient: ${draft.customerName} (${draft.phoneNumber})", style = MaterialTheme.typography.bodyMedium)
-                Text(text = "Channel: ${draft.channel}", style = MaterialTheme.typography.bodyMedium)
-                Text(text = "Message Type: ${draft.messageType}", style = MaterialTheme.typography.bodyMedium)
-                Text(text = "Cost Estimate: ${draft.costEstimate}", style = MaterialTheme.typography.bodyMedium)
+                Text(text = "Recipient: ${draft.customerName} (${draft.phoneNumber})", style = CarefluxTheme.typography.bodySecondary)
+                Text(text = "Channel: ${draft.channel}", style = CarefluxTheme.typography.bodySecondary)
+                Text(text = "Message Type: ${draft.messageType}", style = CarefluxTheme.typography.bodySecondary)
+                Text(text = "Cost Estimate: ${draft.costEstimate}", style = CarefluxTheme.typography.bodySecondary)
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
                     color = CarefluxTheme.colors.surface,
@@ -2328,7 +2325,7 @@ fun AuditDetailDialog(
                 Text(text = "Branch: ${log.branchId}")
                 Text(text = "Cost Estimate: ${log.costEstimate}")
                 log.errorMessage?.let {
-                    Text(text = "Error: $it", color = MaterialTheme.colorScheme.error)
+                    Text(text = "Error: $it", color = CarefluxTheme.colors.error)
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(text = "Message Content:", fontWeight = FontWeight.SemiBold)
