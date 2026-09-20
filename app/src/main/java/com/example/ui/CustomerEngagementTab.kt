@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.data.communication.CommunicationDraftItem
 import com.example.data.communication.CommunicationStatus
+import com.example.data.sync.SyncOutboxRecord
 import com.example.ui.theme.*
 import com.example.ui.components.surfaces.CarefluxCard
 import kotlinx.coroutines.launch
@@ -138,6 +139,8 @@ fun CustomerEngagementTab(
     var searchQuery by remember { mutableStateOf("") }
     var selectedOpportunity by remember { mutableStateOf<PharmacyOpportunity?>(null) }
     var selectedCustomer by remember { mutableStateOf<Customer?>(null) }
+    var selectedInventoryAction by remember { mutableStateOf<PharmacyOpportunity?>(null) }
+    var inventoryActionMessage by remember { mutableStateOf<String?>(null) }
 
     // Staging Feedback State
     var showStagingSuccessDialog by remember { mutableStateOf(false) }
@@ -145,6 +148,81 @@ fun CustomerEngagementTab(
     var lastStagedTitle by remember { mutableStateOf("") }
 
     val formatPrice: (Double) -> String = { "₦%,.2f".format(it) }
+
+    // Inventory opportunities are operational work, not patient communication.
+    // Creating a real OperationTask keeps the action durable, branch-scoped and offline-first.
+    fun createInventoryActionTask(opportunity: PharmacyOpportunity) {
+        scope.launch {
+            val branchId = viewModel.getActiveBranchId()
+            val userUid = viewModel.getCurrentUserUid()
+            if (branchId.isBlank() || userUid.isBlank() || opportunity.affectedItem.branchId != branchId) {
+                inventoryActionMessage = "This action could not be created because the active branch context is unavailable."
+                return@launch
+            }
+
+            val clientTransactionId = "ENG_INV_${opportunity.id}_${branchId}"
+            val taskType = when (opportunity.type) {
+                OpportunityType.NEAR_EXPIRY -> "EXPIRY_AUDIT"
+                OpportunityType.STOCKOUT_RISK -> "LOW_STOCK_VERIFICATION"
+                else -> "GENERAL"
+            }
+            val urgency = when {
+                opportunity.priorityScore >= 90 -> "High"
+                opportunity.priorityScore >= 75 -> "Medium"
+                else -> "Low"
+            }
+            val task = OperationTask(
+                title = "Review: ${opportunity.title}",
+                description = "${opportunity.triggerReason} ${opportunity.recommendedAction}",
+                urgency = urgency,
+                category = "Manual",
+                branchId = branchId,
+                originatingUserUid = userUid,
+                inventoryItemId = opportunity.affectedItem.id,
+                taskType = taskType,
+                dueTimestamp = System.currentTimeMillis()
+            )
+            val taskMap = mapOf(
+                "id" to task.id,
+                "title" to task.title,
+                "description" to task.description,
+                "urgency" to task.urgency,
+                "category" to task.category,
+                "isCompleted" to task.isCompleted,
+                "createdAt" to task.createdAt,
+                "assignedToName" to (task.assignedToName ?: ""),
+                "assignedToUid" to (task.assignedToUid ?: ""),
+                "branchId" to task.branchId,
+                "originatingUserUid" to task.originatingUserUid,
+                "inventoryItemId" to (task.inventoryItemId ?: 0),
+                "taskType" to (task.taskType ?: ""),
+                "dueTimestamp" to (task.dueTimestamp ?: 0L),
+                "inventoryBatchId" to (task.inventoryBatchId ?: 0),
+                "inventoryBatchGlobalId" to (task.inventoryBatchGlobalId ?: "")
+            )
+            val outbox = SyncOutboxRecord(
+                branchId = branchId,
+                entityType = "TASK",
+                entityId = "0",
+                operationType = "UPSERT",
+                payloadJson = org.json.JSONObject(taskMap).toString(),
+                originatingUserUid = userUid,
+                clientTransactionId = clientTransactionId
+            )
+            val inserted = runCatching {
+                viewModel.repository.insertOperationTaskIfUniqueAndOutbox(task, outbox)
+            }.getOrElse {
+                inventoryActionMessage = "The operational task could not be saved. No inventory state was changed."
+                return@launch
+            }
+            inventoryActionMessage = if (inserted) {
+                "Operational task created for ${opportunity.affectedItem.name}. It is available in the task queue and will sync when connectivity is available."
+            } else {
+                "An active task already exists for this inventory action."
+            }
+            selectedInventoryAction = null
+        }
+    }
 
     // --- REAL-DATA OPPORTUNITY LOGIC ENGINE ---
     // Purely derived from real inventory, batches, customer records, and customer medication profiles.
@@ -378,7 +456,7 @@ fun CustomerEngagementTab(
                     OpportunityItemCard(
                         opportunity = opp,
                         formatPrice = formatPrice,
-                        onStageClick = { selectedOpportunity = opp },
+                        onStageClick = { if (opp.category == OpportunityCategory.INVENTORY) selectedInventoryAction = opp else selectedOpportunity = opp },
                         onCustomerClick = { customer -> selectedCustomer = customer }
                     )
                 }
@@ -1314,13 +1392,12 @@ fun OpportunityItemCard(
                         }
                     }
                 } else {
-                    Box(
-                        modifier = Modifier
-                            .background(SlateBackgroundLight, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 3.dp)
-                    ) {
-                        Text("Inventory Action Required", fontSize = 9.sp, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                    }
+                    CarefluxButton(
+                        text = "Review action",
+                        icon = Icons.Filled.TaskAlt,
+                        onClick = onStageClick,
+                        testTag = "engagement_inventory_action_button"
+                    )
                 }
             }
         }
