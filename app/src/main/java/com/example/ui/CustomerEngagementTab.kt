@@ -1206,6 +1206,34 @@ fun OpportunityItemCard(
                 )
             }
 
+            // Engagement lifecycle state
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("ENGAGEMENT", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurfaceVariant)
+                Box(
+                    modifier = Modifier
+                        .background(CarefluxTheme.colors.primary.copy(alpha = 0.10f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        opportunity.engagementStatus.displayName.uppercase(Locale.ROOT),
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CarefluxTheme.colors.primary
+                    )
+                }
+                if (opportunity.engagementOutcome != EngagementOutcome.NONE) {
+                    Text(
+                        opportunity.engagementOutcome.displayName,
+                        fontSize = 8.sp,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                }
+            }
+
             // Who is affected
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(Icons.Filled.Group, null, modifier = Modifier.size(11.dp), tint = CarefluxTheme.colors.onSurfaceVariant)
