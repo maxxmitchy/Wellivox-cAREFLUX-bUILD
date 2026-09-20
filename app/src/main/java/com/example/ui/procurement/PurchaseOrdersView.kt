@@ -120,7 +120,7 @@ fun PurchaseOrdersView(
                 Text(
                     text = "Purchase Orders",
                     style = CarefluxTheme.typography.screenTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
                 )
                 Text(
@@ -170,7 +170,7 @@ fun PurchaseOrdersView(
                     label = {
                         Text(
                             text = "$statusLabel ($count)",
-                            style = CarefluxTheme.typography.caption.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium)
+                            style = CarefluxTheme.typography.caption.copy(fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Medium)
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
@@ -226,7 +226,7 @@ fun PurchaseOrdersView(
                         Text(
                             text = "Failed to load purchase orders",
                             style = CarefluxTheme.typography.headline,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.error
                         )
                         Spacer(modifier = Modifier.height(6.dp))
@@ -341,7 +341,7 @@ fun PurchaseOrderCard(
                     Text(
                         text = po.poNumber.ifBlank { "PO #${po.id}" },
                         style = CarefluxTheme.typography.subheading,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
                 }
@@ -361,7 +361,7 @@ fun PurchaseOrderCard(
                     Text(
                         text = displayStatus,
                         style = CarefluxTheme.typography.caption.copy(
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             fontSize = 11.sp
                         ),
                         color = statusContent
@@ -386,7 +386,7 @@ fun PurchaseOrderCard(
                 Text(
                     text = po.supplierNameSnapshot.ifBlank { "Unassigned Supplier" },
                     style = CarefluxTheme.typography.body,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -418,7 +418,7 @@ fun PurchaseOrderCard(
 
                 Text(
                     text = if (po.totalCost > 0.0) "₦%,.2f".format(Locale.getDefault(), po.totalCost) else "₦0.00",
-                    style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Bold),
+                    style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Medium),
                     color = CarefluxTheme.colors.onSurface
                 )
             }
@@ -464,7 +464,7 @@ fun PurchaseOrdersEmptyState(
             Text(
                 text = "No purchase orders yet",
                 style = CarefluxTheme.typography.headline,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurface
             )
 
@@ -512,7 +512,7 @@ fun PurchaseOrdersNoResultsState(
             Text(
                 text = "No matching purchase orders",
                 style = CarefluxTheme.typography.headline,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurface
             )
 
