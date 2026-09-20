@@ -474,7 +474,7 @@ class AIOperationsWorker(
         Result.success()
         } catch (e: Throwable) {
             android.util.Log.e("AIOperationsWorker", "Execution error in AIOperationsWorker: ${e.message}", e)
-            Result.success()
+            Result.retry()
         }
     }
 
