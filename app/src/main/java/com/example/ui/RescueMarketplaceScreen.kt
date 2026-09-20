@@ -154,7 +154,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 Text(
                     text = "Rescue Marketplace",
                     style = CarefluxTheme.typography.screenTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.primary
                 )
                 Text(
@@ -289,7 +289,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                     Text(
                                         "Network reach",
                                         style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -301,7 +301,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                         "$simulatedTimelineHour hr",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = TealPrimary,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     )
                                     Icon(
                                         if (isSimControlExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
@@ -349,7 +349,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text("Available now", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Available now", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                             Text(
                                 if (visibleFeedDeals.isEmpty()) "No matching opportunities" else "\${visibleFeedDeals.size} opportunities",
                                 style = MaterialTheme.typography.bodySmall,
@@ -361,7 +361,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 "Matched to your network",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TealPrimary,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -434,7 +434,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         ) {
                             if (pendingClaims.isNotEmpty()) {
                                 item {
-                                    Text("AWAITING HANDOFF", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("AWAITING HANDOFF", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 items(pendingClaims) { claim ->
                                     RescueClaimRow(
@@ -449,7 +449,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             }
                             if (custodyItems.isNotEmpty()) {
                                 item {
-                                    Text("IN CUSTODY", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("IN CUSTODY", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 items(custodyItems) { custody ->
                                     RescuedStockRow(
@@ -536,7 +536,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                             Text(
                                                 quantity.toString() + " units • " + formatRescuePrice(revenue),
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold
+                                                fontWeight = FontWeight.Medium
                                             )
                                             Text(
                                                 if (settled) "Settled" else "Recovery due: " + formatRescuePrice(share),
@@ -596,7 +596,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                             selectedItemForPost?.name ?: if (eligibleInventory.isEmpty()) "No eligible stock available" else "Select an inventory item",
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            fontWeight = if (selectedItemForPost != null) FontWeight.SemiBold else FontWeight.Normal,
+                                            fontWeight = if (selectedItemForPost != null) FontWeight.Medium else FontWeight.Normal,
                                             color = if (selectedItemForPost != null) MaterialTheme.colorScheme.onSurface
                                             else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -619,7 +619,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                     DropdownMenuItem(
                                         text = {
                                             Column {
-                                                Text(invItem.name, fontWeight = FontWeight.SemiBold)
+                                                Text(invItem.name, fontWeight = FontWeight.Medium)
                                                 Text(
                                                     "\${invItem.stockQuantity} units • \${invItem.brand}",
                                                     style = MaterialTheme.typography.bodySmall,
@@ -771,7 +771,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                 contentColor = Color.Black
                             )
                         ) {
-                            Text("Publish rescue offer", fontWeight = FontWeight.Bold)
+                            Text("Publish rescue offer", fontWeight = FontWeight.Medium)
                         }
                     }
 
@@ -908,7 +908,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text("Network directory", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Network directory", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                             Text(
                                 "\${filteredPharmacies.size} of \${allPharmacies.size} nodes",
                                 style = MaterialTheme.typography.bodySmall,
@@ -919,7 +919,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                             "Verified partners",
                             style = MaterialTheme.typography.labelSmall,
                             color = TealPrimary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                     }
 
@@ -993,7 +993,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                                 Text(
                                                     text = "LGA Proximity Stock Broadcaster",
                                                     style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = if (AppThemeManager.isDark) Color.White else Color(0xFF0F172A)
                                                 )
                                                 Text(
@@ -1118,7 +1118,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                         Text(
                                             text = "PROXIMITY ESCALATION TIERS",
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = TealPrimary
                                         )
 
@@ -1149,7 +1149,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                                     Text(
                                                         text = label,
                                                         fontSize = 9.sp,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.Medium,
                                                         color = if (isSelected) accentColor else SlateTextMedium
                                                     )
                                                 }
@@ -1215,7 +1215,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                                                         Text(
                                                                             text = ph.name,
                                                                             fontSize = 12.sp,
-                                                                            fontWeight = FontWeight.Bold,
+                                                                            fontWeight = FontWeight.Medium,
                                                                             color = if (AppThemeManager.isDark) Color.White else Color(0xFF0F172A)
                                                                         )
                                                                         if (responseStatus == "Yes") {
@@ -1226,7 +1226,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                                                                 Text(
                                                                                     text = "STOCK CONFIRMED",
                                                                                     fontSize = 8.sp,
-                                                                                    fontWeight = FontWeight.Bold,
+                                                                                    fontWeight = FontWeight.Medium,
                                                                                     color = Color(0xFF4CAF50),
                                                                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                                                                                 )
@@ -1301,7 +1301,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                                                                             Text(
                                                                                 text = status,
                                                                                 fontSize = 8.sp,
-                                                                                fontWeight = FontWeight.Bold,
+                                                                                fontWeight = FontWeight.Medium,
                                                                                 color = if (isCurrent) color else SlateTextMedium,
                                                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                                             )
@@ -1353,7 +1353,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
 
         AlertDialog(
             onDismissRequest = { custodyToSell = null },
-            title = { Text("Record Rescue Sale", fontWeight = FontWeight.Bold) },
+            title = { Text("Record Rescue Sale", fontWeight = FontWeight.Medium) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text("Liquidation Product: ${activeCustody.productName}")
@@ -1420,7 +1420,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Total Revenue: ${formatRescuePrice(rev)}", fontWeight = FontWeight.Bold)
+                            Text("Total Revenue: ${formatRescuePrice(rev)}", fontWeight = FontWeight.Medium)
                             Text("Your Commission: ${formatRescuePrice(resCo)} (${activeCustody.rescueCommissionPercentage}%)")
                             Text("Owner Remittance Split: ${formatRescuePrice(ownRe)}")
                         }
@@ -1448,7 +1448,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black)
                 ) {
-                    Text("Complete Rescue Sale", fontWeight = FontWeight.Bold)
+                    Text("Complete Rescue Sale", fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -1475,7 +1475,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
 
         AlertDialog(
             onDismissRequest = { showAddContactDialog = false },
-            title = { Text("Add Cooperative Node Contact", fontWeight = FontWeight.Bold) },
+            title = { Text("Add Cooperative Node Contact", fontWeight = FontWeight.Medium) },
             text = {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1660,7 +1660,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
                     modifier = Modifier.testTag("add_contact_confirm_button")
                 ) {
-                    Text("Add Node", fontWeight = FontWeight.Bold)
+                    Text("Add Node", fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -1691,7 +1691,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
 
         AlertDialog(
             onDismissRequest = { contactToEdit = null },
-            title = { Text("Edit Cooperative Node Contact", fontWeight = FontWeight.Bold) },
+            title = { Text("Edit Cooperative Node Contact", fontWeight = FontWeight.Medium) },
             text = {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1877,7 +1877,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
                     modifier = Modifier.testTag("edit_contact_confirm_button")
                 ) {
-                    Text("Save Changes", fontWeight = FontWeight.Bold)
+                    Text("Save Changes", fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -1895,7 +1895,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
         val target = contactToDelete!!
         AlertDialog(
             onDismissRequest = { contactToDelete = null },
-            title = { Text("Delete Network Entry?", fontWeight = FontWeight.Bold) },
+            title = { Text("Delete Network Entry?", fontWeight = FontWeight.Medium) },
             text = { Text("Are you sure you want to remove ${target.name} from the directory? This action cannot be undone.") },
             confirmButton = {
                 Button(
@@ -1915,7 +1915,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.testTag("delete_contact_confirm_button")
                 ) {
-                    Text("Delete", fontWeight = FontWeight.Bold)
+                    Text("Delete", fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -1988,7 +1988,7 @@ private fun RescueOverviewMetric(
                 modifier = Modifier.size(18.dp)
             )
             Column {
-                Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                 Text(
                     label,
                     style = MaterialTheme.typography.labelSmall,
@@ -2015,8 +2015,8 @@ private fun RescueSectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(eyebrow, style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
-            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2)
+            Text(eyebrow, style = MaterialTheme.typography.labelSmall, color = TealPrimary, fontWeight = FontWeight.Medium, letterSpacing = 0.7.sp)
+            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium, maxLines = 2)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 16.sp)
         }
         if (actionLabel != null && onAction != null) {
@@ -2029,7 +2029,7 @@ private fun RescueSectionHeader(
             ) {
                 Text(
                     actionLabel,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = TealPrimary
                 )
             }
@@ -2058,7 +2058,7 @@ private fun RescueEmptyState(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             Text(
                 message,
                 style = MaterialTheme.typography.bodySmall,
@@ -2075,7 +2075,7 @@ private fun RescueEmptyState(
                     shape = RoundedCornerShape(9.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black)
                 ) {
-                    Text(actionLabel, fontWeight = FontWeight.Bold)
+                    Text(actionLabel, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -2090,7 +2090,7 @@ private fun RescueFormSection(
 ) {
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
             Text(helper, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         content()
@@ -2123,7 +2123,7 @@ private fun RescueOpportunityRow(
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(deal.productName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(deal.productName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         "Batch " + deal.batchNumber.ifBlank { "—" } + " • " + deal.quantity + " units",
                         style = MaterialTheme.typography.bodySmall,
@@ -2131,7 +2131,7 @@ private fun RescueOpportunityRow(
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(formatRescuePrice(deal.sellingPrice), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = TealPrimary)
+                    Text(formatRescuePrice(deal.sellingPrice), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, color = TealPrimary)
                     Text("per unit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -2145,12 +2145,12 @@ private fun RescueOpportunityRow(
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (daysRemaining != null && daysRemaining <= 15) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
                 when {
-                    isLocal -> Text("Same LGA", style = MaterialTheme.typography.labelMedium, color = TealPrimary, fontWeight = FontWeight.SemiBold)
-                    isStateMatch -> Text("Same state", style = MaterialTheme.typography.labelMedium, color = TealPrimary, fontWeight = FontWeight.SemiBold)
-                    salesQty > 0 -> Text("Demand signal", style = MaterialTheme.typography.labelMedium, color = TealPrimary, fontWeight = FontWeight.SemiBold)
+                    isLocal -> Text("Same LGA", style = MaterialTheme.typography.labelMedium, color = TealPrimary, fontWeight = FontWeight.Medium)
+                    isStateMatch -> Text("Same state", style = MaterialTheme.typography.labelMedium, color = TealPrimary, fontWeight = FontWeight.Medium)
+                    salesQty > 0 -> Text("Demand signal", style = MaterialTheme.typography.labelMedium, color = TealPrimary, fontWeight = FontWeight.Medium)
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -2169,7 +2169,7 @@ private fun RescueOpportunityRow(
                     colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Text("Rescue", fontWeight = FontWeight.Bold)
+                    Text("Rescue", fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -2186,14 +2186,14 @@ private fun RescueClaimRow(listing: RescueListing, onReceive: () -> Unit) {
     ) {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(listing.productName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(listing.productName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                 Text("${listing.quantity} units • batch ${listing.batchNumber}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Awaiting physical handoff", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Button(onClick = onReceive, modifier = Modifier.heightIn(min = 44.dp), shape = RoundedCornerShape(9.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
                 contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp)) {
-                Text("Receive", fontWeight = FontWeight.Bold)
+                Text("Receive", fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -2209,7 +2209,7 @@ private fun RescuedStockRow(item: com.example.data.RescueCustody, onSell: () -> 
     ) {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(item.productName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(item.productName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Text(
                     "Custody " + item.quantityRemaining + " units • batch " + item.batchNumber,
                     style = MaterialTheme.typography.bodySmall,
@@ -2228,7 +2228,7 @@ private fun RescuedStockRow(item: com.example.data.RescueCustody, onSell: () -> 
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black),
                 contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp)
             ) {
-                Text("Record sale", fontWeight = FontWeight.Bold)
+                Text("Record sale", fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -2252,7 +2252,7 @@ private fun RescueOfferRow(offer: RescueListing, onRetract: () -> Unit) {
     ) {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(offer.productName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(offer.productName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                 Text(
                     offer.quantity.toString() + " units • " + formatRescuePrice(offer.sellingPrice) + " • " + offer.commissionPercentage + "% rescuer share",
                     style = MaterialTheme.typography.bodySmall,
@@ -2266,7 +2266,7 @@ private fun RescueOfferRow(offer: RescueListing, onRetract: () -> Unit) {
                     )
                 }
             }
-            Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = if (offer.status == "Available") TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+            Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = if (offer.status == "Available") TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
             if (offer.status == "Available" || offer.status == "Accepted") {
                 Box {
                     IconButton(onClick = { menuExpanded = true }, modifier = Modifier.testTag("retract_offer_menu_" + offer.id)) {
@@ -2296,7 +2296,7 @@ private fun RescueRoutingPreview(matches: List<PharmacyViewModel.RedistributionM
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Text("Routing preview", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Routing preview", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
                     Text(
                         if (matches.isEmpty()) "No partner matches are currently synced." else matches.size.toString() + " partner matches",
                         style = MaterialTheme.typography.bodySmall,
@@ -2308,7 +2308,7 @@ private fun RescueRoutingPreview(matches: List<PharmacyViewModel.RedistributionM
             matches.take(3).forEach { match ->
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(match.pharmacyName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(match.pharmacyName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             match.lga + ", " + match.state + " • " + (match.reasons.firstOrNull() ?: "Network match"),
                             style = MaterialTheme.typography.labelSmall,
@@ -2317,7 +2317,7 @@ private fun RescueRoutingPreview(matches: List<PharmacyViewModel.RedistributionM
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(match.score.toString(), style = MaterialTheme.typography.labelLarge, color = TealPrimary, fontWeight = FontWeight.Bold)
+                    Text(match.score.toString(), style = MaterialTheme.typography.labelLarge, color = TealPrimary, fontWeight = FontWeight.Medium)
                 }
             }
             if (matches.size > 3) {
@@ -2376,7 +2376,7 @@ private fun RescueNetworkRow(
         Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(pharmacy.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(pharmacy.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         pharmacy.lga + ", " + pharmacy.state,
                         style = MaterialTheme.typography.bodySmall,
@@ -2387,7 +2387,7 @@ private fun RescueNetworkRow(
                     if (pharmacy.category.contains("Wholesaler", ignoreCase = true)) "Wholesaler" else "Retailer",
                     style = MaterialTheme.typography.labelSmall,
                     color = TealPrimary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
                 Box {
                     IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
@@ -2409,7 +2409,7 @@ private fun RescueNetworkRow(
             }
             Text(pharmacy.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(pharmacy.phone, style = MaterialTheme.typography.labelMedium, color = TealPrimary, fontWeight = FontWeight.SemiBold)
+                Text(pharmacy.phone, style = MaterialTheme.typography.labelMedium, color = TealPrimary, fontWeight = FontWeight.Medium)
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     IconButton(onClick = ::dial, modifier = Modifier.size(48.dp).testTag("call_node_" + pharmacy.phone)) {
                         Icon(Icons.Filled.Phone, contentDescription = "Call " + pharmacy.name, tint = TealPrimary)
