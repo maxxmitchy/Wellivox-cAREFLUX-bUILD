@@ -1090,7 +1090,7 @@ fun ComposeMessageView(
     ) {
         // Mandatory Non-Approval Disclaimer Banner
         Surface(
-            color = Color(0xFFFEF3C7),
+            color = CarefluxTheme.colors.surface,
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -1102,13 +1102,13 @@ fun ComposeMessageView(
                 Icon(
                     Icons.Default.LockClock,
                     contentDescription = null,
-                    tint = Color(0xFFB45309),
+                    tint = CarefluxTheme.colors.primary,
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
                     text = "DRAFT STATE: Composing a message does not approve or send it. Explicit clinical review and pharmacist sign-off are required prior to external dispatch.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF92400E),
+                    style = CarefluxTheme.typography.metadata,
+                    color = CarefluxTheme.colors.onSurfaceVariant,
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -1124,7 +1124,7 @@ fun ComposeMessageView(
         ) {
             Text(
                 text = "Channel:",
-                style = MaterialTheme.typography.labelMedium,
+                style = CarefluxTheme.typography.metadata,
                 fontWeight = FontWeight.Bold
             )
             FilterChip(
@@ -1221,14 +1221,14 @@ fun ComposeMessageView(
         ) {
             Text(
                 text = "$charCount chars • $smsSegments segment(s)",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = CarefluxTheme.typography.metadata,
+                color = CarefluxTheme.colors.onSurfaceVariant
             )
             Text(
                 text = "Estimated Provider Cost: $costEstimate",
-                style = MaterialTheme.typography.bodySmall,
+                style = CarefluxTheme.typography.metadata,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
+                color = CarefluxTheme.colors.primary
             )
         }
 
