@@ -177,7 +177,7 @@ fun OperationsExceptionsView(
                         Text(
                             text = "Operational Exceptions (${exceptionItems.size})",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = CarefluxTheme.colors.onSurface
                         )
                     }
@@ -213,7 +213,7 @@ fun OperationsExceptionsView(
                         Text(
                             text = "Branch Identity Unavailable",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = CarefluxTheme.colors.onSurface
                         )
                         Text(
@@ -247,7 +247,7 @@ fun OperationsExceptionsView(
                         Text(
                             text = "Zero Active Exceptions",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = CarefluxTheme.colors.onSurface
                         )
                         Text(
