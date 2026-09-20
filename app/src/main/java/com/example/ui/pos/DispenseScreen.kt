@@ -245,7 +245,7 @@ fun DispenseScreen(
     if (showClearCartConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showClearCartConfirmDialog = false },
-            title = { Text("Clear Counter Cart?", fontWeight = FontWeight.Bold) },
+            title = { Text("Clear Counter Cart?", fontWeight = FontWeight.Medium) },
             text = { Text("Are you sure you want to remove all items from this active dispense session?") },
             confirmButton = {
                 Button(
@@ -258,7 +258,7 @@ fun DispenseScreen(
                         .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
                         .testTag("confirm_clear_cart_dialog_button")
                 ) {
-                    Text("Clear Cart", fontWeight = FontWeight.Bold)
+                    Text("Clear Cart", fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -373,7 +373,7 @@ fun DispenseScreen(
                 Text(
                     text = "ACTIVE SALE CART (${cartItems.sumOf { it.quantity }} items)",
                     style = CarefluxTheme.typography.sectionTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                 )
@@ -424,7 +424,7 @@ fun DispenseScreen(
                                 Text(
                                     "CLINICAL SAFETY ALERT",
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                             }
@@ -475,7 +475,7 @@ fun DispenseScreen(
                                 text = "CRITICAL COMPLIANCE BLOCK: One or more medications in the cart have EXPIRED and cannot be sold. Remove expired items to proceed.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -587,7 +587,7 @@ fun DispenseScreen(
                                 Text(
                                     text = "Checkout could not be completed",
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                                 Text(
@@ -807,7 +807,7 @@ private fun DispenseHeader(
             Text(
                 text = "Dispense",
                 style = CarefluxTheme.typography.screenTitle,
-                fontWeight = FontWeight.Black,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurface
             )
             Text(
@@ -826,7 +826,7 @@ private fun DispenseHeader(
                     Text(
                         text = "$cartItemCount ${if (cartItemCount == 1) "item" else "items"}",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.primary,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
@@ -905,7 +905,7 @@ private fun DispenseSearchSection(
                         Text(
                             text = if (filteredResults.isEmpty()) "No matching medicines" else "Matching Medicines (${filteredResults.size})",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurfaceVariant
                         )
                         IconButton(
@@ -951,7 +951,7 @@ private fun DispenseSearchSection(
                                     Text(
                                         text = item.name,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = if (isAddable) CarefluxTheme.colors.onSurface else CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.6f)
                                     )
                                     val details = listOfNotNull(
@@ -974,13 +974,13 @@ private fun DispenseSearchSection(
                                             text = "Not priced",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = CarefluxTheme.colors.error,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Medium
                                         )
                                     } else {
                                         Text(
                                             text = "₦${"%,.2f".format(item.price)}",
                                             style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = CarefluxTheme.colors.onSurface
                                         )
                                     }
@@ -990,7 +990,7 @@ private fun DispenseSearchSection(
                                             text = "Out of stock",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = CarefluxTheme.colors.error,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Medium
                                         )
                                     } else {
                                         Text(
@@ -1053,7 +1053,7 @@ private fun DispenseEmptyState(
             Text(
                 text = "Start a dispense",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurface
             )
             Spacer(modifier = Modifier.height(6.dp))
@@ -1121,7 +1121,7 @@ internal fun DispenseCartItemRow(
                     Text(
                         text = item.inventoryItem.name,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
                     val dosageAndForm = listOfNotNull(
@@ -1172,7 +1172,7 @@ internal fun DispenseCartItemRow(
                     Text(
                         text = "${item.quantity}",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 32.dp)
@@ -1250,7 +1250,7 @@ internal fun DispenseCartItemRow(
                 Text(
                     text = "₦${"%,.2f".format(lineTotal)}",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.primary
                 )
             }
@@ -1302,7 +1302,7 @@ private fun DispenseCustomerSection(
                     Text(
                         text = "CUSTOMER / PATIENT",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
@@ -1329,7 +1329,7 @@ private fun DispenseCustomerSection(
                         Text(
                             text = "Walk-in Customer",
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
                         Text(
@@ -1356,7 +1356,7 @@ private fun DispenseCustomerSection(
                         Text(
                             text = selectedCustomer.name,
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
                         Text(
@@ -1369,7 +1369,7 @@ private fun DispenseCustomerSection(
                                 text = "Loyalty: ${selectedCustomer.loyaltyPoints} pts",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = CarefluxTheme.colors.primary,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -1424,7 +1424,7 @@ private fun DispensePrescriptionSection(
                     Text(
                         text = "PRESCRIPTION & DISPENSING DETAILS",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
@@ -1452,7 +1452,7 @@ private fun DispensePrescriptionSection(
                         text = "⚠️ POM/Prescription check advised: Cart contains regulated medications.",
                         style = MaterialTheme.typography.labelSmall,
                         color = AppThemeManager.pendingOrange,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(8.dp)
                     )
                 }
@@ -1521,7 +1521,7 @@ private fun DispenseDeliverySection(
             Text(
                 text = "FULFILLMENT MODE",
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurfaceVariant
             )
 
@@ -1557,7 +1557,7 @@ private fun DispenseDeliverySection(
                         Text(
                             text = "In-Store Pickup",
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (!needsDelivery) FontWeight.Bold else FontWeight.Normal,
+                            fontWeight = if (!needsDelivery) FontWeight.Medium else FontWeight.Normal,
                             color = if (!needsDelivery) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
@@ -1589,7 +1589,7 @@ private fun DispenseDeliverySection(
                         Text(
                             text = "Home Delivery",
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (needsDelivery) FontWeight.Bold else FontWeight.Normal,
+                            fontWeight = if (needsDelivery) FontWeight.Medium else FontWeight.Normal,
                             color = if (needsDelivery) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
@@ -1657,7 +1657,7 @@ private fun DispensePaymentSection(
             Text(
                 text = "SETTLEMENT & PAYMENT METHOD",
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurfaceVariant
             )
 
@@ -1699,7 +1699,7 @@ private fun DispensePaymentSection(
                             Text(
                                 text = method,
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Medium,
                                 color = if (isSelected) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurface
                             )
                         }
@@ -1730,7 +1730,7 @@ private fun DispensePaymentSection(
                     Text(
                         text = "Invoice Mode (Pending Payment)",
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
                     Text(
@@ -1771,7 +1771,7 @@ private fun DispenseSummarySection(
                 Text(
                     text = "TRANSACTION BREAKDOWN",
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurfaceVariant
                 )
             }
@@ -1828,13 +1828,13 @@ private fun DispenseSummarySection(
                 Text(
                     text = "Total Due",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
                 )
                 Text(
                     text = "₦${"%,.2f".format(total)}",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.Medium,
                     color = if (total > 0.0) OKGreen else CarefluxTheme.colors.primary,
                     modifier = Modifier.testTag("pos_summary_total")
                 )
@@ -1909,7 +1909,7 @@ private fun DispenseSuccessView(
             Text(
                 text = "Dispense completed",
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Black,
+                fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurface
             )
 
@@ -1918,7 +1918,7 @@ private fun DispenseSuccessView(
             Text(
                 text = "₦${"%,.2f".format(state.totalAmount)}",
                 style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Black,
+                fontWeight = FontWeight.Medium,
                 color = OKGreen
             )
 
@@ -1934,7 +1934,7 @@ private fun DispenseSuccessView(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text("Customer", style = MaterialTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurfaceVariant)
-                        Text(state.customerName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                        Text(state.customerName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                     }
 
                     state.saleTransaction?.clientTransactionId?.let { txId ->
@@ -1955,7 +1955,7 @@ private fun DispenseSuccessView(
                         Text(
                             if (state.isInvoice) "Pending Invoice" else "Paid",
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = if (state.isInvoice) AppThemeManager.pendingOrange else OKGreen
                         )
                     }
@@ -2032,7 +2032,7 @@ private fun CustomerPickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("Select Customer", fontWeight = FontWeight.Bold)
+            Text("Select Customer", fontWeight = FontWeight.Medium)
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
@@ -2073,7 +2073,7 @@ private fun CustomerPickerDialog(
                                         Text(
                                             text = customer.name,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Medium
                                         )
                                         Text(
                                             text = "${customer.phoneNumber} • ${customer.city}",
@@ -2150,11 +2150,11 @@ fun AddToCartDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("Add to Cart", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Add to Cart", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
         },
         text = {
             Column {
-                Text("Item: ${item.name}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                Text("Item: ${item.name}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 Text("Price: ₦${"%,.2f".format(item.price)}", style = MaterialTheme.typography.bodyMedium)
                 Text("Available Stock: ${confirmedItem.stockQuantity}", style = MaterialTheme.typography.bodySmall, color = CarefluxTheme.colors.onSurfaceVariant)
 
@@ -2169,7 +2169,7 @@ fun AddToCartDialog(
                                 "Recommendation: Closer to Expiry",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                             val df = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
                             Text(
