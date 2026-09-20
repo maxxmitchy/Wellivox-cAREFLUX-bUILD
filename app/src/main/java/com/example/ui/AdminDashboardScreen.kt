@@ -69,7 +69,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     Text(
                         text = "Access Restricted",
                         style = CarefluxTheme.typography.screenTitle,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -639,7 +639,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         Text(
                             text = modelName,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = TealPrimary
                         )
                         Text(
@@ -684,7 +684,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             Text(
                                 text = pair.first,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = if (isSelected) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -709,7 +709,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 Text(
                                     text = "Synced Patient Directory",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Card(
@@ -718,7 +718,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                     Text(
                                         text = "${syncedCustomers.size} Profiles",
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = TealPrimary,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
@@ -737,7 +737,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Icon(Icons.Filled.Warning, contentDescription = null, tint = com.example.ui.theme.WarningRed, modifier = Modifier.size(32.dp))
-                                        Text("Node Data Unavailable", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                                        Text("Node Data Unavailable", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.error)
                                         Text(nodeDetailError ?: "Unable to fetch remote records", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                                     }
                                 }
@@ -776,7 +776,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                             Text(
                                                 text = "No Synced Records",
                                                 style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
@@ -834,7 +834,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                         Text(
                                                             text = cName,
                                                             style = MaterialTheme.typography.titleMedium,
-                                                            fontWeight = FontWeight.Bold,
+                                                            fontWeight = FontWeight.Medium,
                                                             color = TealPrimary
                                                         )
                                                         Spacer(modifier = Modifier.height(2.dp))
@@ -851,7 +851,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                         Text(
                                                             text = "Loyalty: $cLoyalty Pts",
                                                             fontSize = 10.sp,
-                                                            fontWeight = FontWeight.Bold,
+                                                            fontWeight = FontWeight.Medium,
                                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                                         )
@@ -868,7 +868,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                         Text(
                                                             text = locStr,
                                                             style = MaterialTheme.typography.bodySmall,
-                                                            fontWeight = FontWeight.SemiBold
+                                                            fontWeight = FontWeight.Medium
                                                         )
                                                     }
                                                 }
@@ -894,7 +894,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                 Text(
                                                     text = "Active Prescriptions (${medsForCust.size})",
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = MaterialTheme.colorScheme.onSurface
                                                 )
                                                 if (medsForCust.isEmpty()) {
@@ -931,7 +931,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                     Text(
                                                         text = "Clinical Interventions (${interventionsForCust.size})",
                                                         style = MaterialTheme.typography.bodyMedium,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.Medium,
                                                         color = MaterialTheme.colorScheme.secondary
                                                     )
                                                     interventionsForCust.forEach { interv ->
@@ -996,7 +996,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                 Text(
                                                     text = "Medication Cohort Distribution (Age Group)",
                                                     style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                             }
                                             
@@ -1020,8 +1020,8 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                 val pct = if (maxAgeCount > 0) count.toFloat() / maxAgeCount else 0.0f
                                                 Column(modifier = Modifier.fillMaxWidth()) {
                                                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                                        Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                                        Text("$count Patients", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = TealPrimary)
+                                                        Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                        Text("$count Patients", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = TealPrimary)
                                                     }
                                                     Spacer(modifier = Modifier.height(6.dp))
                                                     Box(
@@ -1061,7 +1061,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                 Text(
                                                     text = "Gender Cohorts Registered",
                                                     style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                             }
 
@@ -1082,7 +1082,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                 Column {
                                                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                                         Text(label, style = MaterialTheme.typography.bodyMedium)
-                                                        Text("$count Patients", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                                        Text("$count Patients", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.secondary)
                                                     }
                                                     Spacer(modifier = Modifier.height(6.dp))
                                                     Box(
@@ -1122,7 +1122,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                 Text(
                                                     text = "Geographic Footprint",
                                                     style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                             }
 
@@ -1134,7 +1134,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                             Text(
                                                 text = "States Breakdown",
                                                 style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = TealPrimary
                                             )
                                             if (statesBreakdown.isEmpty()) {
@@ -1146,7 +1146,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
                                                     ) {
                                                         Text("📍 $st", style = MaterialTheme.typography.bodyMedium)
-                                                        Text("$count Patients", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                                        Text("$count Patients", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                                     }
                                                 }
                                             }
@@ -1159,7 +1159,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                             Text(
                                                 text = "Cities Representative Count",
                                                 style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = TealPrimary
                                             )
                                             if (citiesBreakdown.isEmpty()) {
@@ -1171,7 +1171,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
                                                     ) {
                                                         Text("🏢 $city", style = MaterialTheme.typography.bodyMedium)
-                                                        Text("$count Patients", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                                        Text("$count Patients", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                                     }
                                                 }
                                             }
@@ -1191,7 +1191,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     Text(
                         text = "Cooperative Node Directory",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Card(
@@ -1200,7 +1200,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         Text(
                             text = "${nodesList.size} Devices",
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -1299,7 +1299,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                     Text(
                                                         text = modelName,
                                                         style = MaterialTheme.typography.titleSmall,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.Medium,
                                                         color = if (isSuspended) com.example.ui.theme.WarningRedTitle else MaterialTheme.colorScheme.onSurface,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
@@ -1335,7 +1335,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                 Text(
                                                     text = if (isSuspended) "SUSPENDED" else "ACTIVE",
                                                     fontSize = 9.sp,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = if (isSuspended) com.example.ui.theme.WarningRed else com.example.ui.theme.OKGreenText
                                                 )
                                             }
@@ -1364,7 +1364,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                 Text(
                                                     text = "Affiliation: $disp",
                                                     fontSize = 10.sp,
-                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
@@ -1383,7 +1383,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                     Text("AI Optimization", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
                                                 Spacer(modifier = Modifier.height(1.dp))
-                                                Text(if (carefluxAi) "Active & Running" else "Muted", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text(if (carefluxAi) "Active & Running" else "Muted", fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                             }
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1396,7 +1396,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                         timeZone = TimeZone.getTimeZone("Africa/Lagos")
                                                     }.format(Date(lastActiveTime))
                                                 } else "Never"
-                                                Text(dateStr, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text(dateStr, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                             }
                                         }
 
@@ -1409,7 +1409,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                             Text(
                                                 text = "Inspect Node Database & Patients ",
                                                 fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = TealPrimary
                                             )
                                             Icon(
@@ -1439,7 +1439,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                 ) {
                                                     Icon(Icons.Filled.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(12.dp))
                                                     Spacer(modifier = Modifier.width(4.dp))
-                                                    Text("Activate Access", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                    Text("Activate Access", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Medium)
                                                 }
                                             } else {
                                                 OutlinedButton(
@@ -1456,7 +1456,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                 ) {
                                                     Icon(Icons.Filled.Block, contentDescription = null, tint = com.example.ui.theme.WarningRed, modifier = Modifier.size(12.dp))
                                                     Spacer(modifier = Modifier.width(4.dp))
-                                                    Text("Suspend Node", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                    Text("Suspend Node", fontSize = 10.sp, fontWeight = FontWeight.Medium)
                                                 }
                                             }
 
@@ -1474,7 +1474,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                             ) {
                                                 Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(12.dp))
                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                Text("Force Sync", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                Text("Force Sync", fontSize = 10.sp, fontWeight = FontWeight.Medium)
                                             }
 
                                             OutlinedButton(
@@ -1495,7 +1495,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                             ) {
                                                 Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(12.dp))
                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                Text(if (carefluxAi) "Mute AI" else "Unmute AI", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                Text(if (carefluxAi) "Mute AI" else "Unmute AI", fontSize = 10.sp, fontWeight = FontWeight.Medium)
                                             }
 
                                             OutlinedButton(
@@ -1576,7 +1576,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     Text(
                         text = "Registered Pharmacy Directory",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Card(
@@ -1590,7 +1590,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         Text(
                             text = headerBadgeText,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = TealPrimary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
@@ -1703,7 +1703,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 Text(
                                     text = "Unable to load pharmacy registry.",
                                     fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                     textAlign = TextAlign.Center
                                 )
@@ -1836,7 +1836,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                             Text(
                                                                 text = bName,
                                                                 style = MaterialTheme.typography.titleMedium,
-                                                                fontWeight = FontWeight.Bold,
+                                                                fontWeight = FontWeight.Medium,
                                                                 color = TealPrimary,
                                                                 fontSize = 15.sp
                                                             )
@@ -1875,7 +1875,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                                 Text(
                                                                     text = bId,
                                                                     fontSize = 10.sp,
-                                                                    fontWeight = FontWeight.Bold,
+                                                                    fontWeight = FontWeight.Medium,
                                                                     fontFamily = FontFamily.Monospace,
                                                                     color = MaterialTheme.colorScheme.onSurface
                                                                 )
@@ -1983,7 +1983,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                         Text(
                                                             text = "$staffCount ${if (staffCount == 1) "member" else "members"}",
                                                             fontSize = 9.sp,
-                                                            fontWeight = FontWeight.Bold,
+                                                            fontWeight = FontWeight.Medium,
                                                             color = TealPrimary
                                                         )
                                                         Icon(
@@ -2026,7 +2026,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                                 Text(
                                                                     text = "Mgr: $mName",
                                                                     fontSize = 11.sp,
-                                                                    fontWeight = FontWeight.Bold,
+                                                                    fontWeight = FontWeight.Medium,
                                                                     color = MaterialTheme.colorScheme.onSurface
                                                                 )
                                                                 if (mEmail.isNotBlank()) {
@@ -2050,7 +2050,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                         ) {
                                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                                                 Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(11.dp), tint = TealPrimary)
-                                                                Text("Reassign", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                                                                Text("Reassign", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = TealPrimary)
                                                             }
                                                         }
                                                     } else {
@@ -2083,7 +2083,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                         ) {
                                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                                                 Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(11.dp), tint = TealPrimary)
-                                                                Text("Appoint", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                                                                Text("Appoint", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = TealPrimary)
                                                             }
                                                         }
                                                     }
@@ -2110,7 +2110,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                 Text(
                                                     text = "Registered Staff Members (${branchStaff.size})",
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = TealPrimary
                                                 )
                                                 if (branchStaff.isEmpty()) {
@@ -2132,7 +2132,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                             verticalAlignment = Alignment.CenterVertically
                                                         ) {
                                                             Column(modifier = Modifier.weight(1f)) {
-                                                                Text(staffName, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                                Text(staffName, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                                                 Text("$staffEmail • $staffRole", fontSize = 10.sp, color = SlateTextMedium)
                                                             }
                                                             Row(
@@ -2192,7 +2192,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     Text(
                         text = "Unassigned / Pending Pharmacists (${unassignedStaff.size})",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = TealPrimary
                     )
                     Card(
@@ -2221,7 +2221,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(staffName, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text(staffName, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                         Text("$staffEmail • $staffRole", fontSize = 10.sp, color = SlateTextMedium)
                                     }
                                     Row(
@@ -2289,7 +2289,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         title = {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Filled.ToggleOn, contentDescription = null, tint = TealPrimary)
-                                Text("Feature Controls: $bName", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("Feature Controls: $bName", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                             }
                         },
                         text = {
@@ -2323,7 +2323,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                             Text(description, fontSize = 10.sp, color = SlateTextMedium, lineHeight = 12.sp)
                                         }
                                         Switch(
@@ -2415,7 +2415,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 if (isSaving) {
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.Black, strokeWidth = 2.dp)
                                 } else {
-                                    Text("Apply Changes", color = Color.Black, fontWeight = FontWeight.Bold)
+                                    Text("Apply Changes", color = Color.Black, fontWeight = FontWeight.Medium)
                                 }
                             }
                         },
@@ -2476,7 +2476,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             showEditDialog = false
                             selectedBranchForEdit = null
                         },
-                        title = { Text("Edit Branch Details", fontWeight = FontWeight.Bold) },
+                        title = { Text("Edit Branch Details", fontWeight = FontWeight.Medium) },
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedTextField(
@@ -2520,7 +2520,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary, contentColor = Color.Black)
                             ) {
-                                Text("Save Changes", fontWeight = FontWeight.Bold)
+                                Text("Save Changes", fontWeight = FontWeight.Medium)
                             }
                         },
                         dismissButton = {
@@ -2550,7 +2550,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             showManagerDialog = false
                             selectedBranchForManager = null
                         },
-                        title = { Text("Appoint Manager", fontWeight = FontWeight.Bold) },
+                        title = { Text("Appoint Manager", fontWeight = FontWeight.Medium) },
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 Text("Assign a Branch Manager for '$bName' ($bId):", fontSize = 13.sp)
@@ -2628,9 +2628,9 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         Column(modifier = Modifier.weight(1f)) {
-                                                            Text(pName, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                            Text(pName, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                                             Text("$pEmail • $pRole", fontSize = 10.sp, color = SlateTextMedium)
-                                                            Text("Branch: $pBranch", fontSize = 10.sp, color = TealPrimary, fontWeight = FontWeight.SemiBold)
+                                                            Text("Branch: $pBranch", fontSize = 10.sp, color = TealPrimary, fontWeight = FontWeight.Medium)
                                                         }
                                                         Icon(
                                                             imageVector = Icons.Filled.ArrowForward,
@@ -2671,7 +2671,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             showDeletePharmacistDialog = false
                             selectedPharmacistForDelete = null
                         },
-                        title = { Text("Delete Pharmacist Account", fontWeight = FontWeight.Bold) },
+                        title = { Text("Delete Pharmacist Account", fontWeight = FontWeight.Medium) },
                         text = {
                             Text("Are you sure you want to permanently delete the pharmacist account for '$pName'? This action is irreversible and they will lose all access.")
                         },
@@ -2686,7 +2686,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = Color.White)
                             ) {
-                                Text("Delete", fontWeight = FontWeight.Bold)
+                                Text("Delete", fontWeight = FontWeight.Medium)
                             }
                         },
                         dismissButton = {
@@ -2717,7 +2717,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             showEditStaffRoleDialog = false
                             selectedStaffForRoleEdit = null
                         },
-                        title = { Text("Configure Pharmacist Settings", fontWeight = FontWeight.Bold) },
+                        title = { Text("Configure Pharmacist Settings", fontWeight = FontWeight.Medium) },
                         text = {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -2727,7 +2727,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
 
                                 // Role Dropdown / Selector
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("Role Assignment", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
+                                    Text("Role Assignment", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = TealPrimary)
                                     val roles = listOf("Pharmacist", "Branch Manager", "Admin", "Intern Pharmacist", "Technician")
                                     roles.forEach { role ->
                                         Row(
@@ -2757,7 +2757,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Workspace Access Approved", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("Workspace Access Approved", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                         Text("If turned off, this staff member will be locked out.", fontSize = 11.sp, color = SlateTextMedium)
                                     }
                                     Switch(
@@ -2781,7 +2781,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
                             ) {
-                                Text("Save Settings", color = Color.Black, fontWeight = FontWeight.Bold)
+                                Text("Save Settings", color = Color.Black, fontWeight = FontWeight.Medium)
                             }
                         },
                         dismissButton = {
@@ -2846,7 +2846,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             Text(
                                 text = "LGA Disease Prevalence Map",
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = TealTertiary
                             )
                         }
@@ -2864,7 +2864,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     Text(
                         text = "Global Filters Portfolio",
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         letterSpacing = 0.5.sp
                     )
@@ -2878,7 +2878,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         Text(
                             text = "Focus Area (LGA):",
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         
@@ -2900,7 +2900,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                     Text(
                                         text = lga,
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = if (active) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -2925,7 +2925,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 Text(
                                     text = cat.replace("Antimalarial", "Malaria").replace("Antihypertensive", "Hypertension").replace("Antidiabetic", "Diabetes").replace("Bronchodilator", "Asthma"),
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = if (active) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -2949,7 +2949,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             Text(
                                 text = "${filteredAnalyticsCustomers.size}",
                                 fontSize = 22.sp,
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.Medium,
                                 color = TealPrimary
                             )
                             Text("Geo-linked index", fontSize = 9.sp, color = SlateTextMedium)
@@ -2976,7 +2976,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             Text(
                                 text = if (meanAge != null) "$groupLabel ($meanAge y/o)" else "No age data",
                                 fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = TealTertiary,
                                 modifier = Modifier.padding(vertical = 4.dp)
                             )
@@ -3005,7 +3005,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 Text(
                                     text = lbl,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Black,
+                                    fontWeight = FontWeight.Medium,
                                     color = colorText,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
@@ -3025,7 +3025,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         Text(
                             text = "Disease Categories Distribution Proportions",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         
@@ -3058,8 +3058,8 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(text = dispName, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                                    Text(text = "$count cases (${(ratio * 100).toInt()}%)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TealPrimary)
+                                    Text(text = dispName, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(text = "$count cases (${(ratio * 100).toInt()}%)", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = TealPrimary)
                                 }
                                 Box(
                                     modifier = Modifier
@@ -3091,7 +3091,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         Text(
                             text = "Vulnerable Age Brackets Distribution",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         
@@ -3153,7 +3153,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                         Text(
                                             text = "$count pt (${(dispFraction*100).toInt()}%)",
                                             fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = TealTertiary,
                                             modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)
                                         )
@@ -3174,7 +3174,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         Text(
                             text = "Gender Splits Quotient",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         
@@ -3191,8 +3191,8 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Females: $females (${(femaleRatio * 100).toInt()}%)", fontSize = 11.sp, color = Color(0xFFE91E63), fontWeight = FontWeight.Bold)
-                            Text("Males: $males (${((1f - femaleRatio) * 100).toInt()}%)", fontSize = 11.sp, color = Color(0xFF2196F3), fontWeight = FontWeight.Bold)
+                            Text("Females: $females (${(femaleRatio * 100).toInt()}%)", fontSize = 11.sp, color = Color(0xFFE91E63), fontWeight = FontWeight.Medium)
+                            Text("Males: $males (${((1f - femaleRatio) * 100).toInt()}%)", fontSize = 11.sp, color = Color(0xFF2196F3), fontWeight = FontWeight.Medium)
                         }
                         
                         Box(
@@ -3264,7 +3264,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         Text(
                             text = "Security & Governance Audit Trail",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -3279,7 +3279,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         Text(
                             text = "${filteredAuditLogs.size} Events",
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = TealPrimary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
@@ -3323,7 +3323,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         FilterChip(
                             selected = isSelected,
                             onClick = { selectedActionCategory = catKey },
-                            label = { Text(catLabel, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
+                            label = { Text(catLabel, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = TealPrimary,
                                 selectedLabelColor = Color.Black
@@ -3402,7 +3402,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                 Text(
                                                     text = log.actionPerformed,
                                                     fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = actionColor,
                                                     letterSpacing = 0.5.sp
                                                 )
@@ -3430,7 +3430,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                             Text(
                                                 text = "${log.affectedNodeModel.ifBlank { "System Record" }} (${if (log.affectedNodeId.length > 14) log.affectedNodeId.take(14) + "..." else log.affectedNodeId})",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
@@ -3443,7 +3443,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                             Text(
                                                 text = log.adminName.ifBlank { "System Admin" },
                                                 style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.SemiBold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = TealPrimary
                                             )
                                         }
@@ -3508,7 +3508,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             Text(
                                 text = if (isPledgeSigned) "Nigeria Data Protection Act (NDPA) - ACTIVE" else "NDPA Data processing pledge required",
                                 style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = if (isPledgeSigned) TealTertiary else MaterialTheme.colorScheme.error
                             )
                         }
@@ -3533,7 +3533,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Icon(Icons.Filled.Assignment, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Text("Sign NDPA Compliance Pledge", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    Text("Sign NDPA Compliance Pledge", fontWeight = FontWeight.Medium, fontSize = 11.sp)
                                 }
                             }
                         } else {
@@ -3544,7 +3544,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             ) {
                                 SuggestionChip(
                                     onClick = {},
-                                    label = { Text("Regulatory Status: COMPLIANT", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = OKGreen) },
+                                    label = { Text("Regulatory Status: COMPLIANT", fontSize = 9.sp, fontWeight = FontWeight.Medium, color = OKGreen) },
                                     colors = SuggestionChipDefaults.suggestionChipColors(containerColor = OKGreen.copy(alpha = 0.1f)),
                                     border = BorderStroke(0.5.dp, OKGreen.copy(alpha = 0.4f)),
                                     modifier = Modifier.height(24.dp)
@@ -3552,7 +3552,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 Text(
                                     text = "Audit trail verified ✔",
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     color = OKGreen
                                 )
                             }
@@ -3564,7 +3564,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                 Text(
                     text = "Regulatory Overview (NDPA 2023)",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = TealTertiary,
                     modifier = Modifier.padding(top = 4.dp)
                 )
@@ -3579,7 +3579,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Section 26: Consent", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = TealTertiary)
+                            Text("Section 26: Consent", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = TealTertiary)
                             Text("Lawful basis of processing requires clear, explicit, affirmative consent from data subjects for medical tracking.", fontSize = 9.sp, lineHeight = 12.sp, color = SlateTextMedium)
                         }
                     }
@@ -3589,7 +3589,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Section 34: Rights", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = TealTertiary)
+                            Text("Section 34: Rights", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = TealTertiary)
                             Text("Patients hold the right to access, export, rectify, and delete their medical and demographic data instantly.", fontSize = 9.sp, lineHeight = 12.sp, color = SlateTextMedium)
                         }
                     }
@@ -3601,7 +3601,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Section 39: Security Measures", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = TealTertiary)
+                        Text("Section 39: Security Measures", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = TealTertiary)
                         Text("Provides strict guidelines on encryption, role-based database locking, multi-branch network access, and logs tracking of administrative changes to prevent malicious data leaks.", fontSize = 9.sp, lineHeight = 12.sp, color = SlateTextMedium)
                     }
                 }
@@ -3610,7 +3610,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                 Text(
                     text = "Careflux Official Patient Data Privacy Policy",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = TealTertiary
                 )
 
@@ -3631,7 +3631,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         Text(
                             text = "CAREFLUX CLINICAL NETWORK PRIVACY POLICY\nEffective Date: June 2026\nVersion 1.2 (NDPA Standardized)",
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Black,
+                            fontWeight = FontWeight.Medium,
                             color = TealTertiary,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
@@ -3690,7 +3690,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         Text(
                             text = "Execute Data Processing Pledge",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     },
                     text = {
@@ -3752,7 +3752,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("Sign & Execute DPA", color = Color.Black, fontWeight = FontWeight.Bold)
+                            Text("Sign & Execute DPA", color = Color.Black, fontWeight = FontWeight.Medium)
                         }
                     },
                     dismissButton = {
@@ -3776,7 +3776,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
             title = {
                 Text(
                     text = if (actionType == "SUSPEND") "Suspend Node Access" else "Reactivate Node Access",
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.Medium,
                     letterSpacing = (-0.5).sp
                 )
             },
@@ -3820,12 +3820,12 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     ),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Text("Confirm Action", fontWeight = FontWeight.Bold)
+                    Text("Confirm Action", fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { nodeToSuspend = null }) {
-                    Text("Cancel", fontWeight = FontWeight.Bold)
+                    Text("Cancel", fontWeight = FontWeight.Medium)
                 }
             }
         )
@@ -3844,7 +3844,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
             title = {
                 Text(
                     text = "Delete Node Configuration",
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.Medium,
                     letterSpacing = (-0.5).sp
                 )
             },
@@ -3871,7 +3871,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     ),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Text("Delete", fontWeight = FontWeight.Bold)
+                    Text("Delete", fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -3881,7 +3881,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         nodeToDelete = null
                     }
                 ) {
-                    Text("Cancel", fontWeight = FontWeight.Bold)
+                    Text("Cancel", fontWeight = FontWeight.Medium)
                 }
             }
         )
