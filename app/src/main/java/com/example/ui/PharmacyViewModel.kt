@@ -2349,7 +2349,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 android.util.Log.e("PharmacyViewModel", "Integrity violation: Item $itemId claims stockQuantity=${item.stockQuantity} but has 0 active batches in branch ${item.branchId}.")
             }
 
-            val validBatches = activeBatches.filter { it.expiryDate > now }
+            val validBatches = activeBatches.filter { InventoryExpiryRules.isSaleable(it.expiryDate, now) }
             val totalStock = validBatches.sumOf { it.stockQuantity }
             val closestExpiry = validBatches.minOfOrNull { it.expiryDate }
                 ?: activeBatches.minOfOrNull { it.expiryDate }
@@ -2390,7 +2390,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val batches = (batchesByItem[item.id] ?: emptyList()).filter { 
                 item.branchId.isNotBlank() && it.branchId == item.branchId 
             }
-            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE && it.expiryDate > System.currentTimeMillis() }
+            val activeBatches = batches.filter { it.status == com.example.data.BatchStatus.ACTIVE && InventoryExpiryRules.isSaleable(it.expiryDate, System.currentTimeMillis()) }
             val totalBatchStock = activeBatches.sumOf { it.stockQuantity }
             val hasInvalidBatch = batches.any { it.stockQuantity < 0 || it.inventoryItemId != item.id || it.branchId != item.branchId }
 
@@ -7081,7 +7081,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val batches = repository.getBatchesForItemAndBranch(inv.id, activeBranchId).first()
                 val activeBatches = batches.filter { 
                     it.status == BatchStatus.ACTIVE && 
-                    it.expiryDate > now && 
+                    InventoryExpiryRules.isSaleable(it.expiryDate, now) && 
                     it.stockQuantity > 0 
                 }
 
