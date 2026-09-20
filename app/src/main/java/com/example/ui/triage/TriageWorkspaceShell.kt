@@ -105,13 +105,13 @@ private fun TriageProgressHeader(
                         text = "CLINICAL ASSESSMENT",
                         style = MaterialTheme.typography.labelSmall,
                         color = TealPrimary,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         letterSpacing = 0.8.sp
                     )
                     Text(
                         text = activeLabel,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
 
@@ -123,7 +123,7 @@ private fun TriageProgressHeader(
                         text = if (isSaving) "Saving…" else currentIndex.plus(1).toString() + "/" + labels.size,
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isSaving) TealPrimary else SlateTextMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                     )
                 }
@@ -172,7 +172,7 @@ private fun TriageProgressHeader(
                             text = label,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (index == currentIndex) TealPrimary else SlateTextMedium,
-                            fontWeight = if (index == currentIndex) FontWeight.Bold else FontWeight.Normal,
+                            fontWeight = if (index == currentIndex) FontWeight.Medium else FontWeight.Normal,
                             maxLines = 1
                         )
                     }
@@ -216,7 +216,7 @@ private fun TriagePatientContextBar(
                 Text(
                     text = patient?.name?.ifBlank { fallbackName } ?: fallbackName,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
 
                 val details = patient?.let {
@@ -240,7 +240,7 @@ private fun TriagePatientContextBar(
                     text = "ATTENTION",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
             } else if (patient != null) {
                 Icon(
