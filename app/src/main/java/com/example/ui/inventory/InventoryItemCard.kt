@@ -186,9 +186,7 @@ fun InventoryItemCard(
                             text = "Brand: ${item.brand}",
                             style = CarefluxTheme.typography.metadata,
                             fontSize = 11.sp,
-                            color = CarefluxTheme.colors.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            color = CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
                 }
