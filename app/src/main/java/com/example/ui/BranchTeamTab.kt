@@ -85,7 +85,7 @@ fun BranchTeamTab(
                 )
                 Text(
                     text = "Verifying Terminal Node Credentials...",
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     style = CarefluxTheme.typography.body,
                     color = CarefluxTheme.colors.onSurface
                 )
@@ -110,7 +110,7 @@ fun BranchTeamTab(
                             Text(
                                 text = "Branch Enrollment Protocol",
                                 style = CarefluxTheme.typography.cardTitle,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface
                             )
                             Text(
@@ -153,7 +153,7 @@ fun BranchTeamTab(
                             Text(
                                 text = "Join Existing Branch",
                                 style = CarefluxTheme.typography.metadata,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = if (enrollmentTab == 0) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                             )
                         }
@@ -165,7 +165,7 @@ fun BranchTeamTab(
                             Text(
                                 text = "Register New Branch Node",
                                 style = CarefluxTheme.typography.metadata,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = if (enrollmentTab == 1) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                             )
                         }
@@ -187,7 +187,7 @@ fun BranchTeamTab(
                             Text(
                                 text = "Connect Terminal with Branch Code",
                                 style = CarefluxTheme.typography.body,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface
                             )
 
@@ -216,7 +216,7 @@ fun BranchTeamTab(
                             Text(
                                 text = "Select Operating Role Profile",
                                 style = CarefluxTheme.typography.metadata,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurfaceVariant
                             )
 
@@ -243,7 +243,7 @@ fun BranchTeamTab(
                                         Text(
                                             text = role,
                                             style = CarefluxTheme.typography.metadata,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                                         )
                                     }
@@ -277,7 +277,7 @@ fun BranchTeamTab(
                                 } else {
                                     Icon(Icons.Default.Link, contentDescription = null, tint = Color.White)
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Pair Terminal to Node", color = Color.White, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
+                                    Text("Pair Terminal to Node", color = Color.White, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium)
                                 }
                             }
                         }
@@ -297,7 +297,7 @@ fun BranchTeamTab(
                             Text(
                                 text = "Establish New Regional Pharmacy Node",
                                 style = CarefluxTheme.typography.body,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface
                             )
 
@@ -390,7 +390,7 @@ fun BranchTeamTab(
                                 } else {
                                     Icon(Icons.Default.AddHome, contentDescription = null, tint = Color.White)
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Register & Activate Node", color = Color.White, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
+                                    Text("Register & Activate Node", color = Color.White, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium)
                                 }
                             }
                         }
@@ -409,7 +409,7 @@ fun BranchTeamTab(
                             Text(
                                 text = "Branch Control Deck",
                                 style = CarefluxTheme.typography.cardTitle,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface
                             )
                             Text(
@@ -477,7 +477,7 @@ fun BranchTeamTab(
                                     Text(
                                         text = branchName ?: "Standard Pharmacy Branch",
                                         style = CarefluxTheme.typography.body,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -504,7 +504,7 @@ fun BranchTeamTab(
                                     Text(
                                         text = branchId ?: "N/A",
                                         style = CarefluxTheme.typography.metadata,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.onSurface
                                     )
                                     Icon(
@@ -539,7 +539,7 @@ fun BranchTeamTab(
                                 Text(
                                     text = currentName ?: "Active Staff",
                                     style = CarefluxTheme.typography.bodySecondary,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.onSurface,
                                     modifier = Modifier.weight(1f, fill = false),
                                     maxLines = 1,
@@ -554,7 +554,7 @@ fun BranchTeamTab(
                                     Text(
                                         text = currentRole ?: "Pharmacist",
                                         style = CarefluxTheme.typography.metadata,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = CarefluxTheme.colors.primary,
                                         maxLines = 1
                                     )
@@ -587,7 +587,7 @@ fun BranchTeamTab(
                                     Text(
                                         text = "Switch Branch",
                                         style = CarefluxTheme.typography.metadata,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1
                                     )
                                 }
@@ -611,7 +611,7 @@ fun BranchTeamTab(
                                     Text(
                                         text = "Edit Profile",
                                         style = CarefluxTheme.typography.metadata,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1
                                     )
                                 }
@@ -630,7 +630,7 @@ fun BranchTeamTab(
                         Text(
                             text = "Synchronized Colleagues (${staffList.size})",
                             style = CarefluxTheme.typography.body,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
                         Row(
@@ -650,7 +650,7 @@ fun BranchTeamTab(
                             Text(
                                 text = "Live",
                                 style = CarefluxTheme.typography.metadata,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.primary
                             )
                         }
@@ -722,14 +722,14 @@ fun BranchTeamTab(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text(dispName, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                        Text(dispName, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
                                         Box(
                                             modifier = Modifier
                                                 .clip(CarefluxTheme.shapes.badge)
                                                 .background(CarefluxTheme.colors.surfaceVariant)
                                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                                         ) {
-                                            Text(role, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
+                                            Text(role, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                                         }
                                         if (!isApproved) {
                                             Box(
@@ -741,7 +741,7 @@ fun BranchTeamTab(
                                                 Text(
     if (staff["requestStatus"]?.toString() == "PENDING") "PENDING APPROVAL" else "DEACTIVATED",
     style = CarefluxTheme.typography.metadata,
-    fontWeight = FontWeight.Bold,
+    fontWeight = FontWeight.Medium,
     color = if (staff["requestStatus"]?.toString() == "PENDING") CarefluxTheme.colors.primary else CarefluxTheme.colors.error
 )
                                             }
@@ -794,7 +794,7 @@ fun BranchTeamTab(
                 Text(
                     text = if (isPendingJoinRequest) "Approve Join Request: $dispName" else "Configure Staff: $dispName",
                     style = CarefluxTheme.typography.cardTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
                 )
             },
@@ -813,7 +813,7 @@ fun BranchTeamTab(
                         Text(
                             text = "DESIGNATED ROLE",
                             style = CarefluxTheme.typography.metadata,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.primary
                         )
                         val roles = if (viewModel.isCurrentUserSystemAdmin()) {
@@ -843,7 +843,7 @@ fun BranchTeamTab(
                                 Text(
                                     text = r,
                                     style = CarefluxTheme.typography.bodySecondary,
-                                    fontWeight = if (selectedRoleState == r) FontWeight.Bold else FontWeight.Normal,
+                                    fontWeight = if (selectedRoleState == r) FontWeight.Medium else FontWeight.Normal,
                                     color = if (selectedRoleState == r) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurface
                                 )
                             }
@@ -864,7 +864,7 @@ fun BranchTeamTab(
                             Text(
                                 text = "Authorize Terminal Access",
                                 style = CarefluxTheme.typography.bodySecondary,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = CarefluxTheme.colors.onSurface
                             )
                             Text(
@@ -891,7 +891,7 @@ fun BranchTeamTab(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Remove $dispName from branch $branchName?", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.error)
+                                Text("Remove $dispName from branch $branchName?", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.error)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
                                         onClick = { showConfirmDelete = false },
@@ -927,7 +927,7 @@ fun BranchTeamTab(
                         ) {
                             Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Remove From Branch", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
+                            Text("Remove From Branch", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -951,7 +951,7 @@ fun BranchTeamTab(
                         if (isPendingJoinRequest) "Approve Join Request" else "Apply Parameters",
                         color = Color.White,
                         style = CarefluxTheme.typography.bodySecondary,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             },
@@ -987,7 +987,7 @@ fun BranchTeamTab(
                     Text(
                         text = "Edit Pharmacist Profile",
                         style = CarefluxTheme.typography.cardTitle,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface
                     )
                 }
@@ -1052,7 +1052,7 @@ fun BranchTeamTab(
                     shape = CarefluxTheme.shapes.button,
                     colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary)
                 ) {
-                    Text("Save Changes", color = Color.White, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
+                    Text("Save Changes", color = Color.White, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium)
                 }
             },
             dismissButton = {
@@ -1079,7 +1079,7 @@ fun BranchTeamTab(
                         contentDescription = null,
                         tint = CarefluxTheme.colors.primary
                     )
-                    Text("Switch Pharmacy Branch Node", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                    Text("Switch Pharmacy Branch Node", style = CarefluxTheme.typography.cardTitle, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
                 }
             },
             text = {
@@ -1133,11 +1133,11 @@ fun BranchTeamTab(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(bName, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.onSurface)
+                                            Text(bName, style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
                                             if (lga.isNotBlank() || state.isNotBlank()) {
                                                 Text("$lga, $state", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant)
                                             }
-                                            Text("Store Code: $bId", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.primary, fontWeight = FontWeight.SemiBold)
+                                            Text("Store Code: $bId", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.primary, fontWeight = FontWeight.Medium)
                                         }
                                         if (isCurrent) {
                                             Box(
@@ -1145,7 +1145,7 @@ fun BranchTeamTab(
                                                     .background(CarefluxTheme.colors.primary, CarefluxTheme.shapes.badge)
                                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                                             ) {
-                                                Text("Active Node", color = Color.White, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
+                                                Text("Active Node", color = Color.White, style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
                                             }
                                         } else {
                                             Icon(
@@ -1172,13 +1172,13 @@ fun BranchTeamTab(
                     ) {
                         Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Join Another Branch", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
+                        Text("Join Another Branch", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Medium)
                     }
                     TextButton(
                         onClick = { showSwitchBranchDialog = false },
                         shape = CarefluxTheme.shapes.button
                     ) {
-                        Text("Close", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
+                        Text("Close", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -1196,7 +1196,7 @@ fun BranchTeamTab(
                 Text(
                     "Join Another Branch",
                     style = CarefluxTheme.typography.cardTitle,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
                 )
             },
@@ -1223,7 +1223,7 @@ fun BranchTeamTab(
                     Text(
                         "Operating Role",
                         style = CarefluxTheme.typography.metadata,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
                     Row(
@@ -1252,7 +1252,7 @@ fun BranchTeamTab(
                                 Text(
                                     role,
                                     style = CarefluxTheme.typography.metadata,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     color = if (selected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
                                 )
                             }
@@ -1285,7 +1285,7 @@ fun BranchTeamTab(
                             strokeWidth = 2.dp
                         )
                     } else {
-                        Text("Submit Request", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Submit Request", color = Color.White, fontWeight = FontWeight.Medium)
                     }
                 }
             },
