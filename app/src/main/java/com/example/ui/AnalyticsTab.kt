@@ -720,6 +720,27 @@ fun AnalyticsTab(viewModel: PharmacyViewModel, isUserAdmin: Boolean = false) {
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 CompactMetricCard(
+                    title = "Active Engagements",
+                    value = "$activeEngagements",
+                    icon = Icons.Filled.Forum,
+                    iconColor = CarefluxTheme.colors.primary,
+                    modifier = Modifier.weight(1f),
+                    trendLabel = "$deliveredEngagements delivered • $resolvedEngagements resolved",
+                    trendColor = CarefluxTheme.colors.onSurfaceVariant
+                )
+                CompactMetricCard(
+                    title = "Care Outcomes",
+                    value = "$completedRefills",
+                    icon = Icons.Filled.TaskAlt,
+                    iconColor = CarefluxTheme.colors.success,
+                    modifier = Modifier.weight(1f),
+                    trendLabel = "$responseOutcomes responses • $deliveryFailures failed",
+                    trendColor = if (deliveryFailures > 0) CarefluxTheme.colors.warning else CarefluxTheme.colors.success
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                CompactMetricCard(
                     title = "Recent Interventions",
                     value = "$recentInterventions",
                     icon = Icons.Filled.HealthAndSafety,
