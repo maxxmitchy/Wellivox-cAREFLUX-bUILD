@@ -911,7 +911,6 @@ fun ReviewClinicalContextView(
         ) {
             Surface(
                 color = if (isQuietHours) CarefluxTheme.colors.secondaryContainer else CarefluxTheme.colors.primaryContainer,
-                shape = CarefluxTheme.shapes.card,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
