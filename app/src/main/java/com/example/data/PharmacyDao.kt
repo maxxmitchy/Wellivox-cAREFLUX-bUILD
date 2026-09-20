@@ -2893,6 +2893,36 @@ interface PharmacyDao {
                 originatingUserUid = userUid
             )
             updateInventoryBatch(batchToPersist)
+
+            val batchPayload = mapOf(
+                "id" to batchToPersist.id,
+                "inventoryItemId" to batchToPersist.inventoryItemId,
+                "batchNumber" to batchToPersist.batchNumber,
+                "stockQuantity" to batchToPersist.stockQuantity,
+                "expiryDate" to batchToPersist.expiryDate,
+                "price" to batchToPersist.price,
+                "costPrice" to batchToPersist.costPrice,
+                "supplier" to batchToPersist.supplier,
+                "receivedAt" to batchToPersist.receivedAt,
+                "dateReceived" to batchToPersist.dateReceived,
+                "branchId" to branchId,
+                "originatingUserUid" to userUid,
+                "globalId" to batchToPersist.globalId,
+                "status" to batchToPersist.status,
+                "version" to batchToPersist.version,
+                "updatedAt" to batchToPersist.updatedAt
+            )
+            insertOutboxRecord(
+                com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "INVENTORY_BATCH",
+                    entityId = batchToPersist.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(batchPayload).toString(),
+                    clientTransactionId = returnTransactionId,
+                    originatingUserUid = userUid
+                )
+            )
         }
 
         for (itemId in itemIds) {
@@ -3497,20 +3527,3 @@ interface PharmacyDao {
         val poId = insertPurchaseOrder(po)
         val linesToInsert = lines.map { it.copy(poId = poId, poGlobalId = po.poGlobalId) }
         insertPurchaseOrderLines(linesToInsert)
-
-        for (outbox in outboxRecords) {
-            if (outbox.branchId.isBlank() || outbox.branchId != po.branchId) {
-                throw IllegalArgumentException("Outbox branchId (${outbox.branchId}) does not match PO branchId (${po.branchId})")
-            }
-            if (outbox.originatingUserUid.isBlank()) {
-                throw IllegalArgumentException("Outbox originatingUserUid cannot be blank")
-            }
-            if (outbox.payloadJson.isBlank()) {
-                throw IllegalArgumentException("Outbox payloadJson cannot be blank")
-            }
-            insertOutboxRecord(outbox)
-        }
-        return poId
-    }
-
-    @Transaction
