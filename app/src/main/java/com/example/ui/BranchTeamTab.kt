@@ -58,6 +58,7 @@ fun BranchTeamTab(
     var showRoleDialogForStaff by remember { mutableStateOf<Map<String, Any>?>(null) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showSwitchBranchDialog by remember { mutableStateOf(false) }
+    var showJoinBranchDialog by remember { mutableStateOf(false) }
 
     val clipboardManager = remember {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -1144,11 +1145,144 @@ fun BranchTeamTab(
                 }
             },
             confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            showSwitchBranchDialog = false
+                            showJoinBranchDialog = true
+                        },
+                        shape = CarefluxTheme.shapes.button
+                    ) {
+                        Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Join Another Branch", style = CarefluxTheme.typography.metadata, fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(
+                        onClick = { showSwitchBranchDialog = false },
+                        shape = CarefluxTheme.shapes.button
+                    ) {
+                        Text("Close", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        )
+    }
+
+    if (showJoinBranchDialog) {
+        var inputBranchCode by remember { mutableStateOf("") }
+        var selectedRole by remember { mutableStateOf("Pharmacist") }
+        var isJoining by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { if (!isJoining) showJoinBranchDialog = false },
+            title = {
+                Text(
+                    "Join Another Branch",
+                    style = CarefluxTheme.typography.cardTitle,
+                    fontWeight = FontWeight.Bold,
+                    color = CarefluxTheme.colors.onSurface
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        "Enter the branch code. This submits an access request; it does not self-approve membership.",
+                        style = CarefluxTheme.typography.metadata,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+
+                    OutlinedTextField(
+                        value = inputBranchCode,
+                        onValueChange = { inputBranchCode = it.uppercase() },
+                        label = { Text("Branch Code", style = CarefluxTheme.typography.metadata) },
+                        placeholder = { Text("e.g. CF-123456") },
+                        singleLine = true,
+                        enabled = !isJoining,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = CarefluxTheme.shapes.inputField
+                    )
+
+                    Text(
+                        "Operating Role",
+                        style = CarefluxTheme.typography.metadata,
+                        fontWeight = FontWeight.Bold,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("Pharmacist", "Technician").forEach { role ->
+                            val selected = selectedRole == role
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(CarefluxTheme.shapes.button)
+                                    .background(
+                                        if (selected) CarefluxTheme.colors.primary.copy(alpha = 0.12f)
+                                        else Color.Transparent
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (selected) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant,
+                                        CarefluxTheme.shapes.button
+                                    )
+                                    .clickable(enabled = !isJoining) { selectedRole = role }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    role,
+                                    style = CarefluxTheme.typography.metadata,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (inputBranchCode.trim().length < 3) {
+                            Toast.makeText(context, "Please enter a valid branch code.", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+
+                        isJoining = true
+                        viewModel.joinBranch(inputBranchCode.trim(), selectedRole) { _, msg ->
+                            isJoining = false
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            showJoinBranchDialog = false
+                        }
+                    },
+                    enabled = !isJoining,
+                    shape = CarefluxTheme.shapes.button,
+                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary)
+                ) {
+                    if (isJoining) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text("Submit Request", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            dismissButton = {
                 TextButton(
-                    onClick = { showSwitchBranchDialog = false },
+                    onClick = { showJoinBranchDialog = false },
+                    enabled = !isJoining,
                     shape = CarefluxTheme.shapes.button
                 ) {
-                    Text("Close", style = CarefluxTheme.typography.bodySecondary, fontWeight = FontWeight.Bold)
+                    Text("Cancel", style = CarefluxTheme.typography.bodySecondary)
                 }
             }
         )
