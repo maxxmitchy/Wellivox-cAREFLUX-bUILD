@@ -169,7 +169,7 @@ fun OnboardingScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "Careflux",
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 20.sp,
                         color = MaterialTheme.colorScheme.onBackground
                     )
@@ -181,7 +181,7 @@ fun OnboardingScreen(
                 ) {
                     Text(
                         text = "Skip",
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -222,7 +222,7 @@ fun OnboardingScreen(
                             Text(
                                 text = page.badgeText,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = TealPrimary,
                                 letterSpacing = 0.8.sp
                             )
@@ -234,7 +234,7 @@ fun OnboardingScreen(
                     // Title
                     Text(
                         text = page.title,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 21.sp,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onBackground,
@@ -288,7 +288,7 @@ fun OnboardingScreen(
                                     Text(
                                         text = feature,
                                         fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1
                                     )
@@ -370,7 +370,7 @@ fun OnboardingScreen(
                             Text(
                                 text = if (targetIsLast) "Get Started with Careflux" else "Continue",
                                 fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = Color.White
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -400,7 +400,7 @@ fun OnboardingScreen(
                     Text(
                         text = "Sign In",
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = TealPrimary
                     )
                 }
