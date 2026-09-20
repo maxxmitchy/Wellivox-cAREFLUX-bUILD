@@ -6181,7 +6181,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 globalId = java.util.UUID.randomUUID().toString(), clientTransactionId = "ENGAGE_" + opportunityId + "_" + customer.id + "_" + branchId,
                 opportunityId = opportunityId, opportunityType = opportunityType, title = opportunityTitle, triggerReason = triggerReason, recommendedAction = recommendedAction,
                 customerId = customer.id, customerName = customer.name, branchId = branchId, originatingUserUid = userUid, status = "STAGED",
-                communicationDraftId = communicationDraftId, createdAt = now, lastEventAt = now, updatedAt = now
+                communicationDraftId = communicationDraftId, communicationDraftKey = communicationDraftId?.toString(), createdAt = now, lastEventAt = now, updatedAt = now
             )
             persistEngagementUpdate(record)
         }
@@ -6190,7 +6190,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun updateEngagementForCommunication(draftId: String, status: String, outcome: String = "NONE", outboundSmsLogId: Int? = null, notes: String = "") {
         viewModelScope.launch {
             val branchId = getActiveBranchId()
-            val existing = repository.pharmacyDao.getEngagementsForBranchDirect(branchId).firstOrNull { it.communicationDraftId == draftId.toIntOrNull() } ?: return@launch
+            val existing = repository.pharmacyDao.getEngagementsForBranchDirect(branchId).firstOrNull { it.communicationDraftKey == draftId || it.communicationDraftId == draftId.toIntOrNull() } ?: return@launch
             val now = System.currentTimeMillis()
             persistEngagementUpdate(existing.copy(status = status, outcome = outcome, outboundSmsLogId = outboundSmsLogId ?: existing.outboundSmsLogId, notes = if (notes.isBlank()) existing.notes else notes, lastEventAt = now, updatedAt = now, version = existing.version + 1))
         }
@@ -6218,7 +6218,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             put("id", record.id); put("globalId", record.globalId); put("clientTransactionId", record.clientTransactionId); put("opportunityId", record.opportunityId)
             put("opportunityType", record.opportunityType); put("title", record.title); put("triggerReason", record.triggerReason); put("recommendedAction", record.recommendedAction)
             put("customerId", record.customerId); put("customerName", record.customerName); put("branchId", record.branchId); put("originatingUserUid", record.originatingUserUid)
-            put("status", record.status); put("outcome", record.outcome); put("communicationDraftId", record.communicationDraftId ?: 0); put("outboundSmsLogId", record.outboundSmsLogId ?: 0)
+            put("status", record.status); put("outcome", record.outcome); put("communicationDraftId", record.communicationDraftId ?: 0); put("communicationDraftKey", record.communicationDraftKey ?: ""); put("outboundSmsLogId", record.outboundSmsLogId ?: 0)
             put("scheduledFor", record.scheduledFor ?: 0L); put("notes", record.notes); put("createdAt", record.createdAt); put("lastEventAt", record.lastEventAt); put("updatedAt", record.updatedAt); put("version", record.version)
         }.toString()
         repository.pharmacyDao.upsertEngagementAndOutbox(record, com.example.data.sync.SyncOutboxRecord(entityType = "ENGAGEMENT", entityId = record.globalId, operationType = "UPSERT", payloadJson = payload, branchId = record.branchId, clientTransactionId = record.clientTransactionId, originatingUserUid = record.originatingUserUid))
