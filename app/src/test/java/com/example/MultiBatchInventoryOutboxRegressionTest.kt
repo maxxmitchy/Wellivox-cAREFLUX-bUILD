@@ -274,4 +274,104 @@ class MultiBatchInventoryOutboxRegressionTest {
         assertEquals(batchB.globalId, remoteAllocations.getJSONObject(1).getString("batchGlobalId"))
         assertEquals(10, remoteAllocations.getJSONObject(1).getInt("quantity"))
     }
+    @Test
+    fun checkoutRejectsStaleBatchMutationInsteadOfSilentlyOverwritingStock() = runBlocking {
+        val now = System.currentTimeMillis()
+        val item = InventoryItem(
+            id = 9301,
+            name = "Metformin",
+            dosage = "500mg",
+            stockQuantity = 100,
+            minRequiredStock = 10,
+            category = "Antidiabetic",
+            price = 20.0,
+            branchId = "branch-alpha",
+            originatingUserUid = "user-uid-001"
+        )
+        val batch = InventoryBatch(
+            id = 93011,
+            inventoryItemId = 9301,
+            batchNumber = "MET-LOT-A",
+            stockQuantity = 100,
+            expiryDate = now + 30L * 24 * 60 * 60 * 1000,
+            price = 20.0,
+            costPrice = 12.0,
+            status = BatchStatus.ACTIVE,
+            branchId = "branch-alpha",
+            globalId = "batch-global-93011",
+            originatingUserUid = "user-uid-001"
+        )
+        repository.insertInventoryItem(item)
+        repository.insertInventoryBatch(batch)
+
+        val txId = "SALE_branch-alpha_STALE_BATCH_TEST"
+        val allocation = SaleLineBatchAllocation(
+            inventoryItemId = item.id,
+            inventoryBatchId = batch.id,
+            batchGlobalId = batch.globalId,
+            batchNumberSnapshot = batch.batchNumber,
+            quantity = 20,
+            unitCost = batch.costPrice,
+            branchId = "branch-alpha"
+        )
+        val line = SaleLineItem(
+            clientTransactionId = txId,
+            inventoryItemId = item.id,
+            productNameSnapshot = item.name,
+            quantity = 20,
+            unitPrice = 20.0,
+            unitCost = 12.0,
+            lineTotal = 400.0,
+            branchId = "branch-alpha"
+        )
+        val sale = SaleTransaction(
+            clientTransactionId = txId,
+            branchId = "branch-alpha",
+            subtotal = 400.0,
+            grandTotal = 400.0,
+            originatingUserUid = "user-uid-001"
+        )
+        val ledger = InventoryLedgerEntry(
+            inventoryItemId = item.id,
+            itemName = item.name,
+            batchNumber = batch.batchNumber,
+            transactionType = "SALE",
+            debitAccount = "CUSTOMER:Walk-in Patient",
+            creditAccount = "BRANCH:branch-alpha",
+            quantity = 20,
+            unitPrice = 20.0,
+            totalValue = 400.0,
+            referenceId = txId,
+            actorName = "Tester",
+            timestamp = now,
+            branchId = "branch-alpha"
+        )
+        val outbox = SyncOutboxRecord(
+            branchId = "branch-alpha",
+            entityType = "SALE_LINE_ITEM",
+            entityId = "${txId}_${item.id}",
+            operationType = "UPSERT",
+            payloadJson = JSONObject(mapOf("clientTransactionId" to txId, "branchId" to "branch-alpha")).toString(),
+            clientTransactionId = txId,
+            originatingUserUid = "user-uid-001"
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                repository.executeMultiItemCheckoutTransaction(
+                    saleTransaction = sale,
+                    saleLinesWithAllocations = listOf(line to listOf(allocation)),
+                    // Correct post-sale stock is 80; 70 is a stale/inconsistent mutation.
+                    updatedBatches = listOf(batch.copy(stockQuantity = 70)),
+                    ledgerEntries = listOf(ledger),
+                    outboxRecords = listOf(outbox)
+                )
+            }
+        }
+
+        assertEquals(100, repository.getInventoryItemById(item.id)!!.stockQuantity)
+        assertEquals(100, database.pharmacyDao().getBatchById(batch.id)!!.stockQuantity)
+        assertNull(database.pharmacyDao().getSaleTransactionByClientTransactionId(txId))
+    }
+
 }
