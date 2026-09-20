@@ -38,6 +38,7 @@ import com.example.ui.components.surfaces.CarefluxStatCard
 import com.example.ui.components.controls.CarefluxButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
 import com.example.ui.components.controls.CarefluxDestructiveButton
+import com.example.ui.components.controls.CarefluxIconButton
 import com.example.ui.components.controls.CarefluxGhostButton
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -322,9 +323,13 @@ fun CustomerEngagementTab(
                         Text("Prioritize real customer and pharmacy actions from current Careflux data.", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     if (onNavigateToWorkspace != null) {
-                        IconButton(onClick = onNavigateToWorkspace, modifier = Modifier.size(CarefluxTheme.spacing.minTouchTarget)) {
-                            Icon(Icons.Filled.Message, contentDescription = "Open communication workspace", tint = CarefluxTheme.colors.primary)
-                        }
+                        CarefluxIconButton(
+                            onClick = onNavigateToWorkspace,
+                            icon = Icons.Filled.Message,
+                            contentDescription = "Open communication workspace",
+                            tint = CarefluxTheme.colors.primary,
+                            testTag = "open_communication_workspace_icon"
+                        )
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -441,9 +446,13 @@ fun CustomerEngagementTab(
                         leadingIcon = { Icon(Icons.Filled.Search, null, modifier = Modifier.size(16.dp), tint = CarefluxTheme.colors.onSurfaceVariant) },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(20.dp)) {
-                                    Icon(Icons.Filled.Clear, null, modifier = Modifier.size(14.dp), tint = CarefluxTheme.colors.onSurfaceVariant)
-                                }
+                                CarefluxIconButton(
+                                    onClick = { searchQuery = "" },
+                                    icon = Icons.Filled.Clear,
+                                    contentDescription = "Clear search",
+                                    tint = CarefluxTheme.colors.onSurfaceVariant,
+                                    testTag = "clear_engagement_search"
+                                )
                             }
                         },
                         modifier = Modifier
@@ -518,11 +527,11 @@ fun CustomerEngagementTab(
         // =============================================================
         else if (activeSubTab == 1) {
             item {
-                Card(
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
-                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
+                CarefluxCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    borderColor = CarefluxTheme.colors.outlineVariant,
+                    contentPadding = PaddingValues(0.dp),
+                    testTag = "staged_communications_header"
                 ) {
                     Row(
                         modifier = Modifier
@@ -534,13 +543,13 @@ fun CustomerEngagementTab(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Staged Patient Communications",
-                                style = MaterialTheme.typography.titleSmall,
+                                style = CarefluxTheme.typography.sectionTitle,
                                 fontWeight = FontWeight.Bold,
                                 color = CarefluxTheme.colors.onSurface
                             )
                             Text(
                                 text = "Drafts staged from opportunities must be clinically verified and approved in the Communication Workspace.",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = CarefluxTheme.typography.bodySecondary,
                                 color = CarefluxTheme.colors.onSurfaceVariant,
                                 fontSize = 10.sp
                             )
@@ -648,11 +657,12 @@ fun CustomerEngagementTab(
 
             // Honest Attribution Statement
             item {
-                Card(
+                CarefluxCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight),
-                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
+                    containerColor = SlateBackgroundLight,
+                    borderColor = CarefluxTheme.colors.outlineVariant,
+                    contentPadding = PaddingValues(0.dp),
+                    testTag = "sales_attribution_notice"
                 ) {
                     Row(
                         modifier = Modifier
@@ -1009,18 +1019,24 @@ fun CustomerEngagementTab(
                             )
                         }
 
-                        IconButton(onClick = { selectedOpportunity = null }, modifier = Modifier.size(24.dp)) {
-                            Icon(Icons.Filled.Close, "Dismiss", tint = CarefluxTheme.colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                        }
+                        CarefluxIconButton(
+                            onClick = { selectedOpportunity = null },
+                            icon = Icons.Filled.Close,
+                            contentDescription = "Dismiss",
+                            tint = CarefluxTheme.colors.onSurfaceVariant,
+                            testTag = "dismiss_stage_opportunity"
+                        )
                     }
 
                     HorizontalDivider(color = CarefluxTheme.colors.outlineVariant)
 
                     // Context Card: Affected Medication & Operational Impact
-                    Card(
+                    CarefluxCard(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight),
-                        shape = RoundedCornerShape(8.dp)
+                        containerColor = SlateBackgroundLight,
+                        borderColor = CarefluxTheme.colors.outlineVariant,
+                        contentPadding = PaddingValues(0.dp),
+                        testTag = "opportunity_context"
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1137,13 +1153,14 @@ fun CustomerEngagementTab(
                             Text("$selectedTargetCount of ${opp.affectedCustomers.size} selected", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = CarefluxTheme.colors.primary)
                         }
 
-                        Card(
+                        CarefluxCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 130.dp),
-                            colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
+                            containerColor = SlateBackgroundLight,
+                            borderColor = CarefluxTheme.colors.outlineVariant,
+                            contentPadding = PaddingValues(0.dp),
+                            testTag = "patient_audience_consent"
                         ) {
                             if (opp.affectedCustomers.isEmpty()) {
                                 Box(
@@ -1389,7 +1406,7 @@ fun CustomerEngagementTab(
 
                     Text(
                         text = "Staged $lastStagedCount message(s) for '$lastStagedTitle' as Drafts in the Communication Workspace. In accordance with clinical governance, patient communications require licensed pharmacist review and approval prior to transmission.",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = CarefluxTheme.typography.bodySecondary,
                         color = CarefluxTheme.colors.onSurfaceVariant,
                         lineHeight = 16.sp,
                         textAlign = TextAlign.Center
@@ -1432,11 +1449,11 @@ fun OpportunityItemCard(
     onStageClick: () -> Unit,
     onCustomerClick: (Customer) -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(10.dp),
-        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
-        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
+    CarefluxCard(
+        modifier = Modifier.fillMaxWidth(),
+        borderColor = CarefluxTheme.colors.outlineVariant,
+        contentPadding = PaddingValues(0.dp),
+        testTag = "opportunity_item_card"
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // Top Row: Category, Type & Timing Pill
@@ -1647,11 +1664,11 @@ fun StagedDraftListItem(
     val formatter = remember { SimpleDateFormat("MMM dd • HH:mm", Locale.getDefault()) }
     val formattedDate = formatter.format(Date(draft.createdAt))
 
-    Card(
+    CarefluxCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
-        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
+        borderColor = CarefluxTheme.colors.outlineVariant,
+        contentPadding = PaddingValues(0.dp),
+        testTag = "staged_draft_item"
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
@@ -1746,11 +1763,11 @@ fun OperationalMetricCard(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    CarefluxCard(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
-        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
+        borderColor = CarefluxTheme.colors.outlineVariant,
+        contentPadding = PaddingValues(0.dp),
+        testTag = "operational_metric_card"
     ) {
         Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
@@ -1771,11 +1788,11 @@ fun SmsLogListItem(log: OutboundSmsLog) {
     val formatter = remember { SimpleDateFormat("HH:mm • MMM dd", Locale.getDefault()) }
     val formattedDate = formatter.format(Date(log.timestamp))
 
-    Card(
+    CarefluxCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
-        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant.copy(alpha = 0.5f))
+        borderColor = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.5f),
+        contentPadding = PaddingValues(0.dp),
+        testTag = "sms_log_item"
     ) {
         Row(
             modifier = Modifier
