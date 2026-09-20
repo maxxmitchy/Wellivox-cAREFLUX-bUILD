@@ -74,7 +74,7 @@ fun CarefluxButton(
                 Text(
                     text = text,
                     style = CarefluxTheme.typography.buttonLabel,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }
@@ -163,7 +163,7 @@ fun CarefluxDestructiveButton(
             Text(
                 text = text,
                 style = CarefluxTheme.typography.buttonLabel,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
         }
     }
