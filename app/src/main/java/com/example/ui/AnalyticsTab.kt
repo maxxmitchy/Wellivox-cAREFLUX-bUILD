@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.ui.theme.*
 import com.example.data.analytics.AnalyticsCustomer
+import com.example.data.analytics.AnalyticsEngagementSnapshot
 import com.example.data.analytics.AnalyticsInventorySnapshot
 import com.example.data.analytics.AnalyticsSale
 import com.example.data.analytics.adjacentRollingPeriods
