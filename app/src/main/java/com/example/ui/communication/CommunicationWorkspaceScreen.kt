@@ -729,14 +729,10 @@ fun PatientIdentifyCard(
     associatedAlert: CustomerAlert?,
     onSelect: () -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = CarefluxTheme.colors.surface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    CarefluxCard(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("patient_card_${customer.id}")
+            .testTag("patient_card_" + customer.id)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -766,8 +762,8 @@ fun PatientIdentifyCard(
                             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(12.dp))
                         },
                         colors = AssistChipDefaults.assistChipColors(
-                            containerColor = Color(0xFFD1FAE5),
-                            labelColor = Color(0xFF065F46)
+                            containerColor = CarefluxTheme.colors.primary.copy(alpha = 0.12f),
+                            labelColor = CarefluxTheme.colors.primary
                         )
                     )
                 } else {
@@ -797,14 +793,14 @@ fun PatientIdentifyCard(
                         Icon(
                             Icons.Default.NotificationImportant,
                             contentDescription = null,
-                            tint = Color(0xFFB45309),
+                            tint = CarefluxTheme.colors.secondary,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = "${associatedAlert.alertType}: ${associatedAlert.medicationName}",
                             style = CarefluxTheme.typography.bodySecondary,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF92400E)
+                            color = CarefluxTheme.colors.onSurface
                         )
                     }
                 }
@@ -872,8 +868,7 @@ fun ReviewClinicalContextView(
         Spacer(modifier = Modifier.height(14.dp))
 
         // Recipient Summary Card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+        CarefluxCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
@@ -1323,8 +1318,7 @@ fun ApproveMessageView(
         Spacer(modifier = Modifier.height(12.dp))
 
         // Message Preview Screen
-        Card(
-            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+        CarefluxCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
@@ -1372,9 +1366,7 @@ fun ApproveMessageView(
         Spacer(modifier = Modifier.height(14.dp))
 
         // Pharmacist Sign-Off Card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDF4)),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF86EFAC)),
+        CarefluxCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
@@ -1382,12 +1374,12 @@ fun ApproveMessageView(
                     text = "Pharmacist Clinical Sign-Off",
                     style = CarefluxTheme.typography.sectionTitle,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF166534)
+                    color = CarefluxTheme.colors.primary
                 )
                 Text(
                     text = "Reviewing Clinician: $pharmacistName",
                     style = CarefluxTheme.typography.bodySecondary,
-                    color = Color(0xFF15803D)
+                    color = CarefluxTheme.colors.primary
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1405,7 +1397,7 @@ fun ApproveMessageView(
                     Text(
                         text = "I clinically verify that this message is appropriate, medically justified, and respects patient privacy protocols.",
                         style = CarefluxTheme.typography.bodySecondary,
-                        color = Color(0xFF14532D)
+                        color = CarefluxTheme.colors.onSurface
                     )
                 }
 
