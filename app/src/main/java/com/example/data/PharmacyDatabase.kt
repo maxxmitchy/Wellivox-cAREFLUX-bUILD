@@ -1244,7 +1244,6 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62,
                     MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66
                 )
-                .fallbackToDestructiveMigrationOnDowngrade()
                 .addCallback(DB_CALLBACK)
                 .build()
                 INSTANCE = instance
