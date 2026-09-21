@@ -44,10 +44,41 @@ class FirestoreRemoteDataSourceImpl(
 
     override suspend fun getPharmacistActiveBranchId(uid: String): String? {
         return try {
-            val doc = firestore.collection("registered_pharmacists").document(uid).get().await()
+            val pharmacistRef = firestore.collection("registered_pharmacists").document(uid)
+            val doc = pharmacistRef.get().await()
+
+            // Root profile is the preferred active-branch cache, but approved
+            // branch_access is the authoritative membership source for multi-branch
+            // users. This fallback is required for legacy/desynchronised profiles
+            // where branchId/activeBranchId are missing from the root document.
             doc.getString("activeBranchId")?.trim()?.takeIf { it.isNotBlank() }
                 ?: doc.getString("branchId")?.trim()?.takeIf { it.isNotBlank() }
+                ?: pharmacistRef.collection("branch_access")
+                    .whereEqualTo("isApproved", true)
+                    .get()
+                    .await()
+                    .documents
+                    .firstOrNull {
+                        it.getBoolean("isPrimary") == true &&
+                            it.getString("branchId")?.isNotBlank() == true
+                    }
+                    ?.getString("branchId")
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                ?: pharmacistRef.collection("branch_access")
+                    .whereEqualTo("isApproved", true)
+                    .get()
+                    .await()
+                    .documents
+                    .firstOrNull { it.getString("branchId")?.isNotBlank() == true }
+                    ?.getString("branchId")
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
         } catch (e: Exception) {
+            android.util.Log.w(
+                "FirestoreRemote",
+                "Unable to resolve active branch for pharmacist " + uid + ": " + e.localizedMessage
+            )
             null
         }
     }
