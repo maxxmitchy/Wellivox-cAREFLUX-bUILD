@@ -1922,6 +1922,25 @@ interface PharmacyDao {
     @Query("SELECT * FROM sync_outbox WHERE status = 'PENDING' OR status = 'FAILED' OR (status = 'IN_PROGRESS' AND lastAttemptAt < :stuckThresholdMs) ORDER BY createdAt ASC")
     suspend fun getPendingOutboxRecords(stuckThresholdMs: Long = 0L): List<com.example.data.sync.SyncOutboxRecord>
 
+    /**
+     * Recover durable outbox records that were previously blocked by a transient
+     * branch/session mismatch. Once the user is authenticated and operating the
+     * same branch, these records are safe to return to the normal sync queue.
+     */
+    @Query("""
+        SELECT * FROM sync_outbox
+        WHERE status = 'BLOCKED'
+          AND branchId = :branchId
+          AND (
+            errorMessage LIKE 'User % not authorized for branch %' OR
+            errorMessage LIKE 'Current user % not authorized for record branch %' OR
+            errorMessage LIKE 'Non-admin user % authorized branch is unknown or missing' OR
+            errorMessage LIKE 'Terminal mismatch: pinned to %'
+          )
+        ORDER BY createdAt ASC
+    """)
+    suspend fun getRecoverableBlockedOutboxRecords(branchId: String): List<com.example.data.sync.SyncOutboxRecord>
+
     @Query("SELECT * FROM sync_outbox WHERE branchId = :branchId ORDER BY createdAt ASC")
     fun getOutboxRecordsForBranch(branchId: String): Flow<List<com.example.data.sync.SyncOutboxRecord>>
 
