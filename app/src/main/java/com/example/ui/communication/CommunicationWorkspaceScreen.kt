@@ -1851,11 +1851,11 @@ fun ApprovalAndQueueHubView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         // Quick Filters
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             item {
@@ -1903,7 +1903,7 @@ fun ApprovalAndQueueHubView(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         if (filteredDrafts.isEmpty()) {
             Box(
@@ -1964,7 +1964,7 @@ fun QueueItemCard(
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CarefluxButton(
@@ -2054,7 +2054,7 @@ fun CommunicationAuditTrailView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         // Search
         OutlinedTextField(
@@ -2083,7 +2083,7 @@ fun CommunicationAuditTrailView(
             item { FilterChip(selected = selectedStatusFilter == "QUEUED", onClick = { selectedStatusFilter = "QUEUED" }, label = { Text("Queued") }) }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         if (filteredLogs.isEmpty()) {
             Box(
@@ -2112,7 +2112,7 @@ fun CommunicationAuditTrailView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(filteredLogs, key = { it.id }) { log ->
                     AuditLogItemCard(
