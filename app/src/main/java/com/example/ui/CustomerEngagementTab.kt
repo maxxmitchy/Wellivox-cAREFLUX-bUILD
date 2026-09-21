@@ -295,8 +295,8 @@ fun CustomerEngagementTab(
         modifier = Modifier
             .fillMaxSize()
             .background(CarefluxTheme.colors.background)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         contentPadding = PaddingValues(bottom = 88.dp)
     ) {
         // --- 1. WORKSPACE HEADER ---
@@ -319,19 +319,19 @@ fun CustomerEngagementTab(
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CarefluxCard(modifier = Modifier.weight(1f), testTag = "engagement_stat_action") {
+                    CarefluxCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), testTag = "engagement_stat_action") {
                         Column {
                             Text("${opportunities.count { it.category == OpportunityCategory.PATIENT }}", style = CarefluxTheme.typography.kpiNumber, fontWeight = FontWeight.Medium)
                             Text("PATIENT ACTIONS", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         }
                     }
-                    CarefluxCard(modifier = Modifier.weight(1f), testTag = "engagement_stat_staged") {
+                    CarefluxCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), testTag = "engagement_stat_staged") {
                         Column {
                             Text("${stagedDrafts.size}", style = CarefluxTheme.typography.kpiNumber, fontWeight = FontWeight.Medium)
                             Text("STAGED", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         }
                     }
-                    CarefluxCard(modifier = Modifier.weight(1f), testTag = "engagement_stat_history") {
+                    CarefluxCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), testTag = "engagement_stat_history") {
                         Column {
                             Text("${smsLogs.size}", style = CarefluxTheme.typography.kpiNumber, fontWeight = FontWeight.Medium)
                             Text("CONTACTS", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
@@ -358,7 +358,7 @@ fun CustomerEngagementTab(
                             "Pending" -> Icons.Filled.Schedule
                             else -> Icons.Filled.Timeline
                         },
-                        modifier = Modifier.width(132.dp),
+                        modifier = Modifier.width(120.dp),
                         testTag = "engagement_metric_" + metric.first.lowercase()
                     )
                 }
