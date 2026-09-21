@@ -8,6 +8,10 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+import androidx.room.TypeConverters
+import com.example.data.sync.SyncOutboxRecord
+import com.example.data.triage.TriageEncounter
+
 @Database(
     entities = [
         InventoryItem::class,
@@ -32,7 +36,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         UserBranchAccess::class,
         CustomerBranch::class,
         InventoryLedgerEntry::class,
-        com.example.data.sync.SyncOutboxRecord::class,
+        SyncOutboxRecord::class,
         SaleTransaction::class,
         SaleLineItem::class,
         SaleLineBatchAllocation::class,
@@ -43,12 +47,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PurchaseOrderLine::class,
         PurchaseReceiptRecord::class,
         AppNotification::class,
-        com.example.data.triage.TriageEncounter::class,
+        TriageEncounter::class,
         EngagementRecord::class
     ],
     version = 65,
     exportSchema = false
 )
+@TypeConverters(Converters::class)
 abstract class PharmacyDatabase : RoomDatabase() {
     abstract fun pharmacyDao(): PharmacyDao
 
