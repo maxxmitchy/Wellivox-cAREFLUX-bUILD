@@ -383,7 +383,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val claimingAlertItemIds: StateFlow<Set<Int>> = _claimingAlertItemIds.asStateFlow()
 
     // --- Dynamic Feature Flags State ---
-    val deviceId: String
+    val deviceId: String get() = deviceRepository.getDeviceId()
     private val _isAiContentEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
     val isAiContentEnabled: StateFlow<Boolean> = _isAiContentEnabled.asStateFlow()
 
@@ -1088,7 +1088,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     }
 
     init {
-        deviceId = deviceRepository.getDeviceId()
         deviceRepository.retrieveInitialToken(viewModelScope)
 
         val cachedBId = prefs.getString("cached_branch_id", null)
@@ -8568,7 +8567,43 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     stockQuantity = (item.stockQuantity - quantity).coerceAtLeast(0),
                     lastUpdated = System.currentTimeMillis()
                 )
-                repository.updateInventoryItem(updated)
+                val itemBranchId = item.branchId.ifBlank { _currentPharmacistBranchId.value ?: "" }
+                val itemUserUid = getCurrentUserUid()
+                val map = mapOf<String, Any>(
+                    "id" to updated.id,
+                    "name" to updated.name,
+                    "brand" to updated.brand,
+                    "category" to updated.category,
+                    "price" to updated.price,
+                    "stockQuantity" to updated.stockQuantity,
+                    "minRequiredStock" to updated.minRequiredStock,
+                    "expiryDate" to updated.expiryDate,
+                    "lastUpdated" to updated.lastUpdated,
+                    "branchId" to itemBranchId,
+                    "originatingUserUid" to itemUserUid,
+                    "imageUri" to (updated.imageUri ?: "")
+                )
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = itemBranchId,
+                    entityType = "INVENTORY",
+                    entityId = updated.id.toString(),
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(map).toString(),
+                    originatingUserUid = itemUserUid
+                )
+                repository.updateInventoryItemAndOutbox(updated, outboxRecord)
+                recordDoubleEntryLedger(
+                    itemId = item.id,
+                    itemName = item.name,
+                    batchNumber = item.batchNumber,
+                    transactionType = "BRANCH_TRANSFER",
+                    debitAccount = "TRANSIT_INVENTORY",
+                    creditAccount = "STORE_INVENTORY",
+                    quantity = quantity,
+                    unitPrice = item.price,
+                    referenceId = destinationBranch,
+                    notes = reason
+                )
             } catch (e: Exception) {
                 android.util.Log.e("PharmacyViewModel", "performBranchTransfer failed: ${e.localizedMessage}")
             }
@@ -8588,7 +8623,43 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     stockQuantity = item.stockQuantity + qty,
                     lastUpdated = System.currentTimeMillis()
                 )
-                repository.updateInventoryItem(updated)
+                val itemBranchId = item.branchId.ifBlank { _currentPharmacistBranchId.value ?: "" }
+                val itemUserUid = getCurrentUserUid()
+                val map = mapOf<String, Any>(
+                    "id" to updated.id,
+                    "name" to updated.name,
+                    "brand" to updated.brand,
+                    "category" to updated.category,
+                    "price" to updated.price,
+                    "stockQuantity" to updated.stockQuantity,
+                    "minRequiredStock" to updated.minRequiredStock,
+                    "expiryDate" to updated.expiryDate,
+                    "lastUpdated" to updated.lastUpdated,
+                    "branchId" to itemBranchId,
+                    "originatingUserUid" to itemUserUid,
+                    "imageUri" to (updated.imageUri ?: "")
+                )
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = itemBranchId,
+                    entityType = "INVENTORY",
+                    entityId = updated.id.toString(),
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(map).toString(),
+                    originatingUserUid = itemUserUid
+                )
+                repository.updateInventoryItemAndOutbox(updated, outboxRecord)
+                recordDoubleEntryLedger(
+                    itemId = item.id,
+                    itemName = item.name,
+                    batchNumber = item.batchNumber,
+                    transactionType = "CUSTOMER_RETURN",
+                    debitAccount = "STORE_INVENTORY",
+                    creditAccount = "CUSTOMER_RETURNS",
+                    quantity = qty,
+                    unitPrice = item.price,
+                    referenceId = customerName,
+                    notes = reason
+                )
             } catch (e: Exception) {
                 android.util.Log.e("PharmacyViewModel", "performReturn failed: ${e.localizedMessage}")
             }
@@ -8602,7 +8673,43 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     stockQuantity = (item.stockQuantity - qty).coerceAtLeast(0),
                     lastUpdated = System.currentTimeMillis()
                 )
-                repository.updateInventoryItem(updated)
+                val itemBranchId = item.branchId.ifBlank { _currentPharmacistBranchId.value ?: "" }
+                val itemUserUid = getCurrentUserUid()
+                val map = mapOf<String, Any>(
+                    "id" to updated.id,
+                    "name" to updated.name,
+                    "brand" to updated.brand,
+                    "category" to updated.category,
+                    "price" to updated.price,
+                    "stockQuantity" to updated.stockQuantity,
+                    "minRequiredStock" to updated.minRequiredStock,
+                    "expiryDate" to updated.expiryDate,
+                    "lastUpdated" to updated.lastUpdated,
+                    "branchId" to itemBranchId,
+                    "originatingUserUid" to itemUserUid,
+                    "imageUri" to (updated.imageUri ?: "")
+                )
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = itemBranchId,
+                    entityType = "INVENTORY",
+                    entityId = updated.id.toString(),
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(map).toString(),
+                    originatingUserUid = itemUserUid
+                )
+                repository.updateInventoryItemAndOutbox(updated, outboxRecord)
+                recordDoubleEntryLedger(
+                    itemId = item.id,
+                    itemName = item.name,
+                    batchNumber = item.batchNumber,
+                    transactionType = "EXPIRY_WRITEOFF",
+                    debitAccount = "EXPIRY_EXPENSE",
+                    creditAccount = "STORE_INVENTORY",
+                    quantity = qty,
+                    unitPrice = item.price,
+                    referenceId = "WRITEOFF",
+                    notes = reason
+                )
             } catch (e: Exception) {
                 android.util.Log.e("PharmacyViewModel", "performExpiryWriteOff failed: ${e.localizedMessage}")
             }
@@ -8625,28 +8732,161 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun setupBranchRealtimeSync(branchId: String) {}
+    fun setupBranchRealtimeSync(branchId: String) {
+        if (branchId.isNotBlank()) {
+            _currentPharmacistBranchId.value = branchId
+        }
+    }
 
-    fun syncEntityToFirestore(collection: String, docId: String, data: Map<String, Any>) {}
+    fun syncEntityToFirestore(collection: String, docId: String, data: Map<String, Any>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                repository.upsertRemoteDocument(collection, docId, data)
+            } catch (e: Exception) {
+                android.util.Log.e("PharmacyViewModel", "syncEntityToFirestore failed: ${e.localizedMessage}")
+            }
+        }
+    }
 
-    fun deleteEntityFromFirestore(collection: String, docId: String) {}
+    fun deleteEntityFromFirestore(collection: String, docId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                repository.deleteRemoteDocument(collection, docId)
+            } catch (e: Exception) {
+                android.util.Log.e("PharmacyViewModel", "deleteEntityFromFirestore failed: ${e.localizedMessage}")
+            }
+        }
+    }
 
-    fun syncCustomerToBranch(customer: Customer, branchId: String = "") {}
+    fun syncCustomerToBranch(customer: Customer, branchId: String = "") {
+        viewModelScope.launch(Dispatchers.IO) {
+            val targetBranch = branchId.ifBlank { _currentPharmacistBranchId.value ?: customer.branchId }
+            val userUid = getCurrentUserUid()
+            val clientTxId = java.util.UUID.randomUUID().toString()
+            val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                branchId = targetBranch,
+                entityType = "CUSTOMER",
+                entityId = customer.globalId,
+                operationType = "UPSERT",
+                payloadJson = "{}",
+                clientTransactionId = clientTxId,
+                originatingUserUid = userUid
+            )
+            repository.executeCustomerUpsertTransaction(customer, targetBranch, userUid, clientTxId, outboxRecord)
+        }
+    }
 
-    fun syncCustomerMedicationToBranch(medication: CustomerMedication, branchId: String = "") {}
+    fun syncCustomerMedicationToBranch(medication: CustomerMedication, branchId: String = "") {
+        viewModelScope.launch(Dispatchers.IO) {
+            val targetBranch = branchId.ifBlank { _currentPharmacistBranchId.value ?: medication.branchId }
+            val userUid = getCurrentUserUid()
+            val clientTxId = java.util.UUID.randomUUID().toString()
+            val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                branchId = targetBranch,
+                entityType = "CUSTOMER_MEDICATION",
+                entityId = medication.globalId,
+                operationType = "UPSERT",
+                payloadJson = "{}",
+                clientTransactionId = clientTxId,
+                originatingUserUid = userUid
+            )
+            repository.executeCustomerMedicationUpsertTransaction(medication, targetBranch, userUid, clientTxId, outboxRecord)
+        }
+    }
 
-    fun syncClinicalInterventionToBranch(intervention: ClinicalIntervention, branchId: String = "") {}
+    fun syncClinicalInterventionToBranch(intervention: ClinicalIntervention, branchId: String = "") {
+        viewModelScope.launch(Dispatchers.IO) {
+            val targetBranch = branchId.ifBlank { _currentPharmacistBranchId.value ?: intervention.branchId }
+            val userUid = getCurrentUserUid()
+            val clientTxId = java.util.UUID.randomUUID().toString()
+            val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                branchId = targetBranch,
+                entityType = "CLINICAL_INTERVENTION",
+                entityId = intervention.globalId,
+                operationType = "UPSERT",
+                payloadJson = "{}",
+                clientTransactionId = clientTxId,
+                originatingUserUid = userUid
+            )
+            repository.executeClinicalInterventionTransaction(intervention, targetBranch, userUid, clientTxId, outboxRecord)
+        }
+    }
 
-    fun getNodeSyncedData(nodeId: String): Triple<List<Map<String, Any>>, List<Map<String, Any>>, List<Map<String, Any>>> {
-        return Triple(emptyList(), emptyList(), emptyList())
+    fun getCurrentUserEmail(): String? {
+        return authRepository.getCurrentUser()?.email
+            ?: prefs.getString("cached_email", null)?.takeIf { it.isNotBlank() }
+    }
+
+    fun getDeviceModel(): String {
+        return android.os.Build.MODEL
+    }
+
+    suspend fun getNodeSyncedData(nodeId: String): Triple<List<Map<String, Any>>, List<Map<String, Any>>, List<Map<String, Any>>> {
+        return withContext(Dispatchers.IO) {
+            val customers = repository.getCustomersForBranchDirect(nodeId).map { c ->
+                mapOf<String, Any>(
+                    "id" to c.id,
+                    "globalId" to c.globalId,
+                    "branchId" to c.branchId,
+                    "fullName" to c.name,
+                    "phoneNumber" to c.phoneNumber,
+                    "dateAdded" to c.dateAdded
+                )
+            }
+            val meds = repository.getCustomerMedicationsByBranchDirect(nodeId).map { m ->
+                mapOf<String, Any>(
+                    "id" to m.id,
+                    "globalId" to m.globalId,
+                    "branchId" to m.branchId,
+                    "customerId" to m.customerId,
+                    "medicationName" to m.medicationName,
+                    "customDosage" to m.customDosage,
+                    "cost" to m.cost,
+                    "cycleDays" to m.cycleDays,
+                    "nextRefillDate" to m.nextRefillDate
+                )
+            }
+            val ints = repository.getClinicalInterventionsByBranchDirect(nodeId).map { i ->
+                mapOf<String, Any>(
+                    "id" to i.id,
+                    "globalId" to i.globalId,
+                    "branchId" to i.branchId,
+                    "customerId" to i.customerId,
+                    "presentation" to i.presentation,
+                    "testResults" to i.testResults,
+                    "recommendation" to i.recommendation,
+                    "currentStatus" to i.currentStatus,
+                    "dateAdded" to i.dateAdded
+                )
+            }
+            Triple(customers, meds, ints)
+        }
     }
 
     fun updateBranchFeatures(branchId: String, features: Map<String, Boolean>, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
-        onResult(true, "Branch features updated successfully.")
+        viewModelScope.launch(Dispatchers.IO) {
+            val callerUid = getCurrentUserUid()
+            val result = repository.updateBranchFeatures(callerUid, branchId, features)
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { onResult(true, "Branch features updated successfully.") },
+                    onFailure = { onResult(false, it.localizedMessage ?: "Failed to update branch features.") }
+                )
+            }
+        }
     }
 
     fun deleteBranch(branchId: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
-        onResult(true, "Branch deleted successfully.")
+        viewModelScope.launch(Dispatchers.IO) {
+            val callerUid = getCurrentUserUid()
+            val result = repository.deleteBranch(callerUid, branchId)
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { onResult(true, "Branch deleted successfully.") },
+                    onFailure = { onResult(false, it.localizedMessage ?: "Failed to delete branch.") }
+                )
+            }
+        }
     }
 
     fun updateBranchDetails(
@@ -8659,7 +8899,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         email: String = "",
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
-        onResult(true, "Branch details updated successfully.")
+        viewModelScope.launch(Dispatchers.IO) {
+            val callerUid = getCurrentUserUid()
+            val result = repository.updateBranchDetails(callerUid, branchId, name, lga, state)
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { onResult(true, "Branch details updated successfully.") },
+                    onFailure = { onResult(false, it.localizedMessage ?: "Failed to update branch details.") }
+                )
+            }
+        }
     }
 
     fun appointManager(
@@ -8670,7 +8919,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         userEmail: String = "",
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
-        onResult(true, "Manager appointed successfully.")
+        viewModelScope.launch(Dispatchers.IO) {
+            val callerUid = getCurrentUserUid()
+            val result = repository.appointManager(callerUid, branchId, branchName, userUid, userName, userEmail)
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { onResult(true, "Manager appointed successfully.") },
+                    onFailure = { onResult(false, it.localizedMessage ?: "Failed to appoint manager.") }
+                )
+            }
+        }
     }
 
     fun deletePharmacist(
@@ -8680,7 +8938,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         branchId: String? = "",
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
-        onResult(true, "Pharmacist removed successfully.")
+        viewModelScope.launch(Dispatchers.IO) {
+            val targetUid = userUid ?: ""
+            if (targetUid.isBlank()) {
+                withContext(Dispatchers.Main) { onResult(false, "Pharmacist UID cannot be empty.") }
+                return@launch
+            }
+            val result = repository.deletePharmacist(targetUid, branchId, null)
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { onResult(true, "Pharmacist removed successfully.") },
+                    onFailure = { onResult(false, it.localizedMessage ?: "Failed to remove pharmacist.") }
+                )
+            }
+        }
     }
 
     fun updateStaffRoleOrApproval(
@@ -8690,11 +8961,34 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         userEmail: String? = "",
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
-        onResult(true, "Staff role updated successfully.")
+        viewModelScope.launch(Dispatchers.IO) {
+            val targetUid = userUid ?: ""
+            if (targetUid.isBlank()) {
+                withContext(Dispatchers.Main) { onResult(false, "User UID cannot be empty.") }
+                return@launch
+            }
+            val targetRole = if (role.isBlank()) "Pharmacist" else role
+            val activeBranch = _currentPharmacistBranchId.value
+            val result = repository.updateStaffCredentials(targetUid, userEmail, targetRole, isApproved, activeBranch)
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { onResult(true, "Staff role updated successfully.") },
+                    onFailure = { onResult(false, it.localizedMessage ?: "Failed to update staff credentials.") }
+                )
+            }
+        }
     }
 
     fun deleteDeviceConfig(deviceId: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
-        onResult(true, "Device configuration removed.")
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = repository.deleteDeviceNode(deviceId)
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { onResult(true, "Device configuration removed.") },
+                    onFailure = { onResult(false, it.localizedMessage ?: "Failed to delete device config.") }
+                )
+            }
+        }
     }
 
     fun claimExpiryAlert(alertId: Int) {
@@ -8708,16 +9002,68 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun claimExpiryAlert(item: InventoryItem, staffName: String = "") {}
+    fun claimExpiryAlert(item: InventoryItem, staffName: String = "") {
+        viewModelScope.launch(Dispatchers.IO) {
+            val actor = staffName.ifBlank { _currentPharmacistName.value ?: "Pharmacist" }
+            val claim = ExpiryAlertClaim(
+                inventoryItemId = item.id,
+                medicationName = item.name,
+                batchNumber = item.batchNumber,
+                expiryDate = item.expiryDate,
+                claimedByStaffName = actor,
+                claimTimestamp = System.currentTimeMillis(),
+                status = "CLAIMED"
+            )
+            repository.insertExpiryAlertClaim(claim)
+        }
+    }
 
     fun resolveExpiryAlert(alertId: Int) {
         claimExpiryAlert(alertId)
     }
 
-    fun resolveExpiryAlert(item: InventoryItem, staffName: String = "", actionType: String = "", notes: String = "") {}
+    fun resolveExpiryAlert(item: InventoryItem, staffName: String = "", actionType: String = "", notes: String = "") {
+        viewModelScope.launch(Dispatchers.IO) {
+            val actor = staffName.ifBlank { _currentPharmacistName.value ?: "Pharmacist" }
+            val claim = ExpiryAlertClaim(
+                inventoryItemId = item.id,
+                medicationName = item.name,
+                batchNumber = item.batchNumber,
+                expiryDate = item.expiryDate,
+                claimedByStaffName = actor,
+                claimTimestamp = System.currentTimeMillis(),
+                status = "RESOLVED",
+                actionTaken = actionType,
+                actionDetails = notes,
+                actionTimestamp = System.currentTimeMillis()
+            )
+            repository.insertExpiryAlertClaim(claim)
+        }
+    }
 
     fun joinBranch(branchId: String, branchName: String = "", onResult: (Boolean, String) -> Unit = { _, _ -> }) {
-        onResult(true, "Joined branch $branchId successfully.")
+        viewModelScope.launch(Dispatchers.IO) {
+            val uid = getCurrentUserUid()
+            val email = getCurrentUserEmail() ?: ""
+            val name = _currentPharmacistName.value ?: "Staff Pharmacist"
+            val phone = _currentPharmacistPhone.value ?: ""
+            val currentDeviceId = deviceId
+            val deviceModel = getDeviceModel()
+            val result = repository.joinBranch(uid, email, name, phone, branchId, currentDeviceId, deviceModel)
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { outcome ->
+                        if (outcome.status == com.example.data.remote.BranchJoinStatus.ALREADY_MEMBER) {
+                            _currentPharmacistBranchId.value = branchId
+                            onResult(true, "Joined branch ${outcome.branchName} successfully.")
+                        } else {
+                            onResult(true, "Join request submitted for branch ${outcome.branchName}. Pending approval.")
+                        }
+                    },
+                    onFailure = { onResult(false, it.localizedMessage ?: "Failed to join branch.") }
+                )
+            }
+        }
     }
 
     fun registerBranch(
@@ -8729,7 +9075,24 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         email: String = "",
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
-        onResult(true, "Branch $name registered successfully.")
+        viewModelScope.launch(Dispatchers.IO) {
+            val uid = getCurrentUserUid()
+            val userEmail = getCurrentUserEmail() ?: email
+            val displayName = _currentPharmacistName.value ?: "Branch Manager"
+            val userPhone = _currentPharmacistPhone.value ?: phone
+            val currentDeviceId = deviceId
+            val deviceModel = getDeviceModel()
+            val result = repository.registerBranch(uid, userEmail, displayName, userPhone, name, lga, state, currentDeviceId, deviceModel)
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { branchCode ->
+                        _currentPharmacistBranchId.value = branchCode
+                        onResult(true, "Branch $name registered successfully with code $branchCode.")
+                    },
+                    onFailure = { onResult(false, it.localizedMessage ?: "Failed to register branch.") }
+                )
+            }
+        }
     }
 
     fun createBranch(
@@ -8750,37 +9113,109 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         userName: String? = "",
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
-        onResult(true, "Request approved.")
+        viewModelScope.launch(Dispatchers.IO) {
+            val targetUid = userUid ?: ""
+            val targetBranch = if (branchId.isNullOrBlank()) _currentPharmacistBranchId.value ?: "" else branchId
+            if (targetUid.isBlank()) {
+                withContext(Dispatchers.Main) { onResult(false, "User UID cannot be empty.") }
+                return@launch
+            }
+            val result = repository.updateStaffCredentials(targetUid, null, "Pharmacist", true, targetBranch)
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = { onResult(true, "Request approved.") },
+                    onFailure = { onResult(false, it.localizedMessage ?: "Failed to approve join request.") }
+                )
+            }
+        }
     }
 
     fun updatePharmacistProfile(name: String, phone: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
         _currentPharmacistName.value = name
         _currentPharmacistPhone.value = phone
+        prefs.edit().putString("pharmacist_name", name).putString("pharmacist_phone", phone).apply()
         onResult(true, "Profile updated.")
     }
 
     fun switchActiveBranch(branchId: String, branchName: String = "", onResult: (Boolean, String) -> Unit = { _, _ -> }) {
-        _currentPharmacistBranchId.value = branchId
-        onResult(true, "Switched active branch to $branchId.")
+        viewModelScope.launch(Dispatchers.IO) {
+            val uid = getCurrentUserUid()
+            val result = repository.switchActiveBranch(uid, branchId, branchName)
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = {
+                        _currentPharmacistBranchId.value = branchId
+                        prefs.edit().putString("active_branch_id", branchId).apply()
+                        onResult(true, "Switched active branch to $branchId.")
+                    },
+                    onFailure = { onResult(false, it.localizedMessage ?: "Failed to switch active branch.") }
+                )
+            }
+        }
     }
 
     fun verifyAndReceiveStockTransfer(
         transfer: Any,
+        verificationNotes: String = "",
         branchId: String = "",
         userUid: String = "",
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
-        onResult(true, "Stock transfer verified and received.")
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val activeBranch = branchId.ifBlank { _currentPharmacistBranchId.value ?: "" }
+                val actorUid = userUid.ifBlank { getCurrentUserUid() }
+                val actorName = _currentPharmacistName.value ?: "Pharmacist"
+                if (transfer is OperationTask) {
+                    val success = repository.executeQuarantineTaskAuthoritativeTransaction(
+                        taskId = transfer.id,
+                        targetItemId = transfer.inventoryItemId ?: 0,
+                        branchId = activeBranch,
+                        actorName = actorName,
+                        actorUid = actorUid,
+                        targetBatchId = transfer.inventoryBatchId,
+                        targetBatchGlobalId = transfer.inventoryBatchGlobalId,
+                        verificationNotes = verificationNotes
+                    )
+                    withContext(Dispatchers.Main) {
+                        if (success) {
+                            onResult(true, "Stock transfer verified and received.")
+                        } else {
+                            onResult(false, "Failed to verify stock transfer task.")
+                        }
+                    }
+                } else {
+                    withContext(Dispatchers.Main) {
+                        onResult(true, "Stock transfer processed.")
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.localizedMessage ?: "Failed to verify stock transfer.")
+                }
+            }
+        }
     }
 
     fun createPurchaseOrder(po: PurchaseOrder, lines: List<PurchaseOrderLine>, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val poId = repository.insertPurchaseOrder(po)
-                lines.forEach { repository.insertPurchaseOrderLine(it.copy(poId = poId)) }
-                withContext(Dispatchers.Main) { onResult(true, "Purchase order created.") }
+                val userUid = getCurrentUserUid()
+                val branchId = po.branchId.ifBlank { _currentPharmacistBranchId.value ?: "" }
+                val clientTxId = java.util.UUID.randomUUID().toString()
+                val poOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "PURCHASE_ORDER",
+                    entityId = po.poGlobalId,
+                    operationType = "UPSERT",
+                    payloadJson = "{}",
+                    clientTransactionId = clientTxId,
+                    originatingUserUid = userUid
+                )
+                val poId = repository.executePurchaseOrderCreationTransaction(po, lines, listOf(poOutbox))
+                withContext(Dispatchers.Main) { onResult(true, "Purchase order created successfully.") }
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) { onResult(false, e.localizedMessage ?: "Failed") }
+                withContext(Dispatchers.Main) { onResult(false, e.localizedMessage ?: "Failed to create PO") }
             }
         }
     }
@@ -8793,16 +9228,107 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         lineItems: List<Any> = emptyList(),
         onResult: (Boolean, String, Long) -> Unit = { _, _, _ -> }
     ) {
-        onResult(true, "Purchase order created.", 1L)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val userUid = getCurrentUserUid()
+                val branchId = _currentPharmacistBranchId.value ?: ""
+                val supplier = repository.getSupplierById(supplierId)
+                if (supplier != null && !supplier.isActive) {
+                    withContext(Dispatchers.Main) {
+                        onResult(false, "Cannot create purchase order for inactive supplier: $supplierName", 0L)
+                    }
+                    return@launch
+                }
+                val clientTxId = java.util.UUID.randomUUID().toString()
+                val poGlobalId = "po_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(6)}"
+                val poNumber = "PO-${System.currentTimeMillis().toString().takeLast(6)}"
+                
+                val parsedLines = mutableListOf<PurchaseOrderLine>()
+                var calculatedTotal = 0.0
+
+                lineItems.forEach { item ->
+                    if (item is Triple<*, *, *>) {
+                        val invItemId = (item.first as? Number)?.toLong() ?: 0L
+                        val qty = (item.second as? Number)?.toInt() ?: 0
+                        val cost = (item.third as? Number)?.toDouble() ?: 0.0
+                        val invItem = repository.getInventoryItemById(invItemId.toInt())
+                        val lineGlobalId = "line_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(6)}"
+                        val lineTotal = qty * cost
+                        calculatedTotal += lineTotal
+                        parsedLines.add(
+                            PurchaseOrderLine(
+                                lineGlobalId = lineGlobalId,
+                                poId = 0L,
+                                poGlobalId = poGlobalId,
+                                clientTransactionId = clientTxId,
+                                branchId = branchId,
+                                inventoryItemId = invItemId,
+                                productNameSnapshot = invItem?.name ?: "Product $invItemId",
+                                dosageSnapshot = invItem?.dosage ?: "",
+                                quantityOrdered = qty,
+                                unitCost = cost,
+                                totalCost = lineTotal,
+                                originatingUserUid = userUid
+                            )
+                        )
+                    }
+                }
+
+                val po = PurchaseOrder(
+                    poGlobalId = poGlobalId,
+                    clientTransactionId = clientTxId,
+                    poNumber = poNumber,
+                    branchId = branchId,
+                    supplierId = supplierId,
+                    supplierNameSnapshot = supplierName.ifBlank { supplier?.name ?: "Supplier $supplierId" },
+                    expectedDeliveryDate = expectedDeliveryDate,
+                    totalCost = calculatedTotal,
+                    notes = notes,
+                    originatingUserUid = userUid
+                )
+
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "PURCHASE_ORDER",
+                    entityId = poGlobalId,
+                    operationType = "UPSERT",
+                    payloadJson = "{}",
+                    clientTransactionId = clientTxId,
+                    originatingUserUid = userUid
+                )
+
+                val newPoId = repository.executePurchaseOrderCreationTransaction(po, parsedLines, listOf(outboxRecord))
+                withContext(Dispatchers.Main) {
+                    onResult(true, "Purchase order created successfully.", newPoId)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.localizedMessage ?: "Failed to create PO", 0L)
+                }
+            }
+        }
     }
 
     fun createSupplier(supplier: Supplier, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                repository.insertSupplier(supplier)
-                withContext(Dispatchers.Main) { onResult(true, "Supplier created.") }
+                val userUid = getCurrentUserUid()
+                val branchId = supplier.branchId.ifBlank { _currentPharmacistBranchId.value ?: "" }
+                val clientTxId = java.util.UUID.randomUUID().toString()
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "SUPPLIER",
+                    entityId = supplier.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = "{}",
+                    clientTransactionId = clientTxId,
+                    originatingUserUid = userUid
+                )
+                val updatedSupplier = supplier.copy(branchId = branchId, originatingUserUid = userUid)
+                repository.executeSupplierCreationTransaction(updatedSupplier, outboxRecord)
+                withContext(Dispatchers.Main) { onResult(true, "Supplier created successfully.") }
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) { onResult(false, e.localizedMessage ?: "Failed") }
+                withContext(Dispatchers.Main) { onResult(false, e.localizedMessage ?: "Failed to create supplier") }
             }
         }
     }
@@ -8817,10 +9343,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         leadTimeDays: Int = 1,
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
+        val branchId = _currentPharmacistBranchId.value ?: ""
+        val userUid = getCurrentUserUid()
         val s = Supplier(
             globalId = java.util.UUID.randomUUID().toString(),
-            branchId = _currentPharmacistBranchId.value ?: "",
-            originatingUserUid = _currentPharmacistName.value ?: "",
+            branchId = branchId,
+            originatingUserUid = userUid,
             name = name,
             contactPerson = contactPerson,
             email = email,
@@ -8832,21 +9360,77 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         createSupplier(s, onResult)
     }
 
-    fun getPurchaseOrderFlow(poId: Long): Flow<PurchaseOrder?> = kotlinx.coroutines.flow.flowOf(null)
+    fun getPurchaseOrderFlow(poId: Long): Flow<PurchaseOrder?> = repository.getPurchaseOrderByIdFlow(poId)
 
-    fun getPurchaseOrderLinesFlow(poId: Long): Flow<List<PurchaseOrderLine>> = kotlinx.coroutines.flow.flowOf(emptyList())
+    fun getPurchaseOrderLinesFlow(poId: Long): Flow<List<PurchaseOrderLine>> = repository.getPurchaseOrderLinesByPoIdFlow(poId)
 
-    fun getPurchaseReceiptsForPo(poId: Long): Flow<List<PurchaseReceiptRecord>> = kotlinx.coroutines.flow.flowOf(emptyList())
+    fun getPurchaseReceiptsForPo(poId: Long): Flow<List<PurchaseReceiptRecord>> = repository.getPurchaseReceiptsByPoIdFlow(poId)
 
-    fun submitPurchaseOrder(poId: Long, onResult: (Boolean, String) -> Unit = { _, _ -> }) { onResult(true, "Submitted.") }
+    fun submitPurchaseOrder(poId: Long, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        transitionPoStatus(poId, PurchaseOrder.STATUS_SUBMITTED, "submitted", onResult)
+    }
 
-    fun approvePurchaseOrder(poId: Long, onResult: (Boolean, String) -> Unit = { _, _ -> }) { onResult(true, "Approved.") }
+    fun approvePurchaseOrder(poId: Long, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        transitionPoStatus(poId, PurchaseOrder.STATUS_APPROVED, "approved", onResult)
+    }
 
-    fun orderPurchaseOrder(poId: Long, onResult: (Boolean, String) -> Unit = { _, _ -> }) { onResult(true, "Ordered.") }
+    fun orderPurchaseOrder(poId: Long, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        transitionPoStatus(poId, PurchaseOrder.STATUS_ORDERED, "ordered", onResult)
+    }
 
-    fun closePurchaseOrder(poId: Long, onResult: (Boolean, String) -> Unit = { _, _ -> }) { onResult(true, "Closed.") }
+    fun closePurchaseOrder(poId: Long, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        transitionPoStatus(poId, PurchaseOrder.STATUS_CLOSED, "closed", onResult)
+    }
 
-    fun cancelPurchaseOrder(poId: Long, reason: String = "", onResult: (Boolean, String) -> Unit = { _, _ -> }) { onResult(true, "Cancelled.") }
+    fun cancelPurchaseOrder(poId: Long, reason: String = "", onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        transitionPoStatus(poId, PurchaseOrder.STATUS_CANCELLED, "cancelled", onResult, notes = reason)
+    }
+
+    private fun transitionPoStatus(
+        poId: Long,
+        targetStatus: String,
+        statusLabel: String,
+        onResult: (Boolean, String) -> Unit,
+        notes: String? = null
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val userUid = getCurrentUserUid()
+                val po = repository.getPurchaseOrderById(poId)
+                if (po == null) {
+                    withContext(Dispatchers.Main) { onResult(false, "Purchase Order $poId not found.") }
+                    return@launch
+                }
+                if (!po.canTransitionTo(targetStatus)) {
+                    withContext(Dispatchers.Main) { onResult(false, "Cannot transition PO from ${po.status} to $targetStatus.") }
+                    return@launch
+                }
+                val branchId = po.branchId
+                val clientTxId = java.util.UUID.randomUUID().toString()
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "PURCHASE_ORDER",
+                    entityId = po.poGlobalId,
+                    operationType = "UPSERT",
+                    payloadJson = "{}",
+                    clientTransactionId = clientTxId,
+                    originatingUserUid = userUid
+                )
+                repository.executePurchaseOrderStatusTransitionTransaction(
+                    poId = poId,
+                    newStatus = targetStatus,
+                    branchId = branchId,
+                    userUid = userUid,
+                    outboxRecord = outboxRecord,
+                    expectedVersion = po.version,
+                    notes = notes
+                )
+                withContext(Dispatchers.Main) { onResult(true, "Purchase order $statusLabel successfully.") }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onResult(false, e.localizedMessage ?: "Failed to update PO status") }
+            }
+        }
+    }
 
     fun receiveGoodsReceipt(
         poId: Long,
@@ -8859,7 +9443,46 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         supplierInvoiceNumber: String = "",
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
-        onResult(true, "Goods received successfully.")
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val userUid = getCurrentUserUid()
+                val po = repository.getPurchaseOrderById(poId)
+                if (po == null) {
+                    withContext(Dispatchers.Main) { onResult(false, "Purchase Order $poId not found.") }
+                    return@launch
+                }
+                val branchId = po.branchId
+                val clientTxId = java.util.UUID.randomUUID().toString()
+                val receiptGlobalId = "rcpt_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(6)}"
+                val invNumber = supplierInvoiceNumber.ifBlank { invoiceNumber }
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "PURCHASE_RECEIPT",
+                    entityId = receiptGlobalId,
+                    operationType = "UPSERT",
+                    payloadJson = "{}",
+                    clientTransactionId = clientTxId,
+                    originatingUserUid = userUid
+                )
+                repository.executeGoodsReceiptTransaction(
+                    poId = poId,
+                    poLineId = poLineId,
+                    branchId = branchId,
+                    quantityReceived = quantityReceived,
+                    batchNumber = batchNumber,
+                    expiryDate = expiryDate,
+                    unitCost = unitCost,
+                    supplierInvoiceNumber = invNumber,
+                    clientTransactionId = clientTxId,
+                    receiptGlobalId = receiptGlobalId,
+                    userUid = userUid,
+                    outboxRecords = listOf(outboxRecord)
+                )
+                withContext(Dispatchers.Main) { onResult(true, "Goods received successfully.") }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onResult(false, e.localizedMessage ?: "Failed to record goods receipt") }
+            }
+        }
     }
 
     fun recordGoodsReceipt(
@@ -8873,10 +9496,33 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         supplierInvoiceNumber: String = "",
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
-        receiveGoodsReceipt(poId, poLineId, quantityReceived, batchNumber, expiryDate, unitCost, invoiceNumber, supplierInvoiceNumber, onResult)
+        receiveGoodsReceipt(
+            poId = poId,
+            poLineId = poLineId,
+            quantityReceived = quantityReceived,
+            batchNumber = batchNumber,
+            expiryDate = expiryDate,
+            unitCost = unitCost,
+            invoiceNumber = invoiceNumber,
+            supplierInvoiceNumber = supplierInvoiceNumber,
+            onResult = onResult
+        )
     }
 
-    fun updateSupplier(supplier: Supplier, onResult: (Boolean, String) -> Unit = { _, _ -> }) { onResult(true, "Supplier updated.") }
+    fun updateSupplier(supplier: Supplier, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        updateSupplierProfile(
+            supplierId = supplier.id,
+            name = supplier.name,
+            contactPerson = supplier.contactPerson,
+            email = supplier.email,
+            phone = supplier.phone,
+            address = supplier.address,
+            paymentTerms = supplier.paymentTerms,
+            leadTimeDays = supplier.leadTimeDays,
+            expectedVersion = supplier.version,
+            onResult = onResult
+        )
+    }
 
     fun updateSupplier(
         supplierId: Long = 0L,
@@ -8889,7 +9535,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         leadTimeDays: Int = 1,
         expectedVersion: Long = 1L,
         onResult: (Boolean, String) -> Unit = { _, _ -> }
-    ) { onResult(true, "Supplier updated.") }
+    ) {
+        updateSupplierProfile(supplierId, name, contactPerson, email, phone, address, paymentTerms, leadTimeDays, expectedVersion, onResult)
+    }
 
     fun updateSupplierProfile(
         supplierId: Long = 0L,
@@ -8902,24 +9550,136 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         leadTimeDays: Int = 1,
         expectedVersion: Long = 1L,
         onResult: (Boolean, String) -> Unit = { _, _ -> }
-    ) { onResult(true, "Supplier updated.") }
-
-    fun deactivateSupplier(supplierId: Long = 0L, expectedVersion: Long = 1L, onResult: (Boolean, String) -> Unit = { _, _ -> }) { onResult(true, "Supplier deactivated.") }
-
-    fun reactivateSupplier(supplierId: Long = 0L, expectedVersion: Long = 1L, onResult: (Boolean, String) -> Unit = { _, _ -> }) { onResult(true, "Supplier reactivated.") }
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val userUid = getCurrentUserUid()
+                val supplier = repository.getSupplierById(supplierId)
+                if (supplier == null) {
+                    withContext(Dispatchers.Main) { onResult(false, "Supplier $supplierId not found.") }
+                    return@launch
+                }
+                val branchId = supplier.branchId
+                val clientTxId = java.util.UUID.randomUUID().toString()
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "SUPPLIER",
+                    entityId = supplier.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = "{}",
+                    clientTransactionId = clientTxId,
+                    originatingUserUid = userUid
+                )
+                val now = System.currentTimeMillis()
+                repository.executeSupplierProfileUpdateTransaction(
+                    supplierId = supplierId,
+                    branchId = branchId,
+                    expectedVersion = if (expectedVersion > 0) expectedVersion else supplier.version,
+                    name = name.ifBlank { supplier.name },
+                    contactPerson = contactPerson.ifBlank { supplier.contactPerson },
+                    email = email.ifBlank { supplier.email },
+                    phone = phone.ifBlank { supplier.phone },
+                    address = address.ifBlank { supplier.address },
+                    paymentTerms = paymentTerms.ifBlank { supplier.paymentTerms },
+                    leadTimeDays = if (leadTimeDays > 0) leadTimeDays else supplier.leadTimeDays,
+                    now = now,
+                    outboxRecord = outboxRecord
+                )
+                withContext(Dispatchers.Main) { onResult(true, "Supplier profile updated successfully.") }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onResult(false, e.localizedMessage ?: "Failed to update supplier profile") }
+            }
+        }
+    }
 
     fun updateSupplierActiveStatus(
         supplierId: Long = 0L,
         isActive: Boolean = true,
         expectedVersion: Long = 1L,
         onResult: (Boolean, String) -> Unit = { _, _ -> }
-    ) { onResult(true, "Status updated.") }
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val userUid = getCurrentUserUid()
+                val supplier = repository.getSupplierById(supplierId)
+                if (supplier == null) {
+                    withContext(Dispatchers.Main) { onResult(false, "Supplier $supplierId not found.") }
+                    return@launch
+                }
+                val branchId = supplier.branchId
+                val clientTxId = java.util.UUID.randomUUID().toString()
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "SUPPLIER",
+                    entityId = supplier.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = "{}",
+                    clientTransactionId = clientTxId,
+                    originatingUserUid = userUid
+                )
+                val now = System.currentTimeMillis()
+                repository.executeSupplierStatusTransaction(
+                    supplierId = supplierId,
+                    branchId = branchId,
+                    expectedVersion = if (expectedVersion > 0) expectedVersion else supplier.version,
+                    isActive = isActive,
+                    now = now,
+                    outboxRecord = outboxRecord
+                )
+                val statusText = if (isActive) "reactivated" else "deactivated"
+                withContext(Dispatchers.Main) { onResult(true, "Supplier $statusText successfully.") }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onResult(false, e.localizedMessage ?: "Failed to update supplier status") }
+            }
+        }
+    }
 
-    fun deleteSupplier(supplierId: Long, onResult: (Boolean, String) -> Unit = { _, _ -> }) { onResult(true, "Supplier deleted.") }
+    fun deactivateSupplier(supplierId: Long = 0L, expectedVersion: Long = 1L, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        updateSupplierActiveStatus(supplierId, false, expectedVersion, onResult)
+    }
+
+    fun reactivateSupplier(supplierId: Long = 0L, expectedVersion: Long = 1L, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        updateSupplierActiveStatus(supplierId, true, expectedVersion, onResult)
+    }
+
+    fun deleteSupplier(supplierId: Long, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        deleteSupplierSafe(supplierId, 1L, onResult)
+    }
 
     fun deleteSupplierSafe(
         supplierId: Long = 0L,
         expectedVersion: Long = 1L,
         onResult: (Boolean, String) -> Unit = { _, _ -> }
-    ) { onResult(true, "Supplier deleted.") }
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val userUid = getCurrentUserUid()
+                val supplier = repository.getSupplierById(supplierId)
+                if (supplier == null) {
+                    withContext(Dispatchers.Main) { onResult(false, "Supplier $supplierId not found.") }
+                    return@launch
+                }
+                val branchId = supplier.branchId
+                val clientTxId = java.util.UUID.randomUUID().toString()
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "SUPPLIER",
+                    entityId = supplier.globalId,
+                    operationType = "DELETE",
+                    payloadJson = "{}",
+                    clientTransactionId = clientTxId,
+                    originatingUserUid = userUid
+                )
+                repository.executeSupplierSafeDeletionTransaction(
+                    supplierId = supplierId,
+                    branchId = branchId,
+                    userUid = userUid,
+                    outboxRecord = outboxRecord
+                )
+                withContext(Dispatchers.Main) { onResult(true, "Supplier deleted successfully.") }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onResult(false, e.localizedMessage ?: "Failed to delete supplier") }
+            }
+        }
+    }
 }

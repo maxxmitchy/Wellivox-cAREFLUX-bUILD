@@ -3712,8 +3712,104 @@ interface PharmacyDao {
         expectedPoVersion: Long? = null,
         expectedLineVersion: Long? = null
     ): Long {
+        val po = getPurchaseOrderById(poId) ?: throw IllegalArgumentException("PurchaseOrder $poId not found")
+        if (expectedPoVersion != null && po.version != expectedPoVersion) {
+            throw IllegalStateException("Stale PO state: expected $expectedPoVersion but found ${po.version}")
+        }
+        val poLine = getPurchaseOrderLineById(poLineId) ?: throw IllegalArgumentException("PurchaseOrderLine $poLineId not found")
+        if (expectedLineVersion != null && poLine.version != expectedLineVersion) {
+            throw IllegalStateException("Stale PO line state: expected $expectedLineVersion but found ${poLine.version}")
+        }
+        val item = getInventoryItemById(poLine.inventoryItemId.toInt()) ?: throw IllegalArgumentException("InventoryItem ${poLine.inventoryItemId} not found")
+
+        val existingBatch = getBatchByBranchItemAndBatchNumber(branchId, item.id, batchNumber)
+        val (batchId, batchGlobalId) = if (existingBatch != null) {
+            val updatedBatch = existingBatch.copy(
+                stockQuantity = existingBatch.stockQuantity + quantityReceived,
+                updatedAt = System.currentTimeMillis(),
+                version = existingBatch.version + 1
+            )
+            updateInventoryBatch(updatedBatch)
+            Pair(updatedBatch.id.toLong(), updatedBatch.globalId)
+        } else {
+            val newGlobalId = "batch_recv_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(6)}"
+            val newBatch = InventoryBatch(
+                inventoryItemId = item.id,
+                branchId = branchId,
+                batchNumber = batchNumber,
+                expiryDate = expiryDate,
+                stockQuantity = quantityReceived,
+                costPrice = unitCost,
+                globalId = newGlobalId,
+                originatingUserUid = userUid
+            )
+            val newId = insertInventoryBatch(newBatch)
+            Pair(newId, newGlobalId)
+        }
+
+        val updatedItem = item.copy(
+            stockQuantity = item.stockQuantity + quantityReceived,
+            lastUpdated = System.currentTimeMillis()
+        )
+        updateInventoryItem(updatedItem)
+
+        val ledgerEntry = InventoryLedgerEntry(
+            inventoryItemId = item.id,
+            itemName = item.name,
+            batchNumber = batchNumber,
+            transactionType = "GOODS_RECEIPT",
+            debitAccount = "STORE_INVENTORY",
+            creditAccount = "ACCOUNTS_PAYABLE",
+            quantity = quantityReceived,
+            unitPrice = unitCost,
+            totalValue = quantityReceived * unitCost,
+            referenceId = clientTransactionId,
+            actorName = userUid,
+            timestamp = System.currentTimeMillis()
+        )
+        insertInventoryLedgerEntry(ledgerEntry)
+
+        val newQtyReceived = poLine.quantityReceived + quantityReceived
+        val lineStatus = if (newQtyReceived >= poLine.quantityOrdered) PurchaseOrderLine.STATUS_RECEIVED else PurchaseOrderLine.STATUS_PARTIALLY_RECEIVED
+        val updatedLine = poLine.copy(
+            quantityReceived = newQtyReceived,
+            status = lineStatus,
+            updatedAt = System.currentTimeMillis(),
+            version = poLine.version + 1
+        )
+        updatePurchaseOrderLine(updatedLine)
+
+        val allLines = getPurchaseOrderLinesByPoId(poId)
+        val updatedAllLines = allLines.map { if (it.id == poLineId) updatedLine else it }
+        val poStatus = if (updatedAllLines.all { it.quantityReceived >= it.quantityOrdered }) PurchaseOrder.STATUS_RECEIVED else PurchaseOrder.STATUS_PARTIALLY_RECEIVED
+        val updatedPo = po.copy(
+            status = poStatus,
+            updatedAt = System.currentTimeMillis(),
+            version = po.version + 1
+        )
+        updatePurchaseOrder(updatedPo)
+
+        val receipt = PurchaseReceiptRecord(
+            receiptGlobalId = receiptGlobalId,
+            clientTransactionId = clientTransactionId,
+            poId = poId,
+            poLineId = poLineId,
+            branchId = branchId,
+            inventoryItemId = item.id.toLong(),
+            inventoryBatchId = batchId,
+            inventoryBatchGlobalId = batchGlobalId,
+            batchNumber = batchNumber,
+            expiryDate = expiryDate,
+            quantityReceived = quantityReceived,
+            unitCost = unitCost,
+            totalCost = quantityReceived * unitCost,
+            supplierInvoiceNumber = supplierInvoiceNumber,
+            receivedAt = System.currentTimeMillis(),
+            originatingUserUid = userUid
+        )
+        val receiptId = insertPurchaseReceiptRecord(receipt)
         outboxRecords.forEach { insertOutboxRecord(it) }
-        return System.currentTimeMillis()
+        return receiptId
     }
 
     @Transaction
@@ -3727,6 +3823,40 @@ interface PharmacyDao {
         userUid: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ) {
+        val batch = getBatchById(batchId.toInt()) ?: throw IllegalArgumentException("Batch $batchId not found")
+        if (batch.stockQuantity < returnQuantity) {
+            throw IllegalStateException("Insufficient batch stock for supplier return")
+        }
+        val updatedBatch = batch.copy(
+            stockQuantity = batch.stockQuantity - returnQuantity,
+            updatedAt = System.currentTimeMillis(),
+            version = batch.version + 1
+        )
+        updateInventoryBatch(updatedBatch)
+
+        val item = getInventoryItemById(batch.inventoryItemId) ?: throw IllegalArgumentException("Item ${batch.inventoryItemId} not found")
+        val updatedItem = item.copy(
+            stockQuantity = (item.stockQuantity - returnQuantity).coerceAtLeast(0),
+            lastUpdated = System.currentTimeMillis()
+        )
+        updateInventoryItem(updatedItem)
+
+        val ledgerEntry = InventoryLedgerEntry(
+            inventoryItemId = item.id,
+            itemName = item.name,
+            batchNumber = batch.batchNumber,
+            transactionType = "SUPPLIER_RETURN",
+            debitAccount = "ACCOUNTS_PAYABLE",
+            creditAccount = "STORE_INVENTORY",
+            quantity = returnQuantity,
+            unitPrice = batch.costPrice,
+            totalValue = returnQuantity * batch.costPrice,
+            referenceId = clientTransactionId,
+            actorName = userUid,
+            notes = "$supplierName - $reason",
+            timestamp = System.currentTimeMillis()
+        )
+        insertInventoryLedgerEntry(ledgerEntry)
         insertOutboxRecord(outboxRecord)
     }
 
