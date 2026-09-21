@@ -8027,16 +8027,78 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                     // Start observing authorized branches for user
                                     startObservingAuthorizedBranches()
 
-                                    // Determine active branch: preserve current if authorized; otherwise activeBId or bId
+                                    // Repair legacy/desynchronised root profiles from the approved branch_access
+                                    // membership before resolving the active branch. Firestore security rules use
+                                    // the root activeBranchId as the effective tenant context, so merely having an
+                                    // approved branch_access document is not enough for branch-scoped reads/writes.
+                                    var resolvedRemoteActiveId = activeBId
+                                    var resolvedRemoteActiveName = activeBName
+
+                                    if (resolvedRemoteActiveId.isBlank()) {
+                                        try {
+                                            val approvedAccess = repository.getUserBranchAccessRemote(user.uid)
+                                                .getOrNull()
+                                                ?.filter { it["isApproved"] as? Boolean ?: false }
+                                                .orEmpty()
+
+                                            val primaryAccess = approvedAccess.firstOrNull {
+                                                it["isPrimary"] as? Boolean ?: false
+                                            } ?: approvedAccess.firstOrNull()
+
+                                            val accessBranchId = (primaryAccess?.get("branchId") as? String)
+                                                ?.trim()
+                                                ?.takeIf { it.isNotBlank() }
+
+                                            if (accessBranchId != null) {
+                                                val accessBranchName = (primaryAccess?.get("branchName") as? String)
+                                                    ?.trim()
+                                                    ?.takeIf { it.isNotBlank() }
+                                                    ?: (repository.getRemoteDocument("branches", accessBranchId)
+                                                        .getOrNull()
+                                                        ?.get("name") as? String)
+                                                    ?: "Branch " + accessBranchId
+
+                                                val repairResult = repository.switchActiveBranch(
+                                                    user.uid,
+                                                    accessBranchId,
+                                                    accessBranchName
+                                                )
+
+                                                if (repairResult.isSuccess) {
+                                                    resolvedRemoteActiveId = accessBranchId
+                                                    resolvedRemoteActiveName = accessBranchName
+                                                    android.util.Log.i(
+                                                        "PharmacyViewModel",
+                                                        "Repaired missing root active branch for " + user.uid +
+                                                            " to " + accessBranchId + " from approved branch_access"
+                                                    )
+                                                } else {
+                                                    android.util.Log.w(
+                                                        "PharmacyViewModel",
+                                                        "Unable to persist repaired active branch for " + user.uid +
+                                                            ": " + repairResult.exceptionOrNull()?.localizedMessage
+                                                    )
+                                                }
+                                            }
+                                        } catch (e: Exception) {
+                                            android.util.Log.w(
+                                                "PharmacyViewModel",
+                                                "Root active-branch repair failed: " + e.localizedMessage
+                                            )
+                                        }
+                                    }
+
+                                    // Determine active branch: preserve current if authorized; otherwise the
+                                    // repaired active branch, legacy root branch, or local approved membership.
                                     val currentActive = _currentPharmacistBranchId.value
                                     val resolvedBranchId: String
                                     val resolvedBranchName: String
                                     if (!currentActive.isNullOrBlank() && repository.isUserAuthorizedForBranch(user.uid, currentActive)) {
                                         resolvedBranchId = currentActive
                                         resolvedBranchName = _currentPharmacistBranchName.value ?: bName
-                                    } else if (activeBId.isNotBlank() && repository.isUserAuthorizedForBranch(user.uid, activeBId)) {
-                                        resolvedBranchId = activeBId
-                                        resolvedBranchName = activeBName
+                                    } else if (resolvedRemoteActiveId.isNotBlank() && repository.isUserAuthorizedForBranch(user.uid, resolvedRemoteActiveId)) {
+                                        resolvedBranchId = resolvedRemoteActiveId
+                                        resolvedBranchName = resolvedRemoteActiveName
                                     } else if (bId.isNotBlank() && repository.isUserAuthorizedForBranch(user.uid, bId)) {
                                         resolvedBranchId = bId
                                         resolvedBranchName = bName
