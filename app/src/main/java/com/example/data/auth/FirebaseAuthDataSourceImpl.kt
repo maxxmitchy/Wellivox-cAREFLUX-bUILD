@@ -125,10 +125,19 @@ class FirebaseAuthDataSourceImpl(
     override suspend fun reloadUser(): Result<AuthUser> {
         val firebaseAuth = auth ?: return Result.failure(IllegalStateException("Firebase Auth is not available"))
         return try {
-            firebaseAuth.currentUser?.reload()?.await()
-            val user = firebaseAuth.currentUser?.toAuthUser()
-            if (user != null) {
-                Result.success(user)
+            val firebaseUser = firebaseAuth.currentUser
+                ?: return Result.failure(IllegalStateException("No authenticated Firebase user"))
+
+            // Firebase can retain a stale ID-token/user cache after the verification
+            // link is completed outside the app. Reload the profile first, then force
+            // an ID-token refresh before reading isEmailVerified so the confirmation
+            // button does not require a full sign-out/sign-in cycle.
+            firebaseUser.reload().await()
+            firebaseUser.getIdToken(true).await()
+
+            val refreshedUser = firebaseAuth.currentUser?.toAuthUser()
+            if (refreshedUser != null) {
+                Result.success(refreshedUser)
             } else {
                 Result.failure(Exception("User is null after reload"))
             }
