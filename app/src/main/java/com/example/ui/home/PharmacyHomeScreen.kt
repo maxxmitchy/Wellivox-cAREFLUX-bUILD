@@ -112,6 +112,7 @@ fun PharmacyHomeScreen(
     modifier: Modifier = Modifier
 ) {
     val branchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
+    val branchLocation by viewModel.currentPharmacistBranchLocation.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val lastSyncedTime by viewModel.lastSyncedTime.collectAsStateWithLifecycle()
@@ -156,7 +157,7 @@ fun PharmacyHomeScreen(
             topBar = {
                 CarefluxTopBar(
                     pharmacyName = branchName ?: "Careflux Pharmacy",
-                    branchLocation = viewModel.getPharmacyLga().ifBlank { "Location unavailable" },
+                    branchLocation = branchLocation.ifBlank { "Location unavailable" },
                     connectivityState = connectivityState,
                     cartItemCount = cartItems.sumOf { it.quantity },
                     isDarkTheme = isDarkTheme,
