@@ -75,6 +75,23 @@ class CloudSyncWorker(
 
             reconcileRescueProjections(dao, repository, currentUserUid, branchId)
 
+            // Records blocked by an earlier session/branch mismatch must not become
+            // permanent dead letters. Requeue only the narrowly-defined recoverable
+            // cases after the current authenticated branch has been established.
+            if (!branchId.isNullOrBlank()) {
+                val recoverableBlocked = dao.getRecoverableBlockedOutboxRecords(branchId)
+                for (record in recoverableBlocked) {
+                    dao.updateOutboxRecord(
+                        record.copy(
+                            status = "PENDING",
+                            lastAttemptAt = null,
+                            errorMessage = null,
+                            processingToken = null
+                        )
+                    )
+                }
+            }
+
             drainDurableOutbox(
                 dao = dao,
                 repository = repository,
@@ -86,6 +103,13 @@ class CloudSyncWorker(
                 isPinned = isPinned,
                 pinnedBranch = pinnedBranch
             )
+
+            // A worker run is only successful when the durable queue has drained.
+            val remainingDurableOutbox = dao.getPendingOutboxRecords(System.currentTimeMillis() - (5 * 60 * 1000L))
+            val hasRetryableOutbox = remainingDurableOutbox.any {
+                it.status == "PENDING" || it.status == "FAILED" ||
+                    (it.status == "IN_PROGRESS" && it.lastAttemptAt < System.currentTimeMillis() - (5 * 60 * 1000L))
+            }
 
             val isUserAuthorized = if (currentUserUid.isNullOrBlank() || branchId.isNullOrBlank()) {
                 false
@@ -108,7 +132,15 @@ class CloudSyncWorker(
                 syncBranchProcurement(dao, repository, branchId, syncTime)
             }
 
-            Result.success()
+            if (hasRetryableOutbox) {
+                android.util.Log.w(
+                    "CloudSyncWorker",
+                    "Sync run completed with durable outbox records still pending/failed; requesting WorkManager retry."
+                )
+                Result.retry()
+            } else {
+                Result.success()
+            }
         } catch (e: Throwable) {
             android.util.Log.e("CloudSyncWorker", "Error in CloudSyncWorker: ${e.message}", e)
             Result.retry()
