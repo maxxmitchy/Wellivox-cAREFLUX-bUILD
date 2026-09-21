@@ -506,6 +506,14 @@ fun PharmacySetupWizard(
                                                 errorMessage = "Please enter your pharmacy name."
                                                 return@CarefluxButton
                                             }
+                                            if (lgaInput.isBlank()) {
+                                                errorMessage = "Please enter the pharmacy city / LGA."
+                                                return@CarefluxButton
+                                            }
+                                            if (stateInput.isBlank()) {
+                                                errorMessage = "Please enter the pharmacy state."
+                                                return@CarefluxButton
+                                            }
                                             isLoading = true
                                             errorMessage = null
 
