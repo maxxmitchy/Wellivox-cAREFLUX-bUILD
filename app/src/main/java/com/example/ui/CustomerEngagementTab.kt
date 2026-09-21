@@ -405,7 +405,7 @@ fun CustomerEngagementTab(
         if (activeSubTab == 0) {
             // Category Filter Chips and Search
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
