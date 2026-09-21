@@ -116,6 +116,34 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     // Remove any legacy personal Gemini credential previously stored on this device.
     init {
         prefs.edit().remove("custom_api_key").apply()
+        ensurePeriodicCloudSync()
+    }
+
+    /**
+     * Keep the durable outbox draining even when the user does not manually
+     * trigger a sync. WorkManager enforces the platform minimum interval and
+     * network constraint; the unique name prevents duplicate periodic workers.
+     */
+    private fun ensurePeriodicCloudSync() {
+        try {
+            val constraints = androidx.work.Constraints.Builder()
+                .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                .build()
+            val request = androidx.work.PeriodicWorkRequestBuilder<com.example.work.CloudSyncWorker>(
+                15,
+                java.util.concurrent.TimeUnit.MINUTES
+            )
+                .setConstraints(constraints)
+                .build()
+            androidx.work.WorkManager.getInstance(getApplication<Application>())
+                .enqueueUniquePeriodicWork(
+                    "cloud_sync_periodic",
+                    androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                    request
+                )
+        } catch (_: Exception) {
+            android.util.Log.w("PharmacyViewModel", "Unable to schedule periodic cloud sync")
+        }
     }
 
     private var isFirstTaskSyncDone = false
