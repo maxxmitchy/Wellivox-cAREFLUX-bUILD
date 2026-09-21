@@ -296,7 +296,6 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
             val baseSuspended = matchingConfig?.get("isSuspended") as? Boolean ?: (pharmacist["isSuspended"] as? Boolean ?: false)
             nodeMap["isSuspended"] = localIsSuspendedOverrides[resolvedNodeId] ?: baseSuspended
             
-            nodeMap["aiContentEnabled"] = matchingConfig?.get("aiContentEnabled") as? Boolean ?: (pharmacist["aiContentEnabled"] as? Boolean ?: true)
             
             val baseCarefluxAi = matchingConfig?.get("carefluxAiEnabled") as? Boolean ?: (pharmacist["carefluxAiEnabled"] as? Boolean ?: true)
             nodeMap["carefluxAiEnabled"] = localCarefluxAiOverrides[resolvedNodeId] ?: baseCarefluxAi
@@ -333,7 +332,6 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                 val baseSuspended = config["isSuspended"] as? Boolean ?: false
                 nodeMap["isSuspended"] = localIsSuspendedOverrides[resolvedNodeId] ?: baseSuspended
                 
-                nodeMap["aiContentEnabled"] = config["aiContentEnabled"] as? Boolean ?: true
                 
                 val baseCarefluxAi = config["carefluxAiEnabled"] as? Boolean ?: true
                 nodeMap["carefluxAiEnabled"] = localCarefluxAiOverrides[resolvedNodeId] ?: baseCarefluxAi
@@ -1229,7 +1227,6 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             val nodeId = node["id"] as? String ?: ""
                             val modelName = node["deviceModel"] as? String ?: "Generic Node"
                             val lastActiveTime = node["lastActive"] as? Long ?: 0L
-                            val aiEnabled = node["aiContentEnabled"] as? Boolean ?: true
                             val carefluxAi = node["carefluxAiEnabled"] as? Boolean ?: true
                             // Redesigned Node Card: 12-Year Designer Signature Left Border Strip
                             Card(
@@ -2268,11 +2265,9 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         ?: (selectedBranchForFeatures!!["branchId"] as? String) ?: ""
                     val bName = selectedBranchForFeatures!!["name"] as? String ?: "this branch"
                     
-                    var fAiContent by remember(selectedBranchForFeatures) { mutableStateOf(selectedBranchForFeatures!!["aiContentEnabled"] as? Boolean ?: true) }
                     var fCarefluxAi by remember(selectedBranchForFeatures) { mutableStateOf(selectedBranchForFeatures!!["carefluxAiEnabled"] as? Boolean ?: true) }
                     var fClinical by remember(selectedBranchForFeatures) { mutableStateOf(selectedBranchForFeatures!!["clinicalEnabled"] as? Boolean ?: true) }
                     var fMessaging by remember(selectedBranchForFeatures) { mutableStateOf(selectedBranchForFeatures!!["messagingEnabled"] as? Boolean ?: true) }
-                    var fTriage by remember(selectedBranchForFeatures) { mutableStateOf(selectedBranchForFeatures!!["triageEnabled"] as? Boolean ?: true) }
                     var fMarketplace by remember(selectedBranchForFeatures) { mutableStateOf(selectedBranchForFeatures!!["marketplaceEnabled"] as? Boolean ?: true) }
                     var fProcurement by remember(selectedBranchForFeatures) { mutableStateOf(selectedBranchForFeatures!!["procurementEnabled"] as? Boolean ?: true) }
                     
@@ -2374,11 +2369,9 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 onClick = {
                                     isSaving = true
                                     val features = mapOf(
-                                        "aiContentEnabled" to fAiContent,
                                         "carefluxAiEnabled" to fCarefluxAi,
                                         "clinicalEnabled" to fClinical,
                                         "messagingEnabled" to fMessaging,
-                                        "triageEnabled" to fTriage,
                                         "marketplaceEnabled" to fMarketplace,
                                         "procurementEnabled" to fProcurement
                                     )
