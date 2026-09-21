@@ -369,8 +369,18 @@ fun BranchTeamTab(
                                         Toast.makeText(context, "Please enter a valid branch/store name.", Toast.LENGTH_SHORT).show()
                                         return@Button
                                     }
+                                    if (storeLga.trim().isBlank()) {
+                                        Toast.makeText(context, "Please enter the pharmacy city / LGA.", Toast.LENGTH_SHORT).show()
+                                        return@Button
+                                    }
+                                    if (storeState.trim().isBlank()) {
+                                        Toast.makeText(context, "Please enter the pharmacy state.", Toast.LENGTH_SHORT).show()
+                                        return@Button
+                                    }
                                     isRegistering = true
-                                    viewModel.registerBranch(storeName, storeLga, storeState) { success, msg ->
+                                    // registerBranch expects (name, state, lga); the old call
+                                    // reversed these two fields and persisted location incorrectly.
+                                    viewModel.registerBranch(storeName, storeState, storeLga) { success, msg ->
                                         isRegistering = false
                                         Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                     }
