@@ -106,7 +106,9 @@ fun PharmacySetupWizard(
 
     // Register Branch State
     var branchNameInput by remember { mutableStateOf("") }
-    var lgaInput by remember { mutableStateOf("Ikeja") }
+    // Do not pre-populate a location with a real LGA. A false default can become
+    // persisted branch metadata and later appear as the branch's actual location.
+    var lgaInput by remember { mutableStateOf("") }
     var stateInput by remember { mutableStateOf("Lagos") }
 
     // Completed info for confirmation screen
@@ -427,9 +429,9 @@ fun PharmacySetupWizard(
                                             value = lgaInput,
                                             onValueChange = { lgaInput = it },
                                             label = { Text("LGA") },
-                                            placeholder = { Text("Ikeja") },
+                                            placeholder = { Text("e.g., Lekki") },
                                             leadingIcon = {
-                                                Icon(Icons.Default.LocationOn, contentDescription = "LGA", tint = CarefluxTheme.colors.onSurfaceVariant)
+                                                Icon(Icons.Default.LocationOn, contentDescription = "City / LGA", tint = CarefluxTheme.colors.onSurfaceVariant)
                                             },
                                             singleLine = true,
                                             shape = CarefluxTheme.shapes.sm,
@@ -507,7 +509,7 @@ fun PharmacySetupWizard(
                                             isLoading = true
                                             errorMessage = null
 
-                                            viewModel.registerBranch(cleanName, lgaInput, stateInput) { success, msg ->
+                                            viewModel.registerBranch(cleanName, stateInput, lgaInput) { success, msg ->
                                                 isLoading = false
                                                 if (success) {
                                                     val generatedCode = viewModel.getActiveBranchId()
