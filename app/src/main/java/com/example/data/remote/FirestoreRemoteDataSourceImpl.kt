@@ -2034,6 +2034,7 @@ class FirestoreRemoteDataSourceImpl(
                 }
                 transaction.update(branchRef, mapOf(
                     "name" to newName.trim(),
+                    "city" to newLga.trim(),
                     "lga" to newLga.trim(),
                     "state" to newState.trim(),
                     "updatedAt" to System.currentTimeMillis()
