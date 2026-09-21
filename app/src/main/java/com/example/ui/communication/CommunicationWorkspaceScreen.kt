@@ -122,7 +122,7 @@ fun CommunicationWorkspaceScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(CarefluxTheme.colors.surface)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -167,7 +167,7 @@ fun CommunicationWorkspaceScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 2.dp)
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
                             text = "ENGAGEMENT CONTEXT",
                             style = CarefluxTheme.typography.taskStatus,
@@ -210,7 +210,7 @@ fun CommunicationWorkspaceScreen(
                     selected = activeTabMode == 0,
                     onClick = { activeTabMode = 0 },
                     text = { Text("Clinical Workflow") },
-                    icon = { Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    icon = { Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     modifier = Modifier.testTag("tab_workflow_engine")
                 )
                 Tab(
@@ -231,14 +231,14 @@ fun CommunicationWorkspaceScreen(
                             }
                         }
                     },
-                    icon = { Icon(Icons.Default.RuleFolder, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    icon = { Icon(Icons.Default.RuleFolder, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     modifier = Modifier.testTag("tab_approvals_queue")
                 )
                 Tab(
                     selected = activeTabMode == 2,
                     onClick = { activeTabMode = 2 },
                     text = { Text("Audit Trail") },
-                    icon = { Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    icon = { Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     modifier = Modifier.testTag("tab_audit_trail")
                 )
             }
@@ -358,7 +358,7 @@ fun SteppedWorkflowView(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -703,7 +703,7 @@ fun IdentifyRecipientView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 items(filteredCustomers, key = { it.id }) { customer ->
                     val customerAlert = alerts.firstOrNull { it.customerName.equals(customer.name, ignoreCase = true) || it.phoneNumber == customer.phoneNumber }
@@ -731,7 +731,7 @@ fun PatientIdentifyCard(
             .fillMaxWidth()
             .testTag("patient_card_" + customer.id)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -868,7 +868,7 @@ fun ReviewClinicalContextView(
         CarefluxCard(
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column(modifier = Modifier.padding(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -911,7 +911,7 @@ fun ReviewClinicalContextView(
                 color = if (isQuietHours) CarefluxTheme.colors.secondaryContainer else CarefluxTheme.colors.primaryContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.padding(10.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -985,8 +985,8 @@ fun ReviewClinicalContextView(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 240.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .heightIn(max = 200.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 items(customerMeds) { med ->
                     Surface(
@@ -1320,7 +1320,7 @@ fun ApproveMessageView(
         CarefluxCard(
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column(modifier = Modifier.padding(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1368,7 +1368,7 @@ fun ApproveMessageView(
         CarefluxCard(
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column(modifier = Modifier.padding(10.dp)) {
                 Text(
                     text = "Pharmacist Clinical Sign-Off",
                     style = CarefluxTheme.typography.sectionTitle,
@@ -1567,7 +1567,7 @@ fun SendDispatchView(
         CarefluxCard(
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column(modifier = Modifier.padding(10.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1605,7 +1605,7 @@ fun SendDispatchView(
         CarefluxCard(
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column(modifier = Modifier.padding(10.dp)) {
                 Text(
                     text = "DISPATCH MANIFEST",
                     style = CarefluxTheme.typography.metadata,
@@ -1932,7 +1932,7 @@ fun ApprovalAndQueueHubView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 items(filteredDrafts, key = { it.id }) { draft ->
                     QueueItemCard(
@@ -1961,7 +1961,7 @@ fun QueueItemCard(
             .fillMaxWidth()
             .testTag("queue_card_${draft.id}")
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2112,7 +2112,7 @@ fun CommunicationAuditTrailView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 items(filteredLogs, key = { it.id }) { log ->
                     AuditLogItemCard(
@@ -2145,7 +2145,7 @@ fun AuditLogItemCard(
             .fillMaxWidth()
             .testTag("audit_item_${log.id}")
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2277,7 +2277,7 @@ fun AuditDetailDialog(
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(text = "Global Message ID: ${log.globalId}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                 Text(text = "Client Transaction ID: ${log.clientTransactionId}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
@@ -2334,7 +2334,7 @@ fun DraftDetailDialog(
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(text = "Draft ID: ${draft.id}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                 Text(text = "Client Tx ID: ${draft.clientTransactionId}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
