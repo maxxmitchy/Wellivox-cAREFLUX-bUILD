@@ -482,14 +482,9 @@ fun PharmacyRootScreen(
     val deliveryFeeString by viewModel.deliveryFeeString.collectAsStateWithLifecycle()
     val operationTasks by viewModel.operationTasks.collectAsStateWithLifecycle()
     val receipts by viewModel.receipts.collectAsStateWithLifecycle()
-    val triageConditions by viewModel.triageConditions.collectAsStateWithLifecycle()
-    val carousels by viewModel.repository.allAICarousels.collectAsStateWithLifecycle(initialValue = emptyList())
-
-    val isAiContentEnabled by viewModel.isAiContentEnabled.collectAsStateWithLifecycle()
     val isCarefluxAiEnabled by viewModel.isCarefluxAiEnabled.collectAsStateWithLifecycle()
     val isClinicalEnabled by viewModel.isClinicalEnabled.collectAsStateWithLifecycle()
     val isMessagingEnabled by viewModel.isMessagingEnabled.collectAsStateWithLifecycle()
-    val isTriageEnabled by viewModel.isTriageEnabled.collectAsStateWithLifecycle()
     val isMarketplaceEnabled by viewModel.isMarketplaceEnabled.collectAsStateWithLifecycle()
     val isProcurementEnabled by viewModel.isProcurementEnabled.collectAsStateWithLifecycle()
     val keyRequests by viewModel.keyRequests.collectAsStateWithLifecycle()
@@ -513,18 +508,8 @@ fun PharmacyRootScreen(
             activeTab = "inventory"
         }
     }
-    LaunchedEffect(isAiContentEnabled) {
-        if (!isAiContentEnabled && (activeTab == "ai_content_engine" || activeTab == "content_engine")) {
-            activeTab = "inventory"
-        }
-    }
     LaunchedEffect(isMessagingEnabled) {
         if (!isMessagingEnabled && (activeTab == "customer_engagement" || activeTab == "engagement" || activeTab == "communication_workspace")) {
-            activeTab = "inventory"
-        }
-    }
-    LaunchedEffect(isTriageEnabled) {
-        if (!isTriageEnabled && (activeTab == "pharmacy_triage" || activeTab == "triage")) {
             activeTab = "inventory"
         }
     }
@@ -684,33 +669,7 @@ fun PharmacyRootScreen(
                         icon = { Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                     )
-                }
- 
-                if (isAiContentEnabled) {
-                    androidx.compose.material3.NavigationDrawerItem(
-                        label = { Text("AI Content Engine", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
-                        selected = activeTab == "ai_content_engine",
-                        onClick = {
-                            activeTab = "ai_content_engine"
-                            scope.launch { drawerState.close() }
-                        },
-                        icon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
-                    )
-                }
-                if (isTriageEnabled) {
-                    androidx.compose.material3.NavigationDrawerItem(
-                        label = { Text("Pharmacy Triage", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
-                        selected = activeTab == "pharmacy_triage",
-                        onClick = {
-                            activeTab = "pharmacy_triage"
-                            scope.launch { drawerState.close() }
-                        },
-                        icon = { Icon(Icons.Filled.ContentPasteSearch, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
-                    )
-                }
-                if (isMarketplaceEnabled) {
+                }                if (isMarketplaceEnabled) {
                     androidx.compose.material3.NavigationDrawerItem(
                         label = {
                             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -1396,32 +1355,6 @@ fun PharmacyRootScreen(
                             )
                         }
 
-                        // 4. Educational Carousel
-                        item {
-                            DataHubOptionItem(
-                                title = "Educational Carousels",
-                                detail = "${carousels.size} carousels saved",
-                                icon = Icons.Filled.AutoAwesome,
-                                onExport = {
-                                    val csv = generateCarouselCsv(carousels)
-                                    shareCsvFile(context, csv, "Educational_Carousels_${System.currentTimeMillis()}.csv")
-                                }
-                            )
-                        }
-
-                        // 5. Pharmacy Triage
-                        item {
-                            DataHubOptionItem(
-                                title = "Pharmacy Triage & Protocols",
-                                detail = "${triageConditions.size} clinical conditions",
-                                icon = Icons.Filled.ContentPasteSearch,
-                                onExport = {
-                                    val csv = generateTriageCsv(triageConditions)
-                                    shareCsvFile(context, csv, "Pharmacy_Triage_Protocols_${System.currentTimeMillis()}.csv")
-                                }
-                            )
-                        }
-
                         item {
                             Spacer(modifier = Modifier.height(4.dp))
                             HorizontalDivider()
@@ -1760,15 +1693,7 @@ fun PharmacyRootScreen(
                     "customer_engagement", "engagement" -> com.example.ui.CustomerEngagementTab(
                         viewModel = viewModel,
                         onNavigateToWorkspace = { activeTab = "communication_workspace" }
-                    )
-                    "ai_content_engine", "content_engine" -> {
-                        val aiViewModel: com.example.ui.AIContentEngineViewModel = androidx.lifecycle.viewmodel.compose.viewModel {
-                            com.example.ui.AIContentEngineViewModel(viewModel.repository)
-                        }
-                        com.example.ui.AIContentEngineTab(viewModel = aiViewModel)
-                    }
-                    "pharmacy_triage", "triage" -> com.example.ui.PharmacyTriageTabContent(viewModel = viewModel)
-                    "admin_dashboard" -> {
+                    )                    "admin_dashboard" -> {
                         if (isSystemAdmin) {
                             com.example.ui.AdminDashboardScreen(viewModel = viewModel)
                         } else {
@@ -5215,101 +5140,7 @@ fun generateCustomersCsv(customers: List<Customer>): String {
     return builder.toString()
 }
 
-fun generateCarouselCsv(carousels: List<AICarousel>): String {
-    val builder = java.lang.StringBuilder()
-    builder.append("Carousel_ID,Topic_Title,Caption,Theme,Created_At,Slide_Number,Heading,Body_Text,Key_Points,Recommended_Products\n")
-    val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-    
-    val moshi = com.squareup.moshi.Moshi.Builder().build()
-    val slidesAdapter = moshi.adapter<List<CarouselSlide>>(
-        com.squareup.moshi.Types.newParameterizedType(List::class.java, CarouselSlide::class.java)
-    )
-    
-    carousels.forEach { carousel ->
-        val dateStr = sdf.format(Date(carousel.createdAt))
-        val slidesList: List<CarouselSlide> = try {
-            slidesAdapter.fromJson(carousel.slidesJson) ?: emptyList()
-        } catch (e: Exception) {
-            emptyList()
-        }
-        
-        if (slidesList.isEmpty()) {
-            builder.append(
-                "${carousel.id}," +
-                "${escapeCsvValue(carousel.topicTitle)}," +
-                "${escapeCsvValue(carousel.caption)}," +
-                "${escapeCsvValue(carousel.visualTheme)}," +
-                "${escapeCsvValue(dateStr)}," +
-                "N/A,N/A,N/A,N/A,N/A\n"
-            )
-        } else {
-            slidesList.forEach { slide ->
-                val pointsStr = slide.keyPoints.joinToString("; ")
-                val prodStr = slide.recommendedProducts?.joinToString("; ") ?: ""
-                builder.append(
-                    "${carousel.id}," +
-                    "${escapeCsvValue(carousel.topicTitle)}," +
-                    "${escapeCsvValue(carousel.caption)}," +
-                    "${escapeCsvValue(carousel.visualTheme)}," +
-                    "${escapeCsvValue(dateStr)}," +
-                    "${slide.slideNumber}," +
-                    "${escapeCsvValue(slide.heading)}," +
-                    "${escapeCsvValue(slide.text)}," +
-                    "${escapeCsvValue(pointsStr)}," +
-                    "${escapeCsvValue(prodStr)}\n"
-                )
-            }
-        }
-    }
-    return builder.toString()
-}
 
-fun generateTriageCsv(conditions: List<TriageCondition>): String {
-    val builder = java.lang.StringBuilder()
-    builder.append("Condition_ID,Condition_Name,Alternative_Names,Category,Brief_Description,Key_Symptoms,Referral_Criteria,Severity_Assessment,Recommended_OTCs,Prescription_Options,Counselling_Points,Lifestyle_Advice,Follow_Up,Favorite,Usage_Count,Last_Edited_By,Last_Updated,Question_Text,Question_Required,Question_Is_Red_Flag\n")
-    
-    val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-    val moshi = com.squareup.moshi.Moshi.Builder().build()
-    val questionAdapter = moshi.adapter<List<TriageQuestion>>(
-        com.squareup.moshi.Types.newParameterizedType(List::class.java, TriageQuestion::class.java)
-    )
-    
-    conditions.forEach { condition ->
-        val updatedStr = sdf.format(Date(condition.lastUpdated))
-        val questionsList: List<TriageQuestion> = try {
-            questionAdapter.fromJson(condition.questionsJson) ?: emptyList()
-        } catch (e: Exception) {
-            emptyList()
-        }
-        
-        val baseRow = "${condition.id}," +
-                "${escapeCsvValue(condition.conditionName)}," +
-                "${escapeCsvValue(condition.alternativeNames)}," +
-                "${escapeCsvValue(condition.category)}," +
-                "${escapeCsvValue(condition.briefDescription)}," +
-                "${escapeCsvValue(condition.keySymptoms)}," +
-                "${escapeCsvValue(condition.referralCriteria)}," +
-                "${escapeCsvValue(condition.severityAssessment)}," +
-                "${escapeCsvValue(condition.recommendedOtcs)}," +
-                "${escapeCsvValue(condition.prescriptionOptions)}," +
-                "${escapeCsvValue(condition.counsellingPoints)}," +
-                "${escapeCsvValue(condition.lifestyleAdvice)}," +
-                "${escapeCsvValue(condition.followUpTimeline)}," +
-                "${condition.isFavorite}," +
-                "${condition.usageCount}," +
-                "${escapeCsvValue(condition.lastEditedBy)}," +
-                "${escapeCsvValue(updatedStr)}"
-                
-        if (questionsList.isEmpty()) {
-            builder.append("$baseRow,N/A,N/A,N/A\n")
-        } else {
-            questionsList.forEach { q ->
-                builder.append("$baseRow,${escapeCsvValue(q.question)},${q.required},${q.isRedFlag}\n")
-            }
-        }
-    }
-    return builder.toString()
-}
 
 fun generateInventoryCsv(inventory: List<InventoryItem>, customerMeds: List<com.example.data.CustomerMedication>): String {
     val builder = StringBuilder()
