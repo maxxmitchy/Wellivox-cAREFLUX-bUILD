@@ -108,7 +108,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    val repository: PharmacyRepository = PharmacyRepository(PharmacyDatabase.getDatabase(application).pharmacyDao())    val authRepository: com.example.data.auth.AuthRepository = com.example.data.auth.AuthRepository()
+    val repository: PharmacyRepository = PharmacyRepository(PharmacyDatabase.getDatabase(application).pharmacyDao())
+    val authRepository: com.example.data.auth.AuthRepository = com.example.data.auth.AuthRepository()
     val deviceRepository: com.example.data.device.DeviceRepository = com.example.data.device.DeviceRepository(application)
     private val prefs = application.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
 

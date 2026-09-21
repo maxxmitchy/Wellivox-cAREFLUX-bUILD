@@ -2329,7 +2329,9 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                             )
                                         )
                                     }
-                                }                                FeatureSwitchRow(
+                                }
+
+                                FeatureSwitchRow(
                                     title = "Careflux AI Assistant",
                                     description = "Enables the local AI tasks companion and general medical intelligence chat.",
                                     checked = fCarefluxAi,
@@ -2348,7 +2350,9 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                     description = "Enables welfare checks, automated refill alerts, and WhatsApp messaging.",
                                     checked = fMessaging,
                                     onCheckedChange = { fMessaging = it }
-                                )                                FeatureSwitchRow(
+                                )
+
+                                FeatureSwitchRow(
                                     title = "Expiry Rescue Marketplace",
                                     description = "Enables inter-pharmacy stock rescue sharing and marketplace swaps.",
                                     checked = fMarketplace,

@@ -669,7 +669,8 @@ fun PharmacyRootScreen(
                         icon = { Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                     )
-                }                if (isMarketplaceEnabled) {
+                }
+                if (isMarketplaceEnabled) {
                     androidx.compose.material3.NavigationDrawerItem(
                         label = {
                             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {

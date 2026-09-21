@@ -43,7 +43,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AppNotification::class,
         EngagementRecord::class
     ],
-
+    version = 66,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
