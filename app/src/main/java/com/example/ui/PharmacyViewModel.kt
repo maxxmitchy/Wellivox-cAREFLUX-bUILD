@@ -8153,11 +8153,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                     // Branch ID is the identity boundary. Resolve display metadata
                                     // from branches/{branchId}; cached names must not cross branch boundaries.
                                     val finalBranchDoc = repository.getRemoteDocument("branches", finalBranchId).getOrNull()
+                                    val cachedDisplayBranchId = prefs.getString("cached_branch_id", null)?.trim().orEmpty()
                                     val authoritativeFinalBranchName =
                                         (finalBranchDoc?.get("name") as? String)?.trim()
                                             ?.takeIf { it.isNotBlank() }
-                                            ?: finalBranchName
-                                    val authoritativeFinalBranchLocation = extractBranchLocation(finalBranchDoc)
+                                            ?: finalBranchName.takeIf { cachedDisplayBranchId == finalBranchId }
+                                            ?: "Branch " + finalBranchId
+                                    val authoritativeFinalBranchLocation =
+                                        extractBranchLocation(finalBranchDoc).ifBlank {
+                                            prefs.getString("cached_branch_location", "")
+                                                ?.trim()
+                                                .orEmpty()
+                                                .takeIf { cachedDisplayBranchId == finalBranchId }
+                                                .orEmpty()
+                                        }
 
                                     _currentPharmacistBranchId.value = finalBranchId
                                     _currentPharmacistBranchName.value = authoritativeFinalBranchName
