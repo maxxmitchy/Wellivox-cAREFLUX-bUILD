@@ -29,8 +29,37 @@ service cloud.firestore {
         (!('isSuspended' in getProfile()) || getProfile().isSuspended == false);
     }
 
-    function getBranchId() {
+    // Root branch remains the user's primary/legacy branch identity.
+    // Active branch may differ for an approved multi-branch user.
+    function getRootBranchId() {
       return (isApprovedStaff() && ('branchId' in getProfile()) && getProfile().branchId != null && getProfile().branchId != "") ? getProfile().branchId : null;
+    }
+
+    function getActiveBranchId() {
+      return (isApprovedStaff() && ('activeBranchId' in getProfile()) && getProfile().activeBranchId != null && getProfile().activeBranchId != "") ? getProfile().activeBranchId : getRootBranchId();
+    }
+
+    // Effective tenant branch used by branch-scoped application data.
+    // An active branch is accepted only when the signed-in user is actually
+    // authorized for it. This keeps branch switching compatible with the
+    // existing branch_access security model while preserving the root branch
+    // as the fallback for legacy/single-branch users.
+    function getBranchId() {
+      let rootBranchId = getRootBranchId();
+      let activeBranchId = getActiveBranchId();
+      return (
+        activeBranchId != null &&
+        activeBranchId != "" &&
+        (
+          activeBranchId == rootBranchId ||
+          (
+            exists(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(activeBranchId)) &&
+            get(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(activeBranchId)).data.isApproved == true
+          ) ||
+          isBranchManager(activeBranchId) ||
+          isBranchCreator(activeBranchId)
+        )
+      ) ? activeBranchId : rootBranchId;
     }
 
     function isAdmin() {
@@ -72,7 +101,7 @@ service cloud.firestore {
       return targetBranchId != null &&
         targetBranchId != "" &&
         (
-          (getBranchId() == targetBranchId) ||
+          getRootBranchId() == targetBranchId ||
           (
             exists(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(targetBranchId)) &&
             get(/databases/$(database)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(targetBranchId)).data.isApproved == true
