@@ -12,8 +12,6 @@ import android.widget.Toast
 import com.example.BuildConfig
 import com.example.data.*
 import com.example.domain.rescue.RescueHandoffCoordinator
-import com.example.data.triage.*
-import com.example.data.triage.TriagePersistenceAdapter
 import com.example.ui.components.operations.isInventoryWorkflowTask
 import com.example.ui.components.operations.requiresVerification
 import com.example.ui.components.operations.OperationTaskState
@@ -110,23 +108,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    val repository: PharmacyRepository = PharmacyRepository(PharmacyDatabase.getDatabase(application).pharmacyDao())
-    private val triageCompletionWorkflow: com.example.application.triage.CompleteTriageWorkflow by lazy {
-        com.example.application.triage.CompleteTriageWorkflow(
-            persistencePort = TriagePersistenceAdapter(
-                repository = repository,
-                branchIdProvider = ::getActiveBranchId,
-                userUidProvider = ::getCurrentUserUid,
-                triggerSync = ::triggerImmediateSync
-            )
-        )
-    }
-
-    suspend fun completeTriage(
-        request: com.example.application.triage.TriageCompletionRequest
-    ): com.example.application.triage.TriageCompletion =
-        triageCompletionWorkflow(request)
-    val authRepository: com.example.data.auth.AuthRepository = com.example.data.auth.AuthRepository()
+    val repository: PharmacyRepository = PharmacyRepository(PharmacyDatabase.getDatabase(application).pharmacyDao())    val authRepository: com.example.data.auth.AuthRepository = com.example.data.auth.AuthRepository()
     val deviceRepository: com.example.data.device.DeviceRepository = com.example.data.device.DeviceRepository(application)
     private val prefs = application.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
 
@@ -329,7 +311,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val customers: StateFlow<List<Customer>>
     val customerMedications: StateFlow<List<CustomerMedication>>
     val clinicalInterventions: StateFlow<List<ClinicalIntervention>>
-    val triageConditions: StateFlow<List<TriageCondition>>
     val medicationSales: StateFlow<List<MedicationSale>>
     val rescueListings: StateFlow<List<RescueListing>>
     val rescueCustody: StateFlow<List<RescueCustody>>
@@ -384,9 +365,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     // --- Dynamic Feature Flags State ---
     val deviceId: String get() = deviceRepository.getDeviceId()
-    private val _isAiContentEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
-    val isAiContentEnabled: StateFlow<Boolean> = _isAiContentEnabled.asStateFlow()
-
     private val _isCarefluxAiEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
     val isCarefluxAiEnabled: StateFlow<Boolean> = _isCarefluxAiEnabled.asStateFlow()
 
@@ -395,9 +373,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     private val _isMessagingEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
     val isMessagingEnabled: StateFlow<Boolean> = _isMessagingEnabled.asStateFlow()
-
-    private val _isTriageEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
-    val isTriageEnabled: StateFlow<Boolean> = _isTriageEnabled.asStateFlow()
 
     private val _isMarketplaceEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
     val isMarketplaceEnabled: StateFlow<Boolean> = _isMarketplaceEnabled.asStateFlow()
@@ -1196,10 +1171,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 .catch { e -> android.util.Log.w("PharmacyViewModel", "observeDeviceConfig failed: ${e.localizedMessage}") }
                 .collect { map ->
                     if (map != null) {
-                        val aiContent = map["aiContentEnabled"] as? Boolean ?: true
                         val carefluxAi = map["carefluxAiEnabled"] as? Boolean ?: true
                         val suspended = map["isSuspended"] as? Boolean ?: false
-                        _isAiContentEnabled.value = aiContent
                         _isCarefluxAiEnabled.value = carefluxAi
                         _isSuspended.value = suspended
                         prefs.edit().putBoolean("user_suspended", suspended).apply()
@@ -1287,13 +1260,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 _isInventoryLoading.value = false
             }
         }
-
-        triageConditions = repository.allTriageConditions.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
-
         receipts = @OptIn(ExperimentalCoroutinesApi::class) _currentPharmacistBranchId.flatMapLatest { branch ->
             val b = branch ?: ""
             if (b.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.getReceiptsForBranch(b)
@@ -1622,66 +1588,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
-        viewModelScope.launch {
-            repository.allTriageConditions.collect { conds ->
-                if (conds.isEmpty()) {
-                    seedTriageDatabase()
-                }
-            }
-        }
-
         // Auto-refresh automated operational & expiry verification tasks on startup
         viewModelScope.launch {
             kotlinx.coroutines.delay(1500)
             dispatchAutomatedVerificationTasks()
-        }
-    }
-
-    private suspend fun seedTriageDatabase() {
-        val defaultConditions = listOf(
-            TriageCondition(
-                conditionName = "Urinary Tract Infection (UTI)",
-                alternativeNames = "Cystitis, Water Infection",
-                category = "Urology",
-                briefDescription = "Gram-negative bacterial invasion of the lower urinary tract, extremely common in adult females.",
-                keySymptoms = "Dysuria, increased frequency, urgency, suprapubic pain, cloudy/foul-smelling urine.",
-                questionsJson = """[{"question":"How long have you felt this burning pain or urgency?","required":true,"isRedFlag":false},{"question":"Do you have lower back pain, flank pain, or fever/chills?","required":true,"isRedFlag":true},{"question":"Is there any visible blood in your urine?","required":true,"isRedFlag":true},{"question":"Are you currently pregnant or could you be?","required":true,"isRedFlag":true},{"question":"Have you experienced vaginal discharge or itching?","required":true,"isRedFlag":false}]""",
-                referralCriteria = "Flank pain, fever, pregnancy, male patients, hematuria, pediatric patients, recurrent infections (>2 in 6 months).",
-                severityAssessment = "Mild dysuria without systemic symptoms is low risk. Systemic symptoms (fever, chills), pregnancy, male gender, or child patient points to high risk requiring immediate GP or ER referral.",
-                recommendedOtcs = "Sodium Citrate / Potassium Citrate sachets (symptomatic relief), Cranberry extract, fluid intake. Paracetamol/Ibuprofen for pain.",
-                prescriptionOptions = "Nitrofurantoin 100mg Modified Release (twice daily for 3 days), Trimethoprim 200mg (twice daily for 3 days) as per local microbiology guidelines.",
-                counsellingPoints = "Complete the entire antibiotic course if prescribed. Drink 2-3 liters of water. Avoid acidic/caffeinated drinks to prevent bladder irritation.",
-                lifestyleAdvice = "Wipe front to back. Empty bladder post-coitus. Avoid scented products or bubble baths.",
-                followUpTimeline = "48-72 hours. If symptoms worsen or fail to start resolving within 48 hours of starting treatment, consult GP.",
-                whatsappTemplate = "Hello [Patient Name],\n\nBased on our discussion, I would like to understand your symptoms better.\n\nPlease reply with:\n1. How long have the symptoms been present?\n2. Do you have lower back/flank pain or fever?\n3. Is there blood in your urine?\n4. Are you pregnant?\n5. Do you have vaginal discharge or itching?\n\nYour answers will help us guide you appropriately.\n\nRegards,\nCareflux Pharmacist",
-                isFavorite = true,
-                usageCount = 0,
-                lastEditedBy = "System",
-                lastUpdated = System.currentTimeMillis()
-            ),
-            TriageCondition(
-                conditionName = "Gastroesophageal Reflux Disease (GERD)",
-                alternativeNames = "Heartburn, Acid Reflux, Indigestion",
-                category = "Gastroenterology",
-                briefDescription = "Retrograde flow of stomach acid into the esophagus, irritating the esophageal lining.",
-                keySymptoms = "Heartburn (retrosternal burning), acid regurgitation, dysphagia, chest pain.",
-                questionsJson = """[{"question":"Do you experience a burning sensation in your chest, especially after eating or when lying down?","required":true,"isRedFlag":false},{"question":"Do you have difficulty swallowing or pain when swallowing?","required":true,"isRedFlag":true},{"question":"Have you experienced unexplained weight loss or blood in vomit/stool?","required":true,"isRedFlag":true},{"question":"Do you experience persistent coughing, hoarseness, or wheezing?","required":true,"isRedFlag":false}]""",
-                referralCriteria = "Dysphagia, odynophagia, unexplained weight loss, hematemesis, black tarry stools (melena), chest pain radiating to arm/jaw, symptoms lasting >4 weeks without relief.",
-                severityAssessment = "Intermittent/mild symptoms are manageable OTC. Daily/severe symptoms, especially with red flags (difficulty swallowing, weight loss), represent high risk needing diagnostic evaluation.",
-                recommendedOtcs = "Antacids (Gaviscon, Mylanta) for immediate relief; H2 Receptor Antagonists (Famotidine) or PPIs (Omeprazole, Esomeprazole) for acid suppression.",
-                prescriptionOptions = "High dose PPIs (Lansoprazole 30mg), H2RAs, or prokinetics as prescribed by a GP.",
-                counsellingPoints = "Take PPIs 30-60 minutes before the first meal of the day. Avoid taking antacids within 2 hours of other medications as they can reduce absorption.",
-                lifestyleAdvice = "Eat smaller, more frequent meals. Avoid lying down for at least 3 hours after eating. Elevate the head of your bed by 6-8 inches. Limit trigger foods (fatty/spicy, chocolate, caffeine, citrus, alcohol).",
-                followUpTimeline = "2 weeks. If OTC treatments do not resolve symptoms, or if symptoms recur when stopping medication, refer to a GP.",
-                whatsappTemplate = "Hello [Patient Name],\n\nBased on our discussion, I would like to understand your symptoms better.\n\nPlease reply with:\n1. How long have you had these reflux/heartburn symptoms?\n2. Do you experience difficulty or pain when swallowing?\n3. Have you had any unexplained weight loss or blood in vomit/stool?\n4. Do you experience persistent coughing or hoarseness?\n\nYour answers will help us guide you appropriately.\n\nRegards,\nCareflux Pharmacist",
-                isFavorite = false,
-                usageCount = 0,
-                lastEditedBy = "System",
-                lastUpdated = System.currentTimeMillis()
-            )
-        )
-        for (cond in defaultConditions) {
-            repository.insertTriageCondition(cond)
         }
     }
 
@@ -4917,7 +4827,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             val payload = mutableMapOf<String, Any>(
                                 "deviceId" to deviceId,
                                 "deviceModel" to devModel,
-                                "aiContentEnabled" to true,
                                 "carefluxAiEnabled" to true,
                                 "lastActive" to currentTime
                             )
@@ -5725,175 +5634,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val err = "Failed to update intervention: ${e.message ?: "Unknown error"}"
                 _patientMutationState.value = PatientMutationState.Failure(err)
                 onComplete?.invoke(false, err)
-            }
-        }
-    }
-
-    fun saveTriageToDossier(
-        customerName: String,
-        customerPhone: String,
-        customerId: Int?, // if null, create new customer
-        conditionName: String,
-        checkedSymptoms: String,
-        recommendedMed: String,
-        followUpDays: Int,
-        onFinished: (Boolean, String) -> Unit
-    ) {
-        viewModelScope.launch {
-            try {
-                val finalCustomerId: Int
-                val activeBranch = getActiveBranchId()
-                val userUid = getCurrentUserUid()
-
-                if (customerId == null || customerId == 0) {
-                    // Create new customer
-                    val finalPhone = customerPhone.trim()
-                    val normalizedNew = finalPhone.replace(Regex("[^+\\d]"), "")
-                    val existingCust = customers.value.find { 
-                        it.phoneNumber.replace(Regex("[^+\\d]"), "").equals(normalizedNew, ignoreCase = true)
-                    }
-                    if (existingCust != null) {
-                        finalCustomerId = existingCust.id
-                    } else {
-                        val newCust = Customer(
-                            name = customerName.trim(),
-                            phoneNumber = finalPhone,
-                            email = "",
-                            notes = "Triage Patient: $conditionName",
-                            age = 0,
-                            gender = "",
-                            state = "",
-                            lga = "",
-                            city = "",
-                            consentPrescriptionTracking = true,
-                            consentSmsRefills = true, // Opt-in for triage follow-ups
-                            consentCloudSync = true,
-                            consentChannel = "Verbal Consent",
-                            consentLastUpdated = System.currentTimeMillis(),
-                            branchId = activeBranch,
-                            originatingUserUid = userUid
-                        )
-                        val custMap = mapOf(
-                            "name" to newCust.name,
-                            "phoneNumber" to newCust.phoneNumber,
-                            "email" to newCust.email,
-                            "notes" to newCust.notes,
-                            "age" to newCust.age,
-                            "gender" to newCust.gender,
-                            "state" to newCust.state,
-                            "lga" to newCust.lga,
-                            "city" to newCust.city,
-                            "consentPrescriptionTracking" to newCust.consentPrescriptionTracking,
-                            "consentSmsRefills" to newCust.consentSmsRefills,
-                            "consentCloudSync" to newCust.consentCloudSync,
-                            "consentChannel" to newCust.consentChannel,
-                            "consentLastUpdated" to newCust.consentLastUpdated,
-                            "branchId" to activeBranch,
-                            "originatingUserUid" to userUid
-                        )
-                        val custOutbox = com.example.data.sync.SyncOutboxRecord(
-                            branchId = activeBranch,
-                            entityType = "CUSTOMER",
-                            entityId = "0",
-                            operationType = "UPSERT",
-                            payloadJson = org.json.JSONObject(custMap).toString(),
-                            originatingUserUid = userUid
-                        )
-                        val insertedId = repository.insertCustomerAndOutbox(newCust, custOutbox).toInt()
-                        finalCustomerId = insertedId
-                        syncCustomerToBranch(newCust.copy(id = insertedId))
-                    }
-                } else {
-                    finalCustomerId = customerId
-                }
-
-                // Create Clinical Intervention
-                val inter = ClinicalIntervention(
-                    customerId = finalCustomerId,
-                    presentation = "Triage: $conditionName",
-                    testResults = checkedSymptoms,
-                    recommendation = "Recommended Care Plan: $recommendedMed. Follow-up scheduled in $followUpDays days.",
-                    branchId = activeBranch,
-                    originatingUserUid = userUid
-                )
-                val interMap = mapOf(
-                    "customerId" to inter.customerId,
-                    "presentation" to inter.presentation,
-                    "testResults" to inter.testResults,
-                    "recommendation" to inter.recommendation,
-                    "currentStatus" to inter.currentStatus,
-                    "branchId" to activeBranch,
-                    "originatingUserUid" to userUid
-                )
-                val interOutbox = com.example.data.sync.SyncOutboxRecord(
-                    branchId = activeBranch,
-                    entityType = "INTERVENTION",
-                    entityId = "0",
-                    operationType = "UPSERT",
-                    payloadJson = org.json.JSONObject(interMap).toString(),
-                    originatingUserUid = userUid
-                )
-                val insertedInterId = repository.insertClinicalInterventionAndOutbox(inter, interOutbox).toInt()
-                syncClinicalInterventionToBranch(inter.copy(id = insertedInterId))
-
-                // Create Customer Medication (Follow-up Schedule)
-                if (recommendedMed.isNotBlank()) {
-                    val nextRefill = System.currentTimeMillis() + (followUpDays * 24L * 60 * 60 * 1000)
-                    val med = CustomerMedication(
-                        customerId = finalCustomerId,
-                        inventoryItemId = 0,
-                        medicationName = recommendedMed,
-                        customDosage = "As directed by pharmacist",
-                        cost = 0.0,
-                        cycleDays = followUpDays,
-                        nextRefillDate = nextRefill,
-                        branchId = activeBranch,
-                        originatingUserUid = userUid
-                    )
-                    val medMap = mapOf(
-                        "customerId" to med.customerId,
-                        "inventoryItemId" to med.inventoryItemId,
-                        "medicationName" to med.medicationName,
-                        "customDosage" to med.customDosage,
-                        "cost" to med.cost,
-                        "cycleDays" to med.cycleDays,
-                        "nextRefillDate" to med.nextRefillDate,
-                        "branchId" to activeBranch,
-                        "originatingUserUid" to userUid
-                    )
-                    val medOutbox = com.example.data.sync.SyncOutboxRecord(
-                        branchId = activeBranch,
-                        entityType = "CUSTOMER_MEDICATION",
-                        entityId = "0",
-                        operationType = "UPSERT",
-                        payloadJson = org.json.JSONObject(medMap).toString(),
-                        originatingUserUid = userUid
-                    )
-                    val insertedMedId = repository.insertCustomerMedicationAndOutbox(med, medOutbox).toInt()
-                    syncCustomerMedicationToBranch(med.copy(id = insertedMedId))
-                }
-
-                // Also automate follow-up alerts
-                val customer = repository.getCustomerById(finalCustomerId)
-                if (customer != null) {
-                    val sdf = java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault())
-                    val followUpTime = System.currentTimeMillis() + (followUpDays * 24L * 60 * 60 * 1000)
-                    val alert = CustomerAlert(
-                        customerName = customer.name,
-                        phoneNumber = customer.phoneNumber,
-                        medicationName = "Clinical Follow-up ($conditionName)",
-                        alertType = "Check-in",
-                        status = "Pending",
-                        scheduledTime = sdf.format(java.util.Date(followUpTime))
-                    )
-                    repository.insertCustomerAlert(alert)
-                }
-
-                triggerImmediateSync()
-                onFinished(true, "Successfully saved triage outcome and scheduled follow-up for $customerName!")
-            } catch (e: Exception) {
-                e.printStackTrace()
-                onFinished(false, "Failed to save dossier: ${e.localizedMessage}")
             }
         }
     }
@@ -6874,185 +6614,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    // --- Pharmacy Triage Operations ---
-    fun insertTriageCondition(condition: TriageCondition) {
-        viewModelScope.launch {
-            repository.insertTriageCondition(condition)
-        }
-    }
-
-    fun updateTriageCondition(condition: TriageCondition) {
-        viewModelScope.launch {
-            repository.updateTriageCondition(condition)
-        }
-    }
-
-    fun deleteTriageCondition(condition: TriageCondition) {
-        viewModelScope.launch {
-            repository.deleteTriageCondition(condition)
-        }
-    }
-
-    fun toggleTriageFavorite(condition: TriageCondition) {
-        viewModelScope.launch {
-            repository.updateTriageCondition(condition.copy(
-                isFavorite = !condition.isFavorite,
-                lastUpdated = System.currentTimeMillis()
-            ))
-        }
-    }
-
-    fun incrementTriageUsage(condition: TriageCondition) {
-        viewModelScope.launch {
-            repository.updateTriageCondition(condition.copy(
-                usageCount = condition.usageCount + 1
-            ))
-        }
-    }
-
-    // --- Pharmacy Triage AI Generator State ---
-    sealed interface TriageAiState {
-        object Idle : TriageAiState
-        object Generating : TriageAiState
-        data class Success(val condition: TriageCondition) : TriageAiState
-        data class Error(val message: String) : TriageAiState
-    }
-
-    private val _triageAiState = kotlinx.coroutines.flow.MutableStateFlow<TriageAiState>(TriageAiState.Idle)
-    val triageAiState: StateFlow<TriageAiState> = _triageAiState.asStateFlow()
-
-    fun resetTriageAiState() {
-        _triageAiState.value = TriageAiState.Idle
-    }
-
-    fun generateTriageConditionWithAI(topic: String) {
-        if (topic.isBlank()) return
-        _triageAiState.value = TriageAiState.Generating
-        viewModelScope.launch {
-            try {
-                val apiKey = getApiKey()
-                if (apiKey.isBlank()) {
-                    _triageAiState.value = TriageAiState.Error("Gemini API key is not configured. Please supply your API key in the App Settings.")
-                    return@launch
-                }
-
-                val prompt = """
-                    You are an expert clinical pharmacy triage guide developer.
-                    TASK: Generate a complete clinical triage protocol template for the following condition/symptoms: "$topic".
-                    
-                    Respond strictly in JSON format matching this schema without any markdown wrapping (no ```json):
-                    {
-                        "conditionName": "Condition Name",
-                        "alternativeNames": "Alternative/clerical names or synonyms",
-                        "category": "Medical Specialty / Category",
-                        "briefDescription": "Short description of pathophysiology, prevalence, and typical clinical presentation",
-                        "keySymptoms": "List main symptoms, e.g. sharp joint pain, sudden swelling",
-                        "questions": [
-                            {
-                                "question": "Patient-facing screening question, e.g. Do you have a high fever or flank pain?",
-                                "required": true,
-                                "isRedFlag": true
-                            },
-                            {
-                                "question": "Another screener question, e.g. How many days have you had these symptoms?",
-                                "required": true,
-                                "isRedFlag": false
-                            }
-                        ],
-                        "referralCriteria": "Clear signs and indications of when to refer the patient to a doctor or Emergency Room",
-                        "severityAssessment": "How to classify severity categories (Mild, Moderate, Severe / Urgent)",
-                        "recommendedOtcs": "Common over-the-counter treatment options/doses",
-                        "prescriptionOptions": "Common first-line prescription options (strictly for informational reference only)",
-                        "counsellingPoints": "Crucial clinical instructions to give to the patient",
-                        "lifestyleAdvice": "Non-pharmacological lifestyle recommendations",
-                        "followUpTimeline": "When the patient should follow up with a professional if unresolved"
-                    }
-                """.trimIndent()
-
-                val request = GenerateContentRequest(
-                    contents = listOf(Content(parts = listOf(Part(text = prompt)))),
-                    generationConfig = GenerationConfig(responseMimeType = "application/json")
-                )
-                
-                val rawResponse = RetrofitClient.service.generateContent(apiKey, request)
-                var rawText = rawResponse.candidates.firstOrNull()?.content?.parts?.firstOrNull()?.text ?: ""
-                rawText = rawText.replace("```json", "").replace("```", "").trim()
-
-                val moshiIn = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
-                val mapAdapter = moshiIn.adapter(Map::class.java)
-                val parsedMap = mapAdapter.fromJson(rawText) as? Map<*, *>
-                
-                if (parsedMap != null) {
-                    val condName = parsedMap["conditionName"] as? String ?: topic
-                    val altNames = parsedMap["alternativeNames"] as? String ?: ""
-                    val cat = parsedMap["category"] as? String ?: "General"
-                    val desc = parsedMap["briefDescription"] as? String ?: "No description provided."
-                    val symptoms = parsedMap["keySymptoms"] as? String ?: ""
-                    
-                    val questionsList = parsedMap["questions"] as? List<*>
-                    val triageQuestions = mutableListOf<TriageQuestion>()
-                    if (questionsList != null) {
-                        for (qItem in questionsList) {
-                            if (qItem is Map<*, *>) {
-                                val text = qItem["question"] as? String ?: ""
-                                val required = qItem["required"] as? Boolean ?: true
-                                val redVal = qItem["isRedFlag"] as? Boolean ?: (qItem["redFlag"] as? Boolean ?: (qItem["red_flag"] as? Boolean ?: false))
-                                if (text.isNotBlank()) {
-                                    triageQuestions.add(TriageQuestion(text, required, redVal))
-                                }
-                            }
-                        }
-                    }
-
-                    val listType = Types.newParameterizedType(List::class.java, TriageQuestion::class.java)
-                    val qAdapter = moshiIn.adapter<List<TriageQuestion>>(listType)
-                    val questionsJsonStr = qAdapter.toJson(triageQuestions)
-
-                    val waTemplateBuilder = StringBuilder()
-                    waTemplateBuilder.append("Hello [Patient Name],\n\n")
-                    waTemplateBuilder.append("Based on our discussion regarding $condName ($altNames), I would like to understand your symptoms better.\n\n")
-                    waTemplateBuilder.append("Please reply with:\n")
-                    triageQuestions.forEachIndexed { index, questionObj ->
-                        val redTagStr = if (questionObj.isRedFlag) " (Urgent)" else ""
-                        waTemplateBuilder.append("${index + 1}. ${questionObj.question}$redTagStr\n")
-                    }
-                    waTemplateBuilder.append("\nYour answers will help us guide you appropriately.\n\n")
-                    waTemplateBuilder.append("Regards,\nCareflux Pharmacist")
-
-                    val generatedCondition = TriageCondition(
-                        conditionName = condName,
-                        alternativeNames = altNames,
-                        category = cat,
-                        briefDescription = desc,
-                        keySymptoms = symptoms,
-                        questionsJson = questionsJsonStr,
-                        referralCriteria = parsedMap["referralCriteria"] as? String ?: "",
-                        severityAssessment = parsedMap["severityAssessment"] as? String ?: "",
-                        recommendedOtcs = parsedMap["recommendedOtcs"] as? String ?: "",
-                        prescriptionOptions = parsedMap["prescriptionOptions"] as? String ?: "",
-                        counsellingPoints = parsedMap["counsellingPoints"] as? String ?: "",
-                        lifestyleAdvice = parsedMap["lifestyleAdvice"] as? String ?: "",
-                        followUpTimeline = parsedMap["followUpTimeline"] as? String ?: "",
-                        whatsappTemplate = waTemplateBuilder.toString(),
-                        lastEditedBy = "Careflux AI Generator",
-                        lastUpdated = System.currentTimeMillis()
-                    )
-
-                    _triageAiState.value = TriageAiState.Success(generatedCondition)
-                } else {
-                    _triageAiState.value = TriageAiState.Error("Failed to parse the Gemini structure response.")
-                }
-            } catch (e: Exception) {
-                val is429 = e.message?.contains("429") == true || (e is retrofit2.HttpException && e.code() == 429)
-                if (is429) {
-                    _triageAiState.value = TriageAiState.Error("AI Generation rate limit active (429). Please try again shortly or configure a custom API key in App Settings.")
-                } else {
-                    _triageAiState.value = TriageAiState.Error(e.message ?: "An unknown error occurred during AI generation.")
-                }
-            }
-        }
-    }
-
     suspend fun completeCheckout(
         cartItems: List<CartItem>,
         customer: Customer?,
@@ -7887,7 +7448,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val payload = mapOf(
                     "deviceId" to cleanNodeId,
                     "deviceModel" to modelName,
-                    "aiContentEnabled" to true,
                     "carefluxAiEnabled" to true,
                     "lastActive" to currentTime
                 )
@@ -7989,7 +7549,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val dataMap = hashMapOf<String, Any>(
                     "deviceId" to deviceId,
                     "deviceModel" to deviceModel,
-                    "aiContentEnabled" to true,
                     "carefluxAiEnabled" to true,
                     "lastActive" to System.currentTimeMillis(),
                     "pharmacyName" to getPharmacyName(),

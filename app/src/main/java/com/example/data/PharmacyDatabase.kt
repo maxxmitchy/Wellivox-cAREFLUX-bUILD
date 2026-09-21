@@ -18,8 +18,6 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ClinicalIntervention::class,
         Receipt::class,
         OperationTask::class,
-        AICarousel::class,
-        TriageCondition::class,
         MedicationSale::class,
         RescueListing::class,
         RescueCustody::class,
@@ -43,10 +41,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PurchaseOrderLine::class,
         PurchaseReceiptRecord::class,
         AppNotification::class,
-        com.example.data.triage.TriageEncounter::class,
         EngagementRecord::class
     ],
-    version = 65,
+
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -747,7 +744,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
-        private fun ensureTriageAndSyncSchema(database: SupportSQLiteDatabase) {
+        private fun ensureSyncOutboxSchema(database: SupportSQLiteDatabase) {
             try {
                 val outboxCursor = database.query("PRAGMA table_info(`sync_outbox`)")
                 var tableExists = false
@@ -771,54 +768,6 @@ abstract class PharmacyDatabase : RoomDatabase() {
                 android.util.Log.w("PharmacyDatabase", "Nonfatal error ensuring sync_outbox schema: ${e.message}")
             }
 
-            try {
-                val triageCursor = database.query("PRAGMA table_info(`triage_conditions`)")
-                var tableExists = false
-                var hasVersion = false
-                while (triageCursor.moveToNext()) {
-                    tableExists = true
-                    val nameIdx = triageCursor.getColumnIndex("name")
-                    if (nameIdx != -1 && triageCursor.getString(nameIdx) == "version") {
-                        hasVersion = true
-                        break
-                    }
-                }
-                triageCursor.close()
-                if (tableExists && !hasVersion) {
-                    database.execSQL("ALTER TABLE `triage_conditions` ADD COLUMN `version` INTEGER NOT NULL DEFAULT 1")
-                }
-            } catch (e: Exception) {
-                android.util.Log.w("PharmacyDatabase", "Nonfatal error ensuring triage_conditions schema: ${e.message}")
-            }
-
-            try {
-                database.execSQL("""
-                    CREATE TABLE IF NOT EXISTS `triage_encounters` (
-                        `encounterId` TEXT NOT NULL,
-                        `patientId` INTEGER,
-                        `branchId` TEXT NOT NULL,
-                        `pharmacistUid` TEXT NOT NULL,
-                        `protocolId` INTEGER NOT NULL,
-                        `protocolVersion` INTEGER NOT NULL,
-                        `protocolLastModifiedTimestamp` INTEGER NOT NULL,
-                        `startedAt` INTEGER NOT NULL,
-                        `completedAt` INTEGER,
-                        `disposition` TEXT,
-                        `redFlagTriggered` INTEGER NOT NULL,
-                        `findingsJson` TEXT NOT NULL,
-                        `pharmacistNotes` TEXT NOT NULL,
-                        `clientTransactionId` TEXT NOT NULL,
-                        `dateAdded` INTEGER NOT NULL,
-                        `syncStatus` TEXT NOT NULL,
-                        PRIMARY KEY(`encounterId`)
-                    )
-                """.trimIndent())
-                database.execSQL("CREATE INDEX IF NOT EXISTS `index_triage_encounters_patientId` ON `triage_encounters` (`patientId`)")
-                database.execSQL("CREATE INDEX IF NOT EXISTS `index_triage_encounters_branchId` ON `triage_encounters` (`branchId`)")
-                database.execSQL("CREATE INDEX IF NOT EXISTS `index_triage_encounters_clientTransactionId` ON `triage_encounters` (`clientTransactionId`)")
-            } catch (e: Exception) {
-                android.util.Log.w("PharmacyDatabase", "Nonfatal error ensuring triage_encounters schema: ${e.message}")
-            }
         }
 
         private fun ensureRescueListingsSchema(database: SupportSQLiteDatabase) {
@@ -1128,19 +1077,19 @@ abstract class PharmacyDatabase : RoomDatabase() {
 
         val MIGRATION_56_57 = object : Migration(56, 57) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                ensureTriageAndSyncSchema(database)
+                ensureSyncOutboxSchema(database)
             }
         }
 
         val MIGRATION_57_58 = object : Migration(57, 58) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                ensureTriageAndSyncSchema(database)
+                ensureSyncOutboxSchema(database)
             }
         }
 
         val MIGRATION_58_59 = object : Migration(58, 59) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                ensureTriageAndSyncSchema(database)
+                ensureSyncOutboxSchema(database)
                 ensureRescueListingsSchema(database)
             }
         }
@@ -1177,6 +1126,17 @@ abstract class PharmacyDatabase : RoomDatabase() {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("DROP INDEX IF EXISTS `index_inventory_ledger_entries_referenceId_nonblank`")
                 database.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
+                ensureRescueListingsSchema(database)
+                ensureRescueCustodySchema(database)
+            }
+        }
+
+        val MIGRATION_65_66 = object : Migration(65, 66) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("DROP TABLE IF EXISTS `ai_carousels`")
+                database.execSQL("DROP TABLE IF EXISTS `triage_conditions`")
+                database.execSQL("DROP TABLE IF EXISTS `triage_encounters`")
+                database.execSQL("DELETE FROM `sync_outbox` WHERE `entityType` = 'TRIAGE_ENCOUNTER'")
                 ensureRescueListingsSchema(database)
                 ensureRescueCustodySchema(database)
             }
@@ -1227,7 +1187,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("DROP INDEX IF EXISTS `index_inventory_ledger_entries_referenceId_nonblank`")
                 database.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
-                ensureTriageAndSyncSchema(database)
+                ensureSyncOutboxSchema(database)
                 ensureRescueListingsSchema(database)
                 ensureRescueCustodySchema(database)
             }
@@ -1237,7 +1197,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
             try {
                 db.execSQL("DROP INDEX IF EXISTS `index_inventory_ledger_entries_referenceId_nonblank`")
                 db.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
-                ensureTriageAndSyncSchema(db)
+                ensureSyncOutboxSchema(db)
                 ensureRescueListingsSchema(db)
                 ensureRescueCustodySchema(db)
             } catch (e: Exception) {
@@ -1282,7 +1242,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49,
                     MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54,
                     MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62,
-                    MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65
+                    MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66
                 )
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .addCallback(DB_CALLBACK)

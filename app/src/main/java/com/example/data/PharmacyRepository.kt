@@ -225,21 +225,6 @@ class PharmacyRepository(
     suspend fun deleteClinicalInterventionAndOutbox(intervention: ClinicalIntervention, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.deleteClinicalInterventionAndOutbox(intervention, outbox)
 
-    suspend fun insertTriageEncounter(encounter: com.example.data.triage.TriageEncounter) =
-        pharmacyDao.insertTriageEncounter(encounter)
-
-    suspend fun insertTriageEncounterAndOutbox(encounter: com.example.data.triage.TriageEncounter, outbox: com.example.data.sync.SyncOutboxRecord) =
-        pharmacyDao.insertTriageEncounterAndOutbox(encounter, outbox)
-
-    suspend fun getTriageEncounterById(encounterId: String): com.example.data.triage.TriageEncounter? =
-        pharmacyDao.getTriageEncounterById(encounterId)
-
-    fun getTriageEncountersByBranch(branchId: String): kotlinx.coroutines.flow.Flow<List<com.example.data.triage.TriageEncounter>> =
-        pharmacyDao.getTriageEncountersByBranch(branchId)
-
-    fun getTriageEncountersForPatientAndBranch(patientId: Int, branchId: String): kotlinx.coroutines.flow.Flow<List<com.example.data.triage.TriageEncounter>> =
-        pharmacyDao.getTriageEncountersForPatientAndBranch(patientId, branchId)
-
     suspend fun insertInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord): Long =
         pharmacyDao.insertInventoryItemAndOutbox(item, outbox)
 
@@ -785,36 +770,6 @@ class PharmacyRepository(
         pharmacyDao.deleteClinicalIntervention(intervention)
     }
     
-    // --- AI Carousels ---
-    val allAICarousels: Flow<List<AICarousel>> = pharmacyDao.getAllAICarousels()
-
-    suspend fun insertAICarousel(carousel: AICarousel): Long {
-        return pharmacyDao.insertAICarousel(carousel)
-    }
-
-    suspend fun deleteAICarousel(carousel: AICarousel) {
-        pharmacyDao.deleteAICarousel(carousel)
-    }
-
-    // --- Pharmacy Triage Knowledge Base ---
-    val allTriageConditions: Flow<List<TriageCondition>> = pharmacyDao.getAllTriageConditions()
-
-    suspend fun getTriageConditionById(id: Int): TriageCondition? {
-        return pharmacyDao.getTriageConditionById(id)
-    }
-
-    suspend fun insertTriageCondition(condition: TriageCondition): Long {
-        return pharmacyDao.insertTriageCondition(condition)
-    }
-
-    suspend fun updateTriageCondition(condition: TriageCondition) {
-        pharmacyDao.updateTriageCondition(condition)
-    }
-
-    suspend fun deleteTriageCondition(condition: TriageCondition) {
-        pharmacyDao.deleteTriageCondition(condition)
-    }
-
     // --- Medication Sales ---
     val allMedicationSales: Flow<List<MedicationSale>> = pharmacyDao.getAllMedicationSales()
 
@@ -1515,14 +1470,6 @@ class PharmacyRepository(
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long = pharmacyDao.executeClinicalInterventionTransaction(intervention, branchId, userUid, clientTransactionId, outboxRecord)
-
-    suspend fun executeTriageEncounterTransaction(
-        encounter: com.example.data.triage.TriageEncounter,
-        branchId: String,
-        userUid: String,
-        clientTransactionId: String,
-        outboxRecord: com.example.data.sync.SyncOutboxRecord
-    ): String = pharmacyDao.executeTriageEncounterTransaction(encounter, branchId, userUid, clientTransactionId, outboxRecord)
 
     suspend fun executeCustomerAlertTransaction(
         alert: CustomerAlert,

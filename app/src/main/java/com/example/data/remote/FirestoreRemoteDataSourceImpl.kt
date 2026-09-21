@@ -2662,8 +2662,6 @@ class FirestoreRemoteDataSourceImpl(
                 "inventory_items",
                 "inventory_batches",
                 "inventory_ledger_entries",
-                "triage_conditions",
-                "triage_encounters",
                 "rescue_listings",
                 "rescue_custody",
                 "purchase_orders",
@@ -2715,11 +2713,9 @@ class FirestoreRemoteDataSourceImpl(
                 "managerEmail" to email,
                 "createdAt" to createdAt,
                 "isActive" to true,
-                "aiContentEnabled" to false,
                 "carefluxAiEnabled" to false,
                 "clinicalEnabled" to false,
                 "messagingEnabled" to false,
-                "triageEnabled" to false,
                 "marketplaceEnabled" to false,
                 "procurementEnabled" to false
             )

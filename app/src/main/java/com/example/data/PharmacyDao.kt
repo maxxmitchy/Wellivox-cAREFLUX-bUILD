@@ -316,44 +316,6 @@ interface PharmacyDao {
     @Delete
     suspend fun deleteClinicalIntervention(intervention: ClinicalIntervention)
 
-    // --- Triage Encounters ---
-    @Query("SELECT * FROM triage_encounters ORDER BY startedAt DESC")
-    fun getAllTriageEncounters(): Flow<List<com.example.data.triage.TriageEncounter>>
-
-    @Query("SELECT * FROM triage_encounters WHERE encounterId = :encounterId LIMIT 1")
-    suspend fun getTriageEncounterById(encounterId: String): com.example.data.triage.TriageEncounter?
-
-    @Query("SELECT * FROM triage_encounters WHERE clientTransactionId = :clientTxId LIMIT 1")
-    suspend fun getTriageEncounterByClientTxId(clientTxId: String): com.example.data.triage.TriageEncounter?
-
-    @Query("SELECT * FROM triage_encounters WHERE branchId = :branchId ORDER BY startedAt DESC")
-    fun getTriageEncountersByBranch(branchId: String): Flow<List<com.example.data.triage.TriageEncounter>>
-
-    @Query("SELECT * FROM triage_encounters WHERE branchId = :branchId ORDER BY startedAt DESC")
-    suspend fun getTriageEncountersByBranchDirect(branchId: String): List<com.example.data.triage.TriageEncounter>
-
-    @Query("SELECT * FROM triage_encounters WHERE patientId = :patientId AND branchId = :branchId ORDER BY startedAt DESC")
-    fun getTriageEncountersForPatientAndBranch(patientId: Int, branchId: String): Flow<List<com.example.data.triage.TriageEncounter>>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertTriageEncounter(encounter: com.example.data.triage.TriageEncounter)
-
-    @Update
-    suspend fun updateTriageEncounter(encounter: com.example.data.triage.TriageEncounter)
-
-    @Delete
-    suspend fun deleteTriageEncounter(encounter: com.example.data.triage.TriageEncounter)
-
-    // --- AI Carousels Opers ---
-    @Query("SELECT * FROM ai_carousels ORDER BY createdAt DESC")
-    fun getAllAICarousels(): Flow<List<AICarousel>>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAICarousel(carousel: AICarousel): Long
-
-    @Delete
-    suspend fun deleteAICarousel(carousel: AICarousel)
-
     @Query("DELETE FROM operations_tasks")
     suspend fun clearOperationTasks()
 
@@ -378,28 +340,6 @@ interface PharmacyDao {
     @Query("DELETE FROM clinical_interventions")
     suspend fun clearClinicalInterventions()
     
-    @Query("DELETE FROM ai_carousels")
-    suspend fun clearAICarousels()
-
-    // --- Pharmacy Triage Knowledge Base Opers ---
-    @Query("SELECT * FROM triage_conditions ORDER BY isFavorite DESC, conditionName ASC")
-    fun getAllTriageConditions(): Flow<List<TriageCondition>>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertTriageCondition(condition: TriageCondition): Long
-
-    @Update
-    suspend fun updateTriageCondition(condition: TriageCondition)
-
-    @Delete
-    suspend fun deleteTriageCondition(condition: TriageCondition)
-
-    @Query("SELECT * FROM triage_conditions WHERE id = :id")
-    suspend fun getTriageConditionById(id: Int): TriageCondition?
-
-    @Query("DELETE FROM triage_conditions")
-    suspend fun clearTriageConditions()
-
     // --- Medication Sales Opers ---
     @Query("SELECT * FROM medication_sales ORDER BY dateSold DESC")
     fun getAllMedicationSales(): Flow<List<MedicationSale>>
@@ -1702,20 +1642,6 @@ interface PharmacyDao {
         deleteClinicalIntervention(intervention)
         insertOutboxRecord(outbox)
     }
-
-    @Transaction
-    suspend fun insertTriageEncounterAndOutbox(encounter: com.example.data.triage.TriageEncounter, outbox: com.example.data.sync.SyncOutboxRecord) {
-        if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
-        val jsonObj = if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson) else org.json.JSONObject()
-        insertTriageEncounter(encounter)
-        jsonObj.put("encounterId", encounter.encounterId)
-        val updatedOutbox = outbox.copy(
-            entityId = encounter.encounterId,
-            payloadJson = jsonObj.toString()
-        )
-        insertOutboxRecord(updatedOutbox)
-    }
-
     @Transaction
     suspend fun insertInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord): Long {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
@@ -2261,8 +2187,6 @@ interface PharmacyDao {
         clearCustomers()
         clearCustomerMedications()
         clearClinicalInterventions()
-        clearAICarousels()
-        clearTriageConditions()
         clearMedicationSales()
         clearRescueListings()
         clearAdminAuditLogs()
@@ -3898,20 +3822,6 @@ interface PharmacyDao {
         insertOutboxRecord(outboxRecord)
         return id
     }
-
-    @Transaction
-    suspend fun executeTriageEncounterTransaction(
-        encounter: com.example.data.triage.TriageEncounter,
-        branchId: String,
-        userUid: String,
-        clientTransactionId: String,
-        outboxRecord: com.example.data.sync.SyncOutboxRecord
-    ): String {
-        insertTriageEncounter(encounter)
-        insertOutboxRecord(outboxRecord)
-        return encounter.encounterId
-    }
-
     @Transaction
     suspend fun executeCustomerAlertTransaction(
         alert: CustomerAlert,
