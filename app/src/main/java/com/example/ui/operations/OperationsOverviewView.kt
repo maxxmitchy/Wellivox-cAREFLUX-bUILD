@@ -458,6 +458,9 @@ fun OperationsOverviewView(
                 )
             }
         }
+        item {
+            Spacer(modifier = Modifier.height(88.dp))
+        }
     }
 }
 
@@ -495,10 +498,5 @@ private fun MetricKpiBox(
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
         }
-        // Bottom clearance above app navigation.
-        item {
-            Spacer(modifier = Modifier.height(88.dp))
-        }
-
     }
 }

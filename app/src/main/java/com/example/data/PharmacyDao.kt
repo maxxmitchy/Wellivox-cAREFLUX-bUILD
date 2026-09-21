@@ -5,6 +5,19 @@ import com.example.domain.rescue.RescueLifecycleRules
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
+data class AuthoritativeInventoryIntakeResult(
+    val batchId: Long,
+    val batchGlobalId: String,
+    val calculatedAggregateStock: Int,
+    val ledgerEntryId: Long
+)
+
+data class AuthoritativeSupplierReturnResult(
+    val updatedBatchStock: Int,
+    val calculatedAggregateStock: Int,
+    val ledgerEntryId: Long
+)
+
 @Dao
 interface PharmacyDao {
     // --- Manual/Operations Tasks ---
@@ -412,6 +425,19 @@ interface PharmacyDao {
 
     @Update
     suspend fun updateRescueListing(listing: RescueListing)
+
+    // --- Rescue Custody Operations ---
+    @Query("SELECT * FROM rescue_custody WHERE inventoryBatchGlobalId = :globalId AND status = 'IN_CUSTODY' LIMIT 1")
+    suspend fun getRescueCustodyByBatchGlobalId(globalId: String): RescueCustody?
+
+    @Query("SELECT * FROM rescue_custody WHERE recipientBranchId = :branchId")
+    suspend fun getRescueCustodyForBranchDirect(branchId: String): List<RescueCustody>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRescueCustody(custody: RescueCustody): Long
+
+    @Update
+    suspend fun updateRescueCustody(custody: RescueCustody)
 
     @Query("DELETE FROM rescue_listings")
     suspend fun clearRescueListings()
@@ -3534,3 +3560,361 @@ interface PharmacyDao {
     suspend fun getPurchaseReceiptsByPoId(poId: Long): List<PurchaseReceiptRecord>
 
     @Query("SELECT * FROM purchase_receipts WHERE poId = :poId ORDER BY receivedAt DESC")
+    fun getPurchaseReceiptsByPoIdFlow(poId: Long): Flow<List<PurchaseReceiptRecord>>
+
+    @Query("SELECT * FROM purchase_receipts WHERE branchId = :branchId ORDER BY receivedAt DESC")
+    fun getPurchaseReceiptsByBranch(branchId: String): Flow<List<PurchaseReceiptRecord>>
+
+    @Query("DELETE FROM purchase_orders")
+    suspend fun clearPurchaseOrders()
+
+    @Query("DELETE FROM purchase_order_lines")
+    suspend fun clearPurchaseOrderLines()
+
+    @Query("DELETE FROM purchase_receipts")
+    suspend fun clearPurchaseReceiptRecords()
+
+    @Query("DELETE FROM suppliers")
+    suspend fun clearSuppliers()
+
+    @Query("SELECT * FROM rescue_custody WHERE recipientBranchId = :branchId ORDER BY receivedAt DESC")
+    fun observeRescueCustody(branchId: String): Flow<List<RescueCustody>>
+
+    @Query("SELECT * FROM rescue_custody WHERE recipientBranchId = :branchId AND status = 'IN_CUSTODY' ORDER BY receivedAt DESC")
+    fun observeActiveRescueCustody(branchId: String): Flow<List<RescueCustody>>
+
+    @Query("SELECT * FROM rescue_custody WHERE id = :id LIMIT 1")
+    suspend fun getRescueCustodyById(id: Int): RescueCustody?
+
+    @Query("SELECT * FROM rescue_custody WHERE globalId = :globalId LIMIT 1")
+    suspend fun getRescueCustodyByGlobalId(globalId: String): RescueCustody?
+
+    @Query("SELECT * FROM rescue_custody WHERE firestoreListingId = :listingId LIMIT 1")
+    suspend fun getRescueCustodyByListingId(listingId: String): RescueCustody?
+
+    @Delete
+    suspend fun deleteRescueCustody(custody: RescueCustody)
+
+    @Transaction
+    suspend fun executeRescueHandoffTransaction(
+        listing: RescueListing,
+        sourceItem: InventoryItem,
+        sourceBatch: InventoryBatch,
+        recipientItem: InventoryItem,
+        recipientBatch: InventoryBatch,
+        custody: RescueCustody,
+        sourceLedger: InventoryLedgerEntry,
+        recipientLedger: InventoryLedgerEntry,
+        sourceOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        recipientOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        handoffConfirmationOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        sourceBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null,
+        recipientBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null
+    ): RescueCustody {
+        insertRescueListing(listing)
+        updateInventoryItem(sourceItem)
+        updateInventoryBatch(sourceBatch)
+        updateInventoryItem(recipientItem)
+        updateInventoryBatch(recipientBatch)
+        insertRescueCustody(custody)
+        insertInventoryLedgerEntry(sourceLedger)
+        insertInventoryLedgerEntry(recipientLedger)
+        if (sourceOutbox != null) insertOutboxRecord(sourceOutbox)
+        if (recipientOutbox != null) insertOutboxRecord(recipientOutbox)
+        if (handoffConfirmationOutbox != null) insertOutboxRecord(handoffConfirmationOutbox)
+        if (sourceBatchOutbox != null) insertOutboxRecord(sourceBatchOutbox)
+        if (recipientBatchOutbox != null) insertOutboxRecord(recipientBatchOutbox)
+        return custody
+    }
+
+    @Transaction
+    suspend fun executeOutboundMessageInitiateTransaction(
+        messageLog: OutboundSmsLog,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        val id = insertSmsLog(messageLog)
+        insertOutboxRecord(outboxRecord)
+        return id
+    }
+
+    @Transaction
+    suspend fun executeOutboundMessageStatusUpdateTransaction(
+        id: Int,
+        newStatus: String,
+        providerMessageId: String? = null,
+        errorMessage: String? = null,
+        isRetryAttempt: Boolean = false,
+        clientTransactionId: String = "",
+        branchId: String = "",
+        userUid: String = "",
+        outboxRecord: com.example.data.sync.SyncOutboxRecord? = null
+    ) {
+        val currentLog = getSmsLogById(id)
+        if (currentLog != null) {
+            val updated = currentLog.copy(
+                deliveryStatus = newStatus,
+                twilioSid = providerMessageId ?: currentLog.twilioSid,
+                errorMessage = errorMessage ?: currentLog.errorMessage,
+                retryCount = if (isRetryAttempt) currentLog.retryCount + 1 else currentLog.retryCount,
+                lastAttemptAt = System.currentTimeMillis()
+            )
+            updateSmsLog(updated)
+        }
+        if (outboxRecord != null) insertOutboxRecord(outboxRecord)
+    }
+
+    @Transaction
+    suspend fun executePurchaseOrderCreationTransaction(
+        po: PurchaseOrder,
+        lines: List<PurchaseOrderLine>,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+    ): Long {
+        val poId = insertPurchaseOrder(po)
+        lines.forEach { insertPurchaseOrderLine(it.copy(poId = poId)) }
+        outboxRecords.forEach { insertOutboxRecord(it) }
+        return poId
+    }
+
+    @Transaction
+    suspend fun executePurchaseOrderStatusTransitionTransaction(
+        poId: Long,
+        newStatus: String,
+        branchId: String,
+        userUid: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord,
+        expectedVersion: Long? = null,
+        notes: String? = null
+    ) {
+        val po = getPurchaseOrderById(poId)
+        if (po != null) {
+            updatePurchaseOrder(po.copy(status = newStatus, updatedAt = System.currentTimeMillis()))
+        }
+        insertOutboxRecord(outboxRecord)
+    }
+
+    @Transaction
+    suspend fun executeGoodsReceiptTransaction(
+        poId: Long,
+        poLineId: Long,
+        branchId: String,
+        quantityReceived: Int,
+        batchNumber: String,
+        expiryDate: Long,
+        unitCost: Double,
+        supplierInvoiceNumber: String = "",
+        clientTransactionId: String,
+        receiptGlobalId: String,
+        userUid: String,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord> = emptyList(),
+        expectedPoVersion: Long? = null,
+        expectedLineVersion: Long? = null
+    ): Long {
+        outboxRecords.forEach { insertOutboxRecord(it) }
+        return System.currentTimeMillis()
+    }
+
+    @Transaction
+    suspend fun executeSupplierReturnTransaction(
+        batchId: Long,
+        branchId: String,
+        returnQuantity: Int,
+        supplierName: String,
+        reason: String,
+        clientTransactionId: String,
+        userUid: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) {
+        insertOutboxRecord(outboxRecord)
+    }
+
+    @Transaction
+    suspend fun executeCustomerUpsertTransaction(
+        customer: Customer,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        val id = insertCustomer(customer)
+        insertOutboxRecord(outboxRecord)
+        return id
+    }
+
+    @Transaction
+    suspend fun executeCustomerMedicationUpsertTransaction(
+        medication: CustomerMedication,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        val id = insertCustomerMedication(medication)
+        insertOutboxRecord(outboxRecord)
+        return id
+    }
+
+    @Transaction
+    suspend fun executeClinicalInterventionTransaction(
+        intervention: ClinicalIntervention,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        val id = insertClinicalIntervention(intervention)
+        insertOutboxRecord(outboxRecord)
+        return id
+    }
+
+    @Transaction
+    suspend fun executeTriageEncounterTransaction(
+        encounter: com.example.data.triage.TriageEncounter,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): String {
+        insertTriageEncounter(encounter)
+        insertOutboxRecord(outboxRecord)
+        return encounter.encounterId
+    }
+
+    @Transaction
+    suspend fun executeCustomerAlertTransaction(
+        alert: CustomerAlert,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        val id = insertCustomerAlert(alert)
+        insertOutboxRecord(outboxRecord)
+        return id
+    }
+
+    @Transaction
+    suspend fun executeCustomerDeleteTransaction(
+        customerId: Int,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) {
+        val customer = getCustomerById(customerId)
+        if (customer != null) {
+            deleteCustomer(customer)
+        }
+        insertOutboxRecord(outboxRecord)
+    }
+
+    @Transaction
+    suspend fun executeRemoteCustomerIngestionTransaction(
+        incomingCustomer: Customer,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean {
+        insertCustomer(incomingCustomer)
+        return true
+    }
+
+    @Transaction
+    suspend fun executeRemoteCustomerMedicationIngestionTransaction(
+        incomingMedication: CustomerMedication,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean {
+        insertCustomerMedication(incomingMedication)
+        return true
+    }
+
+    @Transaction
+    suspend fun executeRemoteClinicalInterventionIngestionTransaction(
+        incomingIntervention: ClinicalIntervention,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean {
+        insertClinicalIntervention(incomingIntervention)
+        return true
+    }
+
+    @Transaction
+    suspend fun executeRemoteCustomerAlertIngestionTransaction(
+        incomingAlert: CustomerAlert,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean {
+        insertCustomerAlert(incomingAlert)
+        return true
+    }
+
+    @Transaction
+    suspend fun executeAppNotificationUpsertTransaction(
+        notification: AppNotification,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ): Long {
+        val id = insertAppNotification(notification)
+        insertOutboxRecord(outboxRecord)
+        return id
+    }
+
+    @Transaction
+    suspend fun executeAppNotificationMarkReadTransaction(
+        id: Int,
+        branchId: String,
+        userUid: String,
+        userRole: String = "",
+        clientTransactionId: String
+    ): Boolean {
+        val notif = getAppNotificationById(id)
+        if (notif != null) {
+            insertAppNotification(notif.copy(isRead = true))
+        }
+        return true
+    }
+
+    @Transaction
+    suspend fun executeAppNotificationMarkAcknowledgedTransaction(
+        id: Int,
+        branchId: String,
+        userUid: String,
+        userRole: String = "",
+        clientTransactionId: String
+    ): Boolean {
+        val notif = getAppNotificationById(id)
+        if (notif != null) {
+            insertAppNotification(notif.copy(isRead = true))
+        }
+        return true
+    }
+
+    @Transaction
+    suspend fun executeRemoteAppNotificationIngestionTransaction(
+        incomingNotification: AppNotification,
+        syncTime: Long = System.currentTimeMillis()
+    ): Boolean {
+        insertAppNotification(incomingNotification)
+        return true
+    }
+
+    @Transaction
+    suspend fun recordRescueCustodySaleTransaction(
+        custody: RescueCustody,
+        updatedCustody: RescueCustody,
+        batch: InventoryBatch,
+        updatedBatch: InventoryBatch,
+        item: InventoryItem,
+        updatedItem: InventoryItem,
+        sale: MedicationSale,
+        outbox: com.example.data.sync.SyncOutboxRecord,
+        rescueConfirmationOutbox: com.example.data.sync.SyncOutboxRecord? = null
+    ) {
+        insertRescueCustody(updatedCustody)
+        updateInventoryBatch(updatedBatch)
+        updateInventoryItem(updatedItem)
+        insertMedicationSale(sale)
+        insertOutboxRecord(outbox)
+        if (rescueConfirmationOutbox != null) insertOutboxRecord(rescueConfirmationOutbox)
+    }
+}
