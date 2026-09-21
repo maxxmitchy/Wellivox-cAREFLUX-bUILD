@@ -295,18 +295,18 @@ fun CustomerEngagementTab(
         modifier = Modifier
             .fillMaxSize()
             .background(CarefluxTheme.colors.background)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(bottom = 88.dp)
     ) {
         // --- 1. WORKSPACE HEADER ---
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("CUSTOMER ENGAGEMENT", style = CarefluxTheme.typography.taskStatus, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.primary)
                         Text("Engagement & Opportunities", style = CarefluxTheme.typography.screenTitle, fontWeight = FontWeight.Medium, color = CarefluxTheme.colors.onSurface)
-                        Text("Prioritize real customer and pharmacy actions from current Careflux data.", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("Prioritize real customer and pharmacy actions from current Careflux data.", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (onNavigateToWorkspace != null) {
                         CarefluxIconButton(
@@ -405,7 +405,7 @@ fun CustomerEngagementTab(
         if (activeSubTab == 0) {
             // Category Filter Chips and Search
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -448,7 +448,7 @@ fun CustomerEngagementTab(
                     }
 
                     // Search input
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     CarefluxSearchField(
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
@@ -544,7 +544,7 @@ fun CustomerEngagementTab(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
