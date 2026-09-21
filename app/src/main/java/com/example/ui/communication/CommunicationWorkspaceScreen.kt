@@ -122,7 +122,7 @@ fun CommunicationWorkspaceScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(CarefluxTheme.colors.surface)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -165,9 +165,9 @@ fun CommunicationWorkspaceScreen(
                     border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .padding(horizontal = 12.dp, vertical = 2.dp)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "ENGAGEMENT CONTEXT",
                             style = CarefluxTheme.typography.taskStatus,
@@ -184,7 +184,7 @@ fun CommunicationWorkspaceScreen(
                             text = context.triggerReason,
                             style = CarefluxTheme.typography.metadata,
                             color = CarefluxTheme.colors.onSurfaceVariant,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -196,7 +196,7 @@ fun CommunicationWorkspaceScreen(
                 ConnectivityBanner(
                     state = connectivityState,
                     onRetryClick = { viewModel.triggerImmediateSync() },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
                     testTag = "communication_connectivity_banner"
                 )
             }
@@ -243,7 +243,7 @@ fun CommunicationWorkspaceScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (activeTabMode) {
@@ -358,7 +358,7 @@ fun SteppedWorkflowView(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -494,9 +494,9 @@ fun LifecycleStepIndicator(
     LazyRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(vertical = 4.dp),
         contentPadding = PaddingValues(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         items(steps) { step ->
@@ -599,7 +599,7 @@ fun IdentifyRecipientView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         // Clinical Scope Callout
         Surface(
@@ -626,7 +626,7 @@ fun IdentifyRecipientView(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         // Search Bar
         OutlinedTextField(
