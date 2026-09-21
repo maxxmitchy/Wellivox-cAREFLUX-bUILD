@@ -166,7 +166,6 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
     val currentAuthUser = remember { authRepository.getCurrentUser() }
     val currentDeviceId = viewModel.deviceId
     val isCurrentSuspended by viewModel.isSuspended.collectAsStateWithLifecycle()
-    val isCurrentAiContentEnabled by viewModel.isAiContentEnabled.collectAsStateWithLifecycle()
     val isCurrentCarefluxAiEnabled by viewModel.isCarefluxAiEnabled.collectAsStateWithLifecycle()
 
     LaunchedEffect(selectedNodeForDetail) {
@@ -258,7 +257,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
         deviceConfigsList, 
         currentDeviceId, 
         isCurrentSuspended, 
-        isCurrentAiContentEnabled, 
+
         isCurrentCarefluxAiEnabled, 
         currentAuthUser,
         localIsSuspendedOverrides,
@@ -2335,16 +2334,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                             )
                                         )
                                     }
-                                }
-
-                                FeatureSwitchRow(
-                                    title = "AI Content Engine",
-                                    description = "Enables campaign & outreach messaging powered by the Gemini AI Engine.",
-                                    checked = fAiContent,
-                                    onCheckedChange = { fAiContent = it }
-                                )
-
-                                FeatureSwitchRow(
+                                }                                FeatureSwitchRow(
                                     title = "Careflux AI Assistant",
                                     description = "Enables the local AI tasks companion and general medical intelligence chat.",
                                     checked = fCarefluxAi,
@@ -2363,16 +2353,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                     description = "Enables welfare checks, automated refill alerts, and WhatsApp messaging.",
                                     checked = fMessaging,
                                     onCheckedChange = { fMessaging = it }
-                                )
-
-                                FeatureSwitchRow(
-                                    title = "Pharmacy Triage Dashboard",
-                                    description = "Enables digital triage logs and emergency clinical routing.",
-                                    checked = fTriage,
-                                    onCheckedChange = { fTriage = it }
-                                )
-
-                                FeatureSwitchRow(
+                                )                                FeatureSwitchRow(
                                     title = "Expiry Rescue Marketplace",
                                     description = "Enables inter-pharmacy stock rescue sharing and marketplace swaps.",
                                     checked = fMarketplace,
