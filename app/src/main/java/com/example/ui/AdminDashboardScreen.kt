@@ -226,10 +226,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                 nodeDetailError = null
                 isLoadingNodeDetail = true
                 try {
-                    val syncedData = viewModel.getNodeSyncedData(nodeId)
-                    val custs = syncedData.first
-                    val meds = syncedData.second
-                    val ints = syncedData.third
+                    val (custs, meds, ints) = viewModel.getNodeSyncedData(nodeId)
                     syncedCustomers = custs.map { d ->
                         val map = d.toMutableMap()
                         map["id"] = map["id"]?.toString() ?: ""
