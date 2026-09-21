@@ -528,6 +528,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     private val _currentPharmacistBranchName = kotlinx.coroutines.flow.MutableStateFlow<String?>(prefs.getString("cached_branch_name", "Careflux Branch"))
     val currentPharmacistBranchName: StateFlow<String?> = _currentPharmacistBranchName.asStateFlow()
 
+    // Branch display metadata is keyed by the active branch ID.
+    private val _currentPharmacistBranchLocation = kotlinx.coroutines.flow.MutableStateFlow(
+        prefs.getString("cached_branch_location", "")?.trim().orEmpty()
+    )
+    val currentPharmacistBranchLocation: StateFlow<String> = _currentPharmacistBranchLocation.asStateFlow()
+
     private val _currentPharmacistPhone = kotlinx.coroutines.flow.MutableStateFlow<String?>(prefs.getString("cached_phone", "+2348000000000"))
     val currentPharmacistPhone: StateFlow<String?> = _currentPharmacistPhone.asStateFlow()
 
@@ -8144,13 +8150,24 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                         return@launch
                                     }
 
+                                    // Branch ID is the identity boundary. Resolve display metadata
+                                    // from branches/{branchId}; cached names must not cross branch boundaries.
+                                    val finalBranchDoc = repository.getRemoteDocument("branches", finalBranchId).getOrNull()
+                                    val authoritativeFinalBranchName =
+                                        (finalBranchDoc?.get("name") as? String)?.trim()
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?: finalBranchName
+                                    val authoritativeFinalBranchLocation = extractBranchLocation(finalBranchDoc)
+
                                     _currentPharmacistBranchId.value = finalBranchId
-                                    _currentPharmacistBranchName.value = finalBranchName
+                                    _currentPharmacistBranchName.value = authoritativeFinalBranchName
+                                    _currentPharmacistBranchLocation.value = authoritativeFinalBranchLocation
 
                                     prefs.edit()
                                         .putString("cached_uid", user.uid)
                                         .putString("cached_branch_id", finalBranchId)
-                                        .putString("cached_branch_name", finalBranchName)
+                                        .putString("cached_branch_name", authoritativeFinalBranchName)
+                                        .putString("cached_branch_location", authoritativeFinalBranchLocation)
                                         .putString("cached_role", effectiveRole)
                                         .putString("cached_name", displayName)
                                         .putString("cached_phone", phoneNumber)
@@ -8705,6 +8722,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     onSuccess = { outcome ->
                         if (outcome.status == com.example.data.remote.BranchJoinStatus.ALREADY_MEMBER) {
                             _currentPharmacistBranchId.value = branchId
+                            viewModelScope.launch(Dispatchers.IO) {
+                                syncActiveBranchDisplayMetadata(
+                                    branchId = branchId,
+                                    fallbackName = outcome.branchName.ifBlank { branchName }
+                                )
+                            }
                             onResult(true, "Joined branch ${outcome.branchName} successfully.")
                         } else {
                             onResult(true, "Join request submitted for branch ${outcome.branchName}. Pending approval.")
@@ -8790,17 +8813,63 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun switchActiveBranch(branchId: String, branchName: String = "", onResult: (Boolean, String) -> Unit = { _, _ -> }) {
         viewModelScope.launch(Dispatchers.IO) {
             val uid = getCurrentUserUid()
-            val result = repository.switchActiveBranch(uid, branchId, branchName)
+            val cleanBranchId = branchId.trim()
+            val branchDoc = repository.getRemoteDocument("branches", cleanBranchId).getOrNull()
+            val authoritativeName = (branchDoc?.get("name") as? String)?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: branchName.trim()
+
+            val result = repository.switchActiveBranch(uid, cleanBranchId, authoritativeName)
             withContext(Dispatchers.Main) {
                 result.fold(
                     onSuccess = {
-                        _currentPharmacistBranchId.value = branchId
-                        prefs.edit().putString("active_branch_id", branchId).apply()
-                        onResult(true, "Switched active branch to $branchId.")
+                        _currentPharmacistBranchId.value = cleanBranchId
+                        _currentPharmacistBranchName.value = authoritativeName.ifBlank { "Branch " + cleanBranchId }
+                        _currentPharmacistBranchLocation.value = extractBranchLocation(branchDoc)
+                        prefs.edit()
+                            .putString("active_branch_id", cleanBranchId)
+                            .putString("cached_branch_id", cleanBranchId)
+                            .putString("cached_branch_name", _currentPharmacistBranchName.value)
+                            .putString("cached_branch_location", _currentPharmacistBranchLocation.value)
+                            .apply()
+                        onResult(true, "Switched active branch to " + cleanBranchId + ".")
                     },
                     onFailure = { onResult(false, it.localizedMessage ?: "Failed to switch active branch.") }
                 )
             }
+        }
+    }
+
+    private fun extractBranchLocation(branch: Map<String, Any>?): String {
+        if (branch == null) return ""
+        return sequenceOf(
+            branch["city"] as? String,
+            branch["lga"] as? String,
+            branch["location"] as? String
+        ).map { it?.trim().orEmpty() }
+            .firstOrNull { it.isNotBlank() }
+            .orEmpty()
+    }
+
+    private suspend fun syncActiveBranchDisplayMetadata(branchId: String, fallbackName: String = "") {
+        val cleanId = branchId.trim()
+        if (cleanId.isBlank()) return
+        val branchDoc = repository.getRemoteDocument("branches", cleanId).getOrNull()
+        val resolvedName = (branchDoc?.get("name") as? String)?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: fallbackName.trim().takeIf { it.isNotBlank() }
+            ?: "Branch " + cleanId
+        val resolvedLocation = extractBranchLocation(branchDoc)
+
+        withContext(Dispatchers.Main) {
+            _currentPharmacistBranchId.value = cleanId
+            _currentPharmacistBranchName.value = resolvedName
+            _currentPharmacistBranchLocation.value = resolvedLocation
+            prefs.edit()
+                .putString("cached_branch_id", cleanId)
+                .putString("cached_branch_name", resolvedName)
+                .putString("cached_branch_location", resolvedLocation)
+                .apply()
         }
     }
 
