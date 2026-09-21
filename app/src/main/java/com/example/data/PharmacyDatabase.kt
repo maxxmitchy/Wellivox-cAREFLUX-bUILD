@@ -1133,10 +1133,10 @@ abstract class PharmacyDatabase : RoomDatabase() {
 
         val MIGRATION_65_66 = object : Migration(65, 66) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                database.execSQL("DROP TABLE IF EXISTS `ai_carousels`")
-                database.execSQL("DROP TABLE IF EXISTS `triage_conditions`")
-                database.execSQL("DROP TABLE IF EXISTS `triage_encounters`")
-                database.execSQL("DELETE FROM `sync_outbox` WHERE `entityType` = 'TRIAGE_ENCOUNTER'")
+                // Version 66 does not introduce a Room-owned entity schema change.
+                // Keep legacy tables/data intact so existing installations are upgraded
+                // without destructive cleanup. Room permits legacy tables that are no
+                // longer represented by @Entity classes.
                 ensureRescueListingsSchema(database)
                 ensureRescueCustodySchema(database)
             }
