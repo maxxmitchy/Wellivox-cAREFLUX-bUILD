@@ -84,9 +84,9 @@ class CloudSyncWorker(
                     dao.updateOutboxRecord(
                         record.copy(
                             status = "PENDING",
-                            lastAttemptAt = null,
+                            lastAttemptAt = 0L,
                             errorMessage = null,
-                            processingToken = null
+                            processingToken = ""
                         )
                     )
                 }
