@@ -2736,6 +2736,9 @@ class FirestoreRemoteDataSourceImpl(
             return mapOf(
                 "id" to finalBranchCode,
                 "name" to cleanName,
+                // Keep the user-entered City / LGA value available for display while
+                // retaining the existing lga field used by branch administration.
+                "city" to cleanLga,
                 "lga" to cleanLga,
                 "state" to cleanState,
                 "createdBy" to uid,
