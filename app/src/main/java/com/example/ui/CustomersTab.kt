@@ -317,7 +317,7 @@ fun CustomersTabContent(
                 EmptyCustomerPlaceholder()
             } else {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 ) {
                     items(filteredCustomers) { customer ->

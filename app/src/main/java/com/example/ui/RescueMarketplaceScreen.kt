@@ -135,8 +135,8 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                 .fillMaxSize()
                 .widthIn(max = 960.dp)
                 .align(Alignment.TopCenter)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
         // Highly polished, space-efficient executive Header Row
         Row(
@@ -379,7 +379,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         LazyColumn(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(bottom = 12.dp)
+                            contentPadding = PaddingValues(bottom = 8.dp)
                         ) {
                             items(visibleFeedDeals) { deal ->
                                 RescueOpportunityRow(
@@ -430,7 +430,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         LazyColumn(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(bottom = 12.dp)
+                            contentPadding = PaddingValues(bottom = 8.dp)
                         ) {
                             if (pendingClaims.isNotEmpty()) {
                                 item {
@@ -934,7 +934,7 @@ fun RescueMarketplaceScreen(viewModel: PharmacyViewModel) {
                         LazyColumn(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
-                            contentPadding = PaddingValues(bottom = 12.dp)
+                            contentPadding = PaddingValues(bottom = 8.dp)
                         ) {
                             items(filteredPharmacies) { ph ->
                                 RescueNetworkRow(
