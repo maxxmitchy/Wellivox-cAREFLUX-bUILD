@@ -124,7 +124,7 @@ fun InventoryItemCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
             // Row 1: Product identity + image + stock figure.
             Row(
@@ -134,7 +134,7 @@ fun InventoryItemCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(60.dp)
+                        .size(52.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.55f))
                         .border(1.dp, CarefluxTheme.colors.outlineVariant, RoundedCornerShape(10.dp)),
@@ -164,7 +164,7 @@ fun InventoryItemCard(
                     Text(
                         text = item.name.ifBlank { "Unnamed Medication" },
                         style = CarefluxTheme.typography.sectionTitle,
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurface,
                         maxLines = 2,
@@ -202,7 +202,7 @@ fun InventoryItemCard(
                         Text(
                             text = "${item.stockQuantity}",
                             style = CarefluxTheme.typography.kpiNumber,
-                            fontSize = 22.sp,
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.Medium,
                             color = if (status.isOutOfStock) Color(0xFFC81E1E) else CarefluxTheme.colors.onSurface
                         )
@@ -237,7 +237,7 @@ fun InventoryItemCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(5.dp))
 
             // Row 2: Secondary Context Pills (Category, Expiry, Batch, Price)
             FlowRow(
