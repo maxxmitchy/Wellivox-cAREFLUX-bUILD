@@ -418,6 +418,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     // --- Branch Multi-User & Real-time Integration Engine ---
     private var userProfileJob: kotlinx.coroutines.Job? = null
     private var userBranchAccessJob: kotlinx.coroutines.Job? = null
+    private var activeBranchMetadataJob: kotlinx.coroutines.Job? = null
     private val activeSyncJobs = mutableListOf<kotlinx.coroutines.Job>()
     private var activeSyncBranchId: String? = null
 
@@ -757,11 +758,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun fallbackToUnconfiguredBranch(reason: String = "Not Configured") {
+        activeBranchMetadataJob?.cancel()
+        activeBranchMetadataJob = null
         _currentPharmacistBranchId.value = ""
         _currentPharmacistBranchName.value = "Not Configured"
+        _currentPharmacistBranchLocation.value = ""
         prefs.edit()
             .remove("cached_branch_id")
             .remove("cached_branch_name")
+            .remove("cached_branch_location")
             .apply()
         _branchStaffList.value = emptyList()
 
@@ -782,6 +787,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         try {
             userProfileJob?.cancel()
             userBranchAccessJob?.cancel()
+            activeBranchMetadataJob?.cancel()
+            activeBranchMetadataJob = null
             authorizedBranchesJob?.cancel()
 
             val jobsToCancel = activeSyncJobs.toList()
@@ -8171,6 +8178,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                     _currentPharmacistBranchId.value = finalBranchId
                                     _currentPharmacistBranchName.value = authoritativeFinalBranchName
                                     _currentPharmacistBranchLocation.value = authoritativeFinalBranchLocation
+                                    observeActiveBranchDisplayMetadata(finalBranchId)
 
                                     prefs.edit()
                                         .putString("cached_uid", user.uid)
@@ -8835,6 +8843,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         _currentPharmacistBranchId.value = cleanBranchId
                         _currentPharmacistBranchName.value = authoritativeName.ifBlank { "Branch " + cleanBranchId }
                         _currentPharmacistBranchLocation.value = extractBranchLocation(branchDoc)
+                        observeActiveBranchDisplayMetadata(cleanBranchId)
                         prefs.edit()
                             .putString("active_branch_id", cleanBranchId)
                             .putString("cached_branch_id", cleanBranchId)
@@ -8858,6 +8867,60 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         ).map { it?.trim().orEmpty() }
             .firstOrNull { it.isNotBlank() }
             .orEmpty()
+    }
+
+    /**
+     * The branch document is the authoritative source for the pharmacy/branch display name.
+     * registered_pharmacists.activeBranchName and local SharedPreferences are compatibility
+     * caches only. Observe branches/{activeBranchId} so remote renames are reflected immediately
+     * and a stale cached name cannot remain visible after Firestore supplies the branch.
+     */
+    private fun observeActiveBranchDisplayMetadata(branchId: String) {
+        activeBranchMetadataJob?.cancel()
+        activeBranchMetadataJob = null
+
+        val cleanBranchId = branchId.trim()
+        if (cleanBranchId.isBlank()) {
+            _currentPharmacistBranchName.value = "Not Configured"
+            _currentPharmacistBranchLocation.value = ""
+            return
+        }
+
+        activeBranchMetadataJob = viewModelScope.launch(Dispatchers.IO) {
+            repository.observeBranchSettings(cleanBranchId)
+                .catch {
+                    android.util.Log.w(
+                        "PharmacyViewModel",
+                        "Active branch metadata observer failed for branch " + cleanBranchId
+                    )
+                }
+                .collect { branch ->
+                    withContext(Dispatchers.Main) {
+                        if (branch == null) {
+                            // Never fall back to another branch's cached name.
+                            _currentPharmacistBranchName.value = "Branch " + cleanBranchId
+                            _currentPharmacistBranchLocation.value = ""
+                            return@withContext
+                        }
+
+                        val remoteName = (branch["name"] as? String)
+                            ?.trim()
+                            ?.takeIf { it.isNotBlank() }
+                        val remoteLocation = extractBranchLocation(branch)
+
+                        _currentPharmacistBranchName.value =
+                            remoteName ?: "Branch " + cleanBranchId
+                        _currentPharmacistBranchLocation.value = remoteLocation
+
+                        // Cache only metadata read from this exact branch ID.
+                        prefs.edit()
+                            .putString("cached_branch_id", cleanBranchId)
+                            .putString("cached_branch_name", _currentPharmacistBranchName.value)
+                            .putString("cached_branch_location", remoteLocation)
+                            .apply()
+                    }
+                }
+        }
     }
 
     private suspend fun syncActiveBranchDisplayMetadata(branchId: String, fallbackName: String = "") {
