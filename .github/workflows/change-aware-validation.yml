@@ -74,7 +74,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m unittest -v test_ci_change_aware_selector
+          PYTHONPATH=.github/scripts python -m unittest -v test_ci_change_aware_selector
       - name: Select Relevant Test Suites
         id: selector
         env:
