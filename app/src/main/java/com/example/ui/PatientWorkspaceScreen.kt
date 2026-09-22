@@ -167,7 +167,7 @@ fun PatientWorkspaceScreen(
         searchMatch && filterMatch
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -260,8 +260,8 @@ fun PatientWorkspaceScreen(
             )
             else -> LazyColumn(
                 Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp)
             ) {
                 items(patients, key = { it.id }) { patient ->
                     PatientWorkspaceCard(
@@ -329,7 +329,7 @@ private fun PatientWorkspaceCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, SlateBorderLight.copy(alpha = 0.7f))
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Box(
                     modifier = Modifier.size(42.dp).background(TealSurface, RoundedCornerShape(12.dp)),
