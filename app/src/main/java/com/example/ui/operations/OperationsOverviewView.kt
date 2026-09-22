@@ -106,8 +106,8 @@ fun OperationsOverviewView(
         modifier = modifier
             .fillMaxSize()
             .testTag("operations_overview_view"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // --- 1. Top Operational Status Bar ---
         item {
@@ -117,7 +117,7 @@ fun OperationsOverviewView(
                 border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                 modifier = Modifier.fillMaxWidth().testTag("operations_status_card")
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(10.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -244,7 +244,7 @@ fun OperationsOverviewView(
                         .weight(1f)
                         .testTag("overview_cold_chain_card")
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column(modifier = Modifier.padding(10.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -325,7 +325,7 @@ fun OperationsOverviewView(
                         .weight(1f)
                         .testTag("overview_cycle_count_card")
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column(modifier = Modifier.padding(10.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -459,7 +459,7 @@ fun OperationsOverviewView(
             }
         }
         item {
-            Spacer(modifier = Modifier.height(88.dp))
+            Spacer(modifier = Modifier.height(20.dp))
         }
     }
 }
