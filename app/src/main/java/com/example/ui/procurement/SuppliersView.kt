@@ -108,20 +108,6 @@ fun SuppliersView(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Suppliers Directory",
-                    style = CarefluxTheme.typography.screenTitle,
-                    fontWeight = FontWeight.Bold,
-                    color = CarefluxTheme.colors.onSurface
-                )
-                Text(
-                    text = "Registered medical vendors and terms for $branchName",
-                    style = CarefluxTheme.typography.bodySmall,
-                    color = CarefluxTheme.colors.onSurfaceVariant
-                )
-            }
-
             CarefluxButton(
                 text = "New Supplier",
                 onClick = onCreateSupplierClick,

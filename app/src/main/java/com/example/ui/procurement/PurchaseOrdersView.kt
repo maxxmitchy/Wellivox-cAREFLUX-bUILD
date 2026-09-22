@@ -116,15 +116,6 @@ fun PurchaseOrdersView(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Purchase Orders",
-                    style = CarefluxTheme.typography.screenTitle,
-                    fontWeight = FontWeight.Medium,
-                    color = CarefluxTheme.colors.onSurface
-                )
-            }
-
             CarefluxButton(
                 text = "New PO",
                 onClick = onCreatePoClick,
