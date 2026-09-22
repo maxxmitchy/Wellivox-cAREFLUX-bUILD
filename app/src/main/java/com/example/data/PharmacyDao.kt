@@ -3570,6 +3570,13 @@ interface PharmacyDao {
         return custody
     }
 
+    suspend fun isMessagingActorAuthorizedForBranch(actorUid: String, branchId: String): Boolean {
+        if (actorUid == "SYSTEM_MESSAGING_TRANSPORT" || actorUid == "SYSTEM_MESSAGING_SERVICE" || actorUid == "SYSTEM_AUTOMATION") return true
+        val user = getUserByGlobalId(actorUid) ?: return false
+        val access = getUserBranchAccessForBranch(user.id, branchId)
+        return access != null
+    }
+
     @Transaction
     suspend fun executeOutboundMessageInitiateTransaction(
         messageLog: OutboundSmsLog,
@@ -3578,6 +3585,9 @@ interface PharmacyDao {
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long {
+        if (!isMessagingActorAuthorizedForBranch(userUid, branchId)) {
+            throw SecurityException("Actor $userUid is not authorized for branch $branchId")
+        }
         val id = insertSmsLog(messageLog)
         insertOutboxRecord(outboxRecord)
         return id
@@ -3594,7 +3604,7 @@ interface PharmacyDao {
         branchId: String = "",
         userUid: String = "",
         outboxRecord: com.example.data.sync.SyncOutboxRecord? = null
-    ) {
+    ): Boolean {
         val currentLog = getSmsLogById(id)
         if (currentLog != null) {
             val updated = currentLog.copy(
@@ -3605,8 +3615,11 @@ interface PharmacyDao {
                 lastAttemptAt = System.currentTimeMillis()
             )
             updateSmsLog(updated)
+            if (outboxRecord != null) insertOutboxRecord(outboxRecord)
+            return true
         }
         if (outboxRecord != null) insertOutboxRecord(outboxRecord)
+        return false
     }
 
     @Transaction

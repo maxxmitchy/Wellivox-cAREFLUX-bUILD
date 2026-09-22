@@ -14,24 +14,24 @@ import org.junit.Test
 import java.io.IOException
 
 class FakeAuthDataSource(
-    var currentUser: AuthUser? = null,
+    var currentUserState: AuthUser? = null,
     var reloadedUser: AuthUser? = null,
     var reloadException: Exception? = null
 ) : AuthDataSource {
     var reloadCallCount = 0
 
-    override fun getCurrentUser(): AuthUser? = currentUser
+    override fun getCurrentUser(): AuthUser? = currentUserState
 
     override suspend fun getIdToken(forceRefresh: Boolean): String? = "mock_token"
 
     override suspend fun signInWithEmailAndPassword(email: String, pass: String): Result<AuthUser> =
-        Result.success(currentUser ?: AuthUser("uid123", email, "Test User", false, emptyList()))
+        Result.success(currentUserState ?: AuthUser("uid123", email, "Test User", false, emptyList()))
 
     override suspend fun createUserWithEmailAndPassword(email: String, pass: String): Result<AuthUser> =
-        Result.success(currentUser ?: AuthUser("uid123", email, "Test User", false, emptyList()))
+        Result.success(currentUserState ?: AuthUser("uid123", email, "Test User", false, emptyList()))
 
     override suspend fun signInWithGoogleIdToken(idToken: String): Result<AuthUser> =
-        Result.success(currentUser ?: AuthUser("uid123", email, "Test User", true, listOf("google.com")))
+        Result.success(currentUserState ?: AuthUser("uid123", "user@example.com", "Test User", true, listOf("google.com")))
 
     override suspend fun sendEmailVerification(): Result<Unit> = Result.success(Unit)
 
@@ -42,20 +42,20 @@ class FakeAuthDataSource(
     override suspend fun reloadUser(): Result<AuthUser> {
         reloadCallCount++
         reloadException?.let { return Result.failure(it) }
-        val resultUser = reloadedUser ?: currentUser
+        val resultUser = reloadedUser ?: currentUserState
         if (resultUser != null) {
-            currentUser = resultUser
+            currentUserState = resultUser
             return Result.success(resultUser)
         }
         return Result.failure(IllegalStateException("No user logged in"))
     }
 
     override fun signOut() {
-        currentUser = null
+        currentUserState = null
     }
 
     override fun addAuthStateListener(onUserChanged: (AuthUser?) -> Unit): AuthListenerToken {
-        return object : AuthListenerToken { override fun unregister() {} }
+        return object : AuthListenerToken { override fun remove() {} }
     }
 }
 
@@ -70,7 +70,7 @@ class CarefluxEmailVerificationTest {
     fun `test unverified user remains unverified after reload`() = runBlocking {
         val unverifiedUser = AuthUser("uid1", "test@careflux.org", "Pharmacist", false, emptyList())
         val fakeDataSource = FakeAuthDataSource(
-            currentUser = unverifiedUser,
+            currentUserState = unverifiedUser,
             reloadedUser = unverifiedUser.copy(isEmailVerified = false)
         )
         val repository = AuthRepository(fakeDataSource)
@@ -87,7 +87,7 @@ class CarefluxEmailVerificationTest {
         val unverifiedUser = AuthUser("uid1", "test@careflux.org", "Pharmacist", false, emptyList())
         val verifiedUser = unverifiedUser.copy(isEmailVerified = true)
         val fakeDataSource = FakeAuthDataSource(
-            currentUser = unverifiedUser,
+            currentUserState = unverifiedUser,
             reloadedUser = verifiedUser
         )
         val repository = AuthRepository(fakeDataSource)
@@ -109,7 +109,7 @@ class CarefluxEmailVerificationTest {
     fun `test reload failure remains safely unverified with mapped feedback`() = runBlocking {
         val unverifiedUser = AuthUser("uid1", "test@careflux.org", "Pharmacist", false, emptyList())
         val fakeDataSource = FakeAuthDataSource(
-            currentUser = unverifiedUser,
+            currentUserState = unverifiedUser,
             reloadException = IOException("Network connection error")
         )
         val repository = AuthRepository(fakeDataSource)
@@ -127,7 +127,7 @@ class CarefluxEmailVerificationTest {
     fun `test already verified user does not get stuck on verification`() = runBlocking {
         val alreadyVerifiedUser = AuthUser("uid1", "test@careflux.org", "Pharmacist", true, emptyList())
         val fakeDataSource = FakeAuthDataSource(
-            currentUser = alreadyVerifiedUser,
+            currentUserState = alreadyVerifiedUser,
             reloadedUser = alreadyVerifiedUser
         )
         val repository = AuthRepository(fakeDataSource)
