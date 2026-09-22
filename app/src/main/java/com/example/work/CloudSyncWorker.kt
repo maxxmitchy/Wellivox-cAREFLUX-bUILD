@@ -106,16 +106,18 @@ class CloudSyncWorker(
 
             // A worker run is only successful when the durable queue has drained.
             val remainingDurableOutbox = dao.getPendingOutboxRecords(System.currentTimeMillis() - (5 * 60 * 1000L))
-            val hasRetryableOutbox = remainingDurableOutbox.any {
-                it.status == "PENDING" || it.status == "FAILED" ||
-                    (it.status == "IN_PROGRESS" && it.lastAttemptAt < System.currentTimeMillis() - (5 * 60 * 1000L))
+            val hasRetryableOutbox = remainingDurableOutbox.any { record ->
+                record.status == "PENDING" ||
+                    (record.status == "FAILED" && record.errorMessage?.contains("Version conflict") != true) ||
+                    (record.status == "IN_PROGRESS" && record.lastAttemptAt < System.currentTimeMillis() - (5 * 60 * 1000L))
             }
 
             val isUserAuthorized = if (currentUserUid.isNullOrBlank() || branchId.isNullOrBlank()) {
                 false
             } else {
                 isSystemAdmin || try {
-                    repository.isUserAuthorizedForBranch(currentUserUid, branchId)
+                    repository.isUserAuthorizedForBranch(currentUserUid, branchId) ||
+                        repository.getPharmacistActiveBranchId(currentUserUid) == branchId
                 } catch (e: Exception) {
                     false
                 }

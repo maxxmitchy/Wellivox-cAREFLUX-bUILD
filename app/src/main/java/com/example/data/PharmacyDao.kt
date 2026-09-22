@@ -1430,40 +1430,41 @@ interface PharmacyDao {
             updatedAt = now,
             globalId = if (initialBatch.globalId.isBlank()) java.util.UUID.randomUUID().toString() else initialBatch.globalId
         )
-        insertInventoryBatch(batchToInsert)
+        val batchId = insertInventoryBatch(batchToInsert)
+        val createdBatch = batchToInsert.copy(id = batchId.toInt())
 
         // The initial intake creates a real physical batch as part of the same
         // Room transaction. Persist a batch-specific durable outbox record too;
         // otherwise the item aggregate can reach Firestore while its batch lineage
         // remains local-only.
         val batchPayload = mapOf(
-            "id" to batchToInsert.id,
-            "inventoryItemId" to batchToInsert.inventoryItemId,
-            "batchNumber" to batchToInsert.batchNumber,
-            "stockQuantity" to batchToInsert.stockQuantity,
-            "expiryDate" to batchToInsert.expiryDate,
-            "price" to batchToInsert.price,
-            "costPrice" to batchToInsert.costPrice,
-            "supplier" to batchToInsert.supplier,
-            "receivedAt" to batchToInsert.receivedAt,
-            "dateReceived" to batchToInsert.dateReceived,
-            "branchId" to batchToInsert.branchId,
-            "originatingUserUid" to batchToInsert.originatingUserUid,
-            "globalId" to batchToInsert.globalId,
-            "status" to batchToInsert.status,
-            "version" to batchToInsert.version,
-            "updatedAt" to batchToInsert.updatedAt,
+            "id" to createdBatch.id,
+            "inventoryItemId" to createdBatch.inventoryItemId,
+            "batchNumber" to createdBatch.batchNumber,
+            "stockQuantity" to createdBatch.stockQuantity,
+            "expiryDate" to createdBatch.expiryDate,
+            "price" to createdBatch.price,
+            "costPrice" to createdBatch.costPrice,
+            "supplier" to createdBatch.supplier,
+            "receivedAt" to createdBatch.receivedAt,
+            "dateReceived" to createdBatch.dateReceived,
+            "branchId" to createdBatch.branchId,
+            "originatingUserUid" to createdBatch.originatingUserUid,
+            "globalId" to createdBatch.globalId,
+            "status" to createdBatch.status,
+            "version" to createdBatch.version,
+            "updatedAt" to createdBatch.updatedAt,
             "entityType" to "INVENTORY_BATCH"
         )
         insertOutboxRecord(
             com.example.data.sync.SyncOutboxRecord(
-                branchId = batchToInsert.branchId,
+                branchId = createdBatch.branchId,
                 entityType = "INVENTORY_BATCH",
-                entityId = batchToInsert.globalId,
+                entityId = createdBatch.globalId,
                 operationType = "UPSERT",
                 payloadJson = org.json.JSONObject(batchPayload).toString(),
                 clientTransactionId = outboxRecord.clientTransactionId,
-                originatingUserUid = batchToInsert.originatingUserUid
+                originatingUserUid = createdBatch.originatingUserUid
             )
         )
 
