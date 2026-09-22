@@ -55,6 +55,7 @@ jobs:
   select:
     name: Select Relevant Validation
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       test_args: ${{ steps.selector.outputs.test_args }}
       has_tests: ${{ steps.selector.outputs.has_tests }}
@@ -70,7 +71,10 @@ jobs:
         with:
           python-version: '3.x'
       - name: Validate Selector Harness
-        run: PYTHONPATH=.github/scripts python .github/scripts/test_ci_change_aware_selector.py -v
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest -v test_ci_change_aware_selector
       - name: Select Relevant Test Suites
         id: selector
         env:
