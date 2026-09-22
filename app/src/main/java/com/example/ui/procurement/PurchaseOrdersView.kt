@@ -123,11 +123,6 @@ fun PurchaseOrdersView(
                     fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
                 )
-                Text(
-                    text = "Create, track, and receive procurement orders for $branchName",
-                    style = CarefluxTheme.typography.bodySmall,
-                    color = CarefluxTheme.colors.onSurfaceVariant
-                )
             }
 
             CarefluxButton(
