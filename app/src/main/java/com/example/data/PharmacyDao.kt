@@ -1488,21 +1488,26 @@ interface PharmacyDao {
     @Transaction
     suspend fun insertInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord): Long {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
-        val jsonObj = org.json.JSONObject(outbox.payloadJson)
         val now = System.currentTimeMillis()
+        val globalIdToUse = when {
+            batch.globalId.isNotBlank() -> batch.globalId
+            outbox.entityId.isNotBlank() && outbox.entityId != "0" -> outbox.entityId
+            else -> java.util.UUID.randomUUID().toString()
+        }
         val batchToInsert = batch.copy(
             branchId = if (batch.branchId.isBlank()) outbox.branchId else batch.branchId,
             originatingUserUid = if (batch.originatingUserUid.isBlank()) outbox.originatingUserUid else batch.originatingUserUid,
             version = if (batch.version <= 0L) 1L else batch.version,
             updatedAt = if (batch.updatedAt <= 0L) now else batch.updatedAt,
-            globalId = if (batch.globalId.isBlank()) java.util.UUID.randomUUID().toString() else batch.globalId
+            globalId = globalIdToUse
         )
         val id = insertInventoryBatch(batchToInsert)
-        jsonObj.put("id", id)
+        val jsonObj = if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson) else org.json.JSONObject()
+        jsonObj.put("id", id.toInt())
         jsonObj.put("version", batchToInsert.version)
         jsonObj.put("globalId", batchToInsert.globalId)
         val updatedOutbox = outbox.copy(
-            entityId = if (outbox.entityId.isBlank() || outbox.entityId == "0") id.toString() else outbox.entityId,
+            entityId = batchToInsert.globalId,
             payloadJson = jsonObj.toString()
         )
         insertOutboxRecord(updatedOutbox)
@@ -1513,17 +1518,24 @@ interface PharmacyDao {
     suspend fun updateInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord) {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
         val now = System.currentTimeMillis()
+        val globalIdToUse = when {
+            batch.globalId.isNotBlank() -> batch.globalId
+            outbox.entityId.isNotBlank() && outbox.entityId != "0" -> outbox.entityId
+            else -> java.util.UUID.randomUUID().toString()
+        }
         val batchToUpdate = batch.copy(
             branchId = if (batch.branchId.isBlank()) outbox.branchId else batch.branchId,
             originatingUserUid = if (batch.originatingUserUid.isBlank()) outbox.originatingUserUid else batch.originatingUserUid,
             version = if (batch.version <= 0L) 1L else batch.version + 1L,
             updatedAt = now,
-            globalId = if (batch.globalId.isBlank()) java.util.UUID.randomUUID().toString() else batch.globalId
+            globalId = globalIdToUse
         )
         val jsonObj = if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson) else org.json.JSONObject()
+        jsonObj.put("id", batchToUpdate.id)
         jsonObj.put("version", batchToUpdate.version)
         jsonObj.put("globalId", batchToUpdate.globalId)
         val updatedOutbox = outbox.copy(
+            entityId = batchToUpdate.globalId,
             payloadJson = jsonObj.toString()
         )
         updateInventoryBatch(batchToUpdate)
@@ -1533,9 +1545,19 @@ interface PharmacyDao {
     @Transaction
     suspend fun deleteInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord) {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
-        if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson)
+        val globalIdToUse = when {
+            batch.globalId.isNotBlank() -> batch.globalId
+            outbox.entityId.isNotBlank() && outbox.entityId != "0" -> outbox.entityId
+            else -> throw IllegalArgumentException("Cannot delete batch with blank globalId")
+        }
+        val jsonObj = if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson) else org.json.JSONObject()
+        jsonObj.put("id", batch.id)
+        jsonObj.put("globalId", globalIdToUse)
         deleteInventoryBatch(batch)
-        insertOutboxRecord(outbox)
+        insertOutboxRecord(outbox.copy(
+            entityId = globalIdToUse,
+            payloadJson = jsonObj.toString()
+        ))
     }
 
     @Transaction
@@ -1745,11 +1767,18 @@ interface PharmacyDao {
                     id = localBatch.id
                 )
                 updateInventoryBatch(batchToUpdate)
+            } else if (incomingBatch.version == localBatch.version) {
+                // Version matches local batch -> ensure outbox records are reconciled
+                reconcileStaleBatchOutboxes(incomingBatch.branchId, incomingBatch.globalId, incomingBatch.version, syncTime)
+                return false
             } else {
-                // Incoming version is older or identical -> no mutation needed
+                // Incoming version is older -> no mutation needed
                 return false
             }
         }
+
+        // Reconcile any stale outbox records for this batch whose payload version <= incomingBatch.version
+        reconcileStaleBatchOutboxes(incomingBatch.branchId, incomingBatch.globalId, incomingBatch.version, syncTime)
 
         // Recalculate parent item aggregate stock exclusively from ACTIVE and unexpired batches
         val now = System.currentTimeMillis()
@@ -2161,6 +2190,38 @@ interface PharmacyDao {
         claimantBranchId: String,
         syncedAt: Long
     ): Int
+
+    @Query("""
+        SELECT * FROM sync_outbox
+        WHERE branchId = :branchId
+          AND entityType = 'INVENTORY_BATCH'
+          AND entityId = :globalId
+          AND status IN ('PENDING', 'FAILED', 'IN_PROGRESS', 'BLOCKED')
+    """)
+    suspend fun getActiveBatchOutboxes(branchId: String, globalId: String): List<com.example.data.sync.SyncOutboxRecord>
+
+    @Transaction
+    suspend fun reconcileStaleBatchOutboxes(branchId: String, globalId: String, authoritativeVersion: Long, syncTime: Long = System.currentTimeMillis()) {
+        if (branchId.isBlank() || globalId.isBlank()) return
+        val activeOutboxes = getActiveBatchOutboxes(branchId, globalId)
+        for (record in activeOutboxes) {
+            val payloadVersion = try {
+                val jsonObj = org.json.JSONObject(record.payloadJson)
+                (jsonObj.opt("version") as? Number)?.toLong() ?: 1L
+            } catch (e: Exception) {
+                1L
+            }
+            if (payloadVersion <= authoritativeVersion) {
+                updateOutboxRecord(
+                    record.copy(
+                        status = "SYNCED",
+                        lastAttemptAt = syncTime,
+                        errorMessage = null
+                    )
+                )
+            }
+        }
+    }
 
     @Query("DELETE FROM sync_outbox")
     suspend fun clearSyncOutbox()
