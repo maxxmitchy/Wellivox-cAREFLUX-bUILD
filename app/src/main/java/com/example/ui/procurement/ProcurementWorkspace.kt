@@ -221,7 +221,7 @@ fun ProcurementWorkspace(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Text(
                     text = "PROCUREMENT & SUPPLY",
@@ -262,7 +262,7 @@ fun ProcurementWorkspace(
             // LAYER 3: Primary Navigation Tabs
             ScrollableTabRow(
                 selectedTabIndex = activeSubTab.ordinal,
-                edgePadding = 16.dp,
+                edgePadding = 8.dp,
                 containerColor = CarefluxTheme.colors.surface,
                 contentColor = CarefluxTheme.colors.primary,
                 indicator = { tabPositions ->
@@ -316,14 +316,14 @@ fun ProcurementWorkspace(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             // LAYER 4: Active View Sub-Pane
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 12.dp)
             ) {
                 when (activeSubTab) {
                     ProcurementSubTab.PURCHASE_ORDERS -> {
