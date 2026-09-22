@@ -69,20 +69,6 @@ fun ReorderTabContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Suggested Procurement Restocks",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "${procurementList.size} medical items requiring attention",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SlateTextMedium
-                )
-            }
-            
             if (procurementList.isNotEmpty()) {
                 Button(
                     onClick = onExportCsv,
