@@ -70,7 +70,7 @@ jobs:
         with:
           python-version: '3.x'
       - name: Validate Selector Harness
-        run: PYTHONPATH=.github/scripts python -m unittest discover -s .github/scripts -p 'test_ci_change_aware_selector.py' -v
+        run: PYTHONPATH=.github/scripts python .github/scripts/test_ci_change_aware_selector.py -v
       - name: Select Relevant Test Suites
         id: selector
         env:
