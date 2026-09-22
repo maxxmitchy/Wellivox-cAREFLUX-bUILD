@@ -54,7 +54,7 @@ env:
 jobs:
   select:
     name: Select Relevant Validation
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     outputs:
       test_args: ${{ steps.selector.outputs.test_args }}
@@ -201,7 +201,7 @@ jobs:
     name: CI-Only Validation
     needs: select
     if: ${{ needs.select.outputs.ci_only == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
