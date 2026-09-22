@@ -363,6 +363,7 @@ fun PharmacyRootScreen(
     val alerts by viewModel.customerAlerts.collectAsStateWithLifecycle()
 
     val currentBranchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
+    val currentBranchLocation by viewModel.currentPharmacistBranchLocation.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val lastSyncedTime by viewModel.lastSyncedTime.collectAsStateWithLifecycle()
@@ -800,7 +801,7 @@ fun PharmacyRootScreen(
                     .padding(rootPadding)
             ) {
             // --- Custom App Header ---
-            val branchLocation = remember { viewModel.getPharmacyLga().ifBlank { "Location unavailable" } }
+            val branchLocation = currentBranchLocation.ifBlank { "Location unavailable" }
             val isDarkTheme = com.example.ui.theme.AppThemeManager.isDark
 
             CarefluxTopBar(
