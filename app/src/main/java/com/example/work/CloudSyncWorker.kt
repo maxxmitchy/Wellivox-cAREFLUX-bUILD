@@ -947,12 +947,35 @@ class CloudSyncWorker(
                                     }
                                 }
                                 "INVENTORY" -> {
-                                    val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
                                     if (payloadMap.isNotEmpty()) {
-                                        val lastUpdated = (payloadMap["lastUpdated"] as? Number)?.toLong() ?: 0L
+                                        val inventoryPayload = payloadMap.toMutableMap()
+                                        val legacyId = (inventoryPayload["inventoryItemId"] as? Number)?.toInt()
+                                            ?: (inventoryPayload["id"] as? Number)?.toInt()
+                                            ?: inProgressRecord.entityId.toIntOrNull()
+
+                                        // Older outbox rows predate global identity normalization.
+                                        // Enrich them from Room so they remain uploadable without
+                                        // changing the existing Firestore document ID scheme.
+                                        if (legacyId != null && legacyId > 0) {
+                                            val localItem = dao.getInventoryItemById(legacyId)
+                                            if (localItem != null && localItem.branchId == inProgressRecord.branchId) {
+                                                inventoryPayload["id"] = localItem.id
+                                                inventoryPayload["inventoryItemId"] = localItem.id
+                                                inventoryPayload["globalId"] = localItem.globalId
+                                                inventoryPayload["remoteDocumentId"] = "${localItem.branchId}_${localItem.id}"
+                                                inventoryPayload["branchId"] = localItem.branchId
+                                                inventoryPayload["originatingUserUid"] = localItem.originatingUserUid
+                                            }
+                                        }
+
+                                        val docId = (inventoryPayload["remoteDocumentId"] as? String)
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?: "${inProgressRecord.branchId}_${legacyId ?: inProgressRecord.entityId}"
+
+                                        val lastUpdated = (inventoryPayload["lastUpdated"] as? Number)?.toLong() ?: 0L
                                         uploadResult = if (lastUpdated > 0L) {
                                             repository.upsertInventoryWithTimestampCheck(
-                                                "branch_inventory", docId, payloadMap, lastUpdated
+                                                "branch_inventory", docId, inventoryPayload, lastUpdated
                                             )
                                         } else {
                                             kotlin.Result.failure(
@@ -962,12 +985,37 @@ class CloudSyncWorker(
                                     }
                                 }
                                 "INVENTORY_BATCH" -> {
-                                    val docId = "${inProgressRecord.branchId}_batch_${inProgressRecord.entityId}"
                                     if (payloadMap.isNotEmpty()) {
-                                        val version = (payloadMap["version"] as? Number)?.toLong() ?: 1L
                                         val batchPayload = payloadMap.toMutableMap()
+                                        val batchGlobalId = (batchPayload["globalId"] as? String)
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?: inProgressRecord.entityId
+
+                                        val localBatch = dao.getBatchByBranchAndGlobalId(
+                                            inProgressRecord.branchId,
+                                            batchGlobalId
+                                        ) ?: inProgressRecord.entityId.toIntOrNull()?.let { dao.getBatchById(it) }
+
+                                        if (localBatch != null && localBatch.branchId == inProgressRecord.branchId) {
+                                            val parentItem = dao.getInventoryItemById(localBatch.inventoryItemId)
+                                            batchPayload["id"] = localBatch.id
+                                            batchPayload["inventoryItemId"] = localBatch.inventoryItemId
+                                            batchPayload["inventoryItemGlobalId"] =
+                                                localBatch.inventoryItemGlobalId.ifBlank { parentItem?.globalId ?: "" }
+                                            batchPayload["globalId"] = localBatch.globalId
+                                            batchPayload["branchId"] = localBatch.branchId
+                                            batchPayload["originatingUserUid"] = localBatch.originatingUserUid
+                                        }
+
+                                        val docId = "${inProgressRecord.branchId}_batch_${batchGlobalId}"
+                                        val version = (batchPayload["version"] as? Number)?.toLong() ?: 1L
                                         batchPayload["entityType"] = "INVENTORY_BATCH"
-                                        uploadResult = repository.upsertBatchWithVersionCheck("branch_inventory", docId, batchPayload, version)
+                                        uploadResult = repository.upsertBatchWithVersionCheck(
+                                            "branch_inventory",
+                                            docId,
+                                            batchPayload,
+                                            version
+                                        )
                                     }
                                 }
                                 "CUSTOMER_MEDICATION" -> {
