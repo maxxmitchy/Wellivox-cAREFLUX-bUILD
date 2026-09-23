@@ -268,8 +268,8 @@ fun CarefluxTaskCard(
                         Box(
                             modifier = Modifier
                                 .sizeIn(
-                                    minWidth = CarefluxTheme.spacing.minTouchTarget,
-                                    minHeight = CarefluxTheme.spacing.minTouchTarget
+                                    minWidth = 40.dp,
+                                    minHeight = 40.dp
                                 )
                                 .clip(CircleShape)
                                 .clickable(
@@ -293,8 +293,8 @@ fun CarefluxTaskCard(
                     Box(
                         modifier = Modifier
                             .sizeIn(
-                                minWidth = CarefluxTheme.spacing.minTouchTarget,
-                                minHeight = CarefluxTheme.spacing.minTouchTarget
+                                minWidth = 40.dp,
+                                minHeight = 40.dp
                             )
                             .clip(CircleShape)
                             .clickable(
@@ -314,19 +314,19 @@ fun CarefluxTaskCard(
                     }
                 }
 
-                // Keep the header-to-content rhythm compact; the 48dp action row
-                // remains intact for accessibility, but does not receive an extra
-                // full spacing step before the task content.
-                Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
-
-                // Task Title
-                Text(
-                    text = task.title,
-                    style = CarefluxTheme.typography.cardTitle,
-                    fontWeight = FontWeight.Medium,
-                    color = if (task.isCompleted) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.onSurface,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                // Inventory workflow tasks already surface their actionable title and
+                // instructions in the verification banner below. Rendering the same title
+                // again creates unnecessary vertical space.
+                if (!task.isInventoryWorkflowTask && task.title.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
+                    Text(
+                        text = task.title,
+                        style = CarefluxTheme.typography.cardTitle,
+                        fontWeight = FontWeight.Medium,
+                        color = if (task.isCompleted) CarefluxTheme.colors.onSurfaceVariant else CarefluxTheme.colors.onSurface,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
 
