@@ -561,6 +561,9 @@ class PharmacyRepository(
     fun getOutboxRecordsForBranch(branchId: String): Flow<List<com.example.data.sync.SyncOutboxRecord>> =
         pharmacyDao.getOutboxRecordsForBranch(branchId)
 
+    fun getActionableOutboxRecordsForBranch(branchId: String): Flow<List<com.example.data.sync.SyncOutboxRecord>> =
+        pharmacyDao.getActionableOutboxRecordsForBranch(branchId)
+
     suspend fun getOutboxRecordByClientTxId(clientTxId: String): com.example.data.sync.SyncOutboxRecord? =
         pharmacyDao.getOutboxRecordByClientTxId(clientTxId)
 
