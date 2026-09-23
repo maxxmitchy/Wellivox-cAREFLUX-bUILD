@@ -51,29 +51,78 @@ class FirestoreRemoteDataSourceImpl(
             // branch_access is the authoritative membership source for multi-branch
             // users. This fallback is required for legacy/desynchronised profiles
             // where branchId/activeBranchId are missing from the root document.
-            doc.getString("activeBranchId")?.trim()?.takeIf { it.isNotBlank() }
-                ?: doc.getString("branchId")?.trim()?.takeIf { it.isNotBlank() }
-                ?: pharmacistRef.collection("branch_access")
-                    .whereEqualTo("isApproved", true)
-                    .get()
-                    .await()
-                    .documents
-                    .firstOrNull {
-                        it.getBoolean("isPrimary") == true &&
-                            it.getString("branchId")?.isNotBlank() == true
+            val rootActiveBranchId = doc.getString("activeBranchId")?.trim()?.takeIf { it.isNotBlank() }
+            val rootBranchId = doc.getString("branchId")?.trim()?.takeIf { it.isNotBlank() }
+
+            val resolvedBranchId =
+                rootActiveBranchId
+                    ?: rootBranchId
+                    ?: pharmacistRef.collection("branch_access")
+                        .whereEqualTo("isApproved", true)
+                        .get()
+                        .await()
+                        .documents
+                        .firstOrNull {
+                            it.getBoolean("isPrimary") == true &&
+                                it.getString("branchId")?.isNotBlank() == true
+                        }
+                        ?.getString("branchId")
+                        ?.trim()
+                        ?.takeIf { it.isNotBlank() }
+                    ?: pharmacistRef.collection("branch_access")
+                        .whereEqualTo("isApproved", true)
+                        .get()
+                        .await()
+                        .documents
+                        .firstOrNull { it.getString("branchId")?.isNotBlank() == true }
+                        ?.getString("branchId")
+                        ?.trim()
+                        ?.takeIf { it.isNotBlank() }
+
+            // Security rules use the root activeBranchId as the effective tenant
+            // context. If the app had to recover the branch from an approved
+            // branch_access membership, persist that recovery before returning so
+            // the immediately-following branch-scoped sync/write is authorized too.
+            // Only repair a missing activeBranchId. Do not silently overwrite an
+            // explicitly selected active branch.
+            if (rootActiveBranchId == null && resolvedBranchId != null) {
+                try {
+                    val resolvedBranchName =
+                        firestore.collection("branches").document(resolvedBranchId)
+                            .get()
+                            .await()
+                            .getString("name")
+                            ?.trim()
+                            ?.takeIf { it.isNotBlank() }
+
+                    val repairData = mutableMapOf<String, Any>(
+                        "activeBranchId" to resolvedBranchId,
+                        "lastLoginAt" to System.currentTimeMillis()
+                    )
+                    if (resolvedBranchName != null) {
+                        repairData["activeBranchName"] = resolvedBranchName
                     }
-                    ?.getString("branchId")
-                    ?.trim()
-                    ?.takeIf { it.isNotBlank() }
-                ?: pharmacistRef.collection("branch_access")
-                    .whereEqualTo("isApproved", true)
-                    .get()
-                    .await()
-                    .documents
-                    .firstOrNull { it.getString("branchId")?.isNotBlank() == true }
-                    ?.getString("branchId")
-                    ?.trim()
-                    ?.takeIf { it.isNotBlank() }
+
+                    pharmacistRef.set(
+                        repairData,
+                        com.google.firebase.firestore.SetOptions.merge()
+                    ).await()
+
+                    android.util.Log.i(
+                        "FirestoreRemote",
+                        "Repaired missing activeBranchId for pharmacist $uid from approved branch_access: $resolvedBranchId"
+                    )
+                } catch (repairError: Exception) {
+                    // Branch resolution remains usable for the caller even if the
+                    // repair write is temporarily unavailable. The caller can retry.
+                    android.util.Log.w(
+                        "FirestoreRemote",
+                        "Unable to persist recovered active branch for pharmacist $uid: " + repairError.localizedMessage
+                    )
+                }
+            }
+
+            resolvedBranchId
         } catch (e: Exception) {
             android.util.Log.w(
                 "FirestoreRemote",
@@ -82,7 +131,6 @@ class FirestoreRemoteDataSourceImpl(
             null
         }
     }
-
     override suspend fun getPharmacistRole(uid: String): String? {
         return try {
             val doc = firestore.collection("registered_pharmacists").document(uid).get().await()
