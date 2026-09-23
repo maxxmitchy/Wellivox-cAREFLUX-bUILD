@@ -1040,6 +1040,13 @@ interface PharmacyDao {
             throw IllegalArgumentException("Branch mismatch: item branch '${inventoryItem.branchId}' vs requested branch '$branchId'")
         }
 
+        val canonicalItemGlobalId = inventoryItem.globalId.ifBlank { java.util.UUID.randomUUID().toString() }
+        val canonicalInventoryItem = if (inventoryItem.globalId == canonicalItemGlobalId) {
+            inventoryItem
+        } else {
+            inventoryItem.copy(globalId = canonicalItemGlobalId).also { updateInventoryItem(it) }
+        }
+
         // 1. Authoritative Batch Creation by Inventory Engine
         val batchGlobalId = java.util.UUID.randomUUID().toString()
         val effectivePrice = if (sellingPrice != null && sellingPrice > 0.0) {
@@ -1052,8 +1059,8 @@ interface PharmacyDao {
         val effectiveSupplier = if (supplierName.isNotBlank()) supplierName else inventoryItem.supplier
 
         val newBatch = InventoryBatch(
-            inventoryItemGlobalId = inventoryItem.globalId,
-            inventoryItemId = inventoryItem.id,
+            inventoryItemGlobalId = canonicalInventoryItem.globalId,
+            inventoryItemId = canonicalInventoryItem.id,
             batchNumber = batchNumber,
             expiryDate = expiryDate,
             stockQuantity = quantityReceived,
@@ -1078,7 +1085,7 @@ interface PharmacyDao {
         if (calculatedTotalStock < 0) {
             throw IllegalArgumentException("Calculated stockQuantity cannot be negative: $calculatedTotalStock")
         }
-        val updatedItem = inventoryItem.copy(
+        val updatedItem = canonicalInventoryItem.copy(
             stockQuantity = calculatedTotalStock,
             lastUpdated = now
         )
