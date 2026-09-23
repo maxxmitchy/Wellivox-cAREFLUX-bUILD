@@ -71,7 +71,8 @@ class PharmacyHomeScreenCertificationTest {
         val first = exceptions.first()
         assertEquals(1, first.rank)
         assertEquals(OperationalExceptionType.SYNC_FAILURE, first.exceptionData.type)
-        assertTrue(first.exceptionData.whatHappened.contains("2 changes could not be synchronized"))
+        assertEquals("2 changes need synchronization.", first.exceptionData.whatHappened)
+        assertEquals("Retry synchronization to clear the failed changes.", first.exceptionData.whatShouldIDo)
         assertEquals("Retry Sync", first.exceptionData.primaryActionLabel)
     }
 
