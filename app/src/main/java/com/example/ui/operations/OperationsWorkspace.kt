@@ -60,8 +60,14 @@ fun OperationsWorkspace(
     val staffList by viewModel.branchStaffList.collectAsStateWithLifecycle()
     val totalInventory by viewModel.inventoryItems.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle(initialValue = true)
-    val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
-    val syncQueueSize = outboxRecords.size
+    val actionableOutboxRecords by viewModel.actionableOutboxRecords.collectAsStateWithLifecycle()
+    val syncPendingCount = actionableOutboxRecords.count {
+        it.status == "PENDING" || it.status == "IN_PROGRESS"
+    }
+    val syncFailedCount = actionableOutboxRecords.count {
+        it.status == "FAILED" || it.status == "BLOCKED"
+    }
+    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val currentBranchId by viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle()
     val branchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
     val currentPharmacistName by viewModel.currentPharmacistName.collectAsStateWithLifecycle()
@@ -400,11 +406,14 @@ fun OperationsWorkspace(
         val connectivityState = ConnectivityState(
             mode = resolveConnectivityMode(
                 isOnline = isOnline,
-                isSyncing = false,
-                hasSyncError = false,
-                pendingCount = syncQueueSize
+                isSyncing = syncState is PharmacyViewModel.SyncState.Syncing,
+                hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
+                pendingCount = syncPendingCount,
+                failedCount = syncFailedCount
             ),
-            pendingCount = syncQueueSize
+            pendingCount = syncPendingCount,
+            failedCount = syncFailedCount,
+            errorMessage = (syncState as? PharmacyViewModel.SyncState.Error)?.message
         )
         ConnectivityBanner(
             state = connectivityState,
