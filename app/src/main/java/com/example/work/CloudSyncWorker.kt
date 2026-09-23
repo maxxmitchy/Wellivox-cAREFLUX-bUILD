@@ -1554,7 +1554,7 @@ class CloudSyncWorker(
 
             // If the legacy document is newer than local state, preserve it.
             // If local state is newer, promote the local authoritative payload.
-            val canonicalPayload = if (
+            var canonicalPayload = if (
                 localItem != null && localItem.lastUpdated > effectiveLastUpdated
             ) {
                 mapOf(
@@ -1609,12 +1609,10 @@ class CloudSyncWorker(
                         ?: throw IllegalStateException(
                             "Inventory bootstrap could not read newer canonical product $globalId."
                         )
-                    resolvedProducts[globalId] = canonicalRemote
-                        .toMutableMap()
-                        .also {
-                            it["globalId"] = globalId
-                            it["branchId"] = branchId
-                        }
+                    canonicalPayload = canonicalRemote.toMutableMap().also {
+                        it["globalId"] = globalId
+                        it["branchId"] = branchId
+                    }
                 } else {
                     if (documentId.isNotBlank() && documentId != canonicalDocId) {
                         val cleanup = repository.deleteRemoteDocument("branch_inventory", documentId)
