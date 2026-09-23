@@ -3868,6 +3868,7 @@ interface PharmacyDao {
                 expiryDate = expiryDate,
                 stockQuantity = quantityReceived,
                 costPrice = unitCost,
+                inventoryItemGlobalId = item.globalId,
                 globalId = newGlobalId,
                 originatingUserUid = userUid
             )
