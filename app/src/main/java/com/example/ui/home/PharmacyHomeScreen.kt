@@ -273,6 +273,12 @@ fun PharmacyHomeContent(
         )
     }
 
+    // Sync failures remain actionable through the top-bar sync pill, not as a duplicate home card.
+    val hasSyncIssue = connectivityState.failedCount > 0 || syncState is PharmacyViewModel.SyncState.Error
+    val displayExceptions = qualifyingExceptions.filterNot {
+        it.exceptionData.type == OperationalExceptionType.SYNC_FAILURE
+    }
+
     // 2. My Work Queue Derivation (Max 3)
     val myWorkTasks = remember(operationTasks, currentUserId) {
         deriveMyWorkTasks(
@@ -311,7 +317,7 @@ fun PharmacyHomeContent(
         verticalArrangement = Arrangement.spacedBy(CarefluxTheme.spacing.lg)
     ) {
         // Section 1: Conditional Offline / Sync Status
-        if (connectivityState.mode != ConnectivityMode.SYNCED) {
+        if (connectivityState.mode != ConnectivityMode.SYNCED && connectivityState.failedCount == 0) {
             item(key = "offline_sync_banner") {
                 ConnectivityBanner(
                     state = connectivityState,
@@ -321,103 +327,103 @@ fun PharmacyHomeContent(
             }
         }
 
-        // Section 2: Needs Attention (Max 2)
-        item(key = "needs_attention_header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Needs Attention",
-                        style = CarefluxTheme.typography.sectionTitle,
-                        fontWeight = FontWeight.Medium,
-                        color = CarefluxTheme.colors.onSurface
-                    )
-                    Text(
-                        text = "Actionable exceptions requiring immediate intervention",
-                        style = CarefluxTheme.typography.helperText,
-                        color = CarefluxTheme.colors.onSurfaceVariant
-                    )
-                }
-                if (qualifyingExceptions.size > 2) {
-                    TextButton(
-                        onClick = onViewAllOperationsClick,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                            .testTag("needs_attention_view_all")
-                    ) {
+        // Section 2: Needs Attention (sync failures are represented only by the top-bar pill)
+        if (displayExceptions.isNotEmpty() || !hasSyncIssue) {
+            item(key = "needs_attention_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
                         Text(
-                            text = "View all (${qualifyingExceptions.size})",
-                            style = CarefluxTheme.typography.buttonLabel,
-                            color = CarefluxTheme.colors.primary,
-                            fontWeight = FontWeight.Medium
+                            text = "Needs Attention",
+                            style = CarefluxTheme.typography.sectionTitle,
+                            fontWeight = FontWeight.Medium,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        Text(
+                            text = "Actionable exceptions requiring immediate intervention",
+                            style = CarefluxTheme.typography.helperText,
+                            color = CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
-                }
-            }
-        }
-
-        if (qualifyingExceptions.isEmpty()) {
-            item(key = "needs_attention_empty") {
-                Card(
-                    shape = CarefluxTheme.shapes.card,
-                    colors = CardDefaults.cardColors(
-                        containerColor = CarefluxTheme.colors.surface
-                    ),
-                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("needs_attention_empty_card")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(CarefluxTheme.spacing.md),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
+                    if (displayExceptions.size > 2) {
+                        TextButton(
+                            onClick = onViewAllOperationsClick,
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(CarefluxTheme.colors.successContainer),
-                            contentAlignment = Alignment.Center
+                                .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                                .testTag("needs_attention_view_all")
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = null,
-                                tint = CarefluxTheme.colors.success,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column {
                             Text(
-                                text = "Nothing needs your attention right now",
-                                style = CarefluxTheme.typography.cardTitle,
-                                fontWeight = FontWeight.Medium,
-                                color = CarefluxTheme.colors.onSurface
-                            )
-                            Text(
-                                text = "No actionable exceptions detected.",
-                                style = CarefluxTheme.typography.helperText,
-                                color = CarefluxTheme.colors.onSurfaceVariant
+                                text = "View all (${displayExceptions.size})",
+                                style = CarefluxTheme.typography.buttonLabel,
+                                color = CarefluxTheme.colors.primary,
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
                 }
             }
-        } else {
-            items(
-                items = qualifyingExceptions.take(2),
-                key = { "exc_${it.rank}_${it.exceptionData.whatHappened.take(20)}" }
-            ) { exceptionItem ->
-                OperationalExceptionCard(
-                    exception = exceptionItem.exceptionData,
-                    onPrimaryAction = exceptionItem.onAction,
-                    modifier = Modifier.fillMaxWidth()
-                )
+
+            if (displayExceptions.isEmpty()) {
+                item(key = "needs_attention_empty") {
+                    Card(
+                        shape = CarefluxTheme.shapes.card,
+                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("needs_attention_empty_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(CarefluxTheme.spacing.md),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(CarefluxTheme.colors.successContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = CarefluxTheme.colors.success,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Nothing needs your attention right now",
+                                    style = CarefluxTheme.typography.cardTitle,
+                                    fontWeight = FontWeight.Medium,
+                                    color = CarefluxTheme.colors.onSurface
+                                )
+                                Text(
+                                    text = "No actionable exceptions detected.",
+                                    style = CarefluxTheme.typography.helperText,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(
+                    items = displayExceptions.take(2),
+                    key = { "exc_${it.rank}_${it.exceptionData.whatHappened.take(20)}" }
+                ) { exceptionItem ->
+                    OperationalExceptionCard(
+                        exception = exceptionItem.exceptionData,
+                        onPrimaryAction = exceptionItem.onAction,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
 

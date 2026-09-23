@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -109,11 +110,31 @@ fun CarefluxTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            ConnectivityBadge(
-                state = connectivityState,
-                onClick = onConnectivityClick,
-                testTag = "${testTag}_connectivity"
-            )
+            if (connectivityState.failedCount > 0) {
+                Surface(
+                    onClick = onConnectivityClick,
+                    shape = CircleShape,
+                    color = CarefluxTheme.colors.errorContainer,
+                    contentColor = CarefluxTheme.colors.onErrorContainer,
+                    modifier = Modifier
+                        .testTag("${testTag}_sync_failure_pill")
+                        .semantics { role = Role.Button }
+                ) {
+                    Text(
+                        text = "Sync ${connectivityState.failedCount}",
+                        style = CarefluxTheme.typography.metadata,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            } else {
+                ConnectivityBadge(
+                    state = connectivityState,
+                    onClick = onConnectivityClick,
+                    testTag = "${testTag}_connectivity"
+                )
+            }
 
             // Cart quick button
             Box(
