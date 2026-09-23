@@ -947,17 +947,42 @@ class CloudSyncWorker(
                                     }
                                 }
                                 "INVENTORY" -> {
-                                    val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
                                     if (payloadMap.isNotEmpty()) {
+                                        val globalId = (payloadMap["globalId"] as? String)?.trim().orEmpty()
                                         val lastUpdated = (payloadMap["lastUpdated"] as? Number)?.toLong() ?: 0L
-                                        uploadResult = if (lastUpdated > 0L) {
-                                            repository.upsertInventoryWithTimestampCheck(
-                                                "branch_inventory", docId, payloadMap, lastUpdated
+                                        if (globalId.isBlank()) {
+                                            uploadResult = kotlin.Result.failure(
+                                                IllegalArgumentException("Inventory outbox is missing authoritative globalId")
                                             )
-                                        } else {
-                                            kotlin.Result.failure(
+                                        } else if (lastUpdated <= 0L) {
+                                            uploadResult = kotlin.Result.failure(
                                                 IllegalArgumentException("Inventory outbox is missing authoritative lastUpdated")
                                             )
+                                        } else {
+                                            val docId = "${inProgressRecord.branchId}_${globalId}"
+                                            uploadResult = repository.upsertInventoryWithTimestampCheck(
+                                                "branch_inventory", docId, payloadMap, lastUpdated
+                                            )
+                                            if (uploadResult.isSuccess) {
+                                                // One-way migration cleanup: once the canonical global-id document is
+                                                // confirmed, remove the old Room-id document if it still exists.
+                                                val legacyEntityId = inProgressRecord.entityId
+                                                if (legacyEntityId.toIntOrNull() != null) {
+                                                    val legacyDocId = "${inProgressRecord.branchId}_${legacyEntityId}"
+                                                    if (legacyDocId != docId) {
+                                                        val cleanup = repository.deleteRemoteDocument(
+                                                            "branch_inventory",
+                                                            legacyDocId
+                                                        )
+                                                        if (cleanup.isFailure) {
+                                                            android.util.Log.w(
+                                                                "CloudSyncWorker",
+                                                                "Canonical inventory synced but legacy document cleanup failed for $legacyDocId: ${cleanup.exceptionOrNull()?.localizedMessage}"
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
