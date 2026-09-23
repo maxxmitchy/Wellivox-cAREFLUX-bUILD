@@ -634,7 +634,23 @@ service cloud.firestore {
     }
 
     match /branch_inventory/{docId} {
-      allow read: if isAuth() && (isAdmin() || (getBranchId() != null && resource.data.branchId == getBranchId()));
+      allow get: if isAuth() && (
+        isAdmin() ||
+        (
+          getBranchId() != null &&
+          (
+            resource == null ||
+            resource.data.branchId == getBranchId()
+          )
+        )
+      );
+      allow list: if isAuth() && (
+        isAdmin() ||
+        (
+          getBranchId() != null &&
+          resource.data.branchId == getBranchId()
+        )
+      );
       allow create: if isAuth() && (
         isAdmin() ||
         (
