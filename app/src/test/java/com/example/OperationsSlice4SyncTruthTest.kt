@@ -773,4 +773,52 @@ class OperationsSlice4SyncTruthTest {
         assertTrue("First insert of nonblank clientTransactionId must succeed", txId1 > 0)
         assertEquals("Duplicate insert of nonblank clientTransactionId must be rejected at DB level (returns -1)", -1L, txId2)
     }
+
+    @Test
+    fun testActionableOutboxFlow_excludesSyncedRecords_andSeparatesFailedFromWaiting() = runBlocking {
+        val dao = database.pharmacyDao()
+
+        val syncedRecords = (1..3).map { index ->
+            SyncOutboxRecord(
+                branchId = branchA,
+                entityType = "TASK",
+                entityId = "SYNCED_$index",
+                operationType = "UPSERT",
+                payloadJson = "{}",
+                status = "SYNCED",
+                clientTransactionId = "SYNCED_TX_$index"
+            )
+        }
+        val pendingRecords = (1..2).map { index ->
+            SyncOutboxRecord(
+                branchId = branchA,
+                entityType = "TASK",
+                entityId = "PENDING_$index",
+                operationType = "UPSERT",
+                payloadJson = "{}",
+                status = "PENDING",
+                clientTransactionId = "PENDING_TX_$index"
+            )
+        }
+        val failedRecord = SyncOutboxRecord(
+            branchId = branchA,
+            entityType = "TASK",
+            entityId = "FAILED_1",
+            operationType = "UPSERT",
+            payloadJson = "{}",
+            status = "FAILED",
+            errorMessage = "Permission denied",
+            clientTransactionId = "FAILED_TX_1"
+        )
+
+        (syncedRecords + pendingRecords + failedRecord).forEach { dao.insertOutboxRecord(it) }
+
+        val actionable = dao.getActionableOutboxRecordsForBranch(branchA).first()
+
+        assertEquals("SYNCED audit records must never appear as actionable sync work", 3, syncedRecords.size)
+        assertEquals("Only pending/in-progress/failed/blocked records should be returned", 3, actionable.size)
+        assertEquals(2, actionable.count { it.status == "PENDING" || it.status == "IN_PROGRESS" })
+        assertEquals(1, actionable.count { it.status == "FAILED" || it.status == "BLOCKED" })
+        assertTrue(actionable.none { it.status == "SYNCED" })
+    }
 }
