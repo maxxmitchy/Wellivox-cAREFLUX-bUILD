@@ -999,8 +999,29 @@ class CloudSyncWorker(
                                     if (payloadMap.isNotEmpty()) {
                                         val version = (payloadMap["version"] as? Number)?.toLong() ?: 1L
                                         val batchPayload = payloadMap.toMutableMap()
-                                        batchPayload["entityType"] = "INVENTORY_BATCH"
-                                        uploadResult = repository.upsertBatchWithVersionCheck("branch_inventory", docId, batchPayload, version)
+                                        val batchGlobalId = inProgressRecord.entityId
+                                        var parentGlobalId = (batchPayload["inventoryItemGlobalId"] as? String)?.trim().orEmpty()
+                                        if (parentGlobalId.isBlank()) {
+                                            parentGlobalId = dao.getBatchByBranchAndGlobalId(
+                                                inProgressRecord.branchId,
+                                                batchGlobalId
+                                            )?.inventoryItemGlobalId?.trim().orEmpty()
+                                        }
+                                        if (parentGlobalId.isBlank()) {
+                                            uploadResult = kotlin.Result.failure(
+                                                IllegalArgumentException("Inventory batch outbox is missing authoritative parent globalId")
+                                            )
+                                        } else {
+                                            batchPayload["globalId"] = batchGlobalId
+                                            batchPayload["inventoryItemGlobalId"] = parentGlobalId
+                                            batchPayload["entityType"] = "INVENTORY_BATCH"
+                                            uploadResult = repository.upsertBatchWithVersionCheck(
+                                                "branch_inventory",
+                                                docId,
+                                                batchPayload,
+                                                version
+                                            )
+                                        }
                                     }
                                 }
                                 "CUSTOMER_MEDICATION" -> {
