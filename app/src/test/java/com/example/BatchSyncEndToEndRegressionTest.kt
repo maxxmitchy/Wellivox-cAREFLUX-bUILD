@@ -872,4 +872,79 @@ class BatchSyncEndToEndRegressionTest {
         assertFalse("Local outbox must REMAIN in outbox (not falsely reconciled to SYNCED when price differs)", remainingFailed.isEmpty())
         assertEquals("Outbox status must stay FAILED", "FAILED", remainingFailed.first().status)
     }
+
+    @Test
+    fun testK_EqualVersionIncompletePayloadMustNotBecomeSynced() = runBlocking {
+        val now = System.currentTimeMillis()
+        val item = InventoryItem(
+            id = 101,
+            name = "Amlodipine",
+            dosage = "5mg",
+            stockQuantity = 50,
+            minRequiredStock = 5,
+            category = "Cardiovascular",
+            branchId = "BRANCH_TEST_K",
+            originatingUserUid = "USER_K"
+        )
+        dao.insertInventoryItem(item)
+
+        val batchGlobalId = "GLOBAL_K_300"
+        val localBatch = InventoryBatch(
+            id = 0,
+            inventoryItemId = 101,
+            batchNumber = "AML-K1",
+            stockQuantity = 50,
+            expiryDate = now + 864000000L,
+            price = 100.0, // Local price 100
+            costPrice = 50.0,
+            status = BatchStatus.ACTIVE,
+            branchId = "BRANCH_TEST_K",
+            globalId = batchGlobalId,
+            version = 2L,
+            updatedAt = now + 10000L,
+            originatingUserUid = "USER_K"
+        )
+        val roomId = dao.insertInventoryBatch(localBatch).toInt()
+
+        // Create an incomplete local failed outbox with version 2, stock 50, BUT price OMITTED from payload
+        val incompleteOutbox = SyncOutboxRecord(
+            branchId = "BRANCH_TEST_K",
+            entityType = "INVENTORY_BATCH",
+            entityId = batchGlobalId,
+            operationType = "UPSERT",
+            payloadJson = JSONObject(mapOf(
+                "id" to roomId,
+                "inventoryItemId" to 101,
+                "batchNumber" to "AML-K1",
+                "stockQuantity" to 50,
+                // "price" is intentionally omitted from payload!
+                "version" to 2L,
+                "globalId" to batchGlobalId
+            )).toString(),
+            status = "FAILED",
+            errorMessage = "Connection error",
+            originatingUserUid = "USER_K"
+        )
+        dao.insertOutboxRecord(incompleteOutbox)
+
+        // Remote batch doc arrives with equal version 2 AND SAME stock 50, BUT DIFFERENT price 120.0
+        val remoteBatch = localBatch.copy(
+            id = 0,
+            stockQuantity = 50, // Same stock!
+            price = 120.0, // Different price!
+            version = 2L,
+            updatedAt = now + 5000L
+        )
+
+        val ingested = dao.executeRemoteBatchIngestionTransaction(remoteBatch, now)
+        assertFalse("Remote batch with older/equal version and older timestamp should not overwrite local batch", ingested)
+
+        // CRITICAL PROTECTION: Incomplete payload missing price MUST NOT establish convergence.
+        // And local Room batch price (100.0) != remote price (120.0), so Room convergence fails too.
+        // Outbox record MUST remain FAILED!
+        val outboxes = dao.getPendingOutboxForBranchDirect("BRANCH_TEST_K")
+        val remainingFailed = outboxes.filter { it.entityType == "INVENTORY_BATCH" && it.entityId == batchGlobalId }
+        assertFalse("Local incomplete outbox must REMAIN in outbox (not falsely reconciled to SYNCED when payload is incomplete)", remainingFailed.isEmpty())
+        assertEquals("Outbox status must stay FAILED", "FAILED", remainingFailed.first().status)
+    }
 }

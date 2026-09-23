@@ -2240,26 +2240,37 @@ interface PharmacyDao {
     }
 
     private fun isPayloadConvergedWithRemote(payloadObj: org.json.JSONObject, remote: InventoryBatch): Boolean {
-        val payloadItemId = if (payloadObj.has("inventoryItemId")) payloadObj.optInt("inventoryItemId") else null
-        if (payloadItemId != null && payloadItemId != remote.inventoryItemId) return false
+        if (!payloadObj.has("inventoryItemId") ||
+            !payloadObj.has("batchNumber") ||
+            !payloadObj.has("stockQuantity") ||
+            !payloadObj.has("expiryDate") ||
+            !payloadObj.has("price") ||
+            !payloadObj.has("costPrice") ||
+            !payloadObj.has("status")
+        ) {
+            return false
+        }
 
-        val payloadBatchNumber = if (payloadObj.has("batchNumber")) payloadObj.optString("batchNumber") else null
-        if (payloadBatchNumber != null && payloadBatchNumber != remote.batchNumber) return false
+        val payloadItemId = payloadObj.optInt("inventoryItemId")
+        if (payloadItemId != remote.inventoryItemId) return false
 
-        val payloadStock = if (payloadObj.has("stockQuantity")) payloadObj.optInt("stockQuantity") else null
-        if (payloadStock != null && payloadStock != remote.stockQuantity) return false
+        val payloadBatchNumber = payloadObj.optString("batchNumber")
+        if (payloadBatchNumber != remote.batchNumber) return false
 
-        val payloadExpiry = if (payloadObj.has("expiryDate")) payloadObj.optLong("expiryDate") else null
-        if (payloadExpiry != null && payloadExpiry != remote.expiryDate) return false
+        val payloadStock = payloadObj.optInt("stockQuantity")
+        if (payloadStock != remote.stockQuantity) return false
 
-        val payloadPrice = if (payloadObj.has("price")) payloadObj.optDouble("price") else null
-        if (payloadPrice != null && !payloadPrice.isNaN() && Math.abs(payloadPrice - remote.price) > 0.001) return false
+        val payloadExpiry = payloadObj.optLong("expiryDate")
+        if (payloadExpiry != remote.expiryDate) return false
 
-        val payloadCostPrice = if (payloadObj.has("costPrice")) payloadObj.optDouble("costPrice") else null
-        if (payloadCostPrice != null && !payloadCostPrice.isNaN() && Math.abs(payloadCostPrice - remote.costPrice) > 0.001) return false
+        val payloadPrice = payloadObj.optDouble("price")
+        if (payloadPrice.isNaN() || Math.abs(payloadPrice - remote.price) > 0.001) return false
 
-        val payloadStatus = if (payloadObj.has("status")) payloadObj.optString("status") else null
-        if (payloadStatus != null && payloadStatus != remote.status) return false
+        val payloadCostPrice = payloadObj.optDouble("costPrice")
+        if (payloadCostPrice.isNaN() || Math.abs(payloadCostPrice - remote.costPrice) > 0.001) return false
+
+        val payloadStatus = payloadObj.optString("status")
+        if (payloadStatus != remote.status) return false
 
         return true
     }
