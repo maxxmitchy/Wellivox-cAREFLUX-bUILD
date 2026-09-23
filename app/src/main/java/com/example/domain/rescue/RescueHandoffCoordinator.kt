@@ -94,6 +94,7 @@ class RescueHandoffCoordinator(
             receivedAt = now,
             status = BatchStatus.ACTIVE,
             branchId = recipientBranchId,
+            inventoryItemGlobalId = recipientItem.globalId,
             version = 1L,
             updatedAt = now,
             originatingUserUid = actorUid,
