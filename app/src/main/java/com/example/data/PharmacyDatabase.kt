@@ -43,7 +43,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AppNotification::class,
         EngagementRecord::class
     ],
-    version = 66,
+    version = 67,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -1131,6 +1131,32 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_66_67 = object : Migration(66, 67) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE inventory_batches ADD COLUMN inventoryItemGlobalId TEXT NOT NULL DEFAULT ''")
+                database.execSQL(
+                    "UPDATE inventory_batches SET inventoryItemGlobalId = " +
+                        "(SELECT globalId FROM inventory_items WHERE inventory_items.id = inventory_batches.inventoryItemId) " +
+                        "WHERE inventoryItemGlobalId = ''"
+                )
+                val cursor = database.query(
+                    "SELECT COUNT(*) FROM inventory_batches " +
+                        "WHERE inventoryItemGlobalId = '' OR inventoryItemGlobalId IS NULL"
+                )
+                val unresolvedCount = if (cursor.moveToFirst()) cursor.getInt(0) else 0
+                cursor.close()
+                if (unresolvedCount > 0) {
+                    throw IllegalStateException(
+                        "Migration 66->67 failed: $unresolvedCount inventory batches have no authoritative parent InventoryItem globalId."
+                    )
+                }
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_inventory_batches_branchId_inventoryItemGlobalId " +
+                        "ON inventory_batches (branchId, inventoryItemGlobalId)"
+                )
+            }
+        }
+
         val MIGRATION_65_66 = object : Migration(65, 66) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // Version 66 does not introduce a Room-owned entity schema change.
@@ -1242,7 +1268,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49,
                     MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54,
                     MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62,
-                    MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66
+                    MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66, MIGRATION_66_67
                 )
                 .addCallback(DB_CALLBACK)
                 .build()
