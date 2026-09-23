@@ -1489,11 +1489,7 @@ interface PharmacyDao {
     suspend fun insertInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord): Long {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
         val now = System.currentTimeMillis()
-        val globalIdToUse = when {
-            batch.globalId.isNotBlank() -> batch.globalId
-            outbox.entityId.isNotBlank() && outbox.entityId != "0" -> outbox.entityId
-            else -> java.util.UUID.randomUUID().toString()
-        }
+        val globalIdToUse = if (batch.globalId.isNotBlank()) batch.globalId else java.util.UUID.randomUUID().toString()
         val batchToInsert = batch.copy(
             branchId = if (batch.branchId.isBlank()) outbox.branchId else batch.branchId,
             originatingUserUid = if (batch.originatingUserUid.isBlank()) outbox.originatingUserUid else batch.originatingUserUid,
@@ -1518,15 +1514,21 @@ interface PharmacyDao {
     suspend fun updateInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord) {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
         val now = System.currentTimeMillis()
+        val existingInRoom = if (batch.id > 0) getBatchById(batch.id) else getBatchByBranchAndGlobalId(if (batch.branchId.isBlank()) outbox.branchId else batch.branchId, batch.globalId)
         val globalIdToUse = when {
             batch.globalId.isNotBlank() -> batch.globalId
-            outbox.entityId.isNotBlank() && outbox.entityId != "0" -> outbox.entityId
+            existingInRoom?.globalId?.isNotBlank() == true -> existingInRoom.globalId
             else -> java.util.UUID.randomUUID().toString()
+        }
+        val nextVersion = if (existingInRoom != null && batch.version > existingInRoom.version) {
+            batch.version
+        } else {
+            if (batch.version <= 0L) 1L else batch.version + 1L
         }
         val batchToUpdate = batch.copy(
             branchId = if (batch.branchId.isBlank()) outbox.branchId else batch.branchId,
             originatingUserUid = if (batch.originatingUserUid.isBlank()) outbox.originatingUserUid else batch.originatingUserUid,
-            version = if (batch.version <= 0L) 1L else batch.version + 1L,
+            version = nextVersion,
             updatedAt = now,
             globalId = globalIdToUse
         )
@@ -1545,9 +1547,10 @@ interface PharmacyDao {
     @Transaction
     suspend fun deleteInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord) {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
+        val existingInRoom = if (batch.id > 0) getBatchById(batch.id) else null
         val globalIdToUse = when {
             batch.globalId.isNotBlank() -> batch.globalId
-            outbox.entityId.isNotBlank() && outbox.entityId != "0" -> outbox.entityId
+            existingInRoom?.globalId?.isNotBlank() == true -> existingInRoom.globalId
             else -> throw IllegalArgumentException("Cannot delete batch with blank globalId")
         }
         val jsonObj = if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson) else org.json.JSONObject()
@@ -1768,8 +1771,8 @@ interface PharmacyDao {
                 )
                 updateInventoryBatch(batchToUpdate)
             } else if (incomingBatch.version == localBatch.version) {
-                // Version matches local batch -> ensure outbox records are reconciled
-                reconcileStaleBatchOutboxes(incomingBatch.branchId, incomingBatch.globalId, incomingBatch.version, syncTime)
+                // Version matches local batch -> ensure outbox records are reconciled only if local Room state matches remote
+                reconcileStaleBatchOutboxes(incomingBatch.branchId, incomingBatch.globalId, incomingBatch, syncTime)
                 return false
             } else {
                 // Incoming version is older -> no mutation needed
@@ -1778,7 +1781,7 @@ interface PharmacyDao {
         }
 
         // Reconcile any stale outbox records for this batch whose payload version <= incomingBatch.version
-        reconcileStaleBatchOutboxes(incomingBatch.branchId, incomingBatch.globalId, incomingBatch.version, syncTime)
+        reconcileStaleBatchOutboxes(incomingBatch.branchId, incomingBatch.globalId, incomingBatch, syncTime)
 
         // Recalculate parent item aggregate stock exclusively from ACTIVE and unexpired batches
         val now = System.currentTimeMillis()
@@ -2201,17 +2204,33 @@ interface PharmacyDao {
     suspend fun getActiveBatchOutboxes(branchId: String, globalId: String): List<com.example.data.sync.SyncOutboxRecord>
 
     @Transaction
-    suspend fun reconcileStaleBatchOutboxes(branchId: String, globalId: String, authoritativeVersion: Long, syncTime: Long = System.currentTimeMillis()) {
+    suspend fun reconcileStaleBatchOutboxes(
+        branchId: String,
+        globalId: String,
+        authoritativeBatch: InventoryBatch,
+        syncTime: Long = System.currentTimeMillis()
+    ) {
         if (branchId.isBlank() || globalId.isBlank()) return
         val activeOutboxes = getActiveBatchOutboxes(branchId, globalId)
+        val localBatchInRoom = getBatchByBranchAndGlobalId(branchId, globalId)
         for (record in activeOutboxes) {
-            val payloadVersion = try {
-                val jsonObj = org.json.JSONObject(record.payloadJson)
-                (jsonObj.opt("version") as? Number)?.toLong() ?: 1L
+            val payloadObj = try {
+                org.json.JSONObject(record.payloadJson)
             } catch (e: Exception) {
-                1L
+                null
             }
-            if (payloadVersion <= authoritativeVersion) {
+            val payloadVersion = (payloadObj?.opt("version") as? Number)?.toLong() ?: 1L
+            val payloadStock = (payloadObj?.opt("stockQuantity") as? Number)?.toInt()
+
+            val isStrictlyOlder = payloadVersion < authoritativeBatch.version
+            val matchesRemoteStock = payloadStock != null && payloadStock == authoritativeBatch.stockQuantity
+            val localRoomMatchesRemote = localBatchInRoom != null &&
+                    localBatchInRoom.version == authoritativeBatch.version &&
+                    localBatchInRoom.stockQuantity == authoritativeBatch.stockQuantity
+
+            // Only mark SYNCED if the payload is strictly superseded by a higher remote version,
+            // OR if the same-version payload or local Room state actually converged with remote state.
+            if (isStrictlyOlder || (payloadVersion == authoritativeBatch.version && (matchesRemoteStock || localRoomMatchesRemote))) {
                 updateOutboxRecord(
                     record.copy(
                         status = "SYNCED",

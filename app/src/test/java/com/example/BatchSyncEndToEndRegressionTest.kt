@@ -649,4 +649,154 @@ class BatchSyncEndToEndRegressionTest {
         assertEquals("Recipient batch globalId must match source globalId", sourceGlobalId, updatedRecipientBatch.globalId)
         assertEquals(30, updatedRecipientBatch.stockQuantity)
     }
+
+    @Test
+    fun testG_DivergentEqualVersionLocalMutationCannotIncorrectlyBecomeSynced() = runBlocking {
+        val now = System.currentTimeMillis()
+        val item = InventoryItem(
+            id = 70,
+            name = "Paracetamol",
+            dosage = "500mg",
+            stockQuantity = 30,
+            minRequiredStock = 5,
+            category = "Analgesic",
+            branchId = "BRANCH_TEST_G",
+            originatingUserUid = "USER_G"
+        )
+        dao.insertInventoryItem(item)
+
+        val batchGlobalId = "GLOBAL_G_100"
+        val localBatch = InventoryBatch(
+            id = 0,
+            inventoryItemId = 70,
+            batchNumber = "PARA-G1",
+            stockQuantity = 30,
+            expiryDate = now + 864000000L,
+            price = 10.0,
+            costPrice = 5.0,
+            status = BatchStatus.ACTIVE,
+            branchId = "BRANCH_TEST_G",
+            globalId = batchGlobalId,
+            version = 2L,
+            updatedAt = now + 10000L,
+            originatingUserUid = "USER_G"
+        )
+        val roomId = dao.insertInventoryBatch(localBatch).toInt()
+
+        // Create a local failed outbox with version 2 and divergent stock 30
+        val failedOutbox = SyncOutboxRecord(
+            branchId = "BRANCH_TEST_G",
+            entityType = "INVENTORY_BATCH",
+            entityId = batchGlobalId,
+            operationType = "UPSERT",
+            payloadJson = JSONObject(mapOf(
+                "id" to roomId,
+                "inventoryItemId" to 70,
+                "batchNumber" to "PARA-G1",
+                "stockQuantity" to 30,
+                "version" to 2L,
+                "globalId" to batchGlobalId
+            )).toString(),
+            status = "FAILED",
+            errorMessage = "Network timeout",
+            originatingUserUid = "USER_G"
+        )
+        dao.insertOutboxRecord(failedOutbox)
+
+        // Remote batch doc arrives with equal version 2 but divergent stock 50 and OLDER timestamp (so local Room state is NOT overwritten)
+        val remoteDivergentBatch = localBatch.copy(
+            id = 0,
+            stockQuantity = 50,
+            version = 2L,
+            updatedAt = now + 5000L // Older than localBatch.updatedAt
+        )
+
+        val ingested = dao.executeRemoteBatchIngestionTransaction(remoteDivergentBatch, now)
+        assertFalse("Remote batch with older/equal version and older timestamp should not overwrite local batch", ingested)
+
+        // Verify local batch in Room was NOT changed
+        val roomBatch = dao.getBatchByBranchAndGlobalId("BRANCH_TEST_G", batchGlobalId)
+        assertNotNull(roomBatch)
+        assertEquals("Local batch stock must remain 30", 30, roomBatch!!.stockQuantity)
+
+        // CRITICAL PROTECTION: The local failed outbox MUST NOT be falsely marked SYNCED!
+        val outboxes = dao.getPendingOutboxForBranchDirect("BRANCH_TEST_G")
+        val remainingFailed = outboxes.filter { it.entityType == "INVENTORY_BATCH" && it.entityId == batchGlobalId }
+        assertFalse("Local outbox must REMAIN in outbox (not falsely reconciled to SYNCED)", remainingFailed.isEmpty())
+        assertEquals("Outbox status must stay FAILED", "FAILED", remainingFailed.first().status)
+    }
+
+    @Test
+    fun testH_OutboxEntityIdFallbackDoesNotCorruptBatchGlobalId() = runBlocking {
+        val now = System.currentTimeMillis()
+        val item = InventoryItem(
+            id = 80,
+            name = "Amoxicillin",
+            dosage = "250mg",
+            stockQuantity = 10,
+            minRequiredStock = 5,
+            category = "Antibiotic",
+            branchId = "BRANCH_TEST_H",
+            originatingUserUid = "USER_H"
+        )
+        dao.insertInventoryItem(item)
+
+        val batchToInsert = InventoryBatch(
+            id = 0,
+            inventoryItemId = 80,
+            batchNumber = "AMOX-H1",
+            stockQuantity = 10,
+            expiryDate = now + 864000000L,
+            price = 15.0,
+            costPrice = 8.0,
+            status = BatchStatus.ACTIVE,
+            branchId = "BRANCH_TEST_H",
+            globalId = "", // Blank globalId
+            version = 1L,
+            originatingUserUid = "USER_H"
+        )
+
+        // Caller passes outbox with a misleading entityId like "99999"
+        val dummyOutbox = SyncOutboxRecord(
+            branchId = "BRANCH_TEST_H",
+            entityType = "INVENTORY_BATCH",
+            entityId = "99999",
+            operationType = "UPSERT",
+            payloadJson = "{}",
+            originatingUserUid = "USER_H"
+        )
+
+        val insertedId = dao.insertInventoryBatchAndOutbox(batchToInsert, dummyOutbox)
+        val createdBatch = dao.getBatchById(insertedId.toInt())
+        assertNotNull(createdBatch)
+        assertFalse("Generated globalId must NOT be misleading entityId '99999'", createdBatch!!.globalId == "99999")
+        assertTrue("Generated globalId must be a non-blank UUID", createdBatch.globalId.isNotBlank())
+    }
+
+    @Test
+    fun testI_BranchIsolationIsPreservedAcrossBatchLookups() = runBlocking {
+        val now = System.currentTimeMillis()
+        val sharedGlobalId = "SHARED_GLOBAL_BATCH_123"
+
+        val itemBranch1 = InventoryItem(id = 91, name = "Med1", dosage = "10mg", stockQuantity = 100, minRequiredStock = 10, category = "Cat", branchId = "BRANCH_1", originatingUserUid = "U1")
+        val itemBranch2 = InventoryItem(id = 92, name = "Med1", dosage = "10mg", stockQuantity = 50, minRequiredStock = 10, category = "Cat", branchId = "BRANCH_2", originatingUserUid = "U2")
+        dao.insertInventoryItem(itemBranch1)
+        dao.insertInventoryItem(itemBranch2)
+
+        val batch1 = InventoryBatch(id = 0, inventoryItemId = 91, batchNumber = "B1", stockQuantity = 100, expiryDate = now + 100000L, price = 10.0, costPrice = 5.0, status = BatchStatus.ACTIVE, branchId = "BRANCH_1", globalId = sharedGlobalId, version = 1L, originatingUserUid = "U1")
+        val batch2 = InventoryBatch(id = 0, inventoryItemId = 92, batchNumber = "B1", stockQuantity = 50, expiryDate = now + 100000L, price = 10.0, costPrice = 5.0, status = BatchStatus.ACTIVE, branchId = "BRANCH_2", globalId = sharedGlobalId, version = 1L, originatingUserUid = "U2")
+
+        dao.insertInventoryBatch(batch1)
+        dao.insertInventoryBatch(batch2)
+
+        val retrieved1 = dao.getBatchByBranchAndGlobalId("BRANCH_1", sharedGlobalId)
+        val retrieved2 = dao.getBatchByBranchAndGlobalId("BRANCH_2", sharedGlobalId)
+
+        assertNotNull(retrieved1)
+        assertNotNull(retrieved2)
+        assertEquals("BRANCH_1", retrieved1!!.branchId)
+        assertEquals(100, retrieved1.stockQuantity)
+        assertEquals("BRANCH_2", retrieved2!!.branchId)
+        assertEquals(50, retrieved2.stockQuantity)
+    }
 }
