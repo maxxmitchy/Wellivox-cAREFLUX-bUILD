@@ -4865,49 +4865,69 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         generatePatientFirstAutomaticAlerts()
         try {
             _syncState.value = SyncState.Syncing
-            val currentTime = System.currentTimeMillis()
-            
-            val currentUser = authRepository.getCurrentUser()
-            val currentBranchId = _currentPharmacistBranchId.value
-            
-            viewModelScope.launch {
-                try {
-                    // Perform ping with a 3-second timeout to handle high latency / offline queuing
-                    kotlinx.coroutines.withTimeoutOrNull(3000) {
-                        try {
-                            val devModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
-                            val payload = mutableMapOf<String, Any>(
-                                "deviceId" to deviceId,
-                                "deviceModel" to devModel,
-                                "carefluxAiEnabled" to true,
-                                "lastActive" to currentTime
-                            )
-                            if (currentUser != null) {
-                                payload["ownerUid"] = currentUser.uid
-                                payload["ownerEmail"] = currentUser.email.orEmpty()
-                                payload["ownerName"] = (currentUser.displayName ?: currentUser.email?.substringBefore("@") ?: "Staff Pharmacist")
-                            }
-                            if (!currentBranchId.isNullOrBlank()) {
-                                payload["branchId"] = currentBranchId
-                            }
-                            repository.upsertRemoteDocument("device_configs", deviceId, payload)
-                        } catch (e: Exception) {
-                            // ignore and proceed
-                        }
-                    }
-                    _syncState.value = SyncState.Synced
-                    _lastSyncedTime.value = currentTime
-                } catch (e: Exception) {
-                    _syncState.value = SyncState.Synced
-                }
-            }
 
+            val workManager = androidx.work.WorkManager.getInstance(getApplication())
+            val uniqueWorkName = "cloud_sync_immediate"
             val syncRequest = androidx.work.OneTimeWorkRequestBuilder<com.example.work.CloudSyncWorker>().build()
-            androidx.work.WorkManager.getInstance(getApplication()).enqueueUniqueWork(
-                "cloud_sync_immediate",
+
+            // KEEP is intentional: if a sync is already queued/running, tapping
+            // "Sync Now" should observe that existing run rather than cancel and
+            // replace an in-flight synchronization.
+            workManager.enqueueUniqueWork(
+                uniqueWorkName,
                 androidx.work.ExistingWorkPolicy.KEEP,
                 syncRequest
             )
+
+            // The previous implementation marked the UI Synced immediately after
+            // a best-effort device-config ping, before CloudSyncWorker had actually
+            // completed. That made "Sync Now" appear to do nothing and could show
+            // Synced while durable outbox work was still pending/failed.
+            viewModelScope.launch {
+                try {
+                    while (kotlinx.coroutines.isActive) {
+                        val workInfos = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            workManager.getWorkInfosForUniqueWork(uniqueWorkName).get()
+                        }
+                        val workInfo = workInfos.firstOrNull()
+
+                        when (workInfo?.state) {
+                            androidx.work.WorkInfo.State.SUCCEEDED -> {
+                                _syncState.value = SyncState.Synced
+                                _lastSyncedTime.value = System.currentTimeMillis()
+                                break
+                            }
+                            androidx.work.WorkInfo.State.FAILED -> {
+                                _syncState.value = SyncState.Error(
+                                    workInfo.outputData.getString("error")
+                                        ?: "Synchronization failed. Please retry."
+                                )
+                                break
+                            }
+                            androidx.work.WorkInfo.State.CANCELLED -> {
+                                _syncState.value = SyncState.Error(
+                                    "Synchronization was cancelled. Please retry."
+                                )
+                                break
+                            }
+                            androidx.work.WorkInfo.State.ENQUEUED,
+                            androidx.work.WorkInfo.State.RUNNING,
+                            androidx.work.WorkInfo.State.BLOCKED,
+                            null -> {
+                                kotlinx.coroutines.delay(250L)
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w(
+                        "PharmacyViewModel",
+                        "Unable to observe immediate sync work: ${e.localizedMessage}"
+                    )
+                    _syncState.value = SyncState.Error(
+                        e.localizedMessage ?: "Unable to observe synchronization."
+                    )
+                }
+            }
         } catch (e: Exception) {
             e.printStackTrace()
             _syncState.value = SyncState.Error(e.localizedMessage ?: "Sync Error")
