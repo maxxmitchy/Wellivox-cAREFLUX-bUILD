@@ -1408,8 +1408,19 @@ class CloudSyncWorker(
                         val localByGlobal = remoteGlobalId.takeIf { it.isNotBlank() }?.let {
                             dao.getInventoryItemByGlobalIdAndBranch(it, branchId)
                         }
-                        val localById = dao.getInventoryItemById(legacyId)?.takeIf {
-                            it.branchId == branchId
+                        val localById = dao.getInventoryItemByIdAndBranch(legacyId, branchId)
+
+                        if (
+                            remoteGlobalId.isNotBlank() &&
+                            localByGlobal == null &&
+                            localById != null &&
+                            localById.globalId.isNotBlank() &&
+                            localById.globalId != remoteGlobalId
+                        ) {
+                            throw IllegalStateException(
+                                "Inventory identity collision in branch $branchId for legacy id $legacyId: " +
+                                    "local globalId=${localById.globalId}, remote globalId=$remoteGlobalId"
+                            )
                         }
 
                         val canonicalGlobalId = remoteGlobalId.ifBlank {
