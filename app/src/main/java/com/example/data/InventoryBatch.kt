@@ -24,12 +24,20 @@ object BatchStatus {
         Index(value = ["globalId"]),
         Index(value = ["branchId", "globalId"]),
         Index(value = ["branchId", "inventoryItemId"]),
-        Index(value = ["branchId", "inventoryItemId", "batchNumber"])
+        Index(value = ["branchId", "inventoryItemId", "batchNumber"]),
+        Index(value = ["inventoryItemGlobalId"]),
+        Index(value = ["branchId", "inventoryItemGlobalId"])
     ]
 )
 data class InventoryBatch(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val inventoryItemId: Int,
+    /**
+     * Stable distributed identity of the parent inventory item. Room uses
+     * inventoryItemId for local joins; this field keeps the parent relationship
+     * stable when the database is rebuilt on another device.
+     */
+    val inventoryItemGlobalId: String = "",
     val batchNumber: String,
     val stockQuantity: Int,
     val expiryDate: Long,

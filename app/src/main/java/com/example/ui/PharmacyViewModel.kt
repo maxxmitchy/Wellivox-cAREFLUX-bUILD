@@ -8552,7 +8552,30 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun syncEntityToFirestore(collection: String, docId: String, data: Map<String, Any>) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                repository.upsertRemoteDocument(collection, docId, data)
+                if (collection == "branch_inventory") {
+                    val localId = (data["inventoryItemId"] as? Number)?.toInt()
+                        ?: (data["id"] as? Number)?.toInt()
+                        ?: docId.toIntOrNull()
+                    val localItem = localId?.let { repository.getInventoryItemById(it) }
+                    val enrichedData = if (localItem != null) {
+                        data + mapOf(
+                            "id" to localItem.id,
+                            "inventoryItemId" to localItem.id,
+                            "globalId" to localItem.globalId,
+                            "remoteDocumentId" to "${localItem.branchId}_${localItem.id}",
+                            "branchId" to localItem.branchId,
+                            "originatingUserUid" to localItem.originatingUserUid
+                        )
+                    } else {
+                        data
+                    }
+                    val stableDocId = (enrichedData["remoteDocumentId"] as? String)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: docId
+                    repository.upsertRemoteDocument("branch_inventory", stableDocId, enrichedData)
+                } else {
+                    repository.upsertRemoteDocument(collection, docId, data)
+                }
             } catch (e: Exception) {
                 android.util.Log.e("PharmacyViewModel", "syncEntityToFirestore failed: ${e.localizedMessage}")
             }
