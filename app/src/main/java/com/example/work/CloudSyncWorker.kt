@@ -1594,19 +1594,37 @@ class CloudSyncWorker(
                     (canonicalPayload["lastUpdated"] as? Number)?.toLong() ?: effectiveLastUpdated
                 )
                 if (promoteResult.isFailure) {
-                    throw IllegalStateException(
-                        "Inventory bootstrap could not promote product $globalId: " +
-                            (promoteResult.exceptionOrNull()?.localizedMessage ?: "unknown error")
-                    )
-                }
-                if (documentId.isNotBlank() && documentId != canonicalDocId) {
-                    val cleanup = repository.deleteRemoteDocument("branch_inventory", documentId)
-                    if (cleanup.isFailure) {
-                        android.util.Log.w(
-                            "CloudSyncWorker",
-                            "Canonical product $canonicalDocId synced but legacy document cleanup failed for $documentId: " +
-                                (cleanup.exceptionOrNull()?.localizedMessage ?: "unknown error")
+                    val errorMessage = promoteResult.exceptionOrNull()?.localizedMessage.orEmpty()
+                    if (!errorMessage.contains("timestamp conflict", ignoreCase = true)) {
+                        throw IllegalStateException(
+                            "Inventory bootstrap could not promote product $globalId: " +
+                                (errorMessage.ifBlank { "unknown error" })
                         )
+                    }
+                    // The canonical document is already newer. It is authoritative;
+                    // fetch it before hydrating Room and only then remove the legacy doc.
+                    val canonicalRemote = repository
+                        .getRemoteDocument("branch_inventory", canonicalDocId)
+                        .getOrNull()
+                        ?: throw IllegalStateException(
+                            "Inventory bootstrap could not read newer canonical product $globalId."
+                        )
+                    resolvedProducts[globalId] = canonicalRemote
+                        .toMutableMap()
+                        .also {
+                            it["globalId"] = globalId
+                            it["branchId"] = branchId
+                        }
+                } else {
+                    if (documentId.isNotBlank() && documentId != canonicalDocId) {
+                        val cleanup = repository.deleteRemoteDocument("branch_inventory", documentId)
+                        if (cleanup.isFailure) {
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Canonical product $canonicalDocId synced but legacy document cleanup failed for $documentId: " +
+                                    (cleanup.exceptionOrNull()?.localizedMessage ?: "unknown error")
+                            )
+                        }
                     }
                 }
             }
