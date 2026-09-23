@@ -751,6 +751,9 @@ interface PharmacyDao {
         if (updatedBatches.isEmpty()) {
             throw IllegalArgumentException("No batches provided for checkout deduction")
         }
+        val canonicalItemGlobalId = updatedItem.globalId.ifBlank {
+            existingItem.globalId.ifBlank { java.util.UUID.randomUUID().toString() }
+        }
         val now = System.currentTimeMillis()
         for (batch in updatedBatches) {
             if (batch.stockQuantity < 0) {
@@ -798,9 +801,7 @@ interface PharmacyDao {
         }
         val finalItem = updatedItem.copy(
             stockQuantity = calculatedTotalStock,
-            globalId = updatedItem.globalId.ifBlank {
-                existingItem.globalId.ifBlank { java.util.UUID.randomUUID().toString() }
-            }
+            globalId = canonicalItemGlobalId
         )
         updateInventoryItem(finalItem)
         insertMedicationSale(sale)
@@ -911,7 +912,7 @@ interface PharmacyDao {
             val batchUserUid = if (batch.originatingUserUid.isBlank()) outboxRecord.originatingUserUid else batch.originatingUserUid
             val batchGlobalId = if (batch.globalId.isBlank()) java.util.UUID.randomUUID().toString() else batch.globalId
             val batchToPersist = batch.copy(
-                inventoryItemGlobalId = batch.inventoryItemGlobalId.ifBlank { updatedItem.globalId },
+                inventoryItemGlobalId = batch.inventoryItemGlobalId.ifBlank { canonicalItemGlobalId },
                 branchId = batchBranchId,
                 version = nextVersion,
                 updatedAt = now,
@@ -1051,6 +1052,7 @@ interface PharmacyDao {
         val effectiveSupplier = if (supplierName.isNotBlank()) supplierName else inventoryItem.supplier
 
         val newBatch = InventoryBatch(
+            inventoryItemGlobalId = inventoryItem.globalId,
             inventoryItemId = inventoryItem.id,
             batchNumber = batchNumber,
             expiryDate = expiryDate,
