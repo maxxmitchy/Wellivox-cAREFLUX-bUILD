@@ -67,7 +67,9 @@ fun CarefluxTopBar(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            // Keep the system status-bar inset, but reduce app-owned top/bottom
+            // breathing room so the shell header does not consume unnecessary height.
+            .padding(horizontal = 12.dp, vertical = 4.dp)
             .testTag(testTag)
     ) {
         // Left: Menu Icon + Pharmacy Identity
