@@ -362,9 +362,11 @@ fun OperationsAuditsView(
             }
         }
 
-        // Keep the final task/action safely above the app's bottom navigation.
+        // OperationsWorkspace already provides a bounded content surface above
+        // the app's bottom navigation. A large artificial spacer here creates a
+        // visible dead zone after the final audit card.
         item {
-            Spacer(modifier = Modifier.height(88.dp))
+            Spacer(modifier = Modifier.height(24.dp))
         }
 
     }
