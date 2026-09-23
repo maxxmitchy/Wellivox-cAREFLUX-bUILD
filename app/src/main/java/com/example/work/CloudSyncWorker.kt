@@ -948,8 +948,16 @@ class CloudSyncWorker(
                                 }
                                 "INVENTORY" -> {
                                     if (payloadMap.isNotEmpty()) {
-                                        val globalId = (payloadMap["globalId"] as? String)?.trim().orEmpty()
-                                        val lastUpdated = (payloadMap["lastUpdated"] as? Number)?.toLong() ?: 0L
+                                        val normalizedPayload = payloadMap.toMutableMap()
+                                        var globalId = (normalizedPayload["globalId"] as? String)?.trim().orEmpty()
+                                        if (globalId.isBlank()) {
+                                            val legacyLocalId = inProgressRecord.entityId.toIntOrNull()
+                                            if (legacyLocalId != null) {
+                                                globalId = dao.getInventoryItemById(legacyLocalId)?.globalId.orEmpty()
+                                                if (globalId.isNotBlank()) normalizedPayload["globalId"] = globalId
+                                            }
+                                        }
+                                        val lastUpdated = (normalizedPayload["lastUpdated"] as? Number)?.toLong() ?: 0L
                                         if (globalId.isBlank()) {
                                             uploadResult = kotlin.Result.failure(
                                                 IllegalArgumentException("Inventory outbox is missing authoritative globalId")
@@ -961,7 +969,7 @@ class CloudSyncWorker(
                                         } else {
                                             val docId = "${inProgressRecord.branchId}_${globalId}"
                                             uploadResult = repository.upsertInventoryWithTimestampCheck(
-                                                "branch_inventory", docId, payloadMap, lastUpdated
+                                                "branch_inventory", docId, normalizedPayload, lastUpdated
                                             )
                                             if (uploadResult.isSuccess) {
                                                 // One-way migration cleanup: once the canonical global-id document is
