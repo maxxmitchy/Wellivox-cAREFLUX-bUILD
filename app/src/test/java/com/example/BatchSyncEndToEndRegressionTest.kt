@@ -799,4 +799,77 @@ class BatchSyncEndToEndRegressionTest {
         assertEquals("BRANCH_2", retrieved2!!.branchId)
         assertEquals(50, retrieved2.stockQuantity)
     }
+
+    @Test
+    fun testJ_EqualVersionSameStockDifferentPriceMustNotBecomeSynced() = runBlocking {
+        val now = System.currentTimeMillis()
+        val item = InventoryItem(
+            id = 100,
+            name = "Metformin",
+            dosage = "500mg",
+            stockQuantity = 50,
+            minRequiredStock = 5,
+            category = "Antidiabetic",
+            branchId = "BRANCH_TEST_J",
+            originatingUserUid = "USER_J"
+        )
+        dao.insertInventoryItem(item)
+
+        val batchGlobalId = "GLOBAL_J_200"
+        val localBatch = InventoryBatch(
+            id = 0,
+            inventoryItemId = 100,
+            batchNumber = "MET-J1",
+            stockQuantity = 50,
+            expiryDate = now + 864000000L,
+            price = 100.0, // Local price 100
+            costPrice = 50.0,
+            status = BatchStatus.ACTIVE,
+            branchId = "BRANCH_TEST_J",
+            globalId = batchGlobalId,
+            version = 2L,
+            updatedAt = now + 10000L,
+            originatingUserUid = "USER_J"
+        )
+        val roomId = dao.insertInventoryBatch(localBatch).toInt()
+
+        // Create a local failed outbox with version 2, stock 50, and price 100
+        val failedOutbox = SyncOutboxRecord(
+            branchId = "BRANCH_TEST_J",
+            entityType = "INVENTORY_BATCH",
+            entityId = batchGlobalId,
+            operationType = "UPSERT",
+            payloadJson = JSONObject(mapOf(
+                "id" to roomId,
+                "inventoryItemId" to 100,
+                "batchNumber" to "MET-J1",
+                "stockQuantity" to 50,
+                "price" to 100.0, // Price 100 in outbox
+                "version" to 2L,
+                "globalId" to batchGlobalId
+            )).toString(),
+            status = "FAILED",
+            errorMessage = "Network timeout",
+            originatingUserUid = "USER_J"
+        )
+        dao.insertOutboxRecord(failedOutbox)
+
+        // Remote batch doc arrives with equal version 2 AND SAME stock 50, BUT DIFFERENT price 120.0
+        val remoteBatch = localBatch.copy(
+            id = 0,
+            stockQuantity = 50, // Same stock!
+            price = 120.0, // Different price!
+            version = 2L,
+            updatedAt = now + 5000L
+        )
+
+        val ingested = dao.executeRemoteBatchIngestionTransaction(remoteBatch, now)
+        assertFalse("Remote batch with older/equal version and older timestamp should not overwrite local batch", ingested)
+
+        // CRITICAL PROTECTION: Outbox record with price 100 MUST NOT become SYNCED because remote price is 120!
+        val outboxes = dao.getPendingOutboxForBranchDirect("BRANCH_TEST_J")
+        val remainingFailed = outboxes.filter { it.entityType == "INVENTORY_BATCH" && it.entityId == batchGlobalId }
+        assertFalse("Local outbox must REMAIN in outbox (not falsely reconciled to SYNCED when price differs)", remainingFailed.isEmpty())
+        assertEquals("Outbox status must stay FAILED", "FAILED", remainingFailed.first().status)
+    }
 }

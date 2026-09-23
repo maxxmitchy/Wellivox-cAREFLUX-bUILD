@@ -1520,8 +1520,8 @@ interface PharmacyDao {
             existingInRoom?.globalId?.isNotBlank() == true -> existingInRoom.globalId
             else -> java.util.UUID.randomUUID().toString()
         }
-        val nextVersion = if (existingInRoom != null && batch.version > existingInRoom.version) {
-            batch.version
+        val nextVersion = if (existingInRoom != null) {
+            existingInRoom.version + 1L
         } else {
             if (batch.version <= 0L) 1L else batch.version + 1L
         }
@@ -2220,17 +2220,14 @@ interface PharmacyDao {
                 null
             }
             val payloadVersion = (payloadObj?.opt("version") as? Number)?.toLong() ?: 1L
-            val payloadStock = (payloadObj?.opt("stockQuantity") as? Number)?.toInt()
 
             val isStrictlyOlder = payloadVersion < authoritativeBatch.version
-            val matchesRemoteStock = payloadStock != null && payloadStock == authoritativeBatch.stockQuantity
-            val localRoomMatchesRemote = localBatchInRoom != null &&
-                    localBatchInRoom.version == authoritativeBatch.version &&
-                    localBatchInRoom.stockQuantity == authoritativeBatch.stockQuantity
+            val payloadConverged = payloadObj != null && isPayloadConvergedWithRemote(payloadObj, authoritativeBatch)
+            val localRoomConverged = localBatchInRoom != null && isLocalBatchConvergedWithRemote(localBatchInRoom, authoritativeBatch)
 
             // Only mark SYNCED if the payload is strictly superseded by a higher remote version,
-            // OR if the same-version payload or local Room state actually converged with remote state.
-            if (isStrictlyOlder || (payloadVersion == authoritativeBatch.version && (matchesRemoteStock || localRoomMatchesRemote))) {
+            // OR if the same-version payload or local Room state has fully converged with authoritative remote batch state.
+            if (isStrictlyOlder || (payloadVersion == authoritativeBatch.version && (payloadConverged || localRoomConverged))) {
                 updateOutboxRecord(
                     record.copy(
                         status = "SYNCED",
@@ -2240,6 +2237,42 @@ interface PharmacyDao {
                 )
             }
         }
+    }
+
+    private fun isPayloadConvergedWithRemote(payloadObj: org.json.JSONObject, remote: InventoryBatch): Boolean {
+        val payloadItemId = if (payloadObj.has("inventoryItemId")) payloadObj.optInt("inventoryItemId") else null
+        if (payloadItemId != null && payloadItemId != remote.inventoryItemId) return false
+
+        val payloadBatchNumber = if (payloadObj.has("batchNumber")) payloadObj.optString("batchNumber") else null
+        if (payloadBatchNumber != null && payloadBatchNumber != remote.batchNumber) return false
+
+        val payloadStock = if (payloadObj.has("stockQuantity")) payloadObj.optInt("stockQuantity") else null
+        if (payloadStock != null && payloadStock != remote.stockQuantity) return false
+
+        val payloadExpiry = if (payloadObj.has("expiryDate")) payloadObj.optLong("expiryDate") else null
+        if (payloadExpiry != null && payloadExpiry != remote.expiryDate) return false
+
+        val payloadPrice = if (payloadObj.has("price")) payloadObj.optDouble("price") else null
+        if (payloadPrice != null && !payloadPrice.isNaN() && Math.abs(payloadPrice - remote.price) > 0.001) return false
+
+        val payloadCostPrice = if (payloadObj.has("costPrice")) payloadObj.optDouble("costPrice") else null
+        if (payloadCostPrice != null && !payloadCostPrice.isNaN() && Math.abs(payloadCostPrice - remote.costPrice) > 0.001) return false
+
+        val payloadStatus = if (payloadObj.has("status")) payloadObj.optString("status") else null
+        if (payloadStatus != null && payloadStatus != remote.status) return false
+
+        return true
+    }
+
+    private fun isLocalBatchConvergedWithRemote(local: InventoryBatch, remote: InventoryBatch): Boolean {
+        return local.version == remote.version &&
+                local.inventoryItemId == remote.inventoryItemId &&
+                local.batchNumber == remote.batchNumber &&
+                local.stockQuantity == remote.stockQuantity &&
+                local.expiryDate == remote.expiryDate &&
+                Math.abs(local.price - remote.price) < 0.001 &&
+                Math.abs(local.costPrice - remote.costPrice) < 0.001 &&
+                local.status == remote.status
     }
 
     @Query("DELETE FROM sync_outbox")
