@@ -23,6 +23,7 @@ object BatchStatus {
         Index(value = ["branchId"]),
         Index(value = ["globalId"]),
         Index(value = ["branchId", "globalId"]),
+        Index(value = ["branchId", "inventoryItemGlobalId"]),
         Index(value = ["branchId", "inventoryItemId"]),
         Index(value = ["branchId", "inventoryItemId", "batchNumber"])
     ]
@@ -30,6 +31,8 @@ object BatchStatus {
 data class InventoryBatch(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val inventoryItemId: Int,
+    /** Stable distributed identity of the parent InventoryItem. Room id remains local-only. */
+    val inventoryItemGlobalId: String = "",
     val batchNumber: String,
     val stockQuantity: Int,
     val expiryDate: Long,
