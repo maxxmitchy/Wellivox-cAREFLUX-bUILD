@@ -778,19 +778,31 @@ fun deriveQualifyingExceptions(
 
     // Priority 1: Cloud Sync Failure
     // The shell's durable outbox count is authoritative for persisted sync failures.
-    // This must remain visible even when the transient ViewModel SyncState has already
-    // returned to Synced after WorkManager requested a retry.
+    // Keep this actionable card complementary to the top connectivity banner: the banner
+    // communicates global status, while Needs Attention describes the work to clear.
     if (syncState is PharmacyViewModel.SyncState.Error || syncFailureCount > 0) {
+        val durableFailure = syncFailureCount > 0
         val errorMsg = syncFailureMessage
             ?.takeIf { it.isNotBlank() }
             ?: (syncState as? PharmacyViewModel.SyncState.Error)?.message.orEmpty()
+        val whatHappened = if (durableFailure) {
+            val noun = if (syncFailureCount == 1) "change needs" else "changes need"
+            "$syncFailureCount $noun synchronization."
+        } else {
+            "Cloud synchronization failed: ${errorMsg.ifBlank { "The changes could not be synchronized." }}"
+        }
+        val whatShouldIDo = if (durableFailure) {
+            "Retry synchronization to clear the failed changes."
+        } else {
+            "Retry synchronization and review the error if it continues."
+        }
         list.add(
             PrioritizedHomeException(
                 rank = 1,
                 exceptionData = OperationalExceptionData(
                     type = OperationalExceptionType.SYNC_FAILURE,
-                    whatHappened = "Cloud sync paused: ${errorMsg.ifBlank { "Network connection failed" }}",
-                    whatShouldIDo = "Tap to retry cloud synchronization.",
+                    whatHappened = whatHappened,
+                    whatShouldIDo = whatShouldIDo,
                     primaryActionLabel = "Retry Sync"
                 ),
                 onAction = onSyncRetryClick
