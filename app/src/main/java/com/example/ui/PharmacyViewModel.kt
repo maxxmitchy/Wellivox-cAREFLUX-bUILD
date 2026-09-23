@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import com.squareup.moshi.Types
@@ -4885,7 +4887,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             // Synced while durable outbox work was still pending/failed.
             viewModelScope.launch {
                 try {
-                    while (kotlinx.coroutines.isActive) {
+                    while (currentCoroutineContext().isActive) {
                         val workInfos = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             workManager.getWorkInfosForUniqueWork(uniqueWorkName).get()
                         }
