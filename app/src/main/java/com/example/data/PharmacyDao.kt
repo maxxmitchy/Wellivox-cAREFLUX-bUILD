@@ -1977,6 +1977,21 @@ interface PharmacyDao {
     @Query("SELECT * FROM sync_outbox WHERE branchId = :branchId ORDER BY createdAt ASC")
     fun getOutboxRecordsForBranch(branchId: String): Flow<List<com.example.data.sync.SyncOutboxRecord>>
 
+    /**
+     * Durable sync work that still requires attention.
+     *
+     * SYNCED records remain in the outbox as an audit trail and must never be
+     * presented to the UI as queued work. FAILED/BLOCKED are retained here so
+     * the UI can distinguish "waiting" from "needs attention".
+     */
+    @Query("""
+        SELECT * FROM sync_outbox
+        WHERE branchId = :branchId
+          AND status IN ('PENDING', 'IN_PROGRESS', 'FAILED', 'BLOCKED')
+        ORDER BY createdAt ASC
+    """)
+    fun getActionableOutboxRecordsForBranch(branchId: String): Flow<List<com.example.data.sync.SyncOutboxRecord>>
+
     @Query("SELECT * FROM sync_outbox WHERE branchId = :branchId AND (status = 'PENDING' OR status = 'IN_PROGRESS' OR status = 'FAILED')")
     suspend fun getPendingOutboxForBranchDirect(branchId: String): List<com.example.data.sync.SyncOutboxRecord>
 
