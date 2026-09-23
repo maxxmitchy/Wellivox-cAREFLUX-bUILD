@@ -219,7 +219,7 @@ fun CarefluxTaskCard(
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     TaskPriorityBadge(priority = priority, testTag = "${testTag}_priority_badge")
                     TaskStatusBadge(status = status, testTag = "${testTag}_status_badge")
@@ -314,7 +314,10 @@ fun CarefluxTaskCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(CarefluxTheme.spacing.sm))
+                // Keep the header-to-content rhythm compact; the 48dp action row
+                // remains intact for accessibility, but does not receive an extra
+                // full spacing step before the task content.
+                Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
 
                 // Task Title
                 Text(
@@ -455,12 +458,12 @@ fun CarefluxTaskCard(
                             .clip(RoundedCornerShape(6.dp))
                             .background(CarefluxTheme.colors.secondaryContainer.copy(alpha = 0.5f))
                             .border(BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant), RoundedCornerShape(6.dp))
-                            .padding(8.dp)
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
                             .testTag("${testTag}_inventory_requirement_banner")
                     ) {
                         Row(
                             verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Inventory,
@@ -866,11 +869,11 @@ fun CarefluxTaskCard(
                         effectiveState != OperationTaskState.LEGACY_UNRESOLVED
 
                 if (canShowOperationalActions) {
-                    Spacer(modifier = Modifier.height(CarefluxTheme.spacing.sm))
+                    Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         // 1. Claim Task Button (Only when UNASSIGNED)
                         if (effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null) {
