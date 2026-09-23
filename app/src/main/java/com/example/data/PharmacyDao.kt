@@ -1946,6 +1946,7 @@ interface PharmacyDao {
                     )
                 }
                 payload.put("globalId", globalId)
+                payload.put("inventoryItemId", payload.optInt("id", 0))
                 insertOutboxRecordRaw(
                     record.copy(
                         entityId = globalId,
