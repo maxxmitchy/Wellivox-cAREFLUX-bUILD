@@ -1915,7 +1915,86 @@ interface PharmacyDao {
 
     // --- Sync Outbox Operations ---
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertOutboxRecord(record: com.example.data.sync.SyncOutboxRecord): Long
+    suspend fun insertOutboxRecordRaw(record: com.example.data.sync.SyncOutboxRecord): Long
+
+    /**
+     * Single durable outbox entry point.
+     *
+     * Inventory identities are normalized here so direct inventory mutation paths
+     * cannot accidentally reintroduce Room-id-based distributed identity.
+     */
+    suspend fun insertOutboxRecord(record: com.example.data.sync.SyncOutboxRecord): Long {
+        if (record.entityType != "INVENTORY" && record.entityType != "INVENTORY_BATCH") {
+            return insertOutboxRecordRaw(record)
+        }
+
+        val payload = if (record.payloadJson.isNotBlank()) {
+            org.json.JSONObject(record.payloadJson)
+        } else {
+            org.json.JSONObject()
+        }
+
+        return when (record.entityType) {
+            "INVENTORY" -> {
+                var globalId = payload.optString("globalId").trim()
+                if (globalId.isBlank() && record.entityId.toIntOrNull() != null) {
+                    globalId = getInventoryItemById(record.entityId.toInt())?.globalId.orEmpty()
+                }
+                if (globalId.isBlank()) {
+                    throw IllegalArgumentException(
+                        "Inventory outbox requires authoritative InventoryItem.globalId"
+                    )
+                }
+                payload.put("globalId", globalId)
+                insertOutboxRecordRaw(
+                    record.copy(
+                        entityId = globalId,
+                        payloadJson = payload.toString()
+                    )
+                )
+            }
+
+            "INVENTORY_BATCH" -> {
+                val batchGlobalId = record.entityId.ifBlank { payload.optString("globalId") }.trim()
+                if (batchGlobalId.isBlank()) {
+                    throw IllegalArgumentException(
+                        "Inventory batch outbox requires authoritative InventoryBatch.globalId"
+                    )
+                }
+                var parentGlobalId = payload.optString("inventoryItemGlobalId").trim()
+                if (parentGlobalId.isBlank()) {
+                    parentGlobalId = getBatchByBranchAndGlobalId(record.branchId, batchGlobalId)
+                        ?.inventoryItemGlobalId
+                        ?.trim()
+                        .orEmpty()
+                }
+                if (parentGlobalId.isBlank()) {
+                    val parentId = payload.optInt("inventoryItemId", 0)
+                    if (parentId > 0) {
+                        parentGlobalId = getInventoryItemByIdAndBranch(parentId, record.branchId)
+                            ?.globalId
+                            ?.trim()
+                            .orEmpty()
+                    }
+                }
+                if (parentGlobalId.isBlank()) {
+                    throw IllegalArgumentException(
+                        "Inventory batch outbox requires authoritative parent InventoryItem.globalId"
+                    )
+                }
+                payload.put("globalId", batchGlobalId)
+                payload.put("inventoryItemGlobalId", parentGlobalId)
+                insertOutboxRecordRaw(
+                    record.copy(
+                        entityId = batchGlobalId,
+                        payloadJson = payload.toString()
+                    )
+                )
+            }
+
+            else -> error("Unhandled inventory outbox type: " + record.entityType)
+        }
+    }
 
     @Update
     suspend fun updateOutboxRecord(record: com.example.data.sync.SyncOutboxRecord)
