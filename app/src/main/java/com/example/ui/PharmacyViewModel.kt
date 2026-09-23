@@ -357,6 +357,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val purchaseOrders: StateFlow<List<PurchaseOrder>>
     val purchaseReceipts: StateFlow<List<PurchaseReceiptRecord>>
     val outboxRecords: StateFlow<List<com.example.data.sync.SyncOutboxRecord>>
+    val actionableOutboxRecords: StateFlow<List<com.example.data.sync.SyncOutboxRecord>>
 
     sealed class ExternalLookupStatus {
         object Idle : ExternalLookupStatus()
@@ -1513,6 +1514,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         outboxRecords = @OptIn(ExperimentalCoroutinesApi::class) _currentPharmacistBranchId.flatMapLatest { branch ->
             val b = branch ?: ""
             if (b.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.getOutboxRecordsForBranch(b)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+        actionableOutboxRecords = @OptIn(ExperimentalCoroutinesApi::class) _currentPharmacistBranchId.flatMapLatest { branch ->
+            val b = branch ?: ""
+            if (b.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else repository.getActionableOutboxRecordsForBranch(b)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
