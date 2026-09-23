@@ -181,6 +181,91 @@ class Phase27_11CDurableBatchSynchronizationTest {
     }
 
     @Test
+    fun testDeviceReplacementRestoresSameInventoryIdentityAndResolvesBatchParentLocally() = runBlocking {
+        val branchId = "BRANCH_LAGOS_MAIN"
+        val userUid = "USER_PHARMACIST_01"
+        val itemGlobalId = "ITEM-GLOBAL-DEVICE-01"
+        val batchGlobalId = "BATCH-GLOBAL-DEVICE-01"
+
+        // Device A has its own local Room primary keys.
+        val deviceAItemId = dao.insertInventoryItem(
+            InventoryItem(
+                id = 42,
+                globalId = itemGlobalId,
+                name = "Paracetamol 500mg",
+                dosage = "500mg",
+                stockQuantity = 25,
+                minRequiredStock = 5,
+                category = "Analgesic",
+                price = 500.0,
+                branchId = branchId,
+                originatingUserUid = userUid
+            )
+        ).toInt()
+        dao.insertInventoryBatch(
+            InventoryBatch(
+                id = 0,
+                inventoryItemId = deviceAItemId,
+                inventoryItemGlobalId = itemGlobalId,
+                batchNumber = "LOT-DEVICE-A",
+                stockQuantity = 25,
+                expiryDate = 1800000000000L,
+                branchId = branchId,
+                originatingUserUid = userUid,
+                globalId = batchGlobalId
+            )
+        )
+
+        // Device B starts fresh and assigns a DIFFERENT local Room id.
+        val deviceBItemId = dao.insertInventoryItem(
+            InventoryItem(
+                id = 99,
+                globalId = itemGlobalId,
+                name = "Paracetamol 500mg",
+                dosage = "500mg",
+                stockQuantity = 0,
+                minRequiredStock = 5,
+                category = "Analgesic",
+                price = 500.0,
+                branchId = branchId,
+                originatingUserUid = userUid
+            )
+        ).toInt()
+
+        // The remote batch still carries Device A's legacy numeric parent id,
+        // but its stable parent globalId identifies the correct Device B row.
+        val incomingBatch = InventoryBatch(
+            inventoryItemId = deviceAItemId,
+            inventoryItemGlobalId = itemGlobalId,
+            batchNumber = "LOT-DEVICE-A",
+            stockQuantity = 25,
+            expiryDate = 1800000000000L,
+            branchId = branchId,
+            version = 1L,
+            updatedAt = System.currentTimeMillis(),
+            originatingUserUid = userUid,
+            globalId = batchGlobalId
+        )
+
+        dao.executeRemoteBatchIngestionTransaction(incomingBatch)
+
+        val restored = dao.getBatchByBranchAndGlobalId(branchId, batchGlobalId)
+        assertNotNull("Batch must hydrate on replacement device", restored)
+        assertEquals(
+            "Batch must point to Device B's local parent id, not Device A's id",
+            deviceBItemId,
+            restored!!.inventoryItemId
+        )
+        assertEquals(itemGlobalId, restored.inventoryItemGlobalId)
+        assertEquals(batchGlobalId, restored.globalId)
+
+        val restoredItem = dao.getInventoryItemByGlobalIdAndBranch(itemGlobalId, branchId)
+        assertNotNull(restoredItem)
+        assertEquals(deviceBItemId, restoredItem!!.id)
+        assertEquals(25, restoredItem.stockQuantity)
+    }
+
+    @Test
     fun testBatchMetadataAndVersionIncrementOnInitialStockIntake() = runBlocking {
         val branchId = "BRANCH_LAGOS_MAIN"
         val userUid = "USER_PHARMACIST_01"
