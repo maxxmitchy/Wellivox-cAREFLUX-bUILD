@@ -58,6 +58,24 @@ class PharmacyHomeScreenCertificationTest {
     }
 
     @Test
+    fun needsAttention_detectsDurableOutboxFailure_evenWhenSyncStateIsSynced() {
+        val exceptions = deriveQualifyingExceptions(
+            syncState = PharmacyViewModel.SyncState.Synced,
+            syncFailureCount = 2,
+            syncFailureMessage = "2 changes could not be synchronized",
+            operationTasks = emptyList(),
+            inventoryItems = emptyList()
+        )
+
+        assertEquals(1, exceptions.size)
+        val first = exceptions.first()
+        assertEquals(1, first.rank)
+        assertEquals(OperationalExceptionType.SYNC_FAILURE, first.exceptionData.type)
+        assertTrue(first.exceptionData.whatHappened.contains("2 changes could not be synchronized"))
+        assertEquals("Retry Sync", first.exceptionData.primaryActionLabel)
+    }
+
+    @Test
     fun needsAttention_detectsManagerApprovalRequired_whenTaskVerifiedButNotApproved() {
         val approvalTask = OperationTask(
             id = 101,

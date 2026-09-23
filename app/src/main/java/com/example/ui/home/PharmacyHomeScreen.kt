@@ -253,9 +253,18 @@ fun PharmacyHomeContent(
     }
 
     // 1. Needs Attention Candidate Derivation
-    val qualifyingExceptions = remember(syncState, operationTasks, inventoryItems) {
+    val qualifyingExceptions = remember(
+        syncState,
+        connectivityState.mode,
+        connectivityState.failedCount,
+        connectivityState.errorMessage,
+        operationTasks,
+        inventoryItems
+    ) {
         deriveQualifyingExceptions(
             syncState = syncState,
+            syncFailureCount = connectivityState.failedCount,
+            syncFailureMessage = connectivityState.errorMessage,
             operationTasks = operationTasks,
             inventoryItems = inventoryItems,
             onSyncRetryClick = onSyncRetryClick,
@@ -756,6 +765,8 @@ data class PrioritizedHomeException(
 
 fun deriveQualifyingExceptions(
     syncState: PharmacyViewModel.SyncState,
+    syncFailureCount: Int = 0,
+    syncFailureMessage: String? = null,
     operationTasks: List<OperationTask>,
     inventoryItems: List<com.example.data.InventoryItem>,
     nowMs: Long = System.currentTimeMillis(),
@@ -766,8 +777,13 @@ fun deriveQualifyingExceptions(
     val list = mutableListOf<PrioritizedHomeException>()
 
     // Priority 1: Cloud Sync Failure
-    if (syncState is PharmacyViewModel.SyncState.Error) {
-        val errorMsg = syncState.message
+    // The shell's durable outbox count is authoritative for persisted sync failures.
+    // This must remain visible even when the transient ViewModel SyncState has already
+    // returned to Synced after WorkManager requested a retry.
+    if (syncState is PharmacyViewModel.SyncState.Error || syncFailureCount > 0) {
+        val errorMsg = syncFailureMessage
+            ?.takeIf { it.isNotBlank() }
+            ?: (syncState as? PharmacyViewModel.SyncState.Error)?.message.orEmpty()
         list.add(
             PrioritizedHomeException(
                 rank = 1,

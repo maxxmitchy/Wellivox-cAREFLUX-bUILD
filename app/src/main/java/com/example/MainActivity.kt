@@ -3434,7 +3434,7 @@ fun AddEditMedDialog(
 
     val categoriesList = listOf("Antibiotic", "Analgesic", "Antidiabetic", "Cardiology", "Respiratory", "Antimalarial", "PEP", "Antihypertensives", "Vitamins", "Other")
 
-    var isError by remember { mutableStateOf(false) }
+    var validationError by remember { mutableStateOf<String?>(null) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
 
     val isFormDirty = name.isNotBlank() ||
@@ -3474,10 +3474,10 @@ fun AddEditMedDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
-                if (isError) {
+                validationError?.let { message ->
                     Text(
-                        text = "Medicine name is required.",
-                        color = Color.Red,
+                        text = message,
+                        color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -3506,7 +3506,7 @@ fun AddEditMedDialog(
 
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it; isError = false },
+                    onValueChange = { name = it; validationError = null },
                     label = { Text("Medicine Name (e.g. Paracetamol)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -3604,9 +3604,15 @@ fun AddEditMedDialog(
 
                 OutlinedTextField(
                     value = expiryDateStr,
-                    onValueChange = { expiryDateStr = it },
-                    label = { Text("Expiry Date (YYYY-MM-DD)") },
+                    onValueChange = { expiryDateStr = it; validationError = null },
+                    label = { Text("Expiry Date (YYYY-MM-DD) *") },
                     singleLine = true,
+                    isError = validationError == "A valid expiry date is required.",
+                    supportingText = {
+                        if (validationError == "A valid expiry date is required.") {
+                            Text("Required. Enter a valid date in YYYY-MM-DD format.")
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -3666,19 +3672,20 @@ fun AddEditMedDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isBlank()) {
-                        isError = true
-                    } else {
-                        val stockVal = stock.toIntOrNull() ?: 0
-                        val minStockVal = minStock.toIntOrNull() ?: 10
-                        val priceVal = price.toDoubleOrNull() ?: 0.0
-                        var parsedExpiry: Long? = null
-                        if (expiryDateStr.isNotBlank()) {
-                            try {
-                                parsedExpiry = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).parse(expiryDateStr)?.time
-                            } catch (e: Exception) { }
+                    val parsedExpiry = InventoryExpiryRules.parseRequiredExpiryDate(expiryDateStr)
+                    when {
+                        name.isBlank() -> {
+                            validationError = "Medicine name is required."
                         }
-                        onConfirm(name, dosage, stockVal, minStockVal, category, priceVal, parsedExpiry, batchNumber, supplier, imageUri, unitForm, brand, isFastMoving)
+                        parsedExpiry == null -> {
+                            validationError = "A valid expiry date is required."
+                        }
+                        else -> {
+                            val stockVal = stock.toIntOrNull() ?: 0
+                            val minStockVal = minStock.toIntOrNull() ?: 10
+                            val priceVal = price.toDoubleOrNull() ?: 0.0
+                            onConfirm(name, dosage, stockVal, minStockVal, category, priceVal, parsedExpiry, batchNumber, supplier, imageUri, unitForm, brand, isFastMoving)
+                        }
                     }
                 }
             ) {
@@ -3730,7 +3737,7 @@ fun EditStockQuantityDialog(
         }
     }
 
-    var isError by remember { mutableStateOf(false) }
+    var validationError by remember { mutableStateOf<String?>(null) }
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
 
@@ -3748,10 +3755,10 @@ fun EditStockQuantityDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.verticalScroll(scrollState)
             ) {
-                if (isError) {
+                validationError?.let { message ->
                     Text(
-                        text = "Medicine name is required.",
-                        color = Color.Red,
+                        text = message,
+                        color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -3780,7 +3787,7 @@ fun EditStockQuantityDialog(
 
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it; isError = false },
+                    onValueChange = { name = it; validationError = null },
                     label = { Text("Medicine Name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -3877,9 +3884,15 @@ fun EditStockQuantityDialog(
 
                 OutlinedTextField(
                     value = expiryDateStr,
-                    onValueChange = { expiryDateStr = it },
-                    label = { Text("Expiry Date (YYYY-MM-DD)") },
+                    onValueChange = { expiryDateStr = it; validationError = null },
+                    label = { Text("Expiry Date (YYYY-MM-DD) *") },
                     singleLine = true,
+                    isError = validationError == "A valid expiry date is required.",
+                    supportingText = {
+                        if (validationError == "A valid expiry date is required.") {
+                            Text("Required. Enter a valid date in YYYY-MM-DD format.")
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -4259,8 +4272,11 @@ fun EditStockQuantityDialog(
                 onClick = {
                     val stockVal = stock.toIntOrNull() ?: 0
                     val stockChanged = stockVal != item.stockQuantity
+                    val parsedExpiry = InventoryExpiryRules.parseRequiredExpiryDate(expiryDateStr)
                     if (name.isBlank()) {
-                        isError = true
+                        validationError = "Medicine name is required."
+                    } else if (parsedExpiry == null) {
+                        validationError = "A valid expiry date is required."
                     } else if (stockChanged && adjustmentReason.trim().isBlank()) {
                         android.widget.Toast.makeText(appContext, "Compliance error: Please select an audit justification reason or specify one before saving stock changes.", android.widget.Toast.LENGTH_LONG).show()
                         coroutineScope.launch {
@@ -4269,12 +4285,6 @@ fun EditStockQuantityDialog(
                     } else {
                         val minStockVal = minStock.toIntOrNull() ?: 10
                         val priceVal = price.toDoubleOrNull() ?: 0.0
-                        var parsedExpiry: Long? = null
-                        if (expiryDateStr.isNotBlank()) {
-                            try {
-                                parsedExpiry = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).parse(expiryDateStr)?.time
-                            } catch (e: Exception) { }
-                        }
                         onConfirm(name, dosage, stockVal, minStockVal, category, priceVal, parsedExpiry, batchNumber, supplier, imageUri, unitForm, brand, adjustmentReason.trim(), isFastMoving)
                     }
                 }
