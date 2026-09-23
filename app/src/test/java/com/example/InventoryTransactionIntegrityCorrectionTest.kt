@@ -295,10 +295,15 @@ class InventoryTransactionIntegrityCorrectionTest {
         assertTrue(waitUntil { finished })
 
         val outboxRecords = runBlocking { database.pharmacyDao().getOutboxRecordsForBranch("branch-lagos-central").first() }
-        val inventoryOutbox = outboxRecords.firstOrNull { it.entityType == "INVENTORY" && it.entityId == "504" }
+        val inventoryOutbox = outboxRecords.firstOrNull {
+            it.entityType == "INVENTORY" &&
+                JSONObject(it.payloadJson).optInt("id", -1) == 504
+        }
 
         assertNotNull("Outbox record for inventory item 504 must exist", inventoryOutbox)
         val jsonPayload = JSONObject(inventoryOutbox!!.payloadJson)
+        assertTrue("Inventory outbox must carry a stable globalId", jsonPayload.optString("globalId").isNotBlank())
+        assertEquals("Inventory outbox entityId must use distributed identity", jsonPayload.getString("globalId"), inventoryOutbox.entityId)
         assertEquals("Outbox JSON payload must contain stockQuantity = 70", 70, jsonPayload.getInt("stockQuantity"))
         assertEquals("user-pharmacist-001", inventoryOutbox.originatingUserUid)
         assertEquals("branch-lagos-central", inventoryOutbox.branchId)
