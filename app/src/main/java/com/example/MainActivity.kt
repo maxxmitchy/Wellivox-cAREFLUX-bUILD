@@ -1019,6 +1019,69 @@ fun PharmacyRootScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+
+                            if (failedOutboxCount > 0) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Failed changes",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(180.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(
+                                        items = outboxRecords.filter { it.status == "FAILED" || it.status == "BLOCKED" },
+                                        key = { it.id }
+                                    ) { record ->
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(
+                                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f),
+                                                    RoundedCornerShape(8.dp)
+                                                )
+                                                .padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Text(
+                                                text = "${record.entityType} • ${record.operationType} • ID ${record.entityId}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "Branch: ${record.branchId.ifBlank { "Unknown" }}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = record.errorMessage?.takeIf { it.isNotBlank() }
+                                                    ?: "No error detail was recorded for this failed change.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.error,
+                                                maxLines = 5,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (record.lastAttemptAt > 0L) {
+                                                val failedAt = SimpleDateFormat("dd MMM, HH:mm:ss", Locale.getDefault()).apply {
+                                                    timeZone = TimeZone.getTimeZone("Africa/Lagos")
+                                                }.format(Date(record.lastAttemptAt))
+                                                Text(
+                                                    text = "Last attempt: $failedAt • Retry ${record.retryCount}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             if (authoritativeLastSynced > 0L) {
                                 val lastSyncFormatted = SimpleDateFormat("dd MMM, HH:mm:ss", Locale.getDefault()).apply {
                                     timeZone = TimeZone.getTimeZone("Africa/Lagos")
