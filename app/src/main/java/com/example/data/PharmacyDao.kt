@@ -67,6 +67,10 @@ interface PharmacyDao {
 
     @Query("SELECT * FROM inventory_items WHERE id = :id LIMIT 1")
     suspend fun getInventoryItemById(id: Int): InventoryItem?
+
+    @Query("SELECT * FROM inventory_items WHERE id = :id AND branchId = :branchId LIMIT 1")
+    suspend fun getInventoryItemByIdAndBranch(id: Int, branchId: String): InventoryItem?
+
     @Query("SELECT * FROM inventory_items WHERE globalId = :globalId AND branchId = :branchId LIMIT 1")
     suspend fun getInventoryItemByGlobalIdAndBranch(globalId: String, branchId: String): InventoryItem?
 
@@ -887,6 +891,7 @@ interface PharmacyDao {
                 version = nextVersion,
                 updatedAt = now,
                 originatingUserUid = batchUserUid,
+                inventoryItemGlobalId = batch.inventoryItemGlobalId.ifBlank { updatedItem.globalId },
                 globalId = batchGlobalId
             )
             val persistedBatchId: Int
@@ -1032,6 +1037,7 @@ interface PharmacyDao {
             dateReceived = now,
             branchId = branchId,
             originatingUserUid = originatingUserUid,
+            inventoryItemGlobalId = inventoryItem.globalId,
             globalId = batchGlobalId,
             status = BatchStatus.ACTIVE,
             version = 1L,
@@ -1428,6 +1434,7 @@ interface PharmacyDao {
             originatingUserUid = if (initialBatch.originatingUserUid.isBlank()) outboxRecord.originatingUserUid else initialBatch.originatingUserUid,
             version = if (initialBatch.version <= 0L) 1L else initialBatch.version,
             updatedAt = now,
+            inventoryItemGlobalId = initialBatch.inventoryItemGlobalId.ifBlank { itemToInsert.globalId },
             globalId = if (initialBatch.globalId.isBlank()) java.util.UUID.randomUUID().toString() else initialBatch.globalId
         )
         val batchId = insertInventoryBatch(batchToInsert)
@@ -1489,13 +1496,20 @@ interface PharmacyDao {
     suspend fun insertInventoryBatchAndOutbox(batch: InventoryBatch, outbox: com.example.data.sync.SyncOutboxRecord): Long {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
         val now = System.currentTimeMillis()
+        val parentItem = getInventoryItemById(batch.inventoryItemId)
+            ?: throw IllegalArgumentException("InventoryItem " + batch.inventoryItemId + " not found for batch " + batch.globalId)
+        val effectiveBranchId = if (batch.branchId.isBlank()) outbox.branchId else batch.branchId
+        if (parentItem.branchId != effectiveBranchId) throw IllegalArgumentException("Batch parent branch does not match outbox branch")
         val globalIdToUse = if (batch.globalId.isNotBlank()) batch.globalId else java.util.UUID.randomUUID().toString()
+        val parentGlobalId = batch.inventoryItemGlobalId.ifBlank { parentItem.globalId }
+        if (parentGlobalId.isBlank()) throw IllegalArgumentException("Batch parent InventoryItem globalId is required")
         val batchToInsert = batch.copy(
-            branchId = if (batch.branchId.isBlank()) outbox.branchId else batch.branchId,
+            branchId = effectiveBranchId,
             originatingUserUid = if (batch.originatingUserUid.isBlank()) outbox.originatingUserUid else batch.originatingUserUid,
             version = if (batch.version <= 0L) 1L else batch.version,
             updatedAt = if (batch.updatedAt <= 0L) now else batch.updatedAt,
-            globalId = globalIdToUse
+            globalId = globalIdToUse,
+            inventoryItemGlobalId = parentGlobalId
         )
         val id = insertInventoryBatch(batchToInsert)
         val jsonObj = if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson) else org.json.JSONObject()
@@ -1525,12 +1539,18 @@ interface PharmacyDao {
         } else {
             if (batch.version <= 0L) 1L else batch.version + 1L
         }
+        val parentItem = existingInRoom?.inventoryItemId?.let { getInventoryItemById(it) }
+            ?: getInventoryItemById(batch.inventoryItemId)
+            ?: throw IllegalArgumentException("InventoryItem " + batch.inventoryItemId + " not found for batch " + batch.globalId)
+        val parentGlobalId = batch.inventoryItemGlobalId.ifBlank { existingInRoom?.inventoryItemGlobalId?.ifBlank { parentItem.globalId } ?: parentItem.globalId }
+        if (parentGlobalId.isBlank()) throw IllegalArgumentException("Batch parent InventoryItem globalId is required")
         val batchToUpdate = batch.copy(
             branchId = if (batch.branchId.isBlank()) outbox.branchId else batch.branchId,
             originatingUserUid = if (batch.originatingUserUid.isBlank()) outbox.originatingUserUid else batch.originatingUserUid,
             version = nextVersion,
             updatedAt = now,
-            globalId = globalIdToUse
+            globalId = globalIdToUse,
+            inventoryItemGlobalId = parentGlobalId
         )
         val jsonObj = if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson) else org.json.JSONObject()
         jsonObj.put("id", batchToUpdate.id)
@@ -1671,11 +1691,13 @@ interface PharmacyDao {
     @Transaction
     suspend fun insertInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord): Long {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
-        val jsonObj = org.json.JSONObject(outbox.payloadJson)
+        if (item.globalId.isBlank()) throw IllegalArgumentException("InventoryItem globalId is required")
+        val jsonObj = if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson) else org.json.JSONObject()
         val id = insertInventoryItem(item)
         jsonObj.put("id", id)
+        jsonObj.put("globalId", item.globalId)
         val updatedOutbox = outbox.copy(
-            entityId = if (outbox.entityId.isBlank() || outbox.entityId == "0") id.toString() else outbox.entityId,
+            entityId = item.globalId,
             payloadJson = jsonObj.toString()
         )
         insertOutboxRecord(updatedOutbox)
@@ -1685,9 +1707,17 @@ interface PharmacyDao {
     @Transaction
     suspend fun updateInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord) {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
-        if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson)
+        if (item.globalId.isBlank()) throw IllegalArgumentException("InventoryItem globalId is required")
+        val jsonObj = if (outbox.payloadJson.isNotBlank()) org.json.JSONObject(outbox.payloadJson) else org.json.JSONObject()
+        jsonObj.put("id", item.id)
+        jsonObj.put("globalId", item.globalId)
         updateInventoryItem(item)
-        insertOutboxRecord(outbox)
+        insertOutboxRecord(
+            outbox.copy(
+                entityId = item.globalId,
+                payloadJson = jsonObj.toString()
+            )
+        )
     }
 
     @Transaction
@@ -1744,35 +1774,37 @@ interface PharmacyDao {
         if (incomingBatch.originatingUserUid.isBlank()) {
             throw IllegalArgumentException("Remote batch originatingUserUid cannot be blank")
         }
-        if (incomingBatch.inventoryItemId <= 0) {
-            throw IllegalArgumentException("Remote batch inventoryItemId must be positive: ${incomingBatch.inventoryItemId}")
+        if (incomingBatch.inventoryItemGlobalId.isBlank()) {
+            throw IllegalArgumentException("Remote batch inventoryItemGlobalId must not be blank")
         }
-        val parentItem = getInventoryItemById(incomingBatch.inventoryItemId)
-            ?: throw IllegalArgumentException("Parent item ${incomingBatch.inventoryItemId} does not exist for remote batch ${incomingBatch.globalId}")
-        if (parentItem.branchId != incomingBatch.branchId) {
-            throw IllegalArgumentException("Branch mismatch: parent item branch (${parentItem.branchId}) != remote batch branch (${incomingBatch.branchId})")
-        }
+        val parentItem = getInventoryItemByGlobalIdAndBranch(
+            incomingBatch.inventoryItemGlobalId,
+            incomingBatch.branchId
+        ) ?: throw IllegalArgumentException(
+            "Parent product " + incomingBatch.inventoryItemGlobalId + " does not exist for remote batch " + incomingBatch.globalId
+        )
+        val resolvedBatch = incomingBatch.copy(inventoryItemId = parentItem.id)
 
-        val localBatch = getBatchByBranchAndGlobalId(incomingBatch.branchId, incomingBatch.globalId)
+        val localBatch = getBatchByBranchAndGlobalId(resolvedBatch.branchId, resolvedBatch.globalId)
         if (localBatch == null) {
-            val batchToInsert = incomingBatch.copy(
+            val batchToInsert = resolvedBatch.copy(
                 id = 0,
                 version = if (incomingBatch.version <= 0L) 1L else incomingBatch.version,
                 updatedAt = if (incomingBatch.updatedAt <= 0L) syncTime else incomingBatch.updatedAt
             )
             insertInventoryBatch(batchToInsert)
         } else {
-            if (localBatch.branchId != incomingBatch.branchId || localBatch.globalId != incomingBatch.globalId || localBatch.inventoryItemId != incomingBatch.inventoryItemId) {
+            if (localBatch.branchId != resolvedBatch.branchId || localBatch.globalId != resolvedBatch.globalId || localBatch.inventoryItemId != resolvedBatch.inventoryItemId || localBatch.inventoryItemGlobalId != resolvedBatch.inventoryItemGlobalId) {
                 throw IllegalArgumentException("Conflicting remote batch identity for globalId ${incomingBatch.globalId}")
             }
             if (incomingBatch.version > localBatch.version || (incomingBatch.version == localBatch.version && incomingBatch.updatedAt > localBatch.updatedAt)) {
-                val batchToUpdate = incomingBatch.copy(
+                val batchToUpdate = resolvedBatch.copy(
                     id = localBatch.id
                 )
                 updateInventoryBatch(batchToUpdate)
             } else if (incomingBatch.version == localBatch.version) {
                 // Version matches local batch -> ensure outbox records are reconciled only if local Room state matches remote
-                reconcileStaleBatchOutboxes(incomingBatch.branchId, incomingBatch.globalId, incomingBatch, syncTime)
+                reconcileStaleBatchOutboxes(resolvedBatch.branchId, resolvedBatch.globalId, resolvedBatch, syncTime)
                 return false
             } else {
                 // Incoming version is older -> no mutation needed
@@ -1785,7 +1817,7 @@ interface PharmacyDao {
 
         // Recalculate parent item aggregate stock exclusively from ACTIVE and unexpired batches
         val now = System.currentTimeMillis()
-        val allBatches = getBatchesForItemAndBranchDirect(incomingBatch.inventoryItemId, incomingBatch.branchId)
+        val allBatches = getBatchesForItemAndBranchDirect(resolvedBatch.inventoryItemId, resolvedBatch.branchId)
         val activeBatches = allBatches.filter { it.status == BatchStatus.ACTIVE && InventoryExpiryRules.isSaleable(it.expiryDate, now) }
         val calculatedTotalStock = activeBatches.sumOf { it.stockQuantity }
         if (calculatedTotalStock < 0) {
