@@ -268,6 +268,9 @@ class ProfessionalRegistrationService(
         require(reviewerUid.isNotBlank()) { "reviewerUid is required" }
         val existing = store.getByRegistrationId(registrationId)
             ?: error("Registration not found")
+        check(existing.userUid != reviewerUid) {
+            "Reviewer cannot review their own professional registration"
+        }
 
         val nextStatus = ProfessionalStateMachine.transitionProfessionalRegistration(
             existing.status,
