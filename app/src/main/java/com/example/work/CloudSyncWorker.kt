@@ -968,8 +968,37 @@ class CloudSyncWorker(
                                             }
                                         }
 
-                                        val docId = (inventoryPayload["remoteDocumentId"] as? String)
+                                        val canonicalGlobalId = (inventoryPayload["globalId"] as? String)
                                             ?.takeIf { it.isNotBlank() }
+
+                                        // Device-local Room ids must never cause a second remote
+                                        // product document when the canonical product already exists.
+                                        // Reuse the existing Firestore document id discovered by
+                                        // globalId; this preserves legacy numeric document ids while
+                                        // remaining safe across device replacement.
+                                        val existingRemoteDocumentIds = if (canonicalGlobalId != null) {
+                                            repository.getRemoteDocumentsWhereEquals(
+                                                "branch_inventory",
+                                                "globalId",
+                                                canonicalGlobalId
+                                            ).getOrThrow()
+                                                .filter { it["branchId"] as? String == inProgressRecord.branchId }
+                                                .mapNotNull { it["id"] as? String }
+                                                .distinct()
+                                        } else {
+                                            emptyList()
+                                        }
+
+                                        if (existingRemoteDocumentIds.size > 1) {
+                                            throw IllegalStateException(
+                                                "Multiple remote inventory documents share globalId=$canonicalGlobalId " +
+                                                    "within branch ${inProgressRecord.branchId}"
+                                            )
+                                        }
+
+                                        val docId = existingRemoteDocumentIds.singleOrNull()
+                                            ?: (inventoryPayload["remoteDocumentId"] as? String)
+                                                ?.takeIf { it.isNotBlank() }
                                             ?: "${inProgressRecord.branchId}_${legacyId ?: inProgressRecord.entityId}"
 
                                         val lastUpdated = (inventoryPayload["lastUpdated"] as? Number)?.toLong() ?: 0L
