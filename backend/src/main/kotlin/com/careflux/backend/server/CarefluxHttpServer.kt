@@ -4,6 +4,9 @@ import com.careflux.backend.config.BackendServerConfig
 import com.careflux.backend.model.BackendApprovalRequest
 import com.careflux.backend.model.BackendSendMessageRequest
 import com.careflux.backend.service.CarefluxRealTrustedMessagingBackend
+import com.careflux.backend.auth.CarefluxServerAuthenticator
+import com.careflux.backend.auth.ServerAuthenticationProvider
+import com.careflux.backend.professional.ProfessionalRegistrationService
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -21,7 +24,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.serialization.json.Json
 
-fun Application.carefluxModule(backendService: CarefluxRealTrustedMessagingBackend) {
+fun Application.carefluxModule(backendService: CarefluxRealTrustedMessagingBackend, authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(), professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService()) {
     install(ContentNegotiation) {
         json(Json {
             ignoreUnknownKeys = true
@@ -31,6 +34,8 @@ fun Application.carefluxModule(backendService: CarefluxRealTrustedMessagingBacke
     }
 
     routing {
+        installProfessionalRegistrationRoutes(authenticationProvider, professionalRegistrationService)
+
         get("/health") {
             call.respond(
                 HttpStatusCode.OK,
@@ -150,9 +155,11 @@ fun Application.carefluxModule(backendService: CarefluxRealTrustedMessagingBacke
 fun createCarefluxServer(
     host: String = BackendServerConfig.HOST,
     port: Int = BackendServerConfig.PORT,
-    backendService: CarefluxRealTrustedMessagingBackend = CarefluxRealTrustedMessagingBackend()
+    backendService: CarefluxRealTrustedMessagingBackend = CarefluxRealTrustedMessagingBackend(),
+    authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(),
+    professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService()
 ): ApplicationEngine {
     return embeddedServer(Netty, host = host, port = port) {
-        carefluxModule(backendService)
+        carefluxModule(backendService, authenticationProvider, professionalRegistrationService)
     }
 }
