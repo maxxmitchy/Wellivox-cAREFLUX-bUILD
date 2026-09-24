@@ -1540,16 +1540,22 @@ class CloudSyncWorker(
                         val receivedAt = (doc["receivedAt"] as? Number)?.toLong() ?: dateReceived
                         val rawStatus = doc["status"] as? String
                         if (rawStatus.isNullOrBlank()) {
-                            throw IllegalStateException("Remote batch ${doc["globalId"] ?: "<unknown>"} has blank status")
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Skipping malformed remote batch: blank status; globalId=${doc["globalId"] ?: "<unknown>"}"
+                            )
+                            continue
                         }
                         val version = (doc["version"] as? Number)?.toLong() ?: 1L
                         val updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime
                         val originatingUserUid = doc["originatingUserUid"] as? String ?: ""
                         val globalId = doc["globalId"] as? String ?: ""
                         if (globalId.isBlank() || originatingUserUid.isBlank()) {
-                            throw IllegalStateException(
-                                "Remote batch is missing authoritative globalId/originatingUserUid: $globalId"
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Skipping malformed remote batch: missing authoritative globalId/originatingUserUid; globalId=$globalId"
                             )
+                            continue
                         }
 
                         val incomingBatch = com.example.data.InventoryBatch(
@@ -1571,7 +1577,18 @@ class CloudSyncWorker(
                             originatingUserUid = originatingUserUid,
                             globalId = globalId
                         )
-                        dao.executeRemoteBatchIngestionTransaction(incomingBatch, syncTime)
+                        try {
+                            dao.executeRemoteBatchIngestionTransaction(incomingBatch, syncTime)
+                        } catch (e: Exception) {
+                            // A single corrupt/incompatible remote batch must not
+                            // abort the entire branch bootstrap. Skip this record;
+                            // the source can be repaired and retried on a later sync.
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Skipping remote batch $globalId: ${e.message}",
+                                e
+                            )
+                        }
                     }
 
                     bootstrapPrefs.edit()
