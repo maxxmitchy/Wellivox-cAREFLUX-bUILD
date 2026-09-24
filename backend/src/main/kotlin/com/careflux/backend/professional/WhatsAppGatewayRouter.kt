@@ -1,5 +1,7 @@
 package com.careflux.backend.professional
 
+import java.security.MessageDigest
+
 data class WhatsAppInboundEvent(
     val provider: String,
     val providerEventId: String,
@@ -70,19 +72,15 @@ class WhatsAppGatewayRouter(
         )
 
         val conversation = existingConversation ?: Conversation(
-            conversationId = "CONV_" + professional.professionalId + "_" + event.senderPhone.hashCode(),
+            conversationId = "CONV_" + professional.professionalId + "_" + stableContactKey(event.senderPhone),
             professionalId = professional.professionalId,
-            patientContactId = "CONTACT_" + event.senderPhone.hashCode(),
+            patientContactId = "CONTACT_" + stableContactKey(event.senderPhone),
             whatsappIdentityId = identity.identityId,
             status = ConversationStatus.NEW,
             interactionType = InteractionType.UNCLASSIFIED,
             createdAt = event.receivedAt,
             lastMessageAt = event.receivedAt
         )
-
-        if (existingConversation == null) {
-            directory.saveConversation(conversation)
-        }
 
         val message = ConversationMessage(
             messageId = event.messageId,
@@ -95,17 +93,25 @@ class WhatsAppGatewayRouter(
         )
 
         val inserted = directory.saveMessage(message)
+        val updatedConversation = conversation.copy(
+            status = ConversationStatus.OPEN,
+            lastMessageAt = maxOf(conversation.lastMessageAt, event.receivedAt)
+        )
+        directory.saveConversation(updatedConversation)
 
         return RoutedWhatsAppMessage(
             professionalId = professional.professionalId,
-            conversation = conversation.copy(
-                status = ConversationStatus.OPEN,
-                lastMessageAt = event.receivedAt
-            ),
+            conversation = updatedConversation,
             message = message,
             isDuplicate = !inserted
         )
     }
+
+    private fun stableContactKey(phone: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(phone.trim().toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+            .take(32)
 }
 
 class InMemoryWhatsAppRoutingDirectory : WhatsAppRoutingDirectory {
@@ -123,7 +129,7 @@ class InMemoryWhatsAppRoutingDirectory : WhatsAppRoutingDirectory {
     override fun findConversation(professionalId: String, patientPhone: String): Conversation? =
         conversations.values.firstOrNull {
             it.professionalId == professionalId &&
-                it.patientContactId == "CONTACT_" + patientPhone.hashCode()
+                it.patientContactId == "CONTACT_" + stableContactKey(patientPhone)
         }
 
     override fun saveConversation(conversation: Conversation) {
@@ -132,4 +138,10 @@ class InMemoryWhatsAppRoutingDirectory : WhatsAppRoutingDirectory {
 
     override fun saveMessage(message: ConversationMessage): Boolean =
         messages.putIfAbsent(message.messageId, message) == null
+
+    private fun stableContactKey(phone: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(phone.trim().toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+            .take(32)
 }
