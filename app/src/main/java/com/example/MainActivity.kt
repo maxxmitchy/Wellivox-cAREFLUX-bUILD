@@ -107,13 +107,9 @@ class MainActivity : ComponentActivity() {
         com.example.ui.theme.AppThemeManager.isDark = sharedPrefs.getBoolean("theme_dark", true)
         
         try {
-            // Schedule secure cloud background synchronization (WorkManager)
-            val syncRequest = PeriodicWorkRequestBuilder<CloudSyncWorker>(15, TimeUnit.MINUTES).build()
-            WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-                "cloud_sync_job",
-                ExistingPeriodicWorkPolicy.KEEP,
-                syncRequest
-            )
+            // Schedule the single durable cloud sync job. Local outbox writes
+            // enqueue one-time sync automatically; this periodic job is the safety net.
+            com.example.work.CloudSyncScheduler.schedulePeriodic(this)
             
             // Schedule AI Operations Worker
             val aiRequest = PeriodicWorkRequestBuilder<com.example.work.AIOperationsWorker>(15, TimeUnit.MINUTES).build()
