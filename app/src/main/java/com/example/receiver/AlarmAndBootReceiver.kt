@@ -36,12 +36,8 @@ class AlarmAndBootReceiver : BroadcastReceiver() {
                     aiRequest
                 )
 
-                val syncRequest = PeriodicWorkRequestBuilder<CloudSyncWorker>(15, TimeUnit.MINUTES).build()
-                WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                    "cloud_sync_job",
-                    ExistingPeriodicWorkPolicy.KEEP,
-                    syncRequest
-                )
+                // Re-establish the single durable cloud sync safety net after boot/app replacement.
+                com.example.work.CloudSyncScheduler.schedulePeriodic(context)
 
                 // Reschedule exact alarms for upcoming operational windows
                 scheduleOperationalAlarms(context)
