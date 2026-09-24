@@ -34,6 +34,9 @@ class PharmacyRepository(
     fun getCurrentUserUid(): String? = remoteDataSource.getCurrentUserUid()
     fun getCurrentUserEmail(): String? = remoteDataSource.getCurrentUserEmail()
 
+    fun observePendingOutboxCount(): Flow<Int> =
+        pharmacyDao.observePendingOutboxCount()
+
     suspend fun getPharmacistBranchId(uid: String): String? = remoteDataSource.getPharmacistBranchId(uid)
     suspend fun getPharmacistActiveBranchId(uid: String): String? = remoteDataSource.getPharmacistActiveBranchId(uid)
     suspend fun getPharmacistRole(uid: String): String? = remoteDataSource.getPharmacistRole(uid)
@@ -1035,12 +1038,23 @@ class PharmacyRepository(
     suspend fun isUserAuthorizedForBranchAdmin(userGlobalId: String, branchId: String): Boolean {
         if (userGlobalId.isBlank() || branchId.isBlank()) return false
         if (getPharmacistIsSystemAdmin(userGlobalId)) return true
+
+        // The branch creator remains an administrator even if another pharmacist
+        // is later appointed as Branch Manager. The server-side Firestore rules
+        // enforce the same creator/manager distinction.
+        val branch = remoteDataSource.getDocument("branches", branchId).getOrNull()
+        val createdBy = (branch?.get("createdBy") as? String)?.trim()
+        val managerId = (branch?.get("managerId") as? String)?.trim()
+        if (createdBy == userGlobalId || managerId == userGlobalId) return true
+
         val user = pharmacyDao.getUserByGlobalId(userGlobalId) ?: return false
         if (!user.isActive) return false
         val role = user.role
         val access = pharmacyDao.getUserBranchAccessForBranch(user.id, branchId) ?: return false
-        return role.equals("Branch Manager", ignoreCase = true) ||
-               role.equals("BRANCH_MANAGER", ignoreCase = true)
+        return access != null && (
+            role.equals("Branch Manager", ignoreCase = true) ||
+            role.equals("BRANCH_MANAGER", ignoreCase = true)
+        )
     }
 
     suspend fun deleteBranchAccessForBranch(branchId: String): Int =
