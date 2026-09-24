@@ -5,6 +5,13 @@ import com.careflux.backend.professional.ConsultationStatus
 import com.careflux.backend.professional.MedicineRequestEvent
 import com.careflux.backend.professional.MedicineRequestStatus
 import com.careflux.backend.professional.ProfessionalStateMachine
+import com.careflux.backend.professional.ProfessionalOnboardingRules
+import com.careflux.backend.professional.ProfessionalProfile
+import com.careflux.backend.professional.ProfessionalRegistration
+import com.careflux.backend.professional.ProfessionalRegistrationEvent
+import com.careflux.backend.professional.ProfessionalRegistrationStatus
+import com.careflux.backend.professional.ProfessionalVerificationStatus
+import com.careflux.backend.professional.WhatsAppIdentity
 import com.careflux.backend.professional.ReferralEventType
 import com.careflux.backend.professional.ReferralStatus
 import org.junit.Assert.assertEquals
