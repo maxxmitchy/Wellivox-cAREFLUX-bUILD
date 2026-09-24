@@ -1,7 +1,6 @@
 package com.careflux.backend.professional
 
 import kotlinx.serialization.Serializable
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -24,20 +23,11 @@ interface ProfessionalRegistrationStore {
     fun getSubmission(registrationId: String): ProfessionalVerificationSubmission?
 }
 
-class DurableProfessionalRegistrationStore(
-    private val storageDir: File = File(
-        System.getProperty("java.io.tmpdir"),
-        "careflux_professional_store"
-    )
-) : ProfessionalRegistrationStore {
+class InMemoryProfessionalRegistrationStore : ProfessionalRegistrationStore {
 
     private val registrations = ConcurrentHashMap<String, ProfessionalRegistration>()
     private val submissions = ConcurrentHashMap<String, ProfessionalVerificationSubmission>()
     private val lock = Any()
-
-    init {
-        storageDir.mkdirs()
-    }
 
     override fun getByUserUid(userUid: String): ProfessionalRegistration? =
         registrations.values.firstOrNull { it.userUid == userUid }
@@ -62,7 +52,7 @@ class DurableProfessionalRegistrationStore(
 }
 
 class ProfessionalRegistrationService(
-    private val store: ProfessionalRegistrationStore = DurableProfessionalRegistrationStore()
+    private val store: ProfessionalRegistrationStore = InMemoryProfessionalRegistrationStore()
 ) {
 
     fun getOrCreateProfile(
