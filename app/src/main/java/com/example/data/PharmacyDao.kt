@@ -4483,8 +4483,15 @@ interface PharmacyDao {
             "Stale Rescue custody state; sale was not committed"
         }
 
-        val batchUpdated = compareAndSwapRescueSaleBatch(
-            batch, updatedBatch
+        val batchUpdated = compareAndSwapRescueBatch(
+            id = batch.id,
+            branchId = batch.branchId,
+            expectedStockQuantity = batch.stockQuantity,
+            expectedVersion = batch.version,
+            newStockQuantity = updatedBatch.stockQuantity,
+            newStatus = updatedBatch.status,
+            newVersion = updatedBatch.version,
+            newUpdatedAt = updatedBatch.updatedAt
         )
         check(batchUpdated == 1) {
             "Stale Rescue batch state; sale was not committed"
@@ -4512,19 +4519,4 @@ interface PharmacyDao {
         if (rescueConfirmationOutbox != null) insertOutboxRecord(rescueConfirmationOutbox)
     }
 
-    private suspend fun compareAndSwapRescueSaleBatch(
-        batch: InventoryBatch,
-        updatedBatch: InventoryBatch
-    ): Int {
-        return compareAndSwapRescueBatch(
-            id = batch.id,
-            branchId = batch.branchId,
-            expectedStockQuantity = batch.stockQuantity,
-            expectedVersion = batch.version,
-            newStockQuantity = updatedBatch.stockQuantity,
-            newStatus = updatedBatch.status,
-            newVersion = updatedBatch.version,
-            newUpdatedAt = updatedBatch.updatedAt
-        )
-    }
 }
