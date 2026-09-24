@@ -947,4 +947,61 @@ class BatchSyncEndToEndRegressionTest {
         assertFalse("Local incomplete outbox must REMAIN in outbox (not falsely reconciled to SYNCED when payload is incomplete)", remainingFailed.isEmpty())
         assertEquals("Outbox status must stay FAILED", "FAILED", remainingFailed.first().status)
     }
+    @Test
+    fun testRemoteBatchHydrationResolvesParentByGlobalIdNotLegacyRoomId() = runBlocking {
+        val branchId = "BRANCH_DEVICE_B"
+        val parentGlobalId = "ITEM_GLOBAL_DEVICE_INDEPENDENT_001"
+
+        // Device B has its own Room primary key for the same distributed product.
+        val localParent = InventoryItem(
+            id = 99,
+            globalId = parentGlobalId,
+            name = "Metformin",
+            dosage = "500mg",
+            stockQuantity = 0,
+            minRequiredStock = 10,
+            category = "Antidiabetic",
+            branchId = branchId,
+            originatingUserUid = "USER_DEVICE_B"
+        )
+        dao.insertInventoryItem(localParent)
+
+        // The remote batch deliberately carries Device A's legacy/local numeric
+        // parent id. The distributed parent identity is authoritative.
+        val remoteBatch = InventoryBatch(
+            id = 0,
+            inventoryItemId = 42,
+            inventoryItemGlobalId = parentGlobalId,
+            batchNumber = "DEVICE-B-LOT-01",
+            stockQuantity = 25,
+            expiryDate = System.currentTimeMillis() + 86_400_000L,
+            price = 100.0,
+            costPrice = 60.0,
+            status = BatchStatus.ACTIVE,
+            branchId = branchId,
+            version = 3L,
+            updatedAt = System.currentTimeMillis(),
+            originatingUserUid = "USER_DEVICE_A",
+            globalId = "BATCH_GLOBAL_DEVICE_INDEPENDENT_001"
+        )
+
+        val ingested = dao.executeRemoteBatchIngestionTransaction(remoteBatch)
+
+        assertTrue("Remote batch should hydrate successfully", ingested)
+
+        val hydrated = dao.getBatchByBranchAndGlobalId(
+            branchId,
+            remoteBatch.globalId
+        )
+        assertNotNull(hydrated)
+        assertEquals(
+            "The batch must be joined to Device B's local Room product id",
+            localParent.id,
+            hydrated!!.inventoryItemId
+        )
+        assertEquals(parentGlobalId, hydrated.inventoryItemGlobalId)
+        assertEquals(25, hydrated.stockQuantity)
+        assertEquals(3L, hydrated.version)
+    }
+
 }
