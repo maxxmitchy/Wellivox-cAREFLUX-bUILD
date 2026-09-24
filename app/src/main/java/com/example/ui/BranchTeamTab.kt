@@ -53,10 +53,18 @@ fun BranchTeamTab(
     val currentName by viewModel.currentPharmacistName.collectAsStateWithLifecycle()
     val currentPhone by viewModel.currentPharmacistPhone.collectAsStateWithLifecycle()
     val staffList by viewModel.branchStaffList.collectAsStateWithLifecycle()
+    val staffLoading by viewModel.branchStaffLoading.collectAsStateWithLifecycle()
+    val staffError by viewModel.branchStaffError.collectAsStateWithLifecycle()
+    val isCurrentUserBranchCreator by viewModel.isCurrentUserBranchCreator.collectAsStateWithLifecycle()
     val authorizedBranches by viewModel.authorizedBranches.collectAsStateWithLifecycle()
+
+    val canEditPharmacy = viewModel.isCurrentUserSystemAdmin() ||
+        currentRole.equals("Branch Manager", ignoreCase = true) ||
+        isCurrentUserBranchCreator
 
     var showRoleDialogForStaff by remember { mutableStateOf<Map<String, Any>?>(null) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showEditPharmacyDialog by remember { mutableStateOf(false) }
     var showSwitchBranchDialog by remember { mutableStateOf(false) }
     var showJoinBranchDialog by remember { mutableStateOf(false) }
 
@@ -551,7 +559,7 @@ fun BranchTeamTab(
                                     style = CarefluxTheme.typography.bodySecondary,
                                     fontWeight = FontWeight.Medium,
                                     color = CarefluxTheme.colors.onSurface,
-                                    modifier = Modifier.weight(1f, fill = false),
+                                    modifier = Modifier.weight(1f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -569,9 +577,20 @@ fun BranchTeamTab(
                                         maxLines = 1
                                     )
                                 }
+                                IconButton(
+                                    onClick = { showEditProfileDialog = true },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PersonOutline,
+                                        contentDescription = "Edit Profile",
+                                        tint = CarefluxTheme.colors.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
 
-                            // Row 3: Action Buttons (Switch Branch & Edit Profile)
+                            // Row 3: Branch actions
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -585,7 +604,7 @@ fun BranchTeamTab(
                                         containerColor = CarefluxTheme.colors.primary.copy(alpha = 0.08f),
                                         contentColor = CarefluxTheme.colors.primary
                                     ),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
                                 ) {
                                     Icon(
@@ -603,23 +622,28 @@ fun BranchTeamTab(
                                 }
 
                                 OutlinedButton(
-                                    onClick = { showEditProfileDialog = true },
+                                    onClick = { showEditPharmacyDialog = true },
+                                    enabled = canEditPharmacy,
                                     shape = CarefluxTheme.shapes.button,
-                                    border = BorderStroke(1.dp, CarefluxTheme.colors.primary.copy(alpha = 0.4f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        contentColor = CarefluxTheme.colors.primary
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (canEditPharmacy) CarefluxTheme.colors.primary.copy(alpha = 0.4f)
+                                        else CarefluxTheme.colors.outlineVariant
                                     ),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = if (canEditPharmacy) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurfaceVariant
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Edit,
-                                        contentDescription = "Edit Profile",
+                                        contentDescription = "Edit Pharmacy",
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = "Edit Profile",
+                                        text = "Edit Pharmacy",
                                         style = CarefluxTheme.typography.metadata,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1
@@ -638,7 +662,7 @@ fun BranchTeamTab(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Synchronized Colleagues (${staffList.size})",
+                            text = if (staffLoading) "Synchronized Colleagues" else "Synchronized Colleagues (${staffList.size})",
                             style = CarefluxTheme.typography.body,
                             fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
@@ -658,16 +682,20 @@ fun BranchTeamTab(
                                     .background(CarefluxTheme.colors.primary)
                             )
                             Text(
-                                text = "Live",
+                                text = when {
+                                    staffLoading -> "Connecting"
+                                    staffError != null -> "Attention"
+                                    else -> "Live"
+                                },
                                 style = CarefluxTheme.typography.metadata,
                                 fontWeight = FontWeight.Medium,
-                                color = CarefluxTheme.colors.primary
+                                color = if (staffError != null) CarefluxTheme.colors.error else CarefluxTheme.colors.primary
                             )
                         }
                     }
                 }
 
-                if (staffList.isEmpty()) {
+                if (staffLoading) {
                     item {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f)),
@@ -675,12 +703,89 @@ fun BranchTeamTab(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(32.dp),
+                                modifier = Modifier.fillMaxWidth().padding(28.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Icon(Icons.Default.PeopleOutline, contentDescription = null, tint = CarefluxTheme.colors.onSurfaceVariant, modifier = Modifier.size(40.dp))
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text("Polling registered colleagues...", style = CarefluxTheme.typography.bodySecondary, color = CarefluxTheme.colors.onSurfaceVariant)
+                                CircularProgressIndicator(
+                                    color = CarefluxTheme.colors.primary,
+                                    modifier = Modifier.size(32.dp),
+                                    strokeWidth = 2.5.dp
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    "Loading registered colleagues…",
+                                    style = CarefluxTheme.typography.bodySecondary,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else if (staffError != null) {
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.errorContainer.copy(alpha = 0.35f)),
+                            shape = CarefluxTheme.shapes.card,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            border = BorderStroke(1.dp, CarefluxTheme.colors.error.copy(alpha = 0.35f))
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    Icons.Default.CloudOff,
+                                    contentDescription = null,
+                                    tint = CarefluxTheme.colors.error,
+                                    modifier = Modifier.size(34.dp)
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    "Couldn't load colleagues",
+                                    style = CarefluxTheme.typography.bodySecondary,
+                                    fontWeight = FontWeight.Medium,
+                                    color = CarefluxTheme.colors.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    staffError.orEmpty(),
+                                    style = CarefluxTheme.typography.metadata,
+                                    color = CarefluxTheme.colors.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                } else if (staffList.isEmpty()) {
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.5f)),
+                            shape = CarefluxTheme.shapes.card,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    Icons.Default.PeopleOutline,
+                                    contentDescription = null,
+                                    tint = CarefluxTheme.colors.onSurfaceVariant,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    "No colleagues yet",
+                                    style = CarefluxTheme.typography.bodySecondary,
+                                    fontWeight = FontWeight.Medium,
+                                    color = CarefluxTheme.colors.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    "Staff members who join or are approved for this branch will appear here.",
+                                    style = CarefluxTheme.typography.metadata,
+                                    color = CarefluxTheme.colors.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
                             }
                         }
                     }
@@ -968,6 +1073,107 @@ fun BranchTeamTab(
             dismissButton = {
                 TextButton(
                     onClick = { showRoleDialogForStaff = null },
+                    shape = CarefluxTheme.shapes.button
+                ) {
+                    Text("Cancel", style = CarefluxTheme.typography.bodySecondary)
+                }
+            }
+        )
+    }
+
+    if (showEditPharmacyDialog) {
+        var tempPharmacyName by remember { mutableStateOf(branchName ?: "") }
+        var isSaving by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { if (!isSaving) showEditPharmacyDialog = false },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Storefront,
+                        contentDescription = null,
+                        tint = CarefluxTheme.colors.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Text(
+                        text = "Edit Pharmacy",
+                        style = CarefluxTheme.typography.cardTitle,
+                        fontWeight = FontWeight.Medium,
+                        color = CarefluxTheme.colors.onSurface
+                    )
+                }
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(top = 8.dp)
+                ) {
+                    Text(
+                        text = "This changes the authoritative pharmacy name for this branch. The branch code and branch identity will remain unchanged.",
+                        style = CarefluxTheme.typography.metadata,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = tempPharmacyName,
+                        onValueChange = { tempPharmacyName = it },
+                        label = { Text("Pharmacy Name", style = CarefluxTheme.typography.metadata) },
+                        placeholder = { Text("e.g. Lola Rx") },
+                        singleLine = true,
+                        enabled = !isSaving,
+                        shape = CarefluxTheme.shapes.inputField,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = CarefluxTheme.colors.primary,
+                            focusedLabelColor = CarefluxTheme.colors.primary,
+                            unfocusedBorderColor = CarefluxTheme.colors.outlineVariant,
+                            focusedTextColor = CarefluxTheme.colors.onSurface,
+                            unfocusedTextColor = CarefluxTheme.colors.onSurface
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val cleanName = tempPharmacyName.trim()
+                        if (cleanName.isBlank()) {
+                            Toast.makeText(context, "Pharmacy name cannot be blank.", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        isSaving = true
+                        viewModel.renameActiveBranch(cleanName) { success, msg ->
+                            isSaving = false
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            if (success) showEditPharmacyDialog = false
+                        }
+                    },
+                    enabled = !isSaving && canEditPharmacy,
+                    shape = CarefluxTheme.shapes.button,
+                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary)
+                ) {
+                    if (isSaving) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text(
+                            "Save Changes",
+                            color = Color.White,
+                            style = CarefluxTheme.typography.bodySecondary,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showEditPharmacyDialog = false },
+                    enabled = !isSaving,
                     shape = CarefluxTheme.shapes.button
                 ) {
                     Text("Cancel", style = CarefluxTheme.typography.bodySecondary)
