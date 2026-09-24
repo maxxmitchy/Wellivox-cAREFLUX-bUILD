@@ -1371,17 +1371,22 @@ class CloudSyncWorker(
 
                     val productDocs = remoteInvDocs.filter { doc ->
                         val entityType = doc["entityType"] as? String
-                        !(entityType == "INVENTORY_BATCH" ||
-                            (doc["inventoryItemId"] != null &&
-                                (doc["inventoryItemId"] as? Number)?.toInt() != 0 &&
-                                doc["batchNumber"] != null))
+                        val legacyInventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt()
+                        val hasLegacyBatchShape =
+                            legacyInventoryItemId != null &&
+                                legacyInventoryItemId != 0 &&
+                                doc["batchNumber"] != null
+                        val isBatchDocument = entityType == "INVENTORY_BATCH" || hasLegacyBatchShape
+                        !isBatchDocument
                     }
                     val batchDocs = remoteInvDocs.filter { doc ->
                         val entityType = doc["entityType"] as? String
-                        entityType == "INVENTORY_BATCH" ||
-                            (doc["inventoryItemId"] != null &&
-                                (doc["inventoryItemId"] as? Number)?.toInt() != 0 &&
-                                doc["batchNumber"] != null)
+                        val legacyInventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt()
+                        val hasLegacyBatchShape =
+                            legacyInventoryItemId != null &&
+                                legacyInventoryItemId != 0 &&
+                                doc["batchNumber"] != null
+                        entityType == "INVENTORY_BATCH" || hasLegacyBatchShape
                     }
 
                     // Phase 1: products first. A remote Firestore document id is a
@@ -1448,7 +1453,9 @@ class CloudSyncWorker(
                         val originatingUserUid = doc["originatingUserUid"] as? String ?: ""
 
                         val incomingItem = com.example.data.InventoryItem(
-                            id = localItem?.id ?: if (localByGlobal == null && dao.getInventoryItemById(legacyId) == null) legacyId else 0,
+                            // A remote legacy numeric id is only compatibility metadata.
+                            // Never import it as Room's local primary key on a fresh device.
+                            id = localItem?.id ?: 0,
                             globalId = canonicalGlobalId,
                             name = name,
                             dosage = dosage,
