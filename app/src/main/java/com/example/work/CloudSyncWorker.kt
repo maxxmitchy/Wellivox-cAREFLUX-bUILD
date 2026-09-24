@@ -1371,17 +1371,22 @@ class CloudSyncWorker(
 
                     val productDocs = remoteInvDocs.filter { doc ->
                         val entityType = doc["entityType"] as? String
-                        !(entityType == "INVENTORY_BATCH" ||
-                            (doc["inventoryItemId"] != null &&
-                                (doc["inventoryItemId"] as? Number)?.toInt() != 0 &&
-                                doc["batchNumber"] != null))
+                        val legacyInventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt()
+                        val hasLegacyBatchShape =
+                            legacyInventoryItemId != null &&
+                                legacyInventoryItemId != 0 &&
+                                doc["batchNumber"] != null
+                        val isBatchDocument = entityType == "INVENTORY_BATCH" || hasLegacyBatchShape
+                        !isBatchDocument
                     }
                     val batchDocs = remoteInvDocs.filter { doc ->
                         val entityType = doc["entityType"] as? String
-                        entityType == "INVENTORY_BATCH" ||
-                            (doc["inventoryItemId"] != null &&
-                                (doc["inventoryItemId"] as? Number)?.toInt() != 0 &&
-                                doc["batchNumber"] != null)
+                        val legacyInventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt()
+                        val hasLegacyBatchShape =
+                            legacyInventoryItemId != null &&
+                                legacyInventoryItemId != 0 &&
+                                doc["batchNumber"] != null
+                        entityType == "INVENTORY_BATCH" || hasLegacyBatchShape
                     }
 
                     // Phase 1: products first. A remote Firestore document id is a
