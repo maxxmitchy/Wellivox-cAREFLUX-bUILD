@@ -2200,6 +2200,9 @@ interface PharmacyDao {
         errorMessage: String?
     ): Int
 
+    @Query("SELECT COUNT(*) FROM sync_outbox WHERE status = 'PENDING'")
+    fun observePendingOutboxCount(): kotlinx.coroutines.flow.Flow<Int>
+
     @Query("SELECT * FROM sync_outbox WHERE status = 'PENDING' OR status = 'FAILED' OR (status = 'IN_PROGRESS' AND lastAttemptAt < :stuckThresholdMs) ORDER BY createdAt ASC")
     suspend fun getPendingOutboxRecords(stuckThresholdMs: Long = 0L): List<com.example.data.sync.SyncOutboxRecord>
 
