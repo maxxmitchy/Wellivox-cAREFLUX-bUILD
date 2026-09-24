@@ -1453,7 +1453,9 @@ class CloudSyncWorker(
                         val originatingUserUid = doc["originatingUserUid"] as? String ?: ""
 
                         val incomingItem = com.example.data.InventoryItem(
-                            id = localItem?.id ?: if (localByGlobal == null && dao.getInventoryItemById(legacyId) == null) legacyId else 0,
+                            // A remote legacy numeric id is only compatibility metadata.
+                            // Never import it as Room's local primary key on a fresh device.
+                            id = localItem?.id ?: 0,
                             globalId = canonicalGlobalId,
                             name = name,
                             dosage = dosage,
