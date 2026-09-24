@@ -71,10 +71,14 @@ class BatchSyncEndToEndRegressionTest {
         override suspend fun getDocumentsWhereEquals(collection: String, field: String, value: Any): Result<List<Map<String, Any>>> {
             val prefix = "${collection}_"
             @Suppress("UNCHECKED_CAST")
-            val matches = documents.filterKeys { it.startsWith(prefix) }
-                .values
-                .filter { it[field] == value }
-                .map { it.filterValues { v -> v != null } as Map<String, Any> }
+            val matches = documents.entries
+                .filter { it.key.startsWith(prefix) }
+                .filter { it.value[field] == value }
+                .map { (key, valueMap) ->
+                    val data = valueMap.filterValues { v -> v != null }.toMutableMap()
+                    data["id"] = key.removePrefix(prefix)
+                    data as Map<String, Any>
+                }
             return Result.success(matches)
         }
 
@@ -147,11 +151,13 @@ class BatchSyncEndToEndRegressionTest {
             .build()
         dao = database.pharmacyDao()
         fakeRemoteDataSource = TestFakeRemoteDataSource()
+        PharmacyRepository.setTestRemoteDataSource(fakeRemoteDataSource)
         repository = PharmacyRepository(dao, fakeRemoteDataSource)
     }
 
     @After
     fun tearDown() {
+        PharmacyRepository.setTestRemoteDataSource(null)
         database.close()
     }
 
