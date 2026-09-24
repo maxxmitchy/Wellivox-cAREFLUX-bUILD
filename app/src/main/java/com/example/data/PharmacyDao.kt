@@ -372,6 +372,9 @@ interface PharmacyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMedicationSale(sale: MedicationSale)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertRescueMedicationSale(sale: MedicationSale)
+
     @Query("DELETE FROM medication_sales")
     suspend fun clearMedicationSales()
 
@@ -4535,7 +4538,7 @@ interface PharmacyDao {
         // medication_sales has a unique clientTransactionId. A duplicate sale
         // therefore aborts the whole Room transaction instead of mutating stock
         // and then discovering the duplicate after the fact.
-        insertMedicationSale(sale)
+        insertRescueMedicationSale(sale)
         insertOutboxRecord(outbox)
         if (rescueConfirmationOutbox != null) insertOutboxRecord(rescueConfirmationOutbox)
     }

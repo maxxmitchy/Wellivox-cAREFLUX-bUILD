@@ -30,11 +30,19 @@ class RescueCustodyTransactionIntegrityTest {
         val context = ApplicationProvider.getApplicationContext<Application>()
         database = PharmacyDatabase.getDatabase(context)
         dao = database.pharmacyDao()
-        runBlocking { dao.clearAllData(); dao.clearSyncOutbox() }
+        runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            database.clearAllTables()
+            dao.clearAllData()
+            dao.clearSyncOutbox()
+        }
     }
 
     @After
-    fun tearDown() = runBlocking { dao.clearAllData(); dao.clearSyncOutbox() }
+    fun tearDown() = runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+        database.clearAllTables()
+        dao.clearAllData()
+        dao.clearSyncOutbox()
+    }
 
     @Test
     fun concurrentRescueSales_allowOnlyOnePhysicalDecrement() = runBlocking {
@@ -168,19 +176,129 @@ class RescueCustodyTransactionIntegrityTest {
         }
 
         executeSale()
-        assertEquals(5, dao.getInventoryItemById(item.id)!!.stockQuantity)
-        assertEquals(5, dao.getRescueCustodyById(persistedCustody.id)!!.quantityRemaining)
+        val postFirstSaleItem = dao.getInventoryItemById(item.id)!!
+        val postFirstSaleBatch = dao.getBatchByIdAndBranchDirect(persistedBatch.id, branchId)!!
+        val postFirstSaleCustody = dao.getRescueCustodyById(persistedCustody.id)!!
+        assertEquals(5, postFirstSaleItem.stockQuantity)
+        assertEquals(3, postFirstSaleItem.totalSoldQuantity)
+        assertEquals(5, postFirstSaleBatch.stockQuantity)
+        assertEquals(2L, postFirstSaleBatch.version)
+        assertEquals(5, postFirstSaleCustody.quantityRemaining)
+        assertEquals(1, dao.getMedicationSalesForBranch(branchId).first().size)
+        assertEquals(2, dao.getPendingOutboxForBranchDirect(branchId).size)
+
+        var duplicateFailed = false
         try {
             executeSale()
-            org.junit.Assert.fail("Expected exception when re-executing sale")
+            org.junit.Assert.fail("Expected exception when re-executing sale with duplicate clientTransactionId")
         } catch (_: Exception) {
-            // Expected
+            duplicateFailed = true
         }
-        assertEquals(5, dao.getInventoryItemById(item.id)!!.stockQuantity)
-        assertEquals(5, dao.getBatchByIdAndBranchDirect(persistedBatch.id, branchId)!!.stockQuantity)
-        assertEquals(5, dao.getRescueCustodyById(persistedCustody.id)!!.quantityRemaining)
+        assertTrue("Duplicate transaction execution must be rejected", duplicateFailed)
+
+        // Verify complete rollback: No partial mutations to item, batch, custody, sales, or outbox
+        val postDupItem = dao.getInventoryItemById(item.id)!!
+        val postDupBatch = dao.getBatchByIdAndBranchDirect(persistedBatch.id, branchId)!!
+        val postDupCustody = dao.getRescueCustodyById(persistedCustody.id)!!
+        assertEquals(5, postDupItem.stockQuantity)
+        assertEquals(3, postDupItem.totalSoldQuantity)
+        assertEquals(postFirstSaleItem.lastSoldDate, postDupItem.lastSoldDate)
+        assertEquals(5, postDupBatch.stockQuantity)
+        assertEquals(postFirstSaleBatch.version, postDupBatch.version)
+        assertEquals(5, postDupCustody.quantityRemaining)
+        assertEquals(postFirstSaleCustody.updatedAt, postDupCustody.updatedAt)
+
+        val allSales = dao.getMedicationSalesForBranch(branchId).first()
+        assertEquals(1, allSales.size)
         assertEquals(3, dao.getMedicationSaleByClientTransactionId(txId)!!.quantitySold)
-        assertEquals(2, dao.getPendingOutboxForBranchDirect(branchId).size)
+
+        val outbox = dao.getPendingOutboxForBranchDirect(branchId)
+        assertEquals(2, outbox.size)
+        assertEquals(1, outbox.count { it.entityType == "SALE" })
+        assertEquals(1, outbox.count { it.entityType == "RESCUE_SALE" })
+    }
+
+    @Test
+    fun concurrentDuplicateRescueSales_sameTransactionId_allowsOnlyOnePhysicalDecrement() = runBlocking {
+        val now = System.currentTimeMillis()
+        val item = InventoryItem(id = 605, name = "Rescue Concurrent Duplicate Medicine", dosage = "200mg", stockQuantity = 8, minRequiredStock = 1, category = "Test", price = 1000.0, branchId = branchId, originatingUserUid = actorUid, globalId = "product-rescue-605")
+        dao.insertInventoryItem(item)
+        val batch = InventoryBatch(inventoryItemId = item.id, batchNumber = "RESCUE-LOT-605", stockQuantity = 8, expiryDate = now + 30L * 24 * 60 * 60 * 1000, price = 1000.0, costPrice = 600.0, status = BatchStatus.ACTIVE, branchId = branchId, originatingUserUid = actorUid, globalId = "physical-batch-rescue-605")
+        dao.insertInventoryBatch(batch)
+        val persistedBatch = dao.getBatchByBranchAndGlobalId(branchId, batch.globalId)!!
+        val custody = RescueCustody(firestoreListingId = "listing-rescue-605", sourceBranchId = "source-605", recipientBranchId = branchId, ownerUid = "owner-605", claimantUid = actorUid, productName = item.name, batchNumber = batch.batchNumber, inventoryBatchGlobalId = batch.globalId, inventoryItemId = item.id, inventoryBatchId = persistedBatch.id, quantityReceived = 8, quantityRemaining = 8, expiryDate = batch.expiryDate, acquisitionUnitPrice = 600.0, rescueSaleUnitPrice = 800.0, rescueCommissionPercentage = 10.0, receivedAt = now, status = "IN_CUSTODY", clientTransactionId = "handoff-rescue-605", originatingUserUid = actorUid, updatedAt = now)
+        dao.insertRescueCustody(custody)
+        val persistedCustody = dao.getRescueCustodyByListingId(custody.firestoreListingId)!!
+
+        val sameTxId = "rescue-sale-duplicate-concurrent-605"
+        val saleQty = 3
+
+        suspend fun attempt(): Result<Unit> {
+            val currentItem = dao.getInventoryItemById(item.id)!!
+            val currentBatch = dao.getBatchByIdAndBranchDirect(persistedBatch.id, branchId)!!
+            val currentCustody = dao.getRescueCustodyById(persistedCustody.id)!!
+            val updatedCustody = currentCustody.copy(quantityRemaining = currentCustody.quantityRemaining - saleQty)
+            val updatedBatch = currentBatch.copy(stockQuantity = currentBatch.stockQuantity - saleQty, version = currentBatch.version + 1)
+            val updatedItem = currentItem.copy(
+                stockQuantity = currentItem.stockQuantity - saleQty,
+                totalSoldQuantity = currentItem.totalSoldQuantity + saleQty,
+                lastSoldDate = now, lastUpdated = now
+            )
+            val sale = MedicationSale(
+                productName = currentItem.name, quantitySold = saleQty, dateSold = now,
+                salePrice = 800.0 * saleQty, batchNumber = currentBatch.batchNumber,
+                clientTransactionId = sameTxId, branchId = branchId, originatingUserUid = actorUid
+            )
+            val outbox = SyncOutboxRecord(
+                branchId = branchId, entityType = "SALE", entityId = sameTxId,
+                operationType = "SALE_SYNC",
+                payloadJson = "{\"clientTransactionId\":\"" + sameTxId + "\",\"quantitySold\":" + saleQty + "}",
+                clientTransactionId = sameTxId, originatingUserUid = actorUid
+            )
+            val rescueOutbox = SyncOutboxRecord(
+                branchId = branchId, entityType = "RESCUE_SALE",
+                entityId = persistedCustody.firestoreListingId,
+                operationType = "RESCUE_SALE_CONFIRM",
+                payloadJson = "{\"listingId\":\"" + persistedCustody.firestoreListingId +
+                    "\",\"saleTransactionId\":\"" + sameTxId +
+                    "\",\"claimantUid\":\"" + actorUid +
+                    "\",\"claimantBranchId\":\"" + branchId +
+                    "\",\"quantity\":" + saleQty + "}",
+                clientTransactionId = sameTxId + ":RESCUE", originatingUserUid = actorUid
+            )
+            return runCatching {
+                dao.recordRescueCustodySaleTransaction(
+                    currentCustody, updatedCustody, currentBatch, updatedBatch,
+                    currentItem, updatedItem, sale, outbox, rescueOutbox
+                )
+            }
+        }
+
+        val results = coroutineScope {
+            listOf(
+                async { attempt() },
+                async { attempt() }
+            ).awaitAll()
+        }
+
+        assertEquals(1, results.count { it.isSuccess })
+        assertEquals(1, results.count { it.isFailure })
+
+        val finalCustody = dao.getRescueCustodyById(persistedCustody.id)!!
+        val finalBatch = dao.getBatchByIdAndBranchDirect(persistedBatch.id, branchId)!!
+        val finalItem = dao.getInventoryItemById(item.id)!!
+        assertEquals(5, finalCustody.quantityRemaining)
+        assertEquals(5, finalBatch.stockQuantity)
+        assertEquals(5, finalItem.stockQuantity)
+        assertEquals(3, finalItem.totalSoldQuantity)
+
+        val sales = dao.getMedicationSalesForBranch(branchId).first()
+        assertEquals(1, sales.size)
+        assertEquals(sameTxId, sales.first().clientTransactionId)
+        val outbox = dao.getPendingOutboxForBranchDirect(branchId)
+        assertEquals(2, outbox.size)
+        assertEquals(1, outbox.count { it.entityType == "SALE" })
+        assertEquals(1, outbox.count { it.entityType == "RESCUE_SALE" })
     }
 
     @Test
