@@ -776,6 +776,27 @@ fun PharmacyRootScreen(
         androidx.compose.material3.Scaffold(
             modifier = modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                val branchLocation = currentBranchLocation.ifBlank { "Location unavailable" }
+                val isDarkTheme = com.example.ui.theme.AppThemeManager.isDark
+
+                CarefluxTopBar(
+                    pharmacyName = currentBranchName ?: "Careflux Pharmacy",
+                    branchLocation = branchLocation,
+                    connectivityState = connectivityState,
+                    cartItemCount = cartItems.sumOf { it.quantity },
+                    isDarkTheme = isDarkTheme,
+                    onMenuClick = { scope.launch { drawerState.open() } },
+                    onConnectivityClick = { showSyncStatusDialog = true },
+                    onCartClick = { activeTab = "cart" },
+                    onThemeToggleClick = {
+                        val nextMode = !isDarkTheme
+                        com.example.ui.theme.AppThemeManager.isDark = nextMode
+                        val prefs = context.getSharedPreferences("careflux_prefs", android.content.Context.MODE_PRIVATE)
+                        prefs.edit().putBoolean("theme_dark", nextMode).apply()
+                    },
+                )
+            },
             bottomBar = {
                 CarefluxBottomBar(
                     activeTab = activeTab,
@@ -796,27 +817,6 @@ fun PharmacyRootScreen(
                     .fillMaxSize()
                     .padding(rootPadding)
             ) {
-            // --- Custom App Header ---
-            val branchLocation = currentBranchLocation.ifBlank { "Location unavailable" }
-            val isDarkTheme = com.example.ui.theme.AppThemeManager.isDark
-
-            CarefluxTopBar(
-                pharmacyName = currentBranchName ?: "Careflux Pharmacy",
-                branchLocation = branchLocation,
-                connectivityState = connectivityState,
-                cartItemCount = cartItems.sumOf { it.quantity },
-                isDarkTheme = isDarkTheme,
-                onMenuClick = { scope.launch { drawerState.open() } },
-                onConnectivityClick = { showSyncStatusDialog = true },
-                onCartClick = { activeTab = "cart" },
-                onThemeToggleClick = {
-                    val nextMode = !isDarkTheme
-                    com.example.ui.theme.AppThemeManager.isDark = nextMode
-                    val prefs = context.getSharedPreferences("careflux_prefs", android.content.Context.MODE_PRIVATE)
-                    prefs.edit().putBoolean("theme_dark", nextMode).apply()
-                },
-            )
-
         csvImportSessionState?.let { session ->
             CsvImportDiscrepancyDialog(
                 sessionState = session,
