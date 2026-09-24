@@ -135,6 +135,23 @@ fun Route.installProfessionalRegistrationRoutes(
             return@post
         }
 
+        val target = service.getRegistrationById(request.registrationId)
+        if (target == null) {
+            call.respond(HttpStatusCode.NotFound, ProfessionalRegistrationResponse(
+                success = false, errorCode = "NOT_FOUND",
+                error = "Professional registration not found."
+            ))
+            return@post
+        }
+
+        if (target.userUid == actor.uid) {
+            call.respond(HttpStatusCode.Forbidden, ProfessionalRegistrationResponse(
+                success = false, errorCode = "SELF_REVIEW_FORBIDDEN",
+                error = "A reviewer cannot verify their own professional registration."
+            ))
+            return@post
+        }
+
         runCatching {
             if (request.approve) {
                 service.verify(request.registrationId, actor.uid)
