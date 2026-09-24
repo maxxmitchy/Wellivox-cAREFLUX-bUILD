@@ -6,6 +6,38 @@ package com.careflux.backend.professional
  */
 object ProfessionalStateMachine {
 
+    fun transitionProfessionalRegistration(
+        current: ProfessionalRegistrationStatus,
+        event: ProfessionalRegistrationEvent
+    ): ProfessionalRegistrationStatus {
+        return when (current to event) {
+            ProfessionalRegistrationStatus.PROFILE_CREATED to ProfessionalRegistrationEvent.VERIFICATION_SUBMITTED ->
+                ProfessionalRegistrationStatus.VERIFICATION_SUBMITTED
+
+            ProfessionalRegistrationStatus.VERIFICATION_SUBMITTED to ProfessionalRegistrationEvent.VERIFICATION_APPROVED ->
+                ProfessionalRegistrationStatus.VERIFIED
+
+            ProfessionalRegistrationStatus.VERIFICATION_SUBMITTED to ProfessionalRegistrationEvent.VERIFICATION_REJECTED ->
+                ProfessionalRegistrationStatus.REJECTED
+
+            ProfessionalRegistrationStatus.REJECTED to ProfessionalRegistrationEvent.VERIFICATION_RESUBMITTED ->
+                ProfessionalRegistrationStatus.VERIFICATION_SUBMITTED
+
+            ProfessionalRegistrationStatus.VERIFIED to ProfessionalRegistrationEvent.SUSPENDED ->
+                ProfessionalRegistrationStatus.SUSPENDED
+
+            ProfessionalRegistrationStatus.SUSPENDED to ProfessionalRegistrationEvent.REINSTATED ->
+                ProfessionalRegistrationStatus.VERIFIED
+
+            ProfessionalRegistrationStatus.VERIFIED to ProfessionalRegistrationEvent.REVOKED,
+            ProfessionalRegistrationStatus.SUSPENDED to ProfessionalRegistrationEvent.REVOKED ->
+                ProfessionalRegistrationStatus.REVOKED
+
+            else -> error("Invalid professional registration transition: $current + $event")
+        }
+    }
+
+
     fun transitionMedicineRequest(
         current: MedicineRequestStatus,
         event: MedicineRequestEvent
@@ -114,4 +146,15 @@ enum class ConsultationEvent {
     FOLLOW_UP_SCHEDULED,
     FOLLOW_UP_COMPLETED,
     CLOSED
+}
+
+
+enum class ProfessionalRegistrationEvent {
+    VERIFICATION_SUBMITTED,
+    VERIFICATION_APPROVED,
+    VERIFICATION_REJECTED,
+    VERIFICATION_RESUBMITTED,
+    SUSPENDED,
+    REINSTATED,
+    REVOKED
 }
