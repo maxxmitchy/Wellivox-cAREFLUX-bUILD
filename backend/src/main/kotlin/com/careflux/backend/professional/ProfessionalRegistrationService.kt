@@ -23,6 +23,7 @@ data class ProfessionalVerificationSubmission(
 
 interface ProfessionalRegistrationStore {
     fun getByUserUid(userUid: String): ProfessionalRegistration?
+    fun getOrCreateRegistration(userUid: String, displayName: String): ProfessionalRegistration
     fun getByRegistrationId(registrationId: String): ProfessionalRegistration?
     fun saveRegistration(registration: ProfessionalRegistration)
     fun saveSubmission(submission: ProfessionalVerificationSubmission)
@@ -57,6 +58,25 @@ class DurableProfessionalRegistrationStore(
 
     override fun getByRegistrationId(registrationId: String): ProfessionalRegistration? =
         registrations[registrationId]
+
+    override fun getOrCreateRegistration(userUid: String, displayName: String): ProfessionalRegistration {
+        synchronized(lock) {
+            val existing = getByUserUid(userUid)
+            if (existing != null) return existing
+            val now = System.currentTimeMillis()
+            val registration = ProfessionalRegistration(
+                registrationId = "REG_" + UUID.randomUUID(),
+                professionalId = "PRO_" + UUID.randomUUID(),
+                userUid = userUid,
+                displayName = displayName.trim(),
+                createdAt = now,
+                updatedAt = now
+            )
+            registrations[registration.registrationId] = registration
+            flush()
+            return registration
+        }
+    }
 
     override fun saveRegistration(registration: ProfessionalRegistration) {
         synchronized(lock) {
@@ -122,6 +142,22 @@ class InMemoryProfessionalRegistrationStore : ProfessionalRegistrationStore {
     override fun getByRegistrationId(registrationId: String): ProfessionalRegistration? =
         registrations[registrationId]
 
+    override fun getOrCreateRegistration(userUid: String, displayName: String): ProfessionalRegistration {
+        val existing = getByUserUid(userUid)
+        if (existing != null) return existing
+        val now = System.currentTimeMillis()
+        val registration = ProfessionalRegistration(
+            registrationId = "REG_" + UUID.randomUUID(),
+            professionalId = "PRO_" + UUID.randomUUID(),
+            userUid = userUid,
+            displayName = displayName.trim(),
+            createdAt = now,
+            updatedAt = now
+        )
+        registrations[registration.registrationId] = registration
+        return registration
+    }
+
     override fun saveRegistration(registration: ProfessionalRegistration) {
         registrations[registration.registrationId] = registration
     }
@@ -145,38 +181,14 @@ class ProfessionalRegistrationService(
         require(userUid.isNotBlank()) { "userUid is required" }
         require(displayName.isNotBlank()) { "displayName is required" }
 
-        synchronized(store) {
-            val existing = store.getByUserUid(userUid)
-            if (existing != null) {
-                return Pair(
-                    ProfessionalProfile(
-                        professionalId = existing.professionalId,
-                        userUid = existing.userUid,
-                        displayName = existing.displayName.ifBlank { displayName.trim() },
-                        verificationStatus = verificationStatusFor(existing.status)
-                    ),
-                    existing
-                )
-            }
-
-            val now = System.currentTimeMillis()
-            val professionalId = "PRO_" + UUID.randomUUID()
-            val registration = ProfessionalRegistration(
-                registrationId = "REG_" + UUID.randomUUID(),
-                professionalId = professionalId,
-                userUid = userUid,
-                displayName = displayName.trim(),
-                createdAt = now,
-                updatedAt = now
-            )
-            val profile = ProfessionalProfile(
-                professionalId = professionalId,
-                userUid = userUid,
-                displayName = displayName.trim()
-            )
-            store.saveRegistration(registration)
-            return Pair(profile, registration)
-        }
+        val registration = store.getOrCreateRegistration(userUid, displayName)
+        val profile = ProfessionalProfile(
+            professionalId = registration.professionalId,
+            userUid = registration.userUid,
+            displayName = registration.displayName.ifBlank { displayName.trim() },
+            verificationStatus = verificationStatusFor(registration.status)
+        )
+        return Pair(profile, registration)
     }
 
     fun getRegistration(userUid: String): ProfessionalRegistration? =
