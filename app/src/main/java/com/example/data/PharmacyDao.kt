@@ -1860,13 +1860,27 @@ interface PharmacyDao {
                 localBatch.branchId != normalizedIncomingBatch.branchId ||
                 localBatch.globalId != normalizedIncomingBatch.globalId ||
                 localBatch.inventoryItemId != normalizedIncomingBatch.inventoryItemId ||
-                localBatch.inventoryItemGlobalId != normalizedIncomingBatch.inventoryItemGlobalId
+                (
+                    localBatch.inventoryItemGlobalId.isNotBlank() &&
+                        localBatch.inventoryItemGlobalId != normalizedIncomingBatch.inventoryItemGlobalId
+                )
             ) {
                 throw IllegalArgumentException("Conflicting remote batch identity for globalId ${normalizedIncomingBatch.globalId}")
             }
 
+            // Rows created before migration 66->67 may have a blank parent
+            // global identity. That blank is unassigned legacy state, not a
+            // conflicting identity. Bind it to the authoritative parent now.
+            val normalizedLocalBatch = if (localBatch.inventoryItemGlobalId.isBlank()) {
+                localBatch.copy(
+                    inventoryItemGlobalId = normalizedIncomingBatch.inventoryItemGlobalId
+                ).also { updateInventoryBatch(it) }
+            } else {
+                localBatch
+            }
+
             if (
-                normalizedIncomingBatch.version > localBatch.version ||
+                normalizedIncomingBatch.version > normalizedLocalBatch.version ||
                 (normalizedIncomingBatch.version == localBatch.version &&
                     normalizedIncomingBatch.updatedAt > localBatch.updatedAt)
             ) {
