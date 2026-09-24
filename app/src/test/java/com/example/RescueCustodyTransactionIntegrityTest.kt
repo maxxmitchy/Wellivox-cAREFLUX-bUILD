@@ -351,12 +351,23 @@ class RescueCustodyTransactionIntegrityTest {
         val sale = MedicationSale(productName = currentItem.name, quantitySold = saleQty, dateSold = now, salePrice = 800.0 * saleQty, batchNumber = currentBatch.batchNumber, clientTransactionId = "rescue-sale-stale-604", branchId = branchId, originatingUserUid = actorUid)
         val outbox = SyncOutboxRecord(branchId = branchId, entityType = "SALE", entityId = sale.clientTransactionId, operationType = "SALE_SYNC", payloadJson = "{\"clientTransactionId\":\"" + sale.clientTransactionId + "\",\"quantitySold\":" + saleQty + "}", clientTransactionId = sale.clientTransactionId, originatingUserUid = actorUid)
         val rescueOutbox = SyncOutboxRecord(branchId = branchId, entityType = "RESCUE_SALE", entityId = persistedCustody.firestoreListingId, operationType = "RESCUE_SALE_CONFIRM", payloadJson = "{\"listingId\":\"" + persistedCustody.firestoreListingId + "\",\"saleTransactionId\":\"" + sale.clientTransactionId + "\",\"claimantUid\":\"" + actorUid + "\",\"claimantBranchId\":\"" + branchId + "\",\"quantity\":" + saleQty + "}", clientTransactionId = sale.clientTransactionId + ":RESCUE", originatingUserUid = actorUid)
-        dao.recordRescueCustodySaleTransaction(currentCustody, updatedCustody, currentBatch, updatedBatch, currentItem, staleUpdatedItem, sale, outbox, rescueOutbox)
+        try {
+            dao.recordRescueCustodySaleTransaction(
+                currentCustody, updatedCustody, currentBatch, updatedBatch,
+                currentItem, staleUpdatedItem, sale, outbox, rescueOutbox
+            )
+            org.junit.Assert.fail("Expected stale aggregate rejection")
+        } catch (_: IllegalArgumentException) {
+            // The DAO must fail closed rather than accept a caller-supplied
+            // inventory aggregate that does not reconcile with the batch delta.
+        }
+
         val finalItem = dao.getInventoryItemById(item.id)!!
-        assertEquals(6, finalItem.stockQuantity)
-        assertEquals(4, finalItem.totalSoldQuantity)
-        assertEquals(6, dao.getBatchByBranchAndGlobalId(branchId, batch.globalId)!!.stockQuantity)
-        assertEquals(6, dao.getRescueCustodyById(persistedCustody.id)!!.quantityRemaining)
+        assertEquals(10, finalItem.stockQuantity)
+        assertEquals(0, finalItem.totalSoldQuantity)
+        assertEquals(10, dao.getBatchByBranchAndGlobalId(branchId, batch.globalId)!!.stockQuantity)
+        assertEquals(10, dao.getRescueCustodyById(persistedCustody.id)!!.quantityRemaining)
+        assertEquals(null, dao.getMedicationSaleByClientTransactionId(sale.clientTransactionId))
     }
 
     @Test
