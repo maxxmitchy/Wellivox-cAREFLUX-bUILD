@@ -1,6 +1,12 @@
 package com.careflux.backend.professional
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -23,11 +29,28 @@ interface ProfessionalRegistrationStore {
     fun getSubmission(registrationId: String): ProfessionalVerificationSubmission?
 }
 
-class InMemoryProfessionalRegistrationStore : ProfessionalRegistrationStore {
+@Serializable
+private data class ProfessionalRegistrationSnapshot(
+    val registrations: List<ProfessionalRegistration> = emptyList(),
+    val submissions: List<ProfessionalVerificationSubmission> = emptyList()
+)
+
+class DurableProfessionalRegistrationStore(
+    private val storageFile: File = File(
+        System.getProperty("java.io.tmpdir"),
+        "careflux_professional_store/registrations.json"
+    )
+) : ProfessionalRegistrationStore {
 
     private val registrations = ConcurrentHashMap<String, ProfessionalRegistration>()
     private val submissions = ConcurrentHashMap<String, ProfessionalVerificationSubmission>()
     private val lock = Any()
+    private val json = Json { ignoreUnknownKeys = true; prettyPrint = false }
+
+    init {
+        storageFile.parentFile?.mkdirs()
+        load()
+    }
 
     override fun getByUserUid(userUid: String): ProfessionalRegistration? =
         registrations.values.firstOrNull { it.userUid == userUid }
@@ -38,13 +61,73 @@ class InMemoryProfessionalRegistrationStore : ProfessionalRegistrationStore {
     override fun saveRegistration(registration: ProfessionalRegistration) {
         synchronized(lock) {
             registrations[registration.registrationId] = registration
+            flush()
         }
     }
 
     override fun saveSubmission(submission: ProfessionalVerificationSubmission) {
         synchronized(lock) {
             submissions[submission.registrationId] = submission
+            flush()
         }
+    }
+
+    override fun getSubmission(registrationId: String): ProfessionalVerificationSubmission? =
+        submissions[registrationId]
+
+    private fun load() {
+        if (!storageFile.isFile) return
+        runCatching {
+            val snapshot = json.decodeFromString<ProfessionalRegistrationSnapshot>(
+                storageFile.readText()
+            )
+            registrations.clear()
+            submissions.clear()
+            snapshot.registrations.forEach { registrations[it.registrationId] = it }
+            snapshot.submissions.forEach { submissions[it.registrationId] = it }
+        }
+    }
+
+    private fun flush() {
+        val snapshot = ProfessionalRegistrationSnapshot(
+            registrations = registrations.values.toList(),
+            submissions = submissions.values.toList()
+        )
+        val temp = File(storageFile.parentFile, storageFile.name + ".tmp")
+        temp.writeText(json.encodeToString(snapshot))
+        runCatching {
+            Files.move(
+                temp.toPath(),
+                storageFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE
+            )
+        }.getOrElse {
+            Files.move(
+                temp.toPath(),
+                storageFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        }
+    }
+}
+
+class InMemoryProfessionalRegistrationStore : ProfessionalRegistrationStore {
+    private val registrations = ConcurrentHashMap<String, ProfessionalRegistration>()
+    private val submissions = ConcurrentHashMap<String, ProfessionalVerificationSubmission>()
+
+    override fun getByUserUid(userUid: String): ProfessionalRegistration? =
+        registrations.values.firstOrNull { it.userUid == userUid }
+
+    override fun getByRegistrationId(registrationId: String): ProfessionalRegistration? =
+        registrations[registrationId]
+
+    override fun saveRegistration(registration: ProfessionalRegistration) {
+        registrations[registration.registrationId] = registration
+    }
+
+    override fun saveSubmission(submission: ProfessionalVerificationSubmission) {
+        submissions[submission.registrationId] = submission
     }
 
     override fun getSubmission(registrationId: String): ProfessionalVerificationSubmission? =
@@ -52,7 +135,7 @@ class InMemoryProfessionalRegistrationStore : ProfessionalRegistrationStore {
 }
 
 class ProfessionalRegistrationService(
-    private val store: ProfessionalRegistrationStore = InMemoryProfessionalRegistrationStore()
+    private val store: ProfessionalRegistrationStore = DurableProfessionalRegistrationStore()
 ) {
 
     fun getOrCreateProfile(
@@ -62,36 +145,42 @@ class ProfessionalRegistrationService(
         require(userUid.isNotBlank()) { "userUid is required" }
         require(displayName.isNotBlank()) { "displayName is required" }
 
-        val existing = store.getByUserUid(userUid)
-        if (existing != null) {
-            return Pair(
-                ProfessionalProfile(
-                    professionalId = existing.professionalId,
-                    userUid = existing.userUid,
-                    displayName = displayName,
-                    verificationStatus = verificationStatusFor(existing.status)
-                ),
-                existing
-            )
-        }
+        synchronized(store) {
+            val existing = store.getByUserUid(userUid)
+            if (existing != null) {
+                return Pair(
+                    ProfessionalProfile(
+                        professionalId = existing.professionalId,
+                        userUid = existing.userUid,
+                        displayName = existing.displayName.ifBlank { displayName.trim() },
+                        verificationStatus = verificationStatusFor(existing.status)
+                    ),
+                    existing
+                )
+            }
 
-        val now = System.currentTimeMillis()
-        val professionalId = "PRO_${UUID.randomUUID()}"
-        val registration = ProfessionalRegistration(
-            registrationId = "REG_${UUID.randomUUID()}",
-            professionalId = professionalId,
-            userUid = userUid,
-            createdAt = now,
-            updatedAt = now
-        )
-        val profile = ProfessionalProfile(
-            professionalId = professionalId,
-            userUid = userUid,
-            displayName = displayName
-        )
-        store.saveRegistration(registration)
-        return Pair(profile, registration)
+            val now = System.currentTimeMillis()
+            val professionalId = "PRO_" + UUID.randomUUID()
+            val registration = ProfessionalRegistration(
+                registrationId = "REG_" + UUID.randomUUID(),
+                professionalId = professionalId,
+                userUid = userUid,
+                displayName = displayName.trim(),
+                createdAt = now,
+                updatedAt = now
+            )
+            val profile = ProfessionalProfile(
+                professionalId = professionalId,
+                userUid = userUid,
+                displayName = displayName.trim()
+            )
+            store.saveRegistration(registration)
+            return Pair(profile, registration)
+        }
     }
+
+    fun getRegistration(userUid: String): ProfessionalRegistration? =
+        store.getByUserUid(userUid)
 
     fun submitVerification(
         userUid: String,
@@ -107,9 +196,11 @@ class ProfessionalRegistrationService(
         val existing = store.getByUserUid(userUid)
             ?: error("Professional profile must be created before verification submission")
 
-        check(existing.status == ProfessionalRegistrationStatus.PROFILE_CREATED ||
-            existing.status == ProfessionalRegistrationStatus.REJECTED) {
-            "Verification cannot be submitted from ${existing.status}"
+        check(
+            existing.status == ProfessionalRegistrationStatus.PROFILE_CREATED ||
+                existing.status == ProfessionalRegistrationStatus.REJECTED
+        ) {
+            "Verification cannot be submitted from " + existing.status
         }
 
         val now = System.currentTimeMillis()
@@ -121,6 +212,7 @@ class ProfessionalRegistrationService(
                 ProfessionalRegistrationEvent.VERIFICATION_SUBMITTED
             }
         )
+
         val next = existing.copy(
             status = nextStatus,
             submittedAt = now,
@@ -130,7 +222,7 @@ class ProfessionalRegistrationService(
 
         store.saveSubmission(
             ProfessionalVerificationSubmission(
-                submissionId = "SUB_${UUID.randomUUID()}",
+                submissionId = "SUB_" + UUID.randomUUID(),
                 registrationId = existing.registrationId,
                 professionalId = existing.professionalId,
                 legalName = legalName.trim(),
@@ -162,6 +254,30 @@ class ProfessionalRegistrationService(
             reviewedBy = reviewerUid,
             updatedAt = now,
             rejectionReason = null
+        ).also(store::saveRegistration)
+    }
+
+    fun reject(
+        registrationId: String,
+        reviewerUid: String,
+        reason: String
+    ): ProfessionalRegistration {
+        require(reviewerUid.isNotBlank()) { "reviewerUid is required" }
+        require(reason.isNotBlank()) { "rejection reason is required" }
+
+        val existing = store.getByRegistrationId(registrationId)
+            ?: error("Registration not found")
+
+        val nextStatus = ProfessionalStateMachine.transitionProfessionalRegistration(
+            existing.status,
+            ProfessionalRegistrationEvent.VERIFICATION_REJECTED
+        )
+        val now = System.currentTimeMillis()
+        return existing.copy(
+            status = nextStatus,
+            reviewedBy = reviewerUid,
+            updatedAt = now,
+            rejectionReason = reason.trim()
         ).also(store::saveRegistration)
     }
 
