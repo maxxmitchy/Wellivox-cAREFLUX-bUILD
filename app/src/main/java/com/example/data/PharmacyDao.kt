@@ -404,6 +404,120 @@ interface PharmacyDao {
     @Update
     suspend fun updateRescueCustody(custody: RescueCustody)
 
+    /**
+     * Rescue sale CAS primitive. The stock and sold counters are part of the
+     * compare-and-swap predicate so two callers using the same local snapshot
+     * cannot both commit a physical decrement.
+     */
+    @Query("""
+        UPDATE inventory_items
+        SET stockQuantity = :newStockQuantity,
+            totalSoldQuantity = :newTotalSoldQuantity,
+            lastSoldDate = :newLastSoldDate,
+            lastUpdated = :newLastUpdated
+        WHERE id = :id
+          AND branchId = :branchId
+          AND stockQuantity = :expectedStockQuantity
+          AND totalSoldQuantity = :expectedTotalSoldQuantity
+    """)
+    suspend fun compareAndSwapRescueSaleInventoryItem(
+        id: Int,
+        branchId: String,
+        expectedStockQuantity: Int,
+        expectedTotalSoldQuantity: Int,
+        newStockQuantity: Int,
+        newTotalSoldQuantity: Int,
+        newLastSoldDate: Long,
+        newLastUpdated: Long
+    ): Int
+
+    @Query("""
+        UPDATE inventory_batches
+        SET stockQuantity = :newStockQuantity,
+            status = :newStatus,
+            version = :newVersion,
+            updatedAt = :newUpdatedAt
+        WHERE id = :id
+          AND branchId = :branchId
+          AND stockQuantity = :expectedStockQuantity
+          AND version = :expectedVersion
+    """)
+    suspend fun compareAndSwapRescueBatch(
+        id: Int,
+        branchId: String,
+        expectedStockQuantity: Int,
+        expectedVersion: Long,
+        newStockQuantity: Int,
+        newStatus: String,
+        newVersion: Long,
+        newUpdatedAt: Long
+    ): Int
+
+    @Query("""
+        UPDATE rescue_custody
+        SET quantityRemaining = :newQuantityRemaining,
+            status = :newStatus,
+            clientTransactionId = :newClientTransactionId,
+            updatedAt = :newUpdatedAt
+        WHERE id = :id
+          AND firestoreListingId = :firestoreListingId
+          AND quantityRemaining = :expectedQuantityRemaining
+          AND status = :expectedStatus
+    """)
+    suspend fun compareAndSwapRescueCustody(
+        id: Int,
+        firestoreListingId: String,
+        expectedQuantityRemaining: Int,
+        expectedStatus: String,
+        newQuantityRemaining: Int,
+        newStatus: String,
+        newClientTransactionId: String,
+        newUpdatedAt: Long
+    ): Int
+
+    /**
+     * Handoff CAS primitive for the source aggregate. Matching both stock and
+     * batch version prevents a second caller with the same stale snapshot from
+     * restoring or reapplying physical stock.
+     */
+    @Query("""
+        UPDATE inventory_items
+        SET stockQuantity = :newStockQuantity,
+            lastUpdated = :newLastUpdated
+        WHERE id = :id
+          AND branchId = :branchId
+          AND stockQuantity = :expectedStockQuantity
+    """)
+    suspend fun compareAndSwapRescueHandoffItem(
+        id: Int,
+        branchId: String,
+        expectedStockQuantity: Int,
+        newStockQuantity: Int,
+        newLastUpdated: Long
+    ): Int
+
+    @Query("""
+        UPDATE inventory_batches
+        SET stockQuantity = :newStockQuantity,
+            status = :newStatus,
+            version = :newVersion,
+            updatedAt = :newUpdatedAt
+        WHERE id = :id
+          AND branchId = :branchId
+          AND stockQuantity = :expectedStockQuantity
+          AND version = :expectedVersion
+    """)
+    suspend fun compareAndSwapRescueHandoffBatch(
+        id: Int,
+        branchId: String,
+        expectedStockQuantity: Int,
+        expectedVersion: Long,
+        newStockQuantity: Int,
+        newStatus: String,
+        newVersion: Long,
+        newUpdatedAt: Long
+    ): Int
+
     @Query("DELETE FROM rescue_listings")
     suspend fun clearRescueListings()
 
@@ -3825,11 +3939,97 @@ interface PharmacyDao {
         sourceBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null,
         recipientBatchOutbox: com.example.data.sync.SyncOutboxRecord? = null
     ): RescueCustody {
+        val existingCustody = getRescueCustodyByListingId(listing.firestoreId)
+        if (existingCustody != null) {
+            require(
+                existingCustody.inventoryBatchGlobalId == custody.inventoryBatchGlobalId &&
+                    existingCustody.recipientBranchId == custody.recipientBranchId &&
+                    existingCustody.quantityReceived == custody.quantityReceived &&
+                    existingCustody.quantityRemaining == custody.quantityRemaining
+            ) { "Conflicting Rescue handoff replay detected" }
+            return existingCustody
+        }
+
+        require(listing.firestoreId.isNotBlank()) { "Rescue listing identity is required" }
+        require(sourceBatch.globalId.isNotBlank()) { "Source Rescue batch identity is required" }
+        require(sourceBatch.globalId == custody.inventoryBatchGlobalId) {
+            "Rescue custody batch identity does not match source batch"
+        }
+
+        val movedQuantity = sourceBatch.stockQuantity - recipientBatch.stockQuantity
+        require(movedQuantity > 0) {
+            "Rescue handoff must reduce the source batch and create destination stock"
+        }
+        require(recipientBatch.stockQuantity == movedQuantity) {
+            "Destination Rescue batch quantity must equal transferred quantity"
+        }
+        require(sourceItem.stockQuantity - movedQuantity == recipientItem.stockQuantity - movedQuantity) {
+            "Rescue handoff aggregate snapshots are inconsistent"
+        }
+        require(sourceItem.stockQuantity >= movedQuantity) {
+            "Source inventory cannot go negative during Rescue handoff"
+        }
+
+        // Source and destination item aggregates are validated against the
+        // supplied batch movement. The source item decreases; the recipient
+        // item increases by the same physical quantity.
+        val expectedSourceStock = sourceItem.stockQuantity - movedQuantity
+        val expectedRecipientStock = recipientItem.stockQuantity + movedQuantity
+        require(sourceItem.stockQuantity >= movedQuantity)
+        require(expectedSourceStock >= 0)
+        require(recipientItem.stockQuantity >= 0)
+
+        val sourceItemUpdated = compareAndSwapRescueHandoffItem(
+            id = sourceItem.id,
+            branchId = sourceItem.branchId,
+            expectedStockQuantity = sourceItem.stockQuantity,
+            newStockQuantity = expectedSourceStock,
+            newLastUpdated = sourceItem.lastUpdated
+        )
+        check(sourceItemUpdated == 1) {
+            "Stale source Rescue inventory state; handoff was not committed"
+        }
+
+        val sourceBatchUpdated = compareAndSwapRescueHandoffBatch(
+            id = sourceBatch.id,
+            branchId = sourceBatch.branchId,
+            expectedStockQuantity = sourceBatch.stockQuantity,
+            expectedVersion = sourceBatch.version,
+            newStockQuantity = sourceBatch.stockQuantity - movedQuantity,
+            newStatus = if (sourceBatch.stockQuantity - movedQuantity == 0) BatchStatus.DEPLETED else sourceBatch.status,
+            newVersion = sourceBatch.version + 1L,
+            newUpdatedAt = System.currentTimeMillis()
+        )
+        check(sourceBatchUpdated == 1) {
+            "Stale source Rescue batch state; handoff was not committed"
+        }
+
+        val recipientItemUpdated = compareAndSwapRescueHandoffItem(
+            id = recipientItem.id,
+            branchId = recipientItem.branchId,
+            expectedStockQuantity = recipientItem.stockQuantity,
+            newStockQuantity = expectedRecipientStock,
+            newLastUpdated = System.currentTimeMillis()
+        )
+        check(recipientItemUpdated == 1) {
+            "Stale recipient Rescue inventory state; handoff was not committed"
+        }
+
+        val recipientBatchUpdated = compareAndSwapRescueHandoffBatch(
+            id = recipientBatch.id,
+            branchId = recipientBatch.branchId,
+            expectedStockQuantity = recipientBatch.stockQuantity,
+            expectedVersion = recipientBatch.version,
+            newStockQuantity = recipientBatch.stockQuantity,
+            newStatus = recipientBatch.status,
+            newVersion = recipientBatch.version,
+            newUpdatedAt = recipientBatch.updatedAt
+        )
+        check(recipientBatchUpdated == 1) {
+            "Stale recipient Rescue batch state; handoff was not committed"
+        }
+
         insertRescueListing(listing)
-        updateInventoryItem(sourceItem)
-        updateInventoryBatch(sourceBatch)
-        updateInventoryItem(recipientItem)
-        updateInventoryBatch(recipientBatch)
         insertRescueCustody(custody)
         insertInventoryLedgerEntry(sourceLedger)
         insertInventoryLedgerEntry(recipientLedger)
@@ -4253,11 +4453,82 @@ interface PharmacyDao {
         outbox: com.example.data.sync.SyncOutboxRecord,
         rescueConfirmationOutbox: com.example.data.sync.SyncOutboxRecord? = null
     ) {
-        insertRescueCustody(updatedCustody)
-        updateInventoryBatch(updatedBatch)
-        updateInventoryItem(updatedItem)
+        require(custody.id == updatedCustody.id) { "Rescue custody identity changed during sale" }
+        require(batch.id == updatedBatch.id) { "Rescue batch identity changed during sale" }
+        require(item.id == updatedItem.id) { "Rescue inventory identity changed during sale" }
+        require(custody.firestoreListingId.isNotBlank()) { "Rescue listing identity is required" }
+        require(sale.clientTransactionId.isNotBlank()) { "Rescue sale transaction identity is required" }
+
+        val quantitySold = batch.stockQuantity - updatedBatch.stockQuantity
+        require(quantitySold > 0) { "Rescue sale must reduce batch stock" }
+        require(updatedBatch.stockQuantity >= 0) { "Rescue batch stock cannot be negative" }
+        require(updatedItem.stockQuantity == item.stockQuantity - quantitySold) {
+            "Rescue sale inventory aggregate is stale or inconsistent"
+        }
+        require(updatedItem.totalSoldQuantity == item.totalSoldQuantity + quantitySold) {
+            "Rescue sale sold-quantity aggregate is stale or inconsistent"
+        }
+        require(updatedCustody.quantityRemaining == custody.quantityRemaining - quantitySold) {
+            "Rescue custody quantity is stale or inconsistent"
+        }
+        require(updatedCustody.quantityRemaining >= 0) { "Rescue custody quantity cannot be negative" }
+
+        val custodyUpdated = compareAndSwapRescueCustody(
+            id = custody.id,
+            firestoreListingId = custody.firestoreListingId,
+            expectedQuantityRemaining = custody.quantityRemaining,
+            expectedStatus = custody.status,
+            newQuantityRemaining = updatedCustody.quantityRemaining,
+            newStatus = updatedCustody.status,
+            newClientTransactionId = updatedCustody.clientTransactionId,
+            newUpdatedAt = updatedCustody.updatedAt
+        )
+        check(custodyUpdated == 1) {
+            "Stale Rescue custody state; sale was not committed"
+        }
+
+        val batchUpdated = compareAndSwapRescueSaleBatch(
+            batch, updatedBatch
+        )
+        check(batchUpdated == 1) {
+            "Stale Rescue batch state; sale was not committed"
+        }
+
+        val itemUpdated = compareAndSwapRescueSaleInventoryItem(
+            id = item.id,
+            branchId = item.branchId,
+            expectedStockQuantity = item.stockQuantity,
+            expectedTotalSoldQuantity = item.totalSoldQuantity,
+            newStockQuantity = updatedItem.stockQuantity,
+            newTotalSoldQuantity = updatedItem.totalSoldQuantity,
+            newLastSoldDate = updatedItem.lastSoldDate,
+            newLastUpdated = updatedItem.lastUpdated
+        )
+        check(itemUpdated == 1) {
+            "Stale Rescue inventory state; sale was not committed"
+        }
+
+        // medication_sales has a unique clientTransactionId. A duplicate sale
+        // therefore aborts the whole Room transaction instead of mutating stock
+        // and then discovering the duplicate after the fact.
         insertMedicationSale(sale)
         insertOutboxRecord(outbox)
         if (rescueConfirmationOutbox != null) insertOutboxRecord(rescueConfirmationOutbox)
+    }
+
+    private suspend fun compareAndSwapRescueSaleBatch(
+        batch: InventoryBatch,
+        updatedBatch: InventoryBatch
+    ): Int {
+        return compareAndSwapRescueBatch(
+            id = batch.id,
+            branchId = batch.branchId,
+            expectedStockQuantity = batch.stockQuantity,
+            expectedVersion = batch.version,
+            newStockQuantity = updatedBatch.stockQuantity,
+            newStatus = updatedBatch.status,
+            newVersion = updatedBatch.version,
+            newUpdatedAt = updatedBatch.updatedAt
+        )
     }
 }
