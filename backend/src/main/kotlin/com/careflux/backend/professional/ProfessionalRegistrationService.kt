@@ -180,6 +180,7 @@ class ProfessionalRegistrationService(
     ): Pair<ProfessionalProfile, ProfessionalRegistration> {
         require(userUid.isNotBlank()) { "userUid is required" }
         require(displayName.isNotBlank()) { "displayName is required" }
+        require(displayName.trim().length <= 200) { "displayName is too long" }
 
         val registration = store.getOrCreateRegistration(userUid, displayName)
         val profile = ProfessionalProfile(
@@ -194,6 +195,9 @@ class ProfessionalRegistrationService(
     fun getRegistration(userUid: String): ProfessionalRegistration? =
         store.getByUserUid(userUid)
 
+    fun getRegistrationById(registrationId: String): ProfessionalRegistration? =
+        store.getByRegistrationId(registrationId)
+
     fun submitVerification(
         userUid: String,
         legalName: String,
@@ -201,8 +205,18 @@ class ProfessionalRegistrationService(
         supportingDocumentReferences: List<String> = emptyList()
     ): ProfessionalRegistration {
         require(legalName.isNotBlank()) { "legalName is required" }
+        require(legalName.trim().length <= 200) { "legalName is too long" }
         require(professionalRegistrationNumber.isNotBlank()) {
             "professionalRegistrationNumber is required"
+        }
+        require(professionalRegistrationNumber.trim().length <= 100) {
+            "professionalRegistrationNumber is too long"
+        }
+        require(supportingDocumentReferences.size <= 10) {
+            "Too many supporting document references"
+        }
+        require(supportingDocumentReferences.all { it.isNotBlank() && it.length <= 500 }) {
+            "Invalid supporting document reference"
         }
 
         val existing = store.getByUserUid(userUid)
