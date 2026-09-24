@@ -977,12 +977,18 @@ class CloudSyncWorker(
                                         // globalId; this preserves legacy numeric document ids while
                                         // remaining safe across device replacement.
                                         val existingRemoteDocumentIds = if (canonicalGlobalId != null) {
+                                            // The branch_inventory list rule is branch-scoped, so the
+                                            // query must include branchId. Filter the canonical globalId
+                                            // locally after the authorized branch query.
                                             repository.getRemoteDocumentsWhereEquals(
                                                 "branch_inventory",
-                                                "globalId",
-                                                canonicalGlobalId
+                                                "branchId",
+                                                inProgressRecord.branchId
                                             ).getOrThrow()
-                                                .filter { it["branchId"] as? String == inProgressRecord.branchId }
+                                                .filter {
+                                                    (it["globalId"] as? String) == canonicalGlobalId &&
+                                                        (it["entityType"] as? String) != "INVENTORY_BATCH"
+                                                }
                                                 .mapNotNull { it["id"] as? String }
                                                 .distinct()
                                         } else {
