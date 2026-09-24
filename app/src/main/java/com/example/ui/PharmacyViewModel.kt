@@ -119,6 +119,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     init {
         prefs.edit().remove("custom_api_key").apply()
         ensurePeriodicCloudSync()
+        startAutomaticOutboxSync()
     }
 
     /**
@@ -128,23 +129,35 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
      */
     private fun ensurePeriodicCloudSync() {
         try {
-            val constraints = androidx.work.Constraints.Builder()
-                .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
-                .build()
-            val request = androidx.work.PeriodicWorkRequestBuilder<com.example.work.CloudSyncWorker>(
-                15,
-                java.util.concurrent.TimeUnit.MINUTES
-            )
-                .setConstraints(constraints)
-                .build()
-            androidx.work.WorkManager.getInstance(getApplication<Application>())
-                .enqueueUniquePeriodicWork(
-                    "cloud_sync_periodic",
-                    androidx.work.ExistingPeriodicWorkPolicy.KEEP,
-                    request
-                )
+            com.example.work.CloudSyncScheduler.schedulePeriodic(getApplication<Application>())
         } catch (_: Exception) {
             android.util.Log.w("PharmacyViewModel", "Unable to schedule periodic cloud sync")
+        }
+    }
+
+    /**
+     * Every successful local mutation is persisted through the Room sync outbox.
+     * Observe the outbox itself so no individual screen has to remember to call
+     * "Sync Now". A unique WorkManager request coalesces bursts of writes.
+     */
+    private fun startAutomaticOutboxSync() {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.observePendingOutboxCount()
+                .distinctUntilChanged()
+                .collect { pendingCount ->
+                    if (pendingCount > 0) {
+                        try {
+                            com.example.work.CloudSyncScheduler.enqueueImmediate(
+                                getApplication<Application>()
+                            )
+                        } catch (e: Exception) {
+                            android.util.Log.w(
+                                "PharmacyViewModel",
+                                "Unable to enqueue automatic cloud sync: ${e.localizedMessage}"
+                            )
+                        }
+                    }
+                }
         }
     }
 
@@ -544,6 +557,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     // Realtime staff list in the same branch
     private val _branchStaffList = kotlinx.coroutines.flow.MutableStateFlow<List<Map<String, Any>>>(emptyList())
     val branchStaffList: StateFlow<List<Map<String, Any>>> = _branchStaffList.asStateFlow()
+
+    private val _branchStaffLoading = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val branchStaffLoading: StateFlow<Boolean> = _branchStaffLoading.asStateFlow()
+
+    private val _branchStaffError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val branchStaffError: StateFlow<String?> = _branchStaffError.asStateFlow()
+
+    private val _isCurrentUserBranchCreator = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val isCurrentUserBranchCreator: StateFlow<Boolean> = _isCurrentUserBranchCreator.asStateFlow()
 
     // Authoritative Branch Access State Flow
     private var authorizedBranchesJob: kotlinx.coroutines.Job? = null
@@ -1252,6 +1274,34 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
         startObservingBranches()
         startObservingAuthorizedBranches()
+
+        viewModelScope.launch(Dispatchers.IO) {
+            _currentPharmacistBranchId
+                .distinctUntilChanged()
+                .collectLatest { activeBranchId ->
+                    val cleanBranchId = activeBranchId?.trim().orEmpty()
+                    if (cleanBranchId.isBlank()) {
+                        _branchStaffList.value = emptyList()
+                        _branchStaffLoading.value = false
+                        _branchStaffError.value = null
+                    } else {
+                        _branchStaffLoading.value = true
+                        _branchStaffError.value = null
+                        repository.observeStaffMembers(cleanBranchId)
+                            .catch { e ->
+                                _branchStaffList.value = emptyList()
+                                _branchStaffLoading.value = false
+                                _branchStaffError.value =
+                                    e.localizedMessage ?: "Unable to load branch colleagues."
+                            }
+                            .collect { staff ->
+                                _branchStaffList.value = staff
+                                _branchStaffLoading.value = false
+                                _branchStaffError.value = null
+                            }
+                    }
+                }
+        }
 
         _canonicalProductCatalog.value = defaultCanonicalProducts
         viewModelScope.launch {
@@ -4869,17 +4919,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             _syncState.value = SyncState.Syncing
 
             val workManager = androidx.work.WorkManager.getInstance(getApplication())
-            val uniqueWorkName = "cloud_sync_immediate"
-            val syncRequest = androidx.work.OneTimeWorkRequestBuilder<com.example.work.CloudSyncWorker>().build()
+            val uniqueWorkName = com.example.work.CloudSyncScheduler.IMMEDIATE_WORK_NAME
 
             // KEEP is intentional: if a sync is already queued/running, tapping
             // "Sync Now" should observe that existing run rather than cancel and
             // replace an in-flight synchronization.
-            workManager.enqueueUniqueWork(
-                uniqueWorkName,
-                androidx.work.ExistingWorkPolicy.KEEP,
-                syncRequest
-            )
+            com.example.work.CloudSyncScheduler.enqueueImmediate(getApplication())
 
             // The previous implementation marked the UI Synced immediately after
             // a best-effort device-config ping, before CloudSyncWorker had actually
@@ -8723,6 +8768,56 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun renameActiveBranch(
+        name: String,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val cleanName = name.trim()
+        val cleanBranchId = getActiveBranchId().trim()
+        if (cleanName.isBlank()) {
+            onResult(false, "Pharmacy name cannot be blank.")
+            return
+        }
+        if (cleanBranchId.isBlank()) {
+            onResult(false, "No active pharmacy branch is configured.")
+            return
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val branchDoc = repository.getRemoteDocument("branches", cleanBranchId).getOrNull()
+            val existingLga = sequenceOf(
+                branchDoc?.get("lga") as? String,
+                branchDoc?.get("city") as? String,
+                branchDoc?.get("location") as? String
+            ).map { it?.trim().orEmpty() }.firstOrNull { it.isNotBlank() }.orEmpty()
+            val existingState = (branchDoc?.get("state") as? String)?.trim().orEmpty()
+
+            val result = repository.updateBranchDetails(
+                getCurrentUserUid(),
+                cleanBranchId,
+                cleanName,
+                existingLga,
+                existingState
+            )
+
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = {
+                        _currentPharmacistBranchName.value = cleanName
+                        prefs.edit()
+                            .putString("cached_branch_id", cleanBranchId)
+                            .putString("cached_branch_name", cleanName)
+                            .apply()
+                        onResult(true, "Pharmacy name updated successfully.")
+                    },
+                    onFailure = {
+                        onResult(false, it.localizedMessage ?: "Failed to update pharmacy name.")
+                    }
+                )
+            }
+        }
+    }
+
     fun updateBranchDetails(
         branchId: String,
         name: String,
@@ -9039,6 +9134,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         if (cleanBranchId.isBlank()) {
             _currentPharmacistBranchName.value = "Not Configured"
             _currentPharmacistBranchLocation.value = ""
+            _isCurrentUserBranchCreator.value = false
             return
         }
 
@@ -9063,6 +9159,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             ?.trim()
                             ?.takeIf { it.isNotBlank() }
                         val remoteLocation = extractBranchLocation(branch)
+                        _isCurrentUserBranchCreator.value =
+                            (branch["createdBy"] as? String)?.trim() == getCurrentUserUid()
 
                         _currentPharmacistBranchName.value =
                             remoteName ?: "Branch " + cleanBranchId
