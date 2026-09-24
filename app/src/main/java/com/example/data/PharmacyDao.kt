@@ -733,6 +733,10 @@ interface PharmacyDao {
         if (sale.branchId.isNotBlank() && sale.branchId != updatedItem.branchId) {
             throw IllegalArgumentException("Sale branchId (${sale.branchId}) does not match target item branchId (${updatedItem.branchId})")
         }
+        val canonicalItemGlobalId = updatedItem.globalId.ifBlank {
+            existingItem.globalId.takeIf { it.isNotBlank() }
+                ?: throw IllegalArgumentException("InventoryItem ${updatedItem.id} has no stable globalId")
+        }
         if (ledgerEntry.inventoryItemId != updatedItem.id) {
             throw IllegalArgumentException("Ledger entry inventoryItemId (${ledgerEntry.inventoryItemId}) does not match target item (${updatedItem.id})")
         }
