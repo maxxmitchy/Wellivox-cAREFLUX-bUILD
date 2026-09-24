@@ -757,9 +757,6 @@ interface PharmacyDao {
         if (updatedBatches.isEmpty()) {
             throw IllegalArgumentException("No batches provided for checkout deduction")
         }
-        val canonicalItemGlobalId = updatedItem.globalId.ifBlank {
-            existingItem.globalId.ifBlank { java.util.UUID.randomUUID().toString() }
-        }
         val now = System.currentTimeMillis()
         for (batch in updatedBatches) {
             if (batch.stockQuantity < 0) {
