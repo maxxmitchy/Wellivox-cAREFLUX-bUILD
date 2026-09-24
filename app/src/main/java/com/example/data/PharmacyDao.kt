@@ -3956,35 +3956,27 @@ interface PharmacyDao {
             "Rescue custody batch identity does not match source batch"
         }
 
-        val movedQuantity = sourceBatch.stockQuantity - recipientBatch.stockQuantity
-        require(movedQuantity > 0) {
-            "Rescue handoff must reduce the source batch and create destination stock"
+        val movedQuantity = listing.quantity
+        require(movedQuantity > 0) { "Rescue handoff quantity must be positive" }
+        require(sourceBatch.stockQuantity >= movedQuantity) {
+            "Source Rescue batch does not contain enough stock"
         }
         require(recipientBatch.stockQuantity == movedQuantity) {
             "Destination Rescue batch quantity must equal transferred quantity"
-        }
-        require(sourceItem.stockQuantity - movedQuantity == recipientItem.stockQuantity - movedQuantity) {
-            "Rescue handoff aggregate snapshots are inconsistent"
         }
         require(sourceItem.stockQuantity >= movedQuantity) {
             "Source inventory cannot go negative during Rescue handoff"
         }
 
-        // Source and destination item aggregates are validated against the
-        // supplied batch movement. The source item decreases; the recipient
-        // item increases by the same physical quantity.
         val expectedSourceStock = sourceItem.stockQuantity - movedQuantity
         val expectedRecipientStock = recipientItem.stockQuantity + movedQuantity
-        require(sourceItem.stockQuantity >= movedQuantity)
-        require(expectedSourceStock >= 0)
-        require(recipientItem.stockQuantity >= 0)
 
         val sourceItemUpdated = compareAndSwapRescueHandoffItem(
             id = sourceItem.id,
             branchId = sourceItem.branchId,
             expectedStockQuantity = sourceItem.stockQuantity,
             newStockQuantity = expectedSourceStock,
-            newLastUpdated = sourceItem.lastUpdated
+            newLastUpdated = System.currentTimeMillis()
         )
         check(sourceItemUpdated == 1) {
             "Stale source Rescue inventory state; handoff was not committed"
@@ -4015,18 +4007,22 @@ interface PharmacyDao {
             "Stale recipient Rescue inventory state; handoff was not committed"
         }
 
-        val recipientBatchUpdated = compareAndSwapRescueHandoffBatch(
-            id = recipientBatch.id,
-            branchId = recipientBatch.branchId,
-            expectedStockQuantity = recipientBatch.stockQuantity,
-            expectedVersion = recipientBatch.version,
-            newStockQuantity = recipientBatch.stockQuantity,
-            newStatus = recipientBatch.status,
-            newVersion = recipientBatch.version,
-            newUpdatedAt = recipientBatch.updatedAt
-        )
-        check(recipientBatchUpdated == 1) {
-            "Stale recipient Rescue batch state; handoff was not committed"
+        if (recipientBatch.id == 0) {
+            insertInventoryBatch(recipientBatch)
+        } else {
+            val recipientBatchUpdated = compareAndSwapRescueHandoffBatch(
+                id = recipientBatch.id,
+                branchId = recipientBatch.branchId,
+                expectedStockQuantity = recipientBatch.stockQuantity,
+                expectedVersion = recipientBatch.version,
+                newStockQuantity = recipientBatch.stockQuantity,
+                newStatus = recipientBatch.status,
+                newVersion = recipientBatch.version,
+                newUpdatedAt = recipientBatch.updatedAt
+            )
+            check(recipientBatchUpdated == 1) {
+                "Stale recipient Rescue batch state; handoff was not committed"
+            }
         }
 
         insertRescueListing(listing)
