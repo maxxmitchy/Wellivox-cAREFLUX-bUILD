@@ -708,7 +708,7 @@ class OperationsSlice4SyncTruthTest {
     }
 
     @Test
-    fun testDbLevelUniqueness_enforcedOnLedgerReferenceIdAndOutboxClientTransactionId() = runBlocking {
+    fun testLegacyPartialIndexes_areNotRequiredForIdempotency() = runBlocking {
         val dao = database.pharmacyDao()
 
         // 1. Multiple blank referenceIds are allowed
@@ -734,14 +734,19 @@ class OperationsSlice4SyncTruthTest {
         val id2 = dao.insertInventoryLedgerEntry(blankLedger2)
         assertTrue("Multiple blank referenceId entries must be allowed", id1 > 0 && id2 > 0)
 
-        // 2. Nonblank referenceId must be unique at DB level
+        // 2. Nonblank referenceId is intentionally not enforced by a legacy
+        // partial index anymore. Idempotency is handled by transaction/reference
+        // checks in the authoritative mutation paths.
         val uniqueRef = "TEST_UNIQUE_REF_001"
         val ledgerWithRef1 = blankLedger1.copy(referenceId = uniqueRef)
         val ledgerWithRef2 = blankLedger2.copy(referenceId = uniqueRef)
         val refId1 = dao.insertInventoryLedgerEntry(ledgerWithRef1)
         val refId2 = dao.insertInventoryLedgerEntry(ledgerWithRef2)
         assertTrue("First insert of nonblank referenceId must succeed", refId1 > 0)
-        assertEquals("Duplicate insert of nonblank referenceId must be rejected at DB level (returns -1)", -1L, refId2)
+        assertTrue(
+            "Duplicate referenceId may be stored because legacy partial uniqueness indexes were intentionally removed",
+            refId2 > 0
+        )
 
         // 3. Multiple blank clientTransactionIds are allowed in outbox
         val blankOutbox1 = SyncOutboxRecord(
@@ -764,14 +769,19 @@ class OperationsSlice4SyncTruthTest {
         val outId2 = dao.insertOutboxRecord(blankOutbox2)
         assertTrue("Multiple blank clientTransactionId outbox records must be allowed", outId1 > 0 && outId2 > 0)
 
-        // 4. Nonblank clientTransactionId must be unique at DB level
+        // 4. Nonblank clientTransactionId is also not enforced by a legacy
+        // partial index anymore. Durable outbox idempotency is enforced by the
+        // application/transaction layer where the semantic identity is known.
         val uniqueTxId = "TEST_UNIQUE_TX_001"
         val outboxWithTx1 = blankOutbox1.copy(clientTransactionId = uniqueTxId)
         val outboxWithTx2 = blankOutbox2.copy(clientTransactionId = uniqueTxId)
         val txId1 = dao.insertOutboxRecord(outboxWithTx1)
         val txId2 = dao.insertOutboxRecord(outboxWithTx2)
         assertTrue("First insert of nonblank clientTransactionId must succeed", txId1 > 0)
-        assertEquals("Duplicate insert of nonblank clientTransactionId must be rejected at DB level (returns -1)", -1L, txId2)
+        assertTrue(
+            "Duplicate clientTransactionId may be stored because the legacy partial uniqueness index is intentionally absent",
+            txId2 > 0
+        )
     }
 
     @Test
