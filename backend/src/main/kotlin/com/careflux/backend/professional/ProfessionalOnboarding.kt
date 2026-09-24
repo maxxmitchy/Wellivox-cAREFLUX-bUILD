@@ -25,6 +25,7 @@ data class ProfessionalRegistration(
     val registrationId: String,
     val professionalId: String,
     val userUid: String,
+    val displayName: String = "",
     val status: ProfessionalRegistrationStatus = ProfessionalRegistrationStatus.PROFILE_CREATED,
     val submittedAt: Long? = null,
     val verifiedAt: Long? = null,
