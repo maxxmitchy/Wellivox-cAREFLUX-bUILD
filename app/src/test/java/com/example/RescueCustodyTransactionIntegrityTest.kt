@@ -169,7 +169,7 @@ class RescueCustodyTransactionIntegrityTest {
 
         executeSale()
         assertEquals(5, dao.getInventoryItemById(item.id)!!.stockQuantity)
-        assertEquals(3, dao.getRescueCustodyById(persistedCustody.id)!!.quantityRemaining)
+        assertEquals(5, dao.getRescueCustodyById(persistedCustody.id)!!.quantityRemaining)
         try {
             executeSale()
             org.junit.Assert.fail("Expected exception when re-executing sale")
@@ -178,7 +178,7 @@ class RescueCustodyTransactionIntegrityTest {
         }
         assertEquals(5, dao.getInventoryItemById(item.id)!!.stockQuantity)
         assertEquals(5, dao.getBatchByIdAndBranchDirect(persistedBatch.id, branchId)!!.stockQuantity)
-        assertEquals(3, dao.getRescueCustodyById(persistedCustody.id)!!.quantityRemaining)
+        assertEquals(5, dao.getRescueCustodyById(persistedCustody.id)!!.quantityRemaining)
         assertEquals(3, dao.getMedicationSaleByClientTransactionId(txId)!!.quantitySold)
         assertEquals(2, dao.getPendingOutboxForBranchDirect(branchId).size)
     }

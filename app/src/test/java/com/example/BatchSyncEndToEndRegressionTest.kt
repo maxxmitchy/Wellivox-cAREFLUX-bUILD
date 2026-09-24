@@ -113,6 +113,24 @@ class BatchSyncEndToEndRegressionTest {
             return Result.success(Unit)
         }
 
+        override suspend fun upsertInventoryWithTimestampCheck(
+            collection: String,
+            documentId: String,
+            data: Map<String, Any?>,
+            localLastUpdated: Long
+        ): Result<Unit> {
+            val key = "${collection}_$documentId"
+            val existing = documents[key]
+            if (existing != null) {
+                val remoteLastUpdated = (existing["lastUpdated"] as? Number)?.toLong() ?: 0L
+                if (localLastUpdated < remoteLastUpdated) {
+                    return Result.failure(Exception("Inventory timestamp conflict: local ($localLastUpdated) is older than remote ($remoteLastUpdated)"))
+                }
+            }
+            documents[key] = data.toMutableMap()
+            return Result.success(Unit)
+        }
+
         override suspend fun addDocument(collection: String, data: Map<String, Any?>): Result<String> {
             val id = UUID.randomUUID().toString()
             documents["${collection}_$id"] = data.toMutableMap()
@@ -149,6 +167,7 @@ class BatchSyncEndToEndRegressionTest {
         database = Room.inMemoryDatabaseBuilder(context, PharmacyDatabase::class.java)
             .allowMainThreadQueries()
             .build()
+        PharmacyDatabase.setTestInstance(database)
         dao = database.pharmacyDao()
         fakeRemoteDataSource = TestFakeRemoteDataSource()
         PharmacyRepository.setTestRemoteDataSource(fakeRemoteDataSource)
@@ -158,6 +177,7 @@ class BatchSyncEndToEndRegressionTest {
     @After
     fun tearDown() {
         PharmacyRepository.setTestRemoteDataSource(null)
+        PharmacyDatabase.setTestInstance(null)
         database.close()
     }
 
@@ -594,6 +614,7 @@ class BatchSyncEndToEndRegressionTest {
     @Test
     fun testF_RescueHandoffPreservesAtomicBehaviorAndGlobalIds() = runBlocking {
         val now = System.currentTimeMillis()
+        val productGlobalId = "GLOBAL_CIPRO_PRODUCT_001"
         val sourceItem = InventoryItem(
             id = 60,
             name = "Ciprofloxacin",
@@ -602,6 +623,7 @@ class BatchSyncEndToEndRegressionTest {
             minRequiredStock = 10,
             category = "Antibiotic",
             branchId = "BRANCH_SOURCE",
+            globalId = productGlobalId,
             originatingUserUid = "USER_SRC"
         )
         dao.insertInventoryItem(sourceItem)
@@ -610,6 +632,7 @@ class BatchSyncEndToEndRegressionTest {
         val sourceBatch = InventoryBatch(
             id = 0,
             inventoryItemId = 60,
+            inventoryItemGlobalId = productGlobalId,
             batchNumber = "CIPRO-001",
             stockQuantity = 100,
             expiryDate = now + 864000000L,
@@ -631,6 +654,7 @@ class BatchSyncEndToEndRegressionTest {
             minRequiredStock = 10,
             category = "Antibiotic",
             branchId = "BRANCH_RECIPIENT",
+            globalId = productGlobalId,
             originatingUserUid = "USER_REC"
         )
         dao.insertInventoryItem(recipientItem)
@@ -638,8 +662,9 @@ class BatchSyncEndToEndRegressionTest {
         val recipientBatch = InventoryBatch(
             id = 0,
             inventoryItemId = 61,
+            inventoryItemGlobalId = productGlobalId,
             batchNumber = "CIPRO-001",
-            stockQuantity = 0,
+            stockQuantity = 30,
             expiryDate = now + 864000000L,
             price = 40.0,
             costPrice = 22.0,
@@ -649,7 +674,6 @@ class BatchSyncEndToEndRegressionTest {
             version = 1L,
             originatingUserUid = "USER_REC"
         )
-        val recipientBatchRoomId = dao.insertInventoryBatch(recipientBatch).toInt()
 
         val listing = RescueListing(
             id = 0,
@@ -657,6 +681,7 @@ class BatchSyncEndToEndRegressionTest {
             productName = "Ciprofloxacin",
             batchNumber = "CIPRO-001",
             inventoryItemId = 60,
+            inventoryItemGlobalId = productGlobalId,
             inventoryBatchGlobalId = sourceGlobalId,
             quantity = 30,
             ownerUid = "USER_SRC",
@@ -675,7 +700,7 @@ class BatchSyncEndToEndRegressionTest {
             batchNumber = "CIPRO-001",
             inventoryBatchGlobalId = sourceGlobalId,
             inventoryItemId = 61,
-            inventoryBatchId = recipientBatchRoomId,
+            inventoryBatchId = 0,
             quantityReceived = 30,
             quantityRemaining = 30,
             expiryDate = now + 864000000L,
@@ -718,10 +743,10 @@ class BatchSyncEndToEndRegressionTest {
 
         dao.executeRescueHandoffTransaction(
             listing = listing,
-            sourceItem = sourceItem.copy(stockQuantity = 70),
-            sourceBatch = sourceBatch.copy(id = sourceBatchRoomId, stockQuantity = 70, version = 2L),
-            recipientItem = recipientItem.copy(stockQuantity = 30),
-            recipientBatch = recipientBatch.copy(id = recipientBatchRoomId, stockQuantity = 30, version = 2L),
+            sourceItem = sourceItem,
+            sourceBatch = sourceBatch.copy(id = sourceBatchRoomId),
+            recipientItem = recipientItem,
+            recipientBatch = recipientBatch,
             custody = custody,
             sourceLedger = sourceLedger,
             recipientLedger = recipientLedger

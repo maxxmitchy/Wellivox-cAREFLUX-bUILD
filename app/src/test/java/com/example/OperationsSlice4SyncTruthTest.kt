@@ -52,6 +52,7 @@ class OperationsSlice4SyncTruthTest {
             .build()
         PharmacyDatabase.setTestInstance(database)
         viewModel = PharmacyViewModel(application)
+        viewModel.setIsCurrentUserSystemAdmin(true)
         ShadowLooper.idleMainLooper()
     }
 
@@ -699,12 +700,24 @@ class OperationsSlice4SyncTruthTest {
         val ledgers = dao.getLedgerEntriesByReferenceId(refId)
         assertEquals("Must produce EXACTLY ONE ledger entry under concurrency", 1, ledgers.size)
 
-        // Verify EXACTLY ONE logical outbox effect for inventory
+        // Verify EXACTLY ONE logical outbox effect for INVENTORY and INVENTORY_BATCH under multi-record outbox architecture
         val outboxList = dao.getPendingOutboxRecords(0L)
-        val reconOutboxList = outboxList.filter { it.entityType == "INVENTORY" && it.clientTransactionId == refId }
-        assertEquals("Must produce EXACTLY ONE inventory outbox effect under concurrency", 1, reconOutboxList.size)
-        val taskOutboxList = outboxList.filter { it.entityType == "TASK" && it.clientTransactionId == "${refId}_TASK" }
-        assertEquals("Must produce EXACTLY ONE task outbox effect under concurrency", 1, taskOutboxList.size)
+        val reconInvOutboxList = outboxList.filter { it.entityType == "INVENTORY" && it.clientTransactionId == refId }
+        assertEquals("Must produce EXACTLY ONE inventory outbox effect under concurrency", 1, reconInvOutboxList.size)
+        val invRecord = reconInvOutboxList.first()
+        assertEquals("Inventory outbox must have correct branchId", branchA, invRecord.branchId)
+        assertEquals("Inventory outbox must have correct originatingUserUid", testUserUid, invRecord.originatingUserUid)
+        val invPayload = org.json.JSONObject(invRecord.payloadJson)
+        assertEquals("Inventory outbox payload must reflect decremented stockQuantity", 45, invPayload.getInt("stockQuantity"))
+
+        val reconBatchOutboxList = outboxList.filter { it.entityType == "INVENTORY_BATCH" && it.clientTransactionId == refId }
+        assertEquals("Must produce EXACTLY ONE batch outbox effect under concurrency", 1, reconBatchOutboxList.size)
+        val batchRecord = reconBatchOutboxList.first()
+        assertEquals("Batch outbox must have correct branchId", branchA, batchRecord.branchId)
+        assertEquals("Batch outbox must target canonical batch globalId", "GLOBAL-BATCH-CONC-811", batchRecord.entityId)
+        val batchPayload = org.json.JSONObject(batchRecord.payloadJson)
+        assertEquals("Batch outbox payload must reflect decremented stockQuantity", 45, batchPayload.getInt("stockQuantity"))
+        assertEquals("Batch outbox payload must reflect incremented version", 2L, batchPayload.getLong("version"))
     }
 
     @Test
