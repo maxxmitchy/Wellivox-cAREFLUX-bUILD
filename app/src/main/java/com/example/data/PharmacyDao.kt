@@ -1881,12 +1881,12 @@ interface PharmacyDao {
 
             if (
                 normalizedIncomingBatch.version > normalizedLocalBatch.version ||
-                (normalizedIncomingBatch.version == localBatch.version &&
-                    normalizedIncomingBatch.updatedAt > localBatch.updatedAt)
+                (normalizedIncomingBatch.version == normalizedLocalBatch.version &&
+                    normalizedIncomingBatch.updatedAt > normalizedLocalBatch.updatedAt)
             ) {
-                val batchToUpdate = normalizedIncomingBatch.copy(id = localBatch.id)
+                val batchToUpdate = normalizedIncomingBatch.copy(id = normalizedLocalBatch.id)
                 updateInventoryBatch(batchToUpdate)
-            } else if (normalizedIncomingBatch.version == localBatch.version) {
+            } else if (normalizedIncomingBatch.version == normalizedLocalBatch.version) {
                 reconcileStaleBatchOutboxes(
                     normalizedIncomingBatch.branchId,
                     normalizedIncomingBatch.globalId,
