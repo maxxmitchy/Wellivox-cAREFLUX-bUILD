@@ -216,6 +216,12 @@ class Phase27_11CDurableBatchSynchronizationTest {
             )
         )
 
+        // Simulate device replacement: Device A's local database is gone.
+        // Device B starts with an empty local inventory projection. The remote
+        // global identities survive; only local Room rows are replaced.
+        dao.clearInventoryBatches()
+        dao.clearInventoryItems()
+
         // Device B starts fresh and assigns a DIFFERENT local Room id.
         val deviceBItemId = dao.insertInventoryItem(
             InventoryItem(
