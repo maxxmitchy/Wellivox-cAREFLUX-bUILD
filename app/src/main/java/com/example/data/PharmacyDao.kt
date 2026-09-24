@@ -3955,6 +3955,27 @@ interface PharmacyDao {
         require(sourceBatch.globalId == custody.inventoryBatchGlobalId) {
             "Rescue custody batch identity does not match source batch"
         }
+        require(sourceBatch.inventoryItemId == sourceItem.id) {
+            "Source Rescue batch is attached to the wrong inventory item"
+        }
+        require(sourceBatch.branchId == sourceItem.branchId) {
+            "Source Rescue batch branch does not match source inventory"
+        }
+        require(recipientBatch.inventoryItemId == recipientItem.id) {
+            "Destination Rescue batch is attached to the wrong inventory item"
+        }
+        require(recipientBatch.branchId == recipientItem.branchId) {
+            "Destination Rescue batch branch does not match destination inventory"
+        }
+        require(recipientBatch.globalId == sourceBatch.globalId) {
+            "Destination Rescue batch identity must preserve the source batch globalId"
+        }
+        require(sourceItem.globalId == listing.inventoryItemGlobalId) {
+            "Source Rescue product identity does not match the listing"
+        }
+        require(recipientItem.globalId == listing.inventoryItemGlobalId) {
+            "Destination Rescue product identity does not match the listing"
+        }
 
         val movedQuantity = listing.quantity
         require(movedQuantity > 0) { "Rescue handoff quantity must be positive" }
