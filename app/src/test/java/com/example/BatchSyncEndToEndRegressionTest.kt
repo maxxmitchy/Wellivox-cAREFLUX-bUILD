@@ -220,6 +220,88 @@ class BatchSyncEndToEndRegressionTest {
     }
 
     @Test
+    fun testInventoryOutboxReusesExistingRemoteDocumentByGlobalIdAcrossDeviceReplacement() = runBlocking {
+        val branchId = "BRANCH_TEST"
+        val canonicalGlobalId = "GLOBAL_PRODUCT_REPLACEMENT_001"
+
+        // Firestore already contains the product under Device A's legacy Room-derived
+        // document id. Device B has a different local Room id for the same globalId.
+        fakeRemoteDataSource.documents["branch_inventory_" + branchId + "_42"] = mutableMapOf(
+            "id" to 42,
+            "globalId" to canonicalGlobalId,
+            "branchId" to branchId,
+            "inventoryItemId" to 42,
+            "name" to "Metformin",
+            "dosage" to "500mg",
+            "stockQuantity" to 20,
+            "minRequiredStock" to 5,
+            "category" to "Antidiabetic",
+            "price" to 100.0,
+            "lastUpdated" to 1_000L,
+            "originatingUserUid" to "USER_01"
+        )
+
+        val deviceBLocalId = dao.insertInventoryItem(
+            InventoryItem(
+                id = 0,
+                name = "Metformin",
+                dosage = "500mg",
+                stockQuantity = 25,
+                minRequiredStock = 5,
+                category = "Antidiabetic",
+                price = 120.0,
+                branchId = branchId,
+                originatingUserUid = "USER_01",
+                globalId = canonicalGlobalId,
+                lastUpdated = 2_000L
+            )
+        )
+
+        dao.insertOutboxRecord(
+            SyncOutboxRecord(
+                branchId = branchId,
+                entityType = "INVENTORY",
+                entityId = canonicalGlobalId,
+                operationType = "UPSERT",
+                payloadJson = JSONObject(
+                    mapOf(
+                        "id" to deviceBLocalId,
+                        "globalId" to canonicalGlobalId,
+                        "branchId" to branchId,
+                        "name" to "Metformin",
+                        "dosage" to "500mg",
+                        "stockQuantity" to 25,
+                        "minRequiredStock" to 5,
+                        "category" to "Antidiabetic",
+                        "price" to 120.0,
+                        "lastUpdated" to 2_000L,
+                        "originatingUserUid" to "USER_01",
+                        "remoteDocumentId" to (branchId + "_" + deviceBLocalId)
+                    )
+                ).toString(),
+                originatingUserUid = "USER_01",
+                status = "PENDING"
+            )
+        )
+
+        val worker = androidx.work.testing.TestListenableWorkerBuilder<com.example.work.CloudSyncWorker>(context).build()
+        val result = worker.doWork()
+        assertEquals(androidx.work.ListenableWorker.Result.success(), result)
+
+        val legacyRemote = fakeRemoteDataSource.documents["branch_inventory_" + branchId + "_42"]
+        assertEquals(
+            "Existing remote document must be updated in place",
+            25,
+            (legacyRemote?.get("stockQuantity") as? Number)?.toInt()
+        )
+        assertEquals(120.0, (legacyRemote?.get("price") as? Number)?.toDouble())
+        assertFalse(
+            "Device B must not create a second product document using its local Room id",
+            fakeRemoteDataSource.documents.containsKey("branch_inventory_" + branchId + "_" + deviceBLocalId)
+        )
+    }
+
+    @Test
     fun testB_BatchUpdatePreservesGlobalIdAndIncrementsVersion() = runBlocking {
         val now = System.currentTimeMillis()
         val item = InventoryItem(
