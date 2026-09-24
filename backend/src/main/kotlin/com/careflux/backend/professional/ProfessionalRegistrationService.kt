@@ -187,7 +187,9 @@ class ProfessionalRegistrationService(
             professionalId = registration.professionalId,
             userUid = registration.userUid,
             displayName = registration.displayName.ifBlank { displayName.trim() },
-            verificationStatus = verificationStatusFor(registration.status)
+            verificationStatus = verificationStatusFor(registration.status),
+            isActive = registration.status != ProfessionalRegistrationStatus.SUSPENDED &&
+                registration.status != ProfessionalRegistrationStatus.REVOKED
         )
         return Pair(profile, registration)
     }
@@ -296,6 +298,9 @@ class ProfessionalRegistrationService(
 
         val existing = store.getByRegistrationId(registrationId)
             ?: error("Registration not found")
+        check(existing.userUid != reviewerUid) {
+            "Reviewer cannot review their own professional registration"
+        }
 
         val nextStatus = ProfessionalStateMachine.transitionProfessionalRegistration(
             existing.status,

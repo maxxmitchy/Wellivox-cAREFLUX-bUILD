@@ -59,8 +59,8 @@ object ProfessionalOnboardingRules {
         return profile.professionalId == registration.professionalId &&
             profile.userUid == registration.userUid &&
             profile.isActive &&
-            registration.status == ProfessionalRegistrationStatus.PROFILE_CREATED ||
-                registration.status == ProfessionalRegistrationStatus.REJECTED
+            (registration.status == ProfessionalRegistrationStatus.PROFILE_CREATED ||
+                registration.status == ProfessionalRegistrationStatus.REJECTED)
     }
 
     fun canConnectWhatsApp(

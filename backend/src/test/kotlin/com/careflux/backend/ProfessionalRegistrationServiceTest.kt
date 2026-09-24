@@ -106,4 +106,107 @@ class ProfessionalRegistrationServiceTest {
         assertEquals("reviewer-1", verified.reviewedBy)
         assertNotNull(verified.verifiedAt)
     }
+
+    @Test
+    fun verify_failsClosed_whenReviewerAttemptsSelfReview() {
+        val service = ProfessionalRegistrationService(InMemoryProfessionalRegistrationStore())
+        val created = service.getOrCreateProfile("user-1", "Jane Pharmacist")
+        val submitted = service.submitVerification(
+            userUid = created.first.userUid,
+            legalName = "Jane Pharmacist",
+            professionalRegistrationNumber = "PHARM-123"
+        )
+
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            service.verify(submitted.registrationId, "user-1")
+        }
+    }
+
+    @Test
+    fun reject_failsClosed_whenReviewerAttemptsSelfReview() {
+        val service = ProfessionalRegistrationService(InMemoryProfessionalRegistrationStore())
+        val created = service.getOrCreateProfile("user-1", "Jane Pharmacist")
+        val submitted = service.submitVerification(
+            userUid = created.first.userUid,
+            legalName = "Jane Pharmacist",
+            professionalRegistrationNumber = "PHARM-123"
+        )
+
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            service.reject(submitted.registrationId, "user-1", "Self rejection attempt")
+        }
+    }
+
+    @Test
+    fun verifiedProfessional_cannot_submit_another_verification() {
+        val service = ProfessionalRegistrationService(InMemoryProfessionalRegistrationStore())
+        val created = service.getOrCreateProfile("user-1", "Jane Pharmacist")
+        val submitted = service.submitVerification(
+            userUid = created.first.userUid,
+            legalName = "Jane Pharmacist",
+            professionalRegistrationNumber = "PHARM-123"
+        )
+        service.verify(submitted.registrationId, "reviewer-1")
+
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            service.submitVerification(
+                userUid = created.first.userUid,
+                legalName = "Jane Pharmacist",
+                professionalRegistrationNumber = "PHARM-456"
+            )
+        }
+    }
+
+    @Test
+    fun suspendedOrRevokedProfessional_profileIsMarkedInactive() {
+        val store = InMemoryProfessionalRegistrationStore()
+        val service = ProfessionalRegistrationService(store)
+        val created = service.getOrCreateProfile("user-1", "Jane Pharmacist")
+        val submitted = service.submitVerification(
+            userUid = created.first.userUid,
+            legalName = "Jane Pharmacist",
+            professionalRegistrationNumber = "PHARM-123"
+        )
+        val verified = service.verify(submitted.registrationId, "reviewer-1")
+
+        // Simulate suspension
+        val suspendedReg = verified.copy(status = ProfessionalRegistrationStatus.SUSPENDED)
+        store.saveRegistration(suspendedReg)
+
+        val profilePair = service.getOrCreateProfile("user-1", "Jane Pharmacist")
+        org.junit.Assert.assertFalse(profilePair.first.isActive)
+        assertEquals(
+            com.careflux.backend.professional.ProfessionalVerificationStatus.SUSPENDED,
+            profilePair.first.verificationStatus
+        )
+
+        // Suspended professional cannot submit verification
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            service.submitVerification(
+                userUid = "user-1",
+                legalName = "Jane Pharmacist",
+                professionalRegistrationNumber = "PHARM-789"
+            )
+        }
+    }
+
+    @Test
+    fun validation_enforcesFieldRequirements() {
+        val service = ProfessionalRegistrationService(InMemoryProfessionalRegistrationStore())
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            service.getOrCreateProfile("", "Name")
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            service.getOrCreateProfile("user-1", "")
+        }
+
+        service.getOrCreateProfile("user-1", "Jane Pharmacist")
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            service.submitVerification("user-1", "", "PHARM-123")
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            service.submitVerification("user-1", "Legal Name", "")
+        }
+    }
 }

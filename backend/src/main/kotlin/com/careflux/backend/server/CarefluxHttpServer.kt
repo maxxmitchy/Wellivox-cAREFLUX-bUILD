@@ -7,6 +7,7 @@ import com.careflux.backend.service.CarefluxRealTrustedMessagingBackend
 import com.careflux.backend.auth.CarefluxServerAuthenticator
 import com.careflux.backend.auth.ServerAuthenticationProvider
 import com.careflux.backend.professional.ProfessionalRegistrationService
+import com.careflux.backend.professional.installProfessionalRegistrationRoutes
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application

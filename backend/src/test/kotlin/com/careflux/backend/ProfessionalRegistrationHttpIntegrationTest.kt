@@ -65,6 +65,15 @@ class ProfessionalRegistrationHttpIntegrationTest {
                 role = "Admin"
             )
         )
+        authenticator.registerSession(
+            "non-admin-token",
+            AuthenticatedActor(
+                uid = "tech-1",
+                organizationId = "ORG_1",
+                authorizedBranches = emptySet(),
+                role = "PharmacyTech"
+            )
+        )
 
         val backend = CarefluxRealTrustedMessagingBackend(
             authProvider = authenticator,
@@ -153,6 +162,175 @@ class ProfessionalRegistrationHttpIntegrationTest {
 
         client.newCall(request).execute().use {
             assertEquals(401, it.code)
+        }
+    }
+
+    @Test
+    fun authorized_admin_can_reject_and_pharmacist_can_resubmit() {
+        post(
+            "/professional/profile",
+            "pharmacist-token",
+            """{"displayName":"Jane Pharmacist"}"""
+        )
+        val submission = post(
+            "/professional/verification",
+            "pharmacist-token",
+            """{"legalName":"Jane Pharmacist","professionalRegistrationNumber":"PHARM-123"}"""
+        )
+        val registrationId = json.decodeFromString<ProfessionalRegistrationResponse>(submission.body)
+            .registration!!.registrationId
+
+        // Admin rejects
+        val rejection = post(
+            "/professional/verification/review",
+            "admin-token",
+            """{"registrationId":"$registrationId","approve":false,"rejectionReason":"Need license photocopy"}"""
+        )
+        assertEquals(200, rejection.code)
+        val rejectedReg = json.decodeFromString<ProfessionalRegistrationResponse>(rejection.body).registration
+        assertEquals("REJECTED", rejectedReg?.status?.name)
+        assertEquals("Need license photocopy", rejectedReg?.rejectionReason)
+
+        // Pharmacist resubmits
+        val resubmission = post(
+            "/professional/verification",
+            "pharmacist-token",
+            """{"legalName":"Jane Pharmacist","professionalRegistrationNumber":"PHARM-123-RESUB"}"""
+        )
+        assertEquals(200, resubmission.code)
+        val resubmittedReg = json.decodeFromString<ProfessionalRegistrationResponse>(resubmission.body).registration
+        assertEquals("VERIFICATION_SUBMITTED", resubmittedReg?.status?.name)
+    }
+
+    @Test
+    fun self_review_rejection_is_forbidden() {
+        post(
+            "/professional/profile",
+            "pharmacist-token",
+            """{"displayName":"Jane Pharmacist"}"""
+        )
+        val submission = post(
+            "/professional/verification",
+            "pharmacist-token",
+            """{"legalName":"Jane Pharmacist","professionalRegistrationNumber":"PHARM-123"}"""
+        )
+        val registrationId = json.decodeFromString<ProfessionalRegistrationResponse>(submission.body)
+            .registration!!.registrationId
+
+        val selfReject = post(
+            "/professional/verification/review",
+            "pharmacist-token",
+            """{"registrationId":"$registrationId","approve":false,"rejectionReason":"Self reject"}"""
+        )
+        assertEquals(403, selfReject.code)
+    }
+
+    @Test
+    fun non_admin_role_cannot_review_verification() {
+        post(
+            "/professional/profile",
+            "pharmacist-token",
+            """{"displayName":"Jane Pharmacist"}"""
+        )
+        val submission = post(
+            "/professional/verification",
+            "pharmacist-token",
+            """{"legalName":"Jane Pharmacist","professionalRegistrationNumber":"PHARM-123"}"""
+        )
+        val registrationId = json.decodeFromString<ProfessionalRegistrationResponse>(submission.body)
+            .registration!!.registrationId
+
+        val techReview = post(
+            "/professional/verification/review",
+            "non-admin-token",
+            """{"registrationId":"$registrationId","approve":true}"""
+        )
+        assertEquals(403, techReview.code)
+    }
+
+    @Test
+    fun review_missing_registration_returns_404() {
+        val review = post(
+            "/professional/verification/review",
+            "admin-token",
+            """{"registrationId":"REG_NON_EXISTENT","approve":true}"""
+        )
+        assertEquals(404, review.code)
+    }
+
+    @Test
+    fun get_registration_lifecycle() {
+        // Before profile creation -> 404
+        val notFoundRes = get("/professional/registration", "pharmacist-token")
+        assertEquals(404, notFoundRes.code)
+
+        // Create profile
+        post(
+            "/professional/profile",
+            "pharmacist-token",
+            """{"displayName":"Jane Pharmacist"}"""
+        )
+
+        // After profile creation -> 200
+        val foundRes = get("/professional/registration", "pharmacist-token")
+        assertEquals(200, foundRes.code)
+        val decoded = json.decodeFromString<ProfessionalRegistrationResponse>(foundRes.body)
+        assertNotNull(decoded.profile)
+        assertNotNull(decoded.registration)
+        assertEquals("Jane Pharmacist", decoded.profile?.displayName)
+    }
+
+    @Test
+    fun malformed_requests_return_400() {
+        val badProfile = post("/professional/profile", "pharmacist-token", "{malformed_json")
+        assertEquals(400, badProfile.code)
+
+        val badVerification = post("/professional/verification", "pharmacist-token", "{malformed_json")
+        assertEquals(400, badVerification.code)
+
+        val badReview = post("/professional/verification/review", "admin-token", "{malformed_json")
+        assertEquals(400, badReview.code)
+    }
+
+    @Test
+    fun verified_professional_cannot_re_submit_verification() {
+        post(
+            "/professional/profile",
+            "pharmacist-token",
+            """{"displayName":"Jane Pharmacist"}"""
+        )
+        val submission = post(
+            "/professional/verification",
+            "pharmacist-token",
+            """{"legalName":"Jane Pharmacist","professionalRegistrationNumber":"PHARM-123"}"""
+        )
+        val registrationId = json.decodeFromString<ProfessionalRegistrationResponse>(submission.body)
+            .registration!!.registrationId
+
+        post(
+            "/professional/verification/review",
+            "admin-token",
+            """{"registrationId":"$registrationId","approve":true}"""
+        )
+
+        // Attempt second verification submission
+        val secondSubmission = post(
+            "/professional/verification",
+            "pharmacist-token",
+            """{"legalName":"Jane Pharmacist","professionalRegistrationNumber":"PHARM-456"}"""
+        )
+        assertEquals(400, secondSubmission.code)
+    }
+
+    private fun get(path: String, token: String): HttpResult {
+        val request = Request.Builder()
+            .url("http://127.0.0.1:$port$path")
+            .addHeader("Authorization", "Bearer $token")
+            .get()
+            .build()
+
+        client.newCall(request).execute().use {
+            return HttpResult(it.code, it.body?.string().orEmpty())
         }
     }
 

@@ -117,4 +117,163 @@ class ProfessionalStateMachineTest {
             )
         }
     }
+
+    @Test
+    fun professionalRegistration_validTransitions_succeed() {
+        var state = ProfessionalRegistrationStatus.PROFILE_CREATED
+        state = ProfessionalStateMachine.transitionProfessionalRegistration(
+            state,
+            ProfessionalRegistrationEvent.VERIFICATION_SUBMITTED
+        )
+        assertEquals(ProfessionalRegistrationStatus.VERIFICATION_SUBMITTED, state)
+
+        state = ProfessionalStateMachine.transitionProfessionalRegistration(
+            state,
+            ProfessionalRegistrationEvent.VERIFICATION_REJECTED
+        )
+        assertEquals(ProfessionalRegistrationStatus.REJECTED, state)
+
+        state = ProfessionalStateMachine.transitionProfessionalRegistration(
+            state,
+            ProfessionalRegistrationEvent.VERIFICATION_RESUBMITTED
+        )
+        assertEquals(ProfessionalRegistrationStatus.VERIFICATION_SUBMITTED, state)
+
+        state = ProfessionalStateMachine.transitionProfessionalRegistration(
+            state,
+            ProfessionalRegistrationEvent.VERIFICATION_APPROVED
+        )
+        assertEquals(ProfessionalRegistrationStatus.VERIFIED, state)
+
+        state = ProfessionalStateMachine.transitionProfessionalRegistration(
+            state,
+            ProfessionalRegistrationEvent.SUSPENDED
+        )
+        assertEquals(ProfessionalRegistrationStatus.SUSPENDED, state)
+
+        state = ProfessionalStateMachine.transitionProfessionalRegistration(
+            state,
+            ProfessionalRegistrationEvent.REINSTATED
+        )
+        assertEquals(ProfessionalRegistrationStatus.VERIFIED, state)
+
+        state = ProfessionalStateMachine.transitionProfessionalRegistration(
+            state,
+            ProfessionalRegistrationEvent.REVOKED
+        )
+        assertEquals(ProfessionalRegistrationStatus.REVOKED, state)
+    }
+
+    @Test
+    fun professionalRegistration_invalidTransitions_failClosed() {
+        assertThrows(IllegalStateException::class.java) {
+            ProfessionalStateMachine.transitionProfessionalRegistration(
+                ProfessionalRegistrationStatus.VERIFIED,
+                ProfessionalRegistrationEvent.VERIFICATION_SUBMITTED
+            )
+        }
+
+        assertThrows(IllegalStateException::class.java) {
+            ProfessionalStateMachine.transitionProfessionalRegistration(
+                ProfessionalRegistrationStatus.REJECTED,
+                ProfessionalRegistrationEvent.VERIFICATION_APPROVED
+            )
+        }
+
+        assertThrows(IllegalStateException::class.java) {
+            ProfessionalStateMachine.transitionProfessionalRegistration(
+                ProfessionalRegistrationStatus.REVOKED,
+                ProfessionalRegistrationEvent.REINSTATED
+            )
+        }
+    }
+
+    @Test
+    fun onboardingRules_canSubmitVerification_enforcesAllInvariants() {
+        val reg = ProfessionalRegistration(
+            registrationId = "REG_1",
+            professionalId = "PRO_1",
+            userUid = "user_1",
+            status = ProfessionalRegistrationStatus.PROFILE_CREATED,
+            createdAt = 1000L,
+            updatedAt = 1000L
+        )
+        val profile = ProfessionalProfile(
+            professionalId = "PRO_1",
+            userUid = "user_1",
+            displayName = "Dr. Lola",
+            isActive = true
+        )
+
+        // Valid for PROFILE_CREATED
+        assertEquals(true, ProfessionalOnboardingRules.canSubmitVerification(reg, profile))
+
+        // Valid for REJECTED
+        val rejectedReg = reg.copy(status = ProfessionalRegistrationStatus.REJECTED)
+        assertEquals(true, ProfessionalOnboardingRules.canSubmitVerification(rejectedReg, profile))
+
+        // Invalid if profile belongs to different user or professional even if status is REJECTED
+        val mismatchedUser = profile.copy(userUid = "other_user")
+        assertEquals(false, ProfessionalOnboardingRules.canSubmitVerification(rejectedReg, mismatchedUser))
+
+        val mismatchedPro = profile.copy(professionalId = "PRO_OTHER")
+        assertEquals(false, ProfessionalOnboardingRules.canSubmitVerification(rejectedReg, mismatchedPro))
+
+        // Invalid if profile is inactive even if status is REJECTED
+        val inactiveProfile = profile.copy(isActive = false)
+        assertEquals(false, ProfessionalOnboardingRules.canSubmitVerification(rejectedReg, inactiveProfile))
+
+        // Invalid for VERIFIED, SUSPENDED, REVOKED
+        assertEquals(false, ProfessionalOnboardingRules.canSubmitVerification(
+            reg.copy(status = ProfessionalRegistrationStatus.VERIFIED), profile
+        ))
+        assertEquals(false, ProfessionalOnboardingRules.canSubmitVerification(
+            reg.copy(status = ProfessionalRegistrationStatus.SUSPENDED), profile
+        ))
+        assertEquals(false, ProfessionalOnboardingRules.canSubmitVerification(
+            reg.copy(status = ProfessionalRegistrationStatus.REVOKED), profile
+        ))
+    }
+
+    @Test
+    fun onboardingRules_whatsAppAndSoloPractice_requireVerifiedStatus() {
+        val verifiedReg = ProfessionalRegistration(
+            registrationId = "REG_1",
+            professionalId = "PRO_1",
+            userUid = "user_1",
+            status = ProfessionalRegistrationStatus.VERIFIED,
+            createdAt = 1000L,
+            updatedAt = 1000L
+        )
+        val verifiedProfile = ProfessionalProfile(
+            professionalId = "PRO_1",
+            userUid = "user_1",
+            displayName = "Dr. Lola",
+            verificationStatus = ProfessionalVerificationStatus.VERIFIED,
+            isActive = true
+        )
+        val identity = WhatsAppIdentity(
+            identityId = "WAI_1",
+            professionalId = "PRO_1",
+            provider = "Twilio",
+            routingKey = "rk_1",
+            isActive = true
+        )
+
+        assertEquals(true, ProfessionalOnboardingRules.canConnectWhatsApp(verifiedReg, verifiedProfile))
+        assertEquals(true, ProfessionalOnboardingRules.canReceivePatientMessages(verifiedReg, verifiedProfile, identity))
+        assertEquals(true, ProfessionalOnboardingRules.canOperateWithoutPharmacy(verifiedReg, verifiedProfile))
+
+        // Fails if suspended
+        val suspendedReg = verifiedReg.copy(status = ProfessionalRegistrationStatus.SUSPENDED)
+        assertEquals(false, ProfessionalOnboardingRules.canConnectWhatsApp(suspendedReg, verifiedProfile))
+
+        // Fails if identity inactive
+        val inactiveIdentity = identity.copy(isActive = false)
+        assertEquals(false, ProfessionalOnboardingRules.canReceivePatientMessages(verifiedReg, verifiedProfile, inactiveIdentity))
+
+        // Fails if identity has different professionalId
+        val wrongProIdentity = identity.copy(professionalId = "PRO_OTHER")
+        assertEquals(false, ProfessionalOnboardingRules.canReceivePatientMessages(verifiedReg, verifiedProfile, wrongProIdentity))
+    }
 }
