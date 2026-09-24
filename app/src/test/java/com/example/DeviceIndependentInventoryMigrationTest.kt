@@ -35,7 +35,8 @@ class DeviceIndependentInventoryMigrationTest {
                     "CREATE TABLE inventory_batches (" +
                         "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL," +
                         "inventoryItemId INTEGER NOT NULL," +
-                        "batchNumber TEXT NOT NULL DEFAULT ''" +
+                        "batchNumber TEXT NOT NULL DEFAULT ''," +
+                        "branchId TEXT NOT NULL DEFAULT ''" +
                         ")"
                 )
             }
