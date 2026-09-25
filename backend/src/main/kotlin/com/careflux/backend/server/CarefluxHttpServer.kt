@@ -41,7 +41,9 @@ fun Application.carefluxModule(
 ) {
     val effectiveProfessionalWorkflowService =
         professionalWorkflowService ?: ProfessionalWorkflowService(
-            routingDirectory = professionalRoutingDirectory
+            routingDirectory = professionalRoutingDirectory,
+            authenticationProvider = authenticationProvider,
+            trustedMessagingBackend = backendService
         )
     install(ContentNegotiation) {
         json(Json {
