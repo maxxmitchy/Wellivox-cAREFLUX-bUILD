@@ -203,6 +203,7 @@ class DurableWhatsAppRoutingDirectory(
         }
 
     override fun resolveByRoutingKey(routingKey: String) = delegate.resolveByRoutingKey(routingKey)
+    override fun listIdentities(professionalId: String) = delegate.listIdentities(professionalId)
     override fun findConversation(professionalId: String, patientPhone: String) =
         delegate.findConversation(professionalId, patientPhone)
     override fun findConversationByConversationId(conversationId: String) =
