@@ -90,7 +90,7 @@ private fun ProfessionalInboxList(
         Spacer(Modifier.height(12.dp))
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            error != null -> ProfessionalError(error!!, ::Unit)
+            error != null -> ProfessionalError(error!!, { refresh() })
             response?.conversations.isNullOrEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(42.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -225,26 +225,48 @@ private fun ProfessionalConversationScreen(
                                     if (requestId == null) {
                                         notice = result.error ?: "Medicine request was not created."
                                     } else {
-                                        val query = medicine.trim().lowercase()
-                                        val matches = localInventory.filter {
-                                            it.stockQuantity > 0 &&
-                                                listOf(it.name, it.brand, it.dosage, it.unitForm).joinToString(" ").lowercase().contains(query)
-                                        }.take(20)
-                                        if (matches.isEmpty()) {
-                                            notice = "Request recorded. No matching stock is available in the current accessible inventory."
-                                        } else {
-                                            val items = matches.map {
-                                                AvailabilityItemApiRequest(
-                                                    pharmacyId = it.branchId.ifBlank { "CURRENT_PHARMACY" },
-                                                    branchId = it.branchId,
-                                                    productId = it.globalId.ifBlank { it.id.toString() },
-                                                    displayName = listOf(it.name, it.dosage).filter { v -> v.isNotBlank() }.joinToString(" "),
-                                                    availableQuantity = it.stockQuantity,
-                                                    inventoryUpdatedAt = it.lastUpdated
-                                                )
+                                        val network = pharmacyRepository?.searchAccessiblePharmacyInventory(medicine)
+                                            ?.getOrElse { emptyList() }
+                                            .orEmpty()
+
+                                        if (network.isEmpty()) {
+                                            val query = medicine.trim().lowercase()
+                                            val localMatches = localInventory.filter {
+                                                it.stockQuantity > 0 &&
+                                                    listOf(it.name, it.brand, it.dosage, it.unitForm).joinToString(" ").lowercase().contains(query)
+                                            }.take(20)
+                                            if (localMatches.isEmpty()) {
+                                                notice = "Request recorded. No matching stock is available in the accessible pharmacy network."
+                                            } else {
+                                                val items = localMatches.map {
+                                                    AvailabilityItemApiRequest(
+                                                        pharmacyId = it.branchId.ifBlank { "CURRENT_PHARMACY" },
+                                                        branchId = it.branchId,
+                                                        productId = it.globalId.ifBlank { it.id.toString() },
+                                                        displayName = listOf(it.name, it.dosage).filter { v -> v.isNotBlank() }.joinToString(" "),
+                                                        availableQuantity = it.stockQuantity,
+                                                        inventoryUpdatedAt = it.lastUpdated
+                                                    )
+                                                }
+                                                repository.recordAvailability(requestId, items)
+                                                    .onSuccess { notice = "Availability recorded from the current branch inventory." }
+                                                    .onFailure { notice = "Request saved, but availability could not be recorded: " + (it.message ?: "unknown error") }
                                             }
+                                        } else {
+                                            val items = network.map {
+                                                AvailabilityItemApiRequest(
+                                                    pharmacyId = it["pharmacyId"]?.toString()?.ifBlank { it["branchId"]?.toString() ?: "" } ?: "",
+                                                    branchId = it["branchId"]?.toString().orEmpty(),
+                                                    productId = it["globalId"]?.toString()?.ifBlank { it["id"]?.toString() ?: "" } ?: "",
+                                                    displayName = listOf(it["name"]?.toString().orEmpty(), it["dosage"]?.toString().orEmpty())
+                                                        .filter { v -> v.isNotBlank() }.joinToString(" "),
+                                                    availableQuantity = (it["resolvedStockQuantity"] as? Number)?.toInt(),
+                                                    inventoryUpdatedAt = (it["lastUpdated"] as? Number)?.toLong()
+                                                )
+                                            }.filter { it.branchId.isNotBlank() && it.productId.isNotBlank() }
+
                                             repository.recordAvailability(requestId, items)
-                                                .onSuccess { notice = "Availability recorded for " + matches.size + " matching item(s)." }
+                                                .onSuccess { notice = "Availability found across " + items.size + " accessible pharmacy result(s)." }
                                                 .onFailure { notice = "Request saved, but availability could not be recorded: " + (it.message ?: "unknown error") }
                                         }
                                     }
