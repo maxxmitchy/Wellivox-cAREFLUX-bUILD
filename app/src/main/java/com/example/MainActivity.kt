@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
                 val context = androidx.compose.ui.platform.LocalContext.current
                 val prefs = remember(context) { context.getSharedPreferences("careflux_prefs", android.content.Context.MODE_PRIVATE) }
                 var hasCompletedOnboarding by remember { mutableStateOf(prefs.getBoolean("has_completed_onboarding", false)) }
+                var practiceMode by remember { mutableStateOf(prefs.getString("practice_mode", "")) }
                 val isSuspended by viewModel.isSuspended.collectAsStateWithLifecycle()
                 
                 LaunchedEffect(currentUser) {
@@ -185,6 +186,7 @@ class MainActivity : ComponentActivity() {
                                     ?.practiceMode
                             }.getOrNull()?.let { mode ->
                                 prefs.edit().putString("practice_mode", mode).apply()
+                                practiceMode = mode
                             }
                         }
                     }
@@ -251,7 +253,7 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         val user = currentUser
-                        val isSoloPharmacist = prefs.getString("practice_mode", "") == "SOLO_PHARMACIST"
+                        val isSoloPharmacist = practiceMode == "SOLO_PHARMACIST"
                         if (user != null && (user.isEmailVerified || com.example.ui.isGoogleProvider(user)) && isSoloPharmacist) {
                             SoloPharmacistSetupScreen(
                                 currentUser = user,
