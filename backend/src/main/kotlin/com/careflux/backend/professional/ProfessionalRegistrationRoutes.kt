@@ -41,7 +41,7 @@ fun Route.installProfessionalRegistrationRoutes(
             return@get
         }
 
-        val profile = registrationService.getOrCreateProfile(actor.uid, registration.displayName).first
+        val profile = registrationService.getOrCreateProfile(actor.uid, registration.displayName, registration.practiceMode).first
         call.respond(
             HttpStatusCode.OK,
             ProfessionalRegistrationResponse(
@@ -79,7 +79,7 @@ fun Route.installProfessionalRegistrationRoutes(
         }
 
         val result = runCatching {
-            registrationService.getOrCreateProfile(actor.uid, request.displayName)
+            registrationService.getOrCreateProfile(actor.uid, request.displayName, request.practiceMode)
         }.getOrElse { error ->
             call.respond(
                 HttpStatusCode.BadRequest,
