@@ -172,6 +172,21 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(currentUser) {
                     if (currentUser != null) {
                         viewModel.saveOrUpdateDeviceConfig()
+
+                        // Recover the authoritative practice mode for existing accounts.
+                        // New sign-ups already persist this locally; the backend value keeps
+                        // the mode stable across devices and reinstalls.
+                        if (prefs.getString("practice_mode", "").isNullOrBlank()) {
+                            runCatching {
+                                com.example.data.professional.ProfessionalRegistrationRepository(authRepository)
+                                    .getRegistration()
+                                    .getOrNull()
+                                    ?.registration
+                                    ?.practiceMode
+                            }.getOrNull()?.let { mode ->
+                                prefs.edit().putString("practice_mode", mode).apply()
+                            }
+                        }
                     }
                 }
                 
