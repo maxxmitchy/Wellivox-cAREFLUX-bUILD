@@ -226,7 +226,7 @@ class ProfessionalWorkflowIntegrationTest {
             listOf(AvailabilityResult("AV_ALT_REPEAT", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_X", "Medicine X"))
         )
         val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_X")
-        workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId)
+        workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1")
         val referral = workflowService.createReferral("uid-pharm-1", rec.recommendationId)
 
         workflowService.handlePharmacyUnavailableAndCreateAlternate(
@@ -269,7 +269,7 @@ class ProfessionalWorkflowIntegrationTest {
         repeat(2) {
             executor.submit {
                 try {
-                    successes.add(workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId))
+                    successes.add(workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1"))
                 } catch (t: Throwable) {
                     failures.add(t)
                 }
@@ -346,7 +346,7 @@ class ProfessionalWorkflowIntegrationTest {
         assertEquals(RecommendationStatus.DRAFT, draftRec.status)
 
         // 6. Send Recommendation
-        val sentRec = workflowService.sendRecommendation("uid-pharm-1", draftRec.recommendationId)
+        val sentRec = workflowService.sendRecommendation("uid-pharm-1", draftRec.recommendationId, "pharm-token-1")
         assertEquals(RecommendationStatus.SENT, sentRec.status)
         assertNotNull(sentRec.sentAt)
 
@@ -405,7 +405,7 @@ class ProfessionalWorkflowIntegrationTest {
             "BRANCH_A",
             "PROD_AUG"
         )
-        workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId)
+        workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1")
         val originalReferral = workflowService.createReferral("uid-pharm-1", rec.recommendationId)
 
         assertEquals("PHARM_A", originalReferral.pharmacyId)
