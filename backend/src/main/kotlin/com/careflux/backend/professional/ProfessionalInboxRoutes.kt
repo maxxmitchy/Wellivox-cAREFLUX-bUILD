@@ -33,7 +33,7 @@ fun Route.installProfessionalInboxRoutes(
     gatewayRouter: WhatsAppGatewayRouter = WhatsAppGatewayRouter(
         routingDirectory = routingDirectory,
         registrationStore = registrationService.routingRegistrationStore()
-    )
+    ),
     webhookAuthenticator: WhatsAppWebhookAuthenticator = EnvironmentWhatsAppWebhookAuthenticator()
 ) {
     post("/webhooks/whatsapp/inbound") {
