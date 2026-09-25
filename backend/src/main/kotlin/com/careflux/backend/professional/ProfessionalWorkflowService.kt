@@ -5,6 +5,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
@@ -277,17 +278,28 @@ class DurableProfessionalWorkflowStore(
     }
 
     private fun flush() {
-        // Atomic disk persistence
-        runCatching {
-            val tempFile = File(storageFile.parentFile, storageFile.name + ".tmp." + UUID.randomUUID())
+        val tempFile = File(storageFile.parentFile, storageFile.name + ".tmp." + UUID.randomUUID())
+        try {
             val snapshot = delegate.snapshot()
             tempFile.writeText(json.encodeToString(snapshot), Charsets.UTF_8)
-            Files.move(
-                tempFile.toPath(),
-                storageFile.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-                StandardCopyOption.ATOMIC_MOVE
-            )
+            try {
+                Files.move(
+                    tempFile.toPath(),
+                    storageFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(
+                    tempFile.toPath(),
+                    storageFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING
+                )
+            }
+        } finally {
+            if (tempFile.exists()) {
+                tempFile.delete()
+            }
         }
     }
 }
