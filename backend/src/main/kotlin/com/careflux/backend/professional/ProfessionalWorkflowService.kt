@@ -448,7 +448,7 @@ class ProfessionalWorkflowService(
             request.status,
             MedicineRequestEvent.SEARCH_STARTED
         )
-        val updated = request.copy(status = nextStatus, updatedAt = System.currentTimeMillis())
+        val updated = requestAfterSearch.copy(status = nextStatus, updatedAt = System.currentTimeMillis())
         workflowStore.saveMedicineRequest(updated)
         return updated
     }
@@ -524,6 +524,9 @@ class ProfessionalWorkflowService(
         check(request.status == MedicineRequestStatus.AVAILABLE) {
             "Recommendation can only be created from AVAILABLE request (current: ${request.status})"
         }
+
+        val matchingAvailability = workflowStore.getAvailabilityResults(medicineRequestId).any { it.pharmacyId == pharmacyId.trim() && it.branchId == branchId.trim() && it.productId == productId.trim() }
+        check(matchingAvailability) { "Recommendation target is not present in the recorded availability results." }
 
         val now = System.currentTimeMillis()
         val recommendation = Recommendation(
