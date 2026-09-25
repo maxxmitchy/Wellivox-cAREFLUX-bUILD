@@ -24,6 +24,22 @@ class ProfessionalRegistrationServiceTest {
     }
 
     @Test
+    fun soloPharmacistPracticeMode_isPersistedOnRegistration() {
+        val service = ProfessionalRegistrationService(InMemoryProfessionalRegistrationStore())
+
+        val created = service.getOrCreateProfile(
+            userUid = "solo-user",
+            displayName = "Solo Pharmacist",
+            practiceMode = ProfessionalPracticeMode.SOLO_PHARMACIST
+        )
+
+        assertEquals(
+            ProfessionalPracticeMode.SOLO_PHARMACIST,
+            created.second.practiceMode
+        )
+    }
+
+    @Test
     fun submitVerification_movesProfileToPendingReview() {
         val service = ProfessionalRegistrationService(InMemoryProfessionalRegistrationStore())
         val created = service.getOrCreateProfile("user-1", "Jane Pharmacist")
