@@ -279,7 +279,7 @@ fun CarefluxAuthScreen(
                         AuthMode.FORGOT_PASSWORD -> "Reset Password"
                     }
                     val subtitle = when (authMode) {
-                        AuthMode.SIGN_IN -> "Access your pharmacy workspace"
+                        AuthMode.SIGN_IN -> "Access your Careflux workspace"
                         AuthMode.SIGN_UP -> "Create your professional Careflux account"
                         AuthMode.FORGOT_PASSWORD -> "We will send recovery instructions to your email"
                     }
