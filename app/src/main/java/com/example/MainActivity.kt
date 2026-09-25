@@ -15,6 +15,7 @@ import com.example.ui.components.navigation.CarefluxTopBar
 import com.example.ui.components.status.ConnectivityMode
 import com.example.ui.components.status.ConnectivityState
 import com.example.ui.home.PharmacyHomeScreen
+import com.example.ui.professional.SoloPharmacistSetupScreen
 import androidx.compose.animation.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -235,7 +236,18 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         val user = currentUser
-                        if (user != null && (user.isEmailVerified || com.example.ui.isGoogleProvider(user))) {
+                        val isSoloPharmacist = prefs.getString("practice_mode", "") == "SOLO_PHARMACIST"
+                        if (user != null && (user.isEmailVerified || com.example.ui.isGoogleProvider(user)) && isSoloPharmacist) {
+                            SoloPharmacistSetupScreen(
+                                currentUser = user,
+                                onSignOut = {
+                                    viewModel.handleUserLoggedOut()
+                                    authRepository.signOut()
+                                    currentUser = null
+                                },
+                                modifier = Modifier.padding(innerPadding)
+                            )
+                        } else if (user != null && (user.isEmailVerified || com.example.ui.isGoogleProvider(user))) {
                             val activeBranchId by viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle()
                             val isProfileLoading by viewModel.isProfileLoading.collectAsStateWithLifecycle()
                             var isSetupFlowActive by remember(user.uid) { mutableStateOf(false) }
