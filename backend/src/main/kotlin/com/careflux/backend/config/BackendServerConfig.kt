@@ -18,6 +18,7 @@ object BackendServerConfig {
     @Volatile private var overrideHost: String? = null
     @Volatile private var overridePort: Int? = null
     @Volatile private var overrideJwtSecret: String? = null
+    @Volatile private var overrideWebhookSecret: String? = null
     @Volatile private var overrideEnvironment: String? = null
     @Volatile private var isReset: Boolean = false
 
@@ -58,6 +59,15 @@ object BackendServerConfig {
 
             if (isReset && overrideJwtSecret == null) return DEFAULT_DEV_JWT_SECRET
             return configured ?: DEFAULT_DEV_JWT_SECRET
+        }
+
+    val WHATSAPP_WEBHOOK_SECRET: String
+        get() {
+            if (isReset && overrideWebhookSecret == null) return "careflux_webhook_secret_default_32_bytes_min!"
+            val configured = overrideWebhookSecret
+                ?: System.getenv("CAREFLUX_WEBHOOK_SECRET")?.takeIf { it.isNotBlank() }
+                ?: System.getenv("WHATSAPP_WEBHOOK_SECRET")?.takeIf { it.isNotBlank() }
+            return configured ?: "careflux_webhook_secret_default_32_bytes_min!"
         }
 
     val ENVIRONMENT: String
@@ -172,6 +182,7 @@ object BackendServerConfig {
         host: String? = null,
         port: Int? = null,
         jwtSecret: String? = null,
+        webhookSecret: String? = null,
         environment: String? = null
     ) {
         isReset = false
@@ -186,6 +197,7 @@ object BackendServerConfig {
         if (host != null) overrideHost = host
         if (port != null) overridePort = port
         if (jwtSecret != null) overrideJwtSecret = jwtSecret
+        if (webhookSecret != null) overrideWebhookSecret = webhookSecret
         if (environment != null) overrideEnvironment = environment
     }
 
@@ -207,6 +219,7 @@ object BackendServerConfig {
         overrideHost = null
         overridePort = null
         overrideJwtSecret = null
+        overrideWebhookSecret = null
         overrideEnvironment = null
     }
 }

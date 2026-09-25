@@ -395,4 +395,62 @@ class WhatsAppGatewayRouterTest {
             )
         }
     }
+
+    @Test
+    fun durableWhatsAppRoutingDirectory_persistsStateAcrossRecreation() {
+        val tempFile = java.io.File.createTempFile("careflux_whatsapp_routing_test", ".json")
+        tempFile.deleteOnExit()
+
+        val dir1 = com.careflux.backend.professional.DurableWhatsAppRoutingDirectory(tempFile)
+        val router1 = WhatsAppGatewayRouter(dir1)
+
+        val prof = ProfessionalProfile("PRO_DURABLE", "uid-durable", "Pharm. Durable", ProfessionalVerificationStatus.VERIFIED)
+        val ident = WhatsAppIdentity("WA_DURABLE", "PRO_DURABLE", "META", routingKey = "durable-key")
+
+        router1.registerProfessional(prof, ident)
+
+        val routed1 = router1.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-dur-1",
+                whatsappIdentityId = "WA_DURABLE",
+                routingKey = "durable-key",
+                senderPhone = "+2348099998888",
+                messageId = "msg-dur-1",
+                messageText = "Hello durable test",
+                receivedAt = 1000L
+            )
+        )
+        assertEquals("PRO_DURABLE", routed1.professionalId)
+
+        // Recreate directory from same file
+        val dir2 = com.careflux.backend.professional.DurableWhatsAppRoutingDirectory(tempFile)
+        val router2 = WhatsAppGatewayRouter(dir2)
+
+        val resolved = dir2.resolveByRoutingKey("durable-key")
+        assertTrue(resolved != null)
+        assertEquals("PRO_DURABLE", resolved!!.second.professionalId)
+
+        val conv = dir2.findConversationByConversationId(routed1.conversation.conversationId)
+        assertTrue(conv != null)
+
+        val msgs = dir2.getMessagesForConversation(routed1.conversation.conversationId)
+        assertEquals(1, msgs.size)
+        assertEquals("Hello durable test", msgs[0].content)
+
+        // Verify duplicate detection persists across restart
+        val routed2 = router2.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-dur-1",
+                whatsappIdentityId = "WA_DURABLE",
+                routingKey = "durable-key",
+                senderPhone = "+2348099998888",
+                messageId = "msg-dur-1",
+                messageText = "Hello durable test",
+                receivedAt = 1000L
+            )
+        )
+        assertTrue(routed2.isDuplicate)
+    }
 }

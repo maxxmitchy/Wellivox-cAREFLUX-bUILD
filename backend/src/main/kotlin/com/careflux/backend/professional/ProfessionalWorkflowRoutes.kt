@@ -1,18 +1,21 @@
 package com.careflux.backend.professional
 
 import com.careflux.backend.auth.ServerAuthenticationProvider
+import com.careflux.backend.config.BackendServerConfig
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
 import io.ktor.server.request.header
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import java.util.UUID
 
 fun Route.installProfessionalWorkflowRoutes(
     authenticationProvider: ServerAuthenticationProvider,
-    workflowService: ProfessionalWorkflowService
+    workflowService: ProfessionalWorkflowService,
+    gatewayRouter: WhatsAppGatewayRouter = WhatsAppGatewayRouter(workflowService.routingDirectory, workflowService.registrationStore)
 ) {
     post("/professional/workflow/medicine-request") {
         val actor = authenticationProvider.authenticate(call.request.header("Authorization"))
@@ -266,5 +269,180 @@ fun Route.installProfessionalWorkflowRoutes(
         } catch (e: IllegalArgumentException) {
             call.respond(HttpStatusCode.BadRequest, ProfessionalWorkflowResponse(success = false, errorCode = "BAD_REQUEST", error = e.message))
         }
+    }
+
+    get("/professional/inbox") {
+        val actor = authenticationProvider.authenticate(call.request.header("Authorization"))
+        if (actor == null) {
+            call.respond(
+                HttpStatusCode.Unauthorized,
+                ProfessionalInboxResponse(success = false, errorCode = "UNAUTHENTICATED", error = "Authentication is required.")
+            )
+            return@get
+        }
+
+        try {
+            val conversations = workflowService.getInboxConversations(actor.uid)
+            val summaries = conversations.map { conv ->
+                val msgs = workflowService.routingDirectory.getMessagesForConversation(conv.conversationId)
+                ConversationSummaryDto(
+                    conversationId = conv.conversationId,
+                    professionalId = conv.professionalId,
+                    patientContactId = conv.patientContactId,
+                    whatsappIdentityId = conv.whatsappIdentityId,
+                    status = conv.status.name,
+                    interactionType = conv.interactionType.name,
+                    lastMessageText = msgs.lastOrNull()?.content,
+                    lastMessageAt = conv.lastMessageAt,
+                    createdAt = conv.createdAt
+                )
+            }
+            call.respond(HttpStatusCode.OK, ProfessionalInboxResponse(success = true, conversations = summaries))
+        } catch (e: SecurityException) {
+            call.respond(HttpStatusCode.Forbidden, ProfessionalInboxResponse(success = false, errorCode = "FORBIDDEN", error = e.message))
+        } catch (e: IllegalStateException) {
+            call.respond(HttpStatusCode.BadRequest, ProfessionalInboxResponse(success = false, errorCode = "INVALID_STATE", error = e.message))
+        } catch (e: Exception) {
+            call.respond(HttpStatusCode.InternalServerError, ProfessionalInboxResponse(success = false, errorCode = "INTERNAL_ERROR", error = e.message))
+        }
+    }
+
+    get("/professional/inbox/{conversationId}") {
+        val actor = authenticationProvider.authenticate(call.request.header("Authorization"))
+        if (actor == null) {
+            call.respond(
+                HttpStatusCode.Unauthorized,
+                ConversationDetailResponse(success = false, errorCode = "UNAUTHENTICATED", error = "Authentication is required.")
+            )
+            return@get
+        }
+
+        val conversationId = call.parameters["conversationId"]
+        if (conversationId.isNullOrBlank()) {
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ConversationDetailResponse(success = false, errorCode = "BAD_REQUEST", error = "Missing conversationId.")
+            )
+            return@get
+        }
+
+        try {
+            val (conv, messages, reqs) = workflowService.getConversationDetail(actor.uid, conversationId)
+            call.respond(
+                HttpStatusCode.OK,
+                ConversationDetailResponse(
+                    success = true,
+                    conversation = conv,
+                    messages = messages,
+                    medicineRequests = reqs
+                )
+            )
+        } catch (e: SecurityException) {
+            call.respond(HttpStatusCode.Forbidden, ConversationDetailResponse(success = false, errorCode = "FORBIDDEN", error = e.message))
+        } catch (e: IllegalArgumentException) {
+            call.respond(HttpStatusCode.NotFound, ConversationDetailResponse(success = false, errorCode = "NOT_FOUND", error = e.message))
+        } catch (e: Exception) {
+            call.respond(HttpStatusCode.InternalServerError, ConversationDetailResponse(success = false, errorCode = "INTERNAL_ERROR", error = e.message))
+        }
+    }
+
+    get("/professional/whatsapp/status") {
+        val actor = authenticationProvider.authenticate(call.request.header("Authorization"))
+        if (actor == null) {
+            call.respond(
+                HttpStatusCode.Unauthorized,
+                WhatsAppStatusResponse(success = false, errorCode = "UNAUTHENTICATED", error = "Authentication is required.")
+            )
+            return@get
+        }
+
+        try {
+            val (connected, activeIdentity) = workflowService.getWhatsAppConnectionStatus(actor.uid)
+            call.respond(
+                HttpStatusCode.OK,
+                WhatsAppStatusResponse(
+                    success = true,
+                    connected = connected,
+                    provider = activeIdentity?.provider,
+                    routingKey = activeIdentity?.routingKey,
+                    identityId = activeIdentity?.identityId
+                )
+            )
+        } catch (e: SecurityException) {
+            call.respond(HttpStatusCode.Forbidden, WhatsAppStatusResponse(success = false, errorCode = "FORBIDDEN", error = e.message))
+        } catch (e: Exception) {
+            call.respond(HttpStatusCode.InternalServerError, WhatsAppStatusResponse(success = false, errorCode = "INTERNAL_ERROR", error = e.message))
+        }
+    }
+
+    suspend fun handleWebhook(call: io.ktor.server.application.ApplicationCall) {
+        val secretHeader = call.request.header("X-Careflux-Webhook-Secret")
+            ?: call.request.header("X-Webhook-Secret")
+            ?: call.request.queryParameters["secret"]
+
+        val expectedSecret = BackendServerConfig.WHATSAPP_WEBHOOK_SECRET
+        if (secretHeader.isNullOrBlank() || secretHeader != expectedSecret) {
+            call.respond(
+                HttpStatusCode.Unauthorized,
+                WhatsAppWebhookResponse(success = false, errorCode = "UNAUTHORIZED", error = "Invalid or missing webhook secret.")
+            )
+            return
+        }
+
+        val payload = runCatching { call.receive<WhatsAppWebhookPayload>() }.getOrElse {
+            call.respond(
+                HttpStatusCode.BadRequest,
+                WhatsAppWebhookResponse(success = false, errorCode = "BAD_REQUEST", error = "Webhook malformed payload.")
+            )
+            return
+        }
+
+        try {
+            val event = WhatsAppInboundEvent(
+                provider = payload.provider,
+                providerEventId = payload.providerEventId,
+                whatsappIdentityId = payload.whatsappIdentityId,
+                routingKey = payload.routingKey,
+                senderPhone = payload.senderPhone,
+                senderDisplayName = payload.senderDisplayName,
+                messageId = payload.messageId,
+                messageText = payload.messageText,
+                receivedAt = payload.receivedAt
+            )
+            val routed = gatewayRouter.routeInbound(event)
+            call.respond(
+                HttpStatusCode.OK,
+                WhatsAppWebhookResponse(
+                    success = true,
+                    isDuplicate = routed.isDuplicate,
+                    messageId = routed.message.messageId,
+                    conversationId = routed.conversation.conversationId,
+                    professionalId = routed.professionalId
+                )
+            )
+        } catch (e: IllegalStateException) {
+            call.respond(
+                HttpStatusCode.BadRequest,
+                WhatsAppWebhookResponse(success = false, errorCode = "ROUTING_FAILED", error = e.message)
+            )
+        } catch (e: IllegalArgumentException) {
+            call.respond(
+                HttpStatusCode.BadRequest,
+                WhatsAppWebhookResponse(success = false, errorCode = "BAD_REQUEST", error = e.message)
+            )
+        } catch (e: Exception) {
+            call.respond(
+                HttpStatusCode.InternalServerError,
+                WhatsAppWebhookResponse(success = false, errorCode = "INTERNAL_ERROR", error = e.message)
+            )
+        }
+    }
+
+    post("/webhook/whatsapp") {
+        handleWebhook(call)
+    }
+
+    post("/whatsapp/webhook") {
+        handleWebhook(call)
     }
 }

@@ -312,10 +312,47 @@ class DurableProfessionalWorkflowStore(
  * Fails closed on unverified, inactive, suspended, revoked, or cross-tenant access.
  */
 class ProfessionalWorkflowService(
-    private val workflowStore: ProfessionalWorkflowStore = InMemoryProfessionalWorkflowStore(),
-    private val registrationStore: ProfessionalRegistrationStore = DurableProfessionalRegistrationStore(),
-    private val routingDirectory: WhatsAppRoutingDirectory = InMemoryWhatsAppRoutingDirectory()
+    val workflowStore: ProfessionalWorkflowStore = DurableProfessionalWorkflowStore(),
+    val registrationStore: ProfessionalRegistrationStore = DurableProfessionalRegistrationStore(),
+    val routingDirectory: WhatsAppRoutingDirectory = DurableWhatsAppRoutingDirectory()
 ) {
+
+    /**
+     * Retrieves all conversations belonging to the authenticated professional.
+     */
+    fun getInboxConversations(actingUserUid: String): List<Conversation> {
+        val (profile, _) = assertVerifiedActiveProfessional(actingUserUid)
+        return routingDirectory.getConversationsForProfessional(profile.professionalId)
+    }
+
+    /**
+     * Retrieves conversation details, messages, and associated medicine requests.
+     * Enforces professional ownership.
+     */
+    fun getConversationDetail(
+        actingUserUid: String,
+        conversationId: String
+    ): Triple<Conversation, List<ConversationMessage>, List<MedicineRequest>> {
+        val (profile, _) = assertVerifiedActiveProfessional(actingUserUid)
+        val conversation = routingDirectory.findConversationByConversationId(conversationId)
+            ?: throw IllegalArgumentException("Conversation $conversationId not found.")
+        if (conversation.professionalId != profile.professionalId) {
+            throw SecurityException("Professional ${profile.professionalId} does not own conversation $conversationId")
+        }
+        val messages = routingDirectory.getMessagesForConversation(conversationId)
+        val requests = workflowStore.getMedicineRequestsByConversation(conversationId)
+        return Triple(conversation, messages, requests)
+    }
+
+    /**
+     * Returns WhatsApp connection status for the authenticated professional.
+     */
+    fun getWhatsAppConnectionStatus(actingUserUid: String): Pair<Boolean, WhatsAppIdentity?> {
+        val (profile, _) = assertVerifiedActiveProfessional(actingUserUid)
+        val identities = routingDirectory.getIdentitiesForProfessional(profile.professionalId)
+        val active = identities.firstOrNull { it.isActive }
+        return Pair(active != null, active)
+    }
 
     companion object {
         private val HIGH_RISK_CLINICAL_KEYWORDS = setOf(

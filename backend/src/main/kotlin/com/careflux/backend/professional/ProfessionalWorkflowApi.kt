@@ -72,3 +72,69 @@ data class ProfessionalWorkflowResponse(
     val errorCode: String? = null,
     val error: String? = null
 )
+
+@Serializable
+data class ConversationSummaryDto(
+    val conversationId: String,
+    val professionalId: String,
+    val patientContactId: String,
+    val whatsappIdentityId: String,
+    val status: String,
+    val interactionType: String,
+    val lastMessageText: String? = null,
+    val lastMessageAt: Long,
+    val createdAt: Long
+)
+
+@Serializable
+data class ProfessionalInboxResponse(
+    val success: Boolean,
+    val conversations: List<ConversationSummaryDto> = emptyList(),
+    val errorCode: String? = null,
+    val error: String? = null
+)
+
+@Serializable
+data class ConversationDetailResponse(
+    val success: Boolean,
+    val conversation: Conversation? = null,
+    val messages: List<ConversationMessage> = emptyList(),
+    val medicineRequests: List<MedicineRequest> = emptyList(),
+    val errorCode: String? = null,
+    val error: String? = null
+)
+
+@Serializable
+data class WhatsAppStatusResponse(
+    val success: Boolean,
+    val connected: Boolean = false,
+    val provider: String? = null,
+    val routingKey: String? = null,
+    val identityId: String? = null,
+    val errorCode: String? = null,
+    val error: String? = null
+)
+
+@Serializable
+data class WhatsAppWebhookPayload(
+    val provider: String = "TWILIO",
+    val providerEventId: String,
+    val whatsappIdentityId: String,
+    val routingKey: String,
+    val senderPhone: String,
+    val senderDisplayName: String? = null,
+    val messageId: String,
+    val messageText: String,
+    val receivedAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+data class WhatsAppWebhookResponse(
+    val success: Boolean,
+    val isDuplicate: Boolean = false,
+    val messageId: String? = null,
+    val conversationId: String? = null,
+    val professionalId: String? = null,
+    val errorCode: String? = null,
+    val error: String? = null
+)

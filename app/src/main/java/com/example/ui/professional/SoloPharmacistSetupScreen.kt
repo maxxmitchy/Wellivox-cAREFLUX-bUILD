@@ -48,9 +48,18 @@ fun SoloPharmacistSetupScreen(
     var legalName by remember { mutableStateOf(currentUser.displayName.orEmpty()) }
     var registrationNumber by remember { mutableStateOf("") }
     var registrationStatus by remember { mutableStateOf<String?>(null) }
+    var showInbox by remember { mutableStateOf(false) }
     var rejectionReason by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
+
+    if (showInbox) {
+        ProfessionalInboxScreen(
+            onNavigateBack = { showInbox = false },
+            modifier = modifier
+        )
+        return
+    }
 
     LaunchedEffect(Unit) {
         repository.getRegistration().onSuccess { response ->
@@ -150,6 +159,12 @@ fun SoloPharmacistSetupScreen(
                         text = "Your professional verification has been approved. You can practice independently without creating or joining a pharmacy workspace.",
                         style = CarefluxTheme.typography.bodySecondary,
                         color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.padding(8.dp))
+                    CarefluxButton(
+                        text = "Open Professional Inbox",
+                        onClick = { showInbox = true },
+                        modifier = Modifier.fillMaxWidth().testTag("open_inbox_button")
                     )
                 } else if (submitted) {
                     Text(
