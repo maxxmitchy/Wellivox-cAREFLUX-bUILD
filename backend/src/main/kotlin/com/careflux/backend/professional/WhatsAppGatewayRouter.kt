@@ -32,6 +32,7 @@ data class RoutedWhatsAppMessage(
 interface WhatsAppRoutingDirectory {
     fun register(identity: WhatsAppIdentity, professional: ProfessionalProfile)
     fun resolveByRoutingKey(routingKey: String): Pair<WhatsAppIdentity, ProfessionalProfile>?
+    fun listIdentities(professionalId: String): List<WhatsAppIdentity>
     fun findConversation(professionalId: String, patientPhone: String): Conversation?
     fun findConversationByConversationId(conversationId: String): Conversation?
     fun saveConversation(conversation: Conversation)
@@ -290,6 +291,9 @@ class InMemoryWhatsAppRoutingDirectory : WhatsAppRoutingDirectory {
 
     override fun resolveByRoutingKey(routingKey: String): Pair<WhatsAppIdentity, ProfessionalProfile>? =
         identities[routingKey]
+
+    override fun listIdentities(professionalId: String): List<WhatsAppIdentity> =
+        identities.values.filter { it.second.professionalId == professionalId }.map { it.first }
 
     override fun findConversation(professionalId: String, patientPhone: String): Conversation? {
         val convId = "CONV_" + professionalId + "_" + stableContactKey(patientPhone)
