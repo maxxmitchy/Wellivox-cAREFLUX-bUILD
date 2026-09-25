@@ -16,6 +16,7 @@ import com.example.ui.components.status.ConnectivityMode
 import com.example.ui.components.status.ConnectivityState
 import com.example.ui.home.PharmacyHomeScreen
 import com.example.ui.professional.SoloPharmacistSetupScreen
+import com.example.ui.professional.ProfessionalInboxScreen
 import androidx.compose.animation.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -448,6 +449,8 @@ fun PharmacyRootScreen(
         initialTab == "engagement" || initialTab == "customer_engagement" -> "customer_engagement"
         initialTab == "content_engine" || initialTab == "ai_content_engine" -> "ai_content_engine"
         initialTab == "communication_workspace" -> "communication_workspace"
+                initialTab == "professional_inbox" -> "professional_inbox"
+        initialTab == "professional_inbox" -> "professional_inbox"
         initialTab == "procurement" -> "procurement"
         initialTab == "rescue_marketplace" -> "rescue_marketplace"
         initialTab in listOf("volumes", "analytics", "receipts") -> "analytics"
@@ -1334,6 +1337,10 @@ fun PharmacyRootScreen(
                         isUserAdmin = isUserAdmin
                     )
                     "analytics" -> com.example.ui.AnalyticsTab(viewModel = viewModel, isUserAdmin = isUserAdmin)
+                    "professional_inbox" -> ProfessionalInboxScreen(
+                        pharmacyRepository = viewModel.repository,
+                        localInventory = inventory
+                    )
                     "communication_workspace" -> com.example.ui.communication.CommunicationWorkspaceScreen(
                         viewModel = viewModel,
                         onNavigateBack = { activeTab = "home" }
