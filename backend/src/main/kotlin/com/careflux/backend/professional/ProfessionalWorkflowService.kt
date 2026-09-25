@@ -322,7 +322,7 @@ class ProfessionalWorkflowService(
      */
     fun getInboxConversations(actingUserUid: String): List<Conversation> {
         val (profile, _) = assertVerifiedActiveProfessional(actingUserUid)
-        return routingDirectory.getConversationsForProfessional(profile.professionalId)
+        return routingDirectory.listConversations(profile.professionalId)
     }
 
     /**
@@ -339,7 +339,7 @@ class ProfessionalWorkflowService(
         if (conversation.professionalId != profile.professionalId) {
             throw SecurityException("Professional ${profile.professionalId} does not own conversation $conversationId")
         }
-        val messages = routingDirectory.getMessagesForConversation(conversationId)
+        val messages = routingDirectory.listMessages(conversationId)
         val requests = workflowStore.getMedicineRequestsByConversation(conversationId)
         return Triple(conversation, messages, requests)
     }
