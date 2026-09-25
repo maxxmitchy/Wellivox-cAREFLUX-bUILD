@@ -677,14 +677,15 @@ fun PharmacyRootScreen(
                     icon = { Icon(Icons.Filled.Insights, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                 )
-                if (isMessagingEnabled) {
                     androidx.compose.material3.NavigationDrawerItem(
                         label = { Text("Professional Inbox", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
                         selected = activeTab == "professional_inbox",
                         onClick = {
                             activeTab = "professional_inbox"
                             scope.launch { drawerState.close() }
-                        },
+                        }
+                if (isMessagingEnabled) {
+,
                         icon = { Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                     )
