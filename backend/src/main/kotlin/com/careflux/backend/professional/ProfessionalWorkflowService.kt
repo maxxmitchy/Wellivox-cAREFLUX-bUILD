@@ -679,6 +679,62 @@ class ProfessionalWorkflowService(
             throw IllegalStateException("Trusted messaging backend is not configured.")
         }
 
+        val recipientPhone = routingDirectory.listMessages(request.conversationId)
+            .asReversed()
+            .firstOrNull { it.direction == MessageDirection.INBOUND }
+            ?.senderAddress
+            ?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Patient WhatsApp recipient could not be resolved.")
+
+        val recommendationText = "Medicine recommendation: " + recommendation.productId +
+            " at pharmacy " + recommendation.pharmacyId + ", branch " + recommendation.branchId + "."
+
+        val trustedBackend = trustedMessagingBackend
+            ?: throw IllegalStateException("Trusted messaging backend is not configured.")
+        val authHeader = authorizationToken?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Authenticated messaging token is required to send a recommendation.")
+
+        val approval = trustedBackend.handleCreateApproval(
+            BackendApprovalRequest(
+                messageGlobalId = recommendation.recommendationId,
+                branchId = recommendation.branchId,
+                recipientPhone = recipientPhone,
+                messageContent = recommendationText,
+                channel = BackendChannel.WHATSAPP.name,
+                messageType = "ProfessionalRecommendation"
+            ),
+            authHeader
+        )
+        check(approval.success) { approval.error ?: "Human approval for recommendation messaging was rejected." }
+
+        val delivery = trustedBackend.handleSendMessage(
+            BackendSendMessageRequest(
+                globalId = recommendation.recommendationId,
+                clientTransactionId = recommendation.recommendationId,
+                branchId = recommendation.branchId,
+                originatingUserUid = actingUserUid,
+                recipientPhone = recipientPhone,
+                messageContent = recommendationText,
+                channel = BackendChannel.WHATSAPP.name,
+                messageType = "ProfessionalRecommendation",
+                approvalToken = approval.approvalId
+            ),
+            authHeader
+        )
+        check(delivery.success) { delivery.error ?: "WhatsApp provider rejected the recommendation." }
+
+        routingDirectory.saveMessage(
+            ConversationMessage(
+                messageId = "OUT_" + recommendation.recommendationId,
+                conversationId = request.conversationId,
+                direction = MessageDirection.OUTBOUND,
+                senderAddress = actingUserUid,
+                content = recommendationText,
+                providerMessageId = delivery.providerMessageId,
+                receivedAt = System.currentTimeMillis()
+            )
+        )
+
         val now = System.currentTimeMillis()
         return workflowStore.markRecommendationSent(
             recommendationId = recommendation.recommendationId,
