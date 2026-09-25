@@ -23,7 +23,11 @@ data class ProfessionalVerificationSubmission(
 
 interface ProfessionalRegistrationStore {
     fun getByUserUid(userUid: String): ProfessionalRegistration?
-    fun getOrCreateRegistration(userUid: String, displayName: String): ProfessionalRegistration
+    fun getOrCreateRegistration(
+        userUid: String,
+        displayName: String,
+        practiceMode: ProfessionalPracticeMode = ProfessionalPracticeMode.PHARMACY_AFFILIATED
+    ): ProfessionalRegistration
     fun getByRegistrationId(registrationId: String): ProfessionalRegistration?
     fun saveRegistration(registration: ProfessionalRegistration)
     fun saveSubmission(submission: ProfessionalVerificationSubmission)
@@ -59,7 +63,11 @@ class DurableProfessionalRegistrationStore(
     override fun getByRegistrationId(registrationId: String): ProfessionalRegistration? =
         registrations[registrationId]
 
-    override fun getOrCreateRegistration(userUid: String, displayName: String): ProfessionalRegistration {
+    override fun getOrCreateRegistration(
+        userUid: String,
+        displayName: String,
+        practiceMode: ProfessionalPracticeMode
+    ): ProfessionalRegistration {
         synchronized(lock) {
             val existing = getByUserUid(userUid)
             if (existing != null) return existing
@@ -69,6 +77,7 @@ class DurableProfessionalRegistrationStore(
                 professionalId = "PRO_" + UUID.randomUUID(),
                 userUid = userUid,
                 displayName = displayName.trim(),
+                practiceMode = practiceMode,
                 createdAt = now,
                 updatedAt = now
             )
@@ -142,7 +151,11 @@ class InMemoryProfessionalRegistrationStore : ProfessionalRegistrationStore {
     override fun getByRegistrationId(registrationId: String): ProfessionalRegistration? =
         registrations[registrationId]
 
-    override fun getOrCreateRegistration(userUid: String, displayName: String): ProfessionalRegistration {
+    override fun getOrCreateRegistration(
+        userUid: String,
+        displayName: String,
+        practiceMode: ProfessionalPracticeMode
+    ): ProfessionalRegistration {
         val existing = getByUserUid(userUid)
         if (existing != null) return existing
         val now = System.currentTimeMillis()
@@ -176,13 +189,14 @@ class ProfessionalRegistrationService(
 
     fun getOrCreateProfile(
         userUid: String,
-        displayName: String
+        displayName: String,
+        practiceMode: ProfessionalPracticeMode = ProfessionalPracticeMode.PHARMACY_AFFILIATED
     ): Pair<ProfessionalProfile, ProfessionalRegistration> {
         require(userUid.isNotBlank()) { "userUid is required" }
         require(displayName.isNotBlank()) { "displayName is required" }
         require(displayName.trim().length <= 200) { "displayName is too long" }
 
-        val registration = store.getOrCreateRegistration(userUid, displayName)
+        val registration = store.getOrCreateRegistration(userUid, displayName, practiceMode)
         val profile = ProfessionalProfile(
             professionalId = registration.professionalId,
             userUid = registration.userUid,
