@@ -222,10 +222,6 @@ data class MedicineRequestDto(
 data class ProfessionalWorkflowResponseDto(
     @Json(name = "success") val success: Boolean,
     @Json(name = "medicineRequest") val medicineRequest: MedicineRequestDto? = null,
-    @Json(name = "recommendation") val recommendation: Map<String, Any?>? = null,
-    @Json(name = "referral") val referral: Map<String, Any?>? = null,
-    @Json(name = "alternateReferral") val alternateReferral: Map<String, Any?>? = null,
-    @Json(name = "consultation") val consultation: Map<String, Any?>? = null,
     @Json(name = "errorCode") val errorCode: String? = null,
     @Json(name = "error") val error: String? = null
 )
