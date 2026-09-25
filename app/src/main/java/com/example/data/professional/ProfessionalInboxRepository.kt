@@ -25,6 +25,10 @@ class ProfessionalInboxRepository(
         service.getProfessionalInbox(authHeader())
     }
 
+    suspend fun getWhatsAppConnection(): Result<com.example.data.ProfessionalWhatsAppConnectionResponseDto> =
+        runCatching { service.getProfessionalWhatsAppConnection(authHeader()) }
+
+
     suspend fun getConversation(conversationId: String): Result<ProfessionalConversationResponseDto> =
         runCatching { service.getProfessionalConversation(authHeader(), conversationId) }
 
