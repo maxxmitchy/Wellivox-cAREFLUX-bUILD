@@ -114,6 +114,91 @@ class ProfessionalWorkflowIntegrationTest {
     }
 
     @Test
+    fun recordAvailability_afterSearch_advancesToAvailable_withoutInvalidTransition() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-state-1",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348100000001",
+                messageId = "wamid-state-1",
+                messageText = "Need malaria medicine",
+                receivedAt = 1000L
+            )
+        )
+        val request = workflowService.createMedicineRequest(
+            "uid-pharm-1",
+            routed.conversation.conversationId,
+            "Artemether 80mg"
+        )
+        workflowService.searchAvailability("uid-pharm-1", request.medicineRequestId)
+
+        val (updated, _) = workflowService.recordAvailability(
+            "uid-pharm-1",
+            request.medicineRequestId,
+            listOf(
+                AvailabilityResult(
+                    "AV_STATE_1",
+                    request.medicineRequestId,
+                    "PHARM_A",
+                    "BRANCH_A",
+                    "PROD_A",
+                    "Artemether 80mg"
+                )
+            )
+        )
+
+        assertEquals(MedicineRequestStatus.AVAILABLE, updated.status)
+    }
+
+    @Test
+    fun recommendation_cannot_target_unrecordedAvailability() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-state-2",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348100000002",
+                messageId = "wamid-state-2",
+                messageText = "Need amoxicillin",
+                receivedAt = 1000L
+            )
+        )
+        val request = workflowService.createMedicineRequest(
+            "uid-pharm-1",
+            routed.conversation.conversationId,
+            "Amoxicillin 500mg"
+        )
+        workflowService.searchAvailability("uid-pharm-1", request.medicineRequestId)
+        workflowService.recordAvailability(
+            "uid-pharm-1",
+            request.medicineRequestId,
+            listOf(
+                AvailabilityResult(
+                    "AV_STATE_2",
+                    request.medicineRequestId,
+                    "PHARM_A",
+                    "BRANCH_A",
+                    "PROD_A",
+                    "Amoxicillin 500mg"
+                )
+            )
+        )
+
+        assertThrows(IllegalStateException::class.java) {
+            workflowService.createRecommendation(
+                "uid-pharm-1",
+                request.medicineRequestId,
+                "PHARM_OTHER",
+                "BRANCH_OTHER",
+                "PROD_OTHER"
+            )
+        }
+    }
+
+    @Test
     fun completeWorkflow_fromConversationToFulfillment_succeeds() {
         // 1. Inbound WhatsApp message routes to Alice
         val routed = gatewayRouter.routeInbound(
