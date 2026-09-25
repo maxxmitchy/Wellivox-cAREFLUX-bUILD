@@ -6,6 +6,8 @@ import com.careflux.backend.model.BackendUserRecord
 import com.careflux.backend.professional.*
 import com.careflux.backend.server.createCarefluxServer
 import com.careflux.backend.service.CarefluxRealTrustedMessagingBackend
+import com.careflux.backend.model.*
+import com.careflux.backend.provider.BackendMessagingProvider
 import io.ktor.server.engine.ApplicationEngine
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -93,7 +95,17 @@ class ProfessionalWorkflowIntegrationTest {
             persistenceStore = com.careflux.backend.persistence.DurableFileBackendPersistenceStore(
                 java.io.File(System.getProperty("java.io.tmpdir"), "test_workflow_store_" + System.currentTimeMillis())
             ),
-            messagingProvider = com.careflux.backend.provider.TwilioServerProvider()
+            messagingProvider = object : BackendMessagingProvider {
+                override suspend fun sendSms(request: BackendSendMessageRequest) = BackendSendMessageResponse(
+                    success = true, providerMessageId = "TEST_SMS", channel = "SMS", provider = "TEST", status = "queued"
+                )
+                override suspend fun sendWhatsApp(request: BackendSendMessageRequest) = BackendSendMessageResponse(
+                    success = true, providerMessageId = "TEST_WA_" + request.globalId, channel = "WHATSAPP", provider = "TEST", status = "queued"
+                )
+                override suspend fun queryDeliveryStatus(providerMessageId: String) = BackendDeliveryStatusResponse(
+                    providerMessageId = providerMessageId, status = "SENT", isTerminal = false
+                )
+            }
         )
         workflowService = ProfessionalWorkflowService(
             workflowStore = workflowStore,
