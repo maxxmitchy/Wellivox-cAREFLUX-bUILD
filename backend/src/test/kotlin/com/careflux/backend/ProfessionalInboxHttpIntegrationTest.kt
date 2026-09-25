@@ -103,7 +103,8 @@ class ProfessionalInboxHttpIntegrationTest {
             backendService = backend,
             authenticationProvider = authenticator,
             professionalRegistrationService = registrationService,
-            professionalRoutingDirectory = routingDirectory
+            professionalRoutingDirectory = routingDirectory,
+            whatsappWebhookAuthenticator = com.careflux.backend.professional.WhatsAppWebhookAuthenticator { secret -> secret == "test-secret" }
         )
         server?.start(wait = false)
         Thread.sleep(300)
@@ -169,25 +170,15 @@ class ProfessionalInboxHttpIntegrationTest {
 
     @Test
     fun webhookWithCorrectSecret_routesInboundMessage() {
-        val body = """{
-            "provider":"TEST",
-            "providerEventId":"evt-webhook-1",
-            "whatsappIdentityId":"WA_1",
-            "routingKey":"route-one",
-            "senderPhone":"+2348077776666",
-            "senderDisplayName":"Amina",
-            "messageId":"msg-webhook-1",
-            "messageText":"I need Progerix",
-            "receivedAt":3000
-        }""".replace("\n", "").replace("\s+".toRegex(), "")
+        val body = """{"provider":"TEST","providerEventId":"evt-webhook-1","whatsappIdentityId":"WA_1","routingKey":"route-one","senderPhone":"+2348077776666","senderDisplayName":"Amina","messageId":"msg-webhook-1","messageText":"I need Progerix","receivedAt":3000}"""
 
         val request = Request.Builder()
             .url("http://127.0.0.1:$port/webhooks/whatsapp/inbound")
-            .addHeader("X-Careflux-Webhook-Secret", "")
+            .addHeader("X-Careflux-Webhook-Secret", "test-secret")
             .post(body.toRequestBody(mediaType))
             .build()
 
-        client.newCall(request).execute().use { assertEquals(401, it.code) }
+        client.newCall(request).execute().use { assertEquals(200, it.code) }
     }
 
     private fun get(path: String, token: String): HttpResult {
