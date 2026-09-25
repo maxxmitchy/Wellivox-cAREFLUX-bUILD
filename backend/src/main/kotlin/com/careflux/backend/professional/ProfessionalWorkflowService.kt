@@ -645,15 +645,16 @@ class ProfessionalWorkflowService(
         val updated = referral.copy(status = nextStatus, updatedAt = now)
         workflowStore.saveReferral(updated)
 
-        // Advance medicine request
         val request = workflowStore.getMedicineRequest(referral.medicineRequestId)
-        if (request != null) {
-            val reqStatus = ProfessionalStateMachine.transitionMedicineRequest(
-                request.status,
-                MedicineRequestEvent.PHARMACY_CONFIRMED
-            )
-            workflowStore.saveMedicineRequest(request.copy(status = reqStatus, updatedAt = now))
+            ?: throw IllegalStateException("Associated medicine request not found.")
+        check(request.professionalId == referral.professionalId) {
+            "Referral professional does not own the associated medicine request."
         }
+        val reqStatus = ProfessionalStateMachine.transitionMedicineRequest(
+            request.status,
+            MedicineRequestEvent.PHARMACY_CONFIRMED
+        )
+        workflowStore.saveMedicineRequest(request.copy(status = reqStatus, updatedAt = now))
 
         workflowStore.saveReferralEvent(
             ReferralEvent(
@@ -684,15 +685,16 @@ class ProfessionalWorkflowService(
         val updated = referral.copy(status = nextStatus, updatedAt = now)
         workflowStore.saveReferral(updated)
 
-        // Advance medicine request
         val request = workflowStore.getMedicineRequest(referral.medicineRequestId)
-        if (request != null) {
-            val reqStatus = ProfessionalStateMachine.transitionMedicineRequest(
-                request.status,
-                MedicineRequestEvent.FULFILMENT_CONFIRMED
-            )
-            workflowStore.saveMedicineRequest(request.copy(status = reqStatus, updatedAt = now))
+            ?: throw IllegalStateException("Associated medicine request not found.")
+        check(request.professionalId == referral.professionalId) {
+            "Referral professional does not own the associated medicine request."
         }
+        val reqStatus = ProfessionalStateMachine.transitionMedicineRequest(
+            request.status,
+            MedicineRequestEvent.FULFILMENT_CONFIRMED
+        )
+        workflowStore.saveMedicineRequest(request.copy(status = reqStatus, updatedAt = now))
 
         workflowStore.saveReferralEvent(
             ReferralEvent(
@@ -729,6 +731,9 @@ class ProfessionalWorkflowService(
         check(original.professionalId == profile.professionalId) {
             "Cross-professional access violation."
         }
+        check(original.status == ReferralStatus.REFERRED) {
+            "Only an active REFERRED referral can be replaced by an alternate referral."
+        }
 
         val now = System.currentTimeMillis()
 
@@ -747,7 +752,7 @@ class ProfessionalWorkflowService(
                 type = ReferralEventType.PHARMACY_UNAVAILABLE,
                 actorId = profile.professionalId,
                 createdAt = now,
-                metadataJson = """{"reason":"${reason.trim()}"}"""
+                metadataJson = """{"reason":${json.encodeToString(reason.trim())}}"""
             )
         )
 
