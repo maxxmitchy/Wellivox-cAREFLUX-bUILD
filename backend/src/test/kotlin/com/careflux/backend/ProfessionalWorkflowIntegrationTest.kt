@@ -199,6 +199,42 @@ class ProfessionalWorkflowIntegrationTest {
     }
 
     @Test
+    fun alternateReferral_cannotReplaceAlreadyUnavailableReferralTwice() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-alt-repeat",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348111111111",
+                messageId = "wamid-alt-repeat",
+                messageText = "Need medicine",
+                receivedAt = 1000L
+            )
+        )
+        val req = workflowService.createMedicineRequest("uid-pharm-1", routed.conversation.conversationId, "Medicine X")
+        workflowService.searchAvailability("uid-pharm-1", req.medicineRequestId)
+        workflowService.recordAvailability(
+            "uid-pharm-1",
+            req.medicineRequestId,
+            listOf(AvailabilityResult("AV_ALT_REPEAT", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_X", "Medicine X"))
+        )
+        val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_X")
+        workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId)
+        val referral = workflowService.createReferral("uid-pharm-1", rec.recommendationId)
+
+        workflowService.handlePharmacyUnavailableAndCreateAlternate(
+            "uid-pharm-1", referral.referralId, "PHARM_B", "BR_B", reason = "Stockout"
+        )
+
+        assertThrows(IllegalStateException::class.java) {
+            workflowService.handlePharmacyUnavailableAndCreateAlternate(
+                "uid-pharm-1", referral.referralId, "PHARM_C", "BR_C", reason = "Stockout again"
+            )
+        }
+    }
+
+    @Test
     fun completeWorkflow_fromConversationToFulfillment_succeeds() {
         // 1. Inbound WhatsApp message routes to Alice
         val routed = gatewayRouter.routeInbound(
