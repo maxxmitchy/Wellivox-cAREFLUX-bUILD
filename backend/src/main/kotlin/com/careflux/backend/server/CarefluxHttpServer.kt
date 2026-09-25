@@ -8,6 +8,8 @@ import com.careflux.backend.auth.CarefluxServerAuthenticator
 import com.careflux.backend.auth.ServerAuthenticationProvider
 import com.careflux.backend.professional.ProfessionalRegistrationService
 import com.careflux.backend.professional.ProfessionalWorkflowService
+import com.careflux.backend.professional.InMemoryWhatsAppRoutingDirectory
+import com.careflux.backend.professional.installProfessionalInboxRoutes
 import com.careflux.backend.professional.installProfessionalRegistrationRoutes
 import com.careflux.backend.professional.installProfessionalWorkflowRoutes
 import io.ktor.http.HttpStatusCode
@@ -31,7 +33,8 @@ fun Application.carefluxModule(
     backendService: CarefluxRealTrustedMessagingBackend,
     authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(),
     professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService(),
-    professionalWorkflowService: ProfessionalWorkflowService = ProfessionalWorkflowService()
+    professionalWorkflowService: ProfessionalWorkflowService = ProfessionalWorkflowService(),
+    professionalRoutingDirectory: com.careflux.backend.professional.WhatsAppRoutingDirectory = InMemoryWhatsAppRoutingDirectory()
 ) {
     install(ContentNegotiation) {
         json(Json {
@@ -44,6 +47,7 @@ fun Application.carefluxModule(
     routing {
         installProfessionalRegistrationRoutes(authenticationProvider, professionalRegistrationService)
         installProfessionalWorkflowRoutes(authenticationProvider, professionalWorkflowService)
+        installProfessionalInboxRoutes(authenticationProvider, professionalRegistrationService, professionalRoutingDirectory)
 
         get("/health") {
             call.respond(
@@ -167,9 +171,10 @@ fun createCarefluxServer(
     backendService: CarefluxRealTrustedMessagingBackend = CarefluxRealTrustedMessagingBackend(),
     authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(),
     professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService(),
-    professionalWorkflowService: ProfessionalWorkflowService = ProfessionalWorkflowService()
+    professionalWorkflowService: ProfessionalWorkflowService = ProfessionalWorkflowService(),
+    professionalRoutingDirectory: com.careflux.backend.professional.WhatsAppRoutingDirectory = InMemoryWhatsAppRoutingDirectory()
 ): ApplicationEngine {
     return embeddedServer(Netty, host = host, port = port) {
-        carefluxModule(backendService, authenticationProvider, professionalRegistrationService, professionalWorkflowService)
+        carefluxModule(backendService, authenticationProvider, professionalRegistrationService, professionalWorkflowService, professionalRoutingDirectory)
     }
 }
