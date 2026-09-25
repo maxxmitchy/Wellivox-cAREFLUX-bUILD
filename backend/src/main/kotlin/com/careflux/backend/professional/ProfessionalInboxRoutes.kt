@@ -11,8 +11,77 @@ import io.ktor.server.routing.get
 fun Route.installProfessionalInboxRoutes(
     authenticationProvider: ServerAuthenticationProvider,
     registrationService: ProfessionalRegistrationService,
-    routingDirectory: WhatsAppRoutingDirectory
+    routingDirectory: WhatsAppRoutingDirectory,
+    gatewayRouter: WhatsAppGatewayRouter = WhatsAppGatewayRouter(
+        routingDirectory = routingDirectory,
+        registrationStore = registrationService.let { DurableProfessionalRegistrationStore() }
+    )
 ) {
+    post("/webhooks/whatsapp/inbound") {
+        val payload = runCatching { call.receive<WhatsAppInboundWebhookPayload>() }.getOrElse {
+            call.respond(
+                HttpStatusCode.BadRequest,
+                WhatsAppInboundWebhookResponse(
+                    success = false,
+                    errorCode = "BAD_REQUEST",
+                    error = "Malformed webhook payload."
+                )
+            )
+            return@post
+        }
+
+        try {
+            val routed = gatewayRouter.routeInbound(
+                WhatsAppInboundEvent(
+                    provider = payload.provider,
+                    providerEventId = payload.providerEventId,
+                    whatsappIdentityId = payload.whatsappIdentityId,
+                    routingKey = payload.routingKey,
+                    senderPhone = payload.senderPhone,
+                    senderDisplayName = payload.senderDisplayName,
+                    messageId = payload.messageId,
+                    messageText = payload.messageText,
+                    receivedAt = payload.receivedAt
+                )
+            )
+            call.respond(
+                HttpStatusCode.OK,
+                WhatsAppInboundWebhookResponse(
+                    success = true,
+                    duplicate = routed.isDuplicate,
+                    conversationId = routed.conversation.conversationId
+                )
+            )
+        } catch (e: IllegalArgumentException) {
+            call.respond(
+                HttpStatusCode.BadRequest,
+                WhatsAppInboundWebhookResponse(
+                    success = false,
+                    errorCode = "BAD_REQUEST",
+                    error = e.message
+                )
+            )
+        } catch (e: IllegalStateException) {
+            call.respond(
+                HttpStatusCode.Forbidden,
+                WhatsAppInboundWebhookResponse(
+                    success = false,
+                    errorCode = "ROUTING_REJECTED",
+                    error = e.message
+                )
+            )
+        } catch (e: SecurityException) {
+            call.respond(
+                HttpStatusCode.Forbidden,
+                WhatsAppInboundWebhookResponse(
+                    success = false,
+                    errorCode = "FORBIDDEN",
+                    error = e.message
+                )
+            )
+        }
+    }
+
     get("/professional/inbox") {
         val actor = authenticationProvider.authenticate(call.request.header("Authorization"))
         if (actor == null) {
