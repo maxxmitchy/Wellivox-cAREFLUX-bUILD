@@ -235,6 +235,50 @@ class ProfessionalWorkflowIntegrationTest {
     }
 
     @Test
+    fun concurrentRecommendationSend_isSingleTransition() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-send-race",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348122222222",
+                messageId = "wamid-send-race",
+                messageText = "Need medicine",
+                receivedAt = 1000L
+            )
+        )
+        val req = workflowService.createMedicineRequest("uid-pharm-1", routed.conversation.conversationId, "Medicine Y")
+        workflowService.searchAvailability("uid-pharm-1", req.medicineRequestId)
+        workflowService.recordAvailability(
+            "uid-pharm-1",
+            req.medicineRequestId,
+            listOf(AvailabilityResult("AV_SEND_RACE", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_Y", "Medicine Y"))
+        )
+        val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_Y")
+
+        val executor = Executors.newFixedThreadPool(2)
+        val successes = java.util.concurrent.CopyOnWriteArrayList<Recommendation>()
+        val failures = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        repeat(2) {
+            executor.submit {
+                try {
+                    successes.add(workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId))
+                } catch (t: Throwable) {
+                    failures.add(t)
+                }
+            }
+        }
+        executor.shutdown()
+        executor.awaitTermination(5, TimeUnit.SECONDS)
+
+        assertEquals(1, successes.size)
+        assertEquals(1, failures.size)
+        assertEquals(RecommendationStatus.SENT, workflowStore.getRecommendation(rec.recommendationId)?.status)
+        assertEquals(MedicineRequestStatus.RECOMMENDED, workflowStore.getMedicineRequest(req.medicineRequestId)?.status)
+    }
+
+    @Test
     fun completeWorkflow_fromConversationToFulfillment_succeeds() {
         // 1. Inbound WhatsApp message routes to Alice
         val routed = gatewayRouter.routeInbound(
