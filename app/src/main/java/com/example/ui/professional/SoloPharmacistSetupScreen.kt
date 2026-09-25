@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.auth.AuthRepository
 import com.example.data.auth.AuthUser
+import com.example.data.auth.PracticeMode
 import com.example.data.professional.ProfessionalRegistrationRepository
 import com.example.ui.components.controls.CarefluxButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
@@ -191,7 +192,8 @@ fun SoloPharmacistSetupScreen(
                                 errorMessage = null
 
                                 repository.createProfile(
-                                    currentUser.displayName?.takeIf { it.isNotBlank() } ?: legalName
+                                    currentUser.displayName?.takeIf { it.isNotBlank() } ?: legalName,
+                                    practiceMode = PracticeMode.SOLO_PHARMACIST
                                 ).fold(
                                     onFailure = { ex ->
                                         isLoading = false
