@@ -14,7 +14,7 @@ fun Route.installProfessionalInboxRoutes(
     routingDirectory: WhatsAppRoutingDirectory,
     gatewayRouter: WhatsAppGatewayRouter = WhatsAppGatewayRouter(
         routingDirectory = routingDirectory,
-        registrationStore = registrationService.let { DurableProfessionalRegistrationStore() }
+        registrationStore = registrationService.routingRegistrationStore()
     )
 ) {
     post("/webhooks/whatsapp/inbound") {
