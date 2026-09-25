@@ -22,6 +22,7 @@ interface ProfessionalWorkflowStore {
     fun getAvailabilityResults(medicineRequestId: String): List<AvailabilityResult>
 
     fun saveRecommendation(recommendation: Recommendation)
+    fun markRecommendationSent(recommendationId: String, requestStatus: MedicineRequestStatus, now: Long): Recommendation
     fun getRecommendation(recommendationId: String): Recommendation?
     fun getRecommendationsByMedicineRequest(medicineRequestId: String): List<Recommendation>
 
@@ -49,6 +50,33 @@ data class ProfessionalWorkflowSnapshot(
 )
 
 class InMemoryProfessionalWorkflowStore : ProfessionalWorkflowStore {
+    override fun markRecommendationSent(
+        recommendationId: String,
+        requestStatus: MedicineRequestStatus,
+        now: Long
+    ): Recommendation = synchronized(this) {
+        val recommendation = recommendations[recommendationId]
+            ?: throw IllegalArgumentException("Recommendation $recommendationId not found.")
+        val request = medicineRequests[recommendation.medicineRequestId]
+            ?: throw IllegalStateException("Associated medicine request not found.")
+        check(recommendation.status == RecommendationStatus.DRAFT) {
+            "Recommendation is already in status ${recommendation.status}"
+        }
+        check(request.status == MedicineRequestStatus.AVAILABLE) {
+            "Medicine request must be AVAILABLE before sending recommendation."
+        }
+        val updatedRecommendation = recommendation.copy(
+            status = RecommendationStatus.SENT,
+            sentAt = now
+        )
+        recommendations[recommendationId] = updatedRecommendation
+        medicineRequests[request.medicineRequestId] = request.copy(
+            status = requestStatus,
+            updatedAt = now
+        )
+        updatedRecommendation
+    }
+
     private val requests = ConcurrentHashMap<String, MedicineRequest>()
     private val clientRequests = ConcurrentHashMap<String, String>() // clientRequestId -> medicineRequestId
     private val availability = ConcurrentHashMap<String, MutableList<AvailabilityResult>>()
@@ -571,16 +599,11 @@ class ProfessionalWorkflowService(
             MedicineRequestEvent.RECOMMENDATION_SENT
         )
         val now = System.currentTimeMillis()
-        val updatedRecommendation = recommendation.copy(
-            status = RecommendationStatus.SENT,
-            sentAt = now
+        return workflowStore.markRecommendationSent(
+            recommendationId = recommendation.recommendationId,
+            requestStatus = nextStatus,
+            now = now
         )
-        workflowStore.saveRecommendation(updatedRecommendation)
-
-        val updatedRequest = request.copy(status = nextStatus, updatedAt = now)
-        workflowStore.saveMedicineRequest(updatedRequest)
-
-        return updatedRecommendation
     }
 
     /**
