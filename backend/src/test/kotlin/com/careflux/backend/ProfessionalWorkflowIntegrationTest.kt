@@ -17,6 +17,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import java.io.File
 import java.net.ServerSocket
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -515,6 +516,35 @@ class ProfessionalWorkflowIntegrationTest {
         assertEquals("PHARMACY_UNAVAILABLE", parsedAlt.referral?.status?.name)
         assertEquals("REFERRED", parsedAlt.alternateReferral?.status?.name)
         assertEquals(refId, parsedAlt.alternateReferral?.sourceReferralId)
+    }
+
+    @Test
+    fun durableWorkflowStore_persistsWorkflowStateAcrossRecreation() {
+        val file = File.createTempFile("careflux-workflow-", ".json")
+        file.deleteOnExit()
+        file.delete()
+
+        val request = MedicineRequest(
+            medicineRequestId = "MEDREQ_PERSIST_1",
+            conversationId = "CONV_PERSIST_1",
+            professionalId = "PROF_PERSIST_1",
+            patientContactId = "CONTACT_PERSIST_1",
+            requestedProductText = "Amoxicillin 500mg",
+            status = MedicineRequestStatus.REQUESTED,
+            createdAt = 100L,
+            updatedAt = 100L
+        )
+
+        DurableProfessionalWorkflowStore(file).apply {
+            getOrCreateMedicineRequest("CLIENT_PERSIST_1") { request }
+        }
+
+        val recreated = DurableProfessionalWorkflowStore(file)
+        assertEquals(request, recreated.getMedicineRequest("MEDREQ_PERSIST_1"))
+        assertEquals(
+            request,
+            recreated.getMedicineRequestByClientRequestId("CLIENT_PERSIST_1")
+        )
     }
 
     private data class HttpResult(val code: Int, val body: String)
