@@ -132,6 +132,104 @@ data class ProfessionalRegistrationDto(
     @Json(name = "rejectionReason") val rejectionReason: String? = null
 )
 
+
+@JsonClass(generateAdapter = true)
+data class ProfessionalConversationDto(
+    @Json(name = "conversationId") val conversationId: String,
+    @Json(name = "professionalId") val professionalId: String,
+    @Json(name = "patientContactId") val patientContactId: String,
+    @Json(name = "whatsappIdentityId") val whatsappIdentityId: String,
+    @Json(name = "status") val status: String = "NEW",
+    @Json(name = "interactionType") val interactionType: String = "UNCLASSIFIED",
+    @Json(name = "createdAt") val createdAt: Long = 0L,
+    @Json(name = "lastMessageAt") val lastMessageAt: Long = 0L
+)
+
+@JsonClass(generateAdapter = true)
+data class ProfessionalConversationMessageDto(
+    @Json(name = "messageId") val messageId: String,
+    @Json(name = "conversationId") val conversationId: String,
+    @Json(name = "direction") val direction: String,
+    @Json(name = "senderAddress") val senderAddress: String,
+    @Json(name = "content") val content: String,
+    @Json(name = "providerMessageId") val providerMessageId: String? = null,
+    @Json(name = "receivedAt") val receivedAt: Long = 0L
+)
+
+@JsonClass(generateAdapter = true)
+data class ProfessionalConversationSummaryDto(
+    @Json(name = "conversation") val conversation: ProfessionalConversationDto,
+    @Json(name = "lastMessage") val lastMessage: ProfessionalConversationMessageDto? = null,
+    @Json(name = "messageCount") val messageCount: Int = 0
+)
+
+@JsonClass(generateAdapter = true)
+data class ProfessionalInboxResponseDto(
+    @Json(name = "success") val success: Boolean,
+    @Json(name = "conversations") val conversations: List<ProfessionalConversationSummaryDto> = emptyList(),
+    @Json(name = "errorCode") val errorCode: String? = null,
+    @Json(name = "error") val error: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class ProfessionalConversationResponseDto(
+    @Json(name = "success") val success: Boolean,
+    @Json(name = "conversation") val conversation: ProfessionalConversationDto? = null,
+    @Json(name = "messages") val messages: List<ProfessionalConversationMessageDto> = emptyList(),
+    @Json(name = "errorCode") val errorCode: String? = null,
+    @Json(name = "error") val error: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class CreateMedicineRequestApiRequest(
+    @Json(name = "conversationId") val conversationId: String,
+    @Json(name = "requestedProductText") val requestedProductText: String,
+    @Json(name = "patientLocationText") val patientLocationText: String? = null,
+    @Json(name = "clientRequestId") val clientRequestId: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class AvailabilityItemApiRequest(
+    @Json(name = "pharmacyId") val pharmacyId: String,
+    @Json(name = "branchId") val branchId: String,
+    @Json(name = "productId") val productId: String,
+    @Json(name = "displayName") val displayName: String,
+    @Json(name = "distanceMeters") val distanceMeters: Int? = null,
+    @Json(name = "availableQuantity") val availableQuantity: Int? = null,
+    @Json(name = "inventoryUpdatedAt") val inventoryUpdatedAt: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class RecordAvailabilityApiRequest(
+    @Json(name = "medicineRequestId") val medicineRequestId: String,
+    @Json(name = "items") val items: List<AvailabilityItemApiRequest>
+)
+
+@JsonClass(generateAdapter = true)
+data class MedicineRequestDto(
+    @Json(name = "medicineRequestId") val medicineRequestId: String,
+    @Json(name = "conversationId") val conversationId: String,
+    @Json(name = "professionalId") val professionalId: String,
+    @Json(name = "patientContactId") val patientContactId: String,
+    @Json(name = "requestedProductText") val requestedProductText: String,
+    @Json(name = "patientLocationText") val patientLocationText: String? = null,
+    @Json(name = "status") val status: String = "REQUESTED",
+    @Json(name = "createdAt") val createdAt: Long = 0L,
+    @Json(name = "updatedAt") val updatedAt: Long = 0L
+)
+
+@JsonClass(generateAdapter = true)
+data class ProfessionalWorkflowResponseDto(
+    @Json(name = "success") val success: Boolean,
+    @Json(name = "medicineRequest") val medicineRequest: MedicineRequestDto? = null,
+    @Json(name = "recommendation") val recommendation: Map<String, Any?>? = null,
+    @Json(name = "referral") val referral: Map<String, Any?>? = null,
+    @Json(name = "alternateReferral") val alternateReferral: Map<String, Any?>? = null,
+    @Json(name = "consultation") val consultation: Map<String, Any?>? = null,
+    @Json(name = "errorCode") val errorCode: String? = null,
+    @Json(name = "error") val error: String? = null
+)
+
 interface CarefluxBackendApiService {
 
     @GET("professional/registration")
