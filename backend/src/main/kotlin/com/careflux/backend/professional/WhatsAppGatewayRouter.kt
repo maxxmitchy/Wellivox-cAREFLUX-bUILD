@@ -1,6 +1,14 @@
 package com.careflux.backend.professional
 
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.UUID
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 data class WhatsAppInboundEvent(
     val provider: String,
@@ -159,6 +167,118 @@ class WhatsAppGatewayRouter(
             .take(32)
 }
 
+@Serializable
+private data class WhatsAppRoutingSnapshot(
+    val identities: List<WhatsAppIdentityRecord> = emptyList(),
+    val conversations: List<Conversation> = emptyList(),
+    val messages: List<ConversationMessage> = emptyList()
+)
+
+@Serializable
+private data class WhatsAppIdentityRecord(
+    val identity: WhatsAppIdentity,
+    val professional: ProfessionalProfile
+)
+
+class DurableWhatsAppRoutingDirectory(
+    private val storageFile: File = File(
+        System.getProperty("java.io.tmpdir"),
+        "careflux_whatsapp_store/routing_state.json"
+    )
+) : WhatsAppRoutingDirectory {
+    private val delegate = InMemoryWhatsAppRoutingDirectory()
+    private val lock = Any()
+    private val json = Json { ignoreUnknownKeys = true; prettyPrint = false }
+
+    init {
+        storageFile.parentFile?.mkdirs()
+        load()
+    }
+
+    override fun register(identity: WhatsAppIdentity, professional: ProfessionalProfile) =
+        synchronized(lock) {
+            delegate.register(identity, professional)
+            flush()
+        }
+
+    override fun resolveByRoutingKey(routingKey: String) = delegate.resolveByRoutingKey(routingKey)
+    override fun findConversation(professionalId: String, patientPhone: String) =
+        delegate.findConversation(professionalId, patientPhone)
+    override fun findConversationByConversationId(conversationId: String) =
+        delegate.findConversationByConversationId(conversationId)
+    override fun listConversations(professionalId: String) =
+        delegate.listConversations(professionalId)
+    override fun listMessages(conversationId: String) =
+        delegate.listMessages(conversationId)
+
+    override fun saveConversation(conversation: Conversation) =
+        synchronized(lock) {
+            delegate.saveConversation(conversation)
+            flush()
+        }
+
+    override fun saveMessage(message: ConversationMessage): Boolean =
+        synchronized(lock) {
+            val inserted = delegate.saveMessage(message)
+            if (inserted) flush()
+            inserted
+        }
+
+    override fun updateProfessional(professional: ProfessionalProfile) =
+        synchronized(lock) {
+            delegate.updateProfessional(professional)
+            flush()
+        }
+
+    override fun deactivateIdentity(identityId: String) =
+        synchronized(lock) {
+            delegate.deactivateIdentity(identityId)
+            flush()
+        }
+
+    private fun load() {
+        if (!storageFile.isFile) return
+        try {
+            val snapshot = json.decodeFromString<WhatsAppRoutingSnapshot>(
+                storageFile.readText(Charsets.UTF_8)
+            )
+            snapshot.identities.forEach {
+                delegate.register(it.identity, it.professional)
+            }
+            snapshot.conversations.forEach(delegate::saveConversation)
+            snapshot.messages.forEach(delegate::saveMessage)
+        } catch (error: Exception) {
+            throw IllegalStateException("Unable to load Careflux WhatsApp routing state.", error)
+        }
+    }
+
+    private fun flush() {
+        val snapshot = WhatsAppRoutingSnapshot(
+            identities = snapshotIdentities(),
+            conversations = delegate.listConversationsForPersistence(),
+            messages = delegate.listAllMessagesForPersistence()
+        )
+        val temp = File(storageFile.parentFile, storageFile.name + ".tmp." + UUID.randomUUID())
+        try {
+            temp.writeText(json.encodeToString(snapshot), Charsets.UTF_8)
+            try {
+                Files.move(
+                    temp.toPath(),
+                    storageFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(temp.toPath(), storageFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
+    }
+
+    private fun snapshotIdentities(): List<WhatsAppIdentityRecord> = delegate.identitiesForPersistence()
+}
+
 class InMemoryWhatsAppRoutingDirectory : WhatsAppRoutingDirectory {
     private val identities = java.util.concurrent.ConcurrentHashMap<String, Pair<WhatsAppIdentity, ProfessionalProfile>>()
     private val conversations = java.util.concurrent.ConcurrentHashMap<String, Conversation>()
@@ -196,6 +316,14 @@ class InMemoryWhatsAppRoutingDirectory : WhatsAppRoutingDirectory {
             }
         }
     }
+
+    internal fun identitiesForPersistence(): List<WhatsAppIdentityRecord> = identities.values.map {
+        WhatsAppIdentityRecord(it.first, it.second)
+    }
+
+    internal fun listConversationsForPersistence(): List<Conversation> = conversations.values.toList()
+
+    internal fun listAllMessagesForPersistence(): List<ConversationMessage> = messages.values.toList()
 
     override fun deactivateIdentity(identityId: String) {
         for ((key, pair) in identities) {
