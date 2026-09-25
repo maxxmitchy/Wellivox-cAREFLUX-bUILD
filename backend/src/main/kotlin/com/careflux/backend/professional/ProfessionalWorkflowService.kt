@@ -349,7 +349,7 @@ class ProfessionalWorkflowService(
      */
     fun getWhatsAppConnectionStatus(actingUserUid: String): Pair<Boolean, WhatsAppIdentity?> {
         val (profile, _) = assertVerifiedActiveProfessional(actingUserUid)
-        val identities = routingDirectory.getIdentitiesForProfessional(profile.professionalId)
+        val identities = routingDirectory.listIdentities(profile.professionalId)
         val active = identities.firstOrNull { it.isActive }
         return Pair(active != null, active)
     }
