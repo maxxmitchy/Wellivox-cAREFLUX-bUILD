@@ -117,6 +117,13 @@ class WhatsAppWebhookAndInboxHttpTest {
             setBody("""{"providerEventId":"e1","whatsappIdentityId":"w1","routingKey":"rk","senderPhone":"+123","messageId":"m1","messageText":"hi"}""")
         }
         assertEquals(HttpStatusCode.Unauthorized, resp2.status)
+
+        // Query-string secrets must never authenticate webhook requests.
+        val resp3 = client.post("/webhook/whatsapp?secret=test_webhook_secret_32_bytes_min!") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"providerEventId":"e1","whatsappIdentityId":"w1","routingKey":"rk","senderPhone":"+123","messageId":"m1","messageText":"hi"}""")
+        }
+        assertEquals(HttpStatusCode.Unauthorized, resp3.status)
     }
 
     @Test
