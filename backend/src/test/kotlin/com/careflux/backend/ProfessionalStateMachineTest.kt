@@ -276,4 +276,50 @@ class ProfessionalStateMachineTest {
         val wrongProIdentity = identity.copy(professionalId = "PRO_OTHER")
         assertEquals(false, ProfessionalOnboardingRules.canReceivePatientMessages(verifiedReg, verifiedProfile, wrongProIdentity))
     }
+
+    @Test
+    fun medicineRequest_terminalStatesCannotBeReopened() {
+        val terminalStates = listOf(
+            MedicineRequestStatus.FULFILLED,
+            MedicineRequestStatus.CANCELLED,
+            MedicineRequestStatus.EXPIRED
+        )
+        val allEvents = MedicineRequestEvent.values()
+
+        for (terminal in terminalStates) {
+            for (event in allEvents) {
+                assertThrows(IllegalStateException::class.java) {
+                    ProfessionalStateMachine.transitionMedicineRequest(terminal, event)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun referral_terminalStatesCannotBeReopened() {
+        val terminalStates = listOf(
+            ReferralStatus.FULFILLED,
+            ReferralStatus.CANCELLED,
+            ReferralStatus.EXPIRED
+        )
+        val allEvents = ReferralEventType.values()
+
+        for (terminal in terminalStates) {
+            for (event in allEvents) {
+                assertThrows(IllegalStateException::class.java) {
+                    ProfessionalStateMachine.transitionReferral(terminal, event)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun consultation_closedStateIsTerminal() {
+        val allEvents = ConsultationEvent.values()
+        for (event in allEvents) {
+            assertThrows(IllegalStateException::class.java) {
+                ProfessionalStateMachine.transitionConsultation(ConsultationStatus.CLOSED, event)
+            }
+        }
+    }
 }

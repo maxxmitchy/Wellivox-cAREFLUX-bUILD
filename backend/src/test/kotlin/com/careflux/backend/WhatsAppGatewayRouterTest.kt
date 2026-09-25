@@ -124,4 +124,220 @@ class WhatsAppGatewayRouterTest {
             )
         }
     }
+
+    @Test
+    fun unverifiedProfessionalInDirectory_failsClosedOnInbound() {
+        val directory = InMemoryWhatsAppRoutingDirectory()
+        val router = WhatsAppGatewayRouter(directory)
+        // Manually inject unverified profile into directory
+        directory.register(
+            WhatsAppIdentity(identityId = "WA_UNV", professionalId = "PRO_UNV", provider = "META", routingKey = "routing-unv"),
+            ProfessionalProfile("PRO_UNV", "uid-unv", "Unv", ProfessionalVerificationStatus.PENDING)
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            router.routeInbound(
+                WhatsAppInboundEvent(
+                    provider = "META",
+                    providerEventId = "evt-unv",
+                    whatsappIdentityId = "WA_UNV",
+                    routingKey = "routing-unv",
+                    senderPhone = "+2348011112222",
+                    messageId = "msg-unv",
+                    messageText = "Hello",
+                    receivedAt = 1000L
+                )
+            )
+        }
+    }
+
+    @Test
+    fun suspendedProfessionalInDirectory_failsClosedOnInbound() {
+        val directory = InMemoryWhatsAppRoutingDirectory()
+        val router = WhatsAppGatewayRouter(directory)
+        directory.register(
+            WhatsAppIdentity(identityId = "WA_SUSP", professionalId = "PRO_SUSP", provider = "META", routingKey = "routing-susp"),
+            ProfessionalProfile("PRO_SUSP", "uid-susp", "Suspended", ProfessionalVerificationStatus.SUSPENDED, isActive = false)
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            router.routeInbound(
+                WhatsAppInboundEvent(
+                    provider = "META",
+                    providerEventId = "evt-susp",
+                    whatsappIdentityId = "WA_SUSP",
+                    routingKey = "routing-susp",
+                    senderPhone = "+2348011112222",
+                    messageId = "msg-susp",
+                    messageText = "Hello",
+                    receivedAt = 1000L
+                )
+            )
+        }
+    }
+
+    @Test
+    fun revokedProfessionalInDirectory_failsClosedOnInbound() {
+        val directory = InMemoryWhatsAppRoutingDirectory()
+        val router = WhatsAppGatewayRouter(directory)
+        directory.register(
+            WhatsAppIdentity(identityId = "WA_REV", professionalId = "PRO_REV", provider = "META", routingKey = "routing-rev"),
+            ProfessionalProfile("PRO_REV", "uid-rev", "Revoked", ProfessionalVerificationStatus.REVOKED, isActive = false)
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            router.routeInbound(
+                WhatsAppInboundEvent(
+                    provider = "META",
+                    providerEventId = "evt-rev",
+                    whatsappIdentityId = "WA_REV",
+                    routingKey = "routing-rev",
+                    senderPhone = "+2348011112222",
+                    messageId = "msg-rev",
+                    messageText = "Hello",
+                    receivedAt = 1000L
+                )
+            )
+        }
+    }
+
+    @Test
+    fun inactiveWhatsAppIdentity_failsClosedOnInbound() {
+        val directory = InMemoryWhatsAppRoutingDirectory()
+        val router = WhatsAppGatewayRouter(directory)
+        directory.register(
+            WhatsAppIdentity(identityId = "WA_INACTIVE", professionalId = "PRO_ACTIVE", provider = "META", routingKey = "routing-inactive", isActive = false),
+            ProfessionalProfile("PRO_ACTIVE", "uid-act", "Active", ProfessionalVerificationStatus.VERIFIED, isActive = true)
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            router.routeInbound(
+                WhatsAppInboundEvent(
+                    provider = "META",
+                    providerEventId = "evt-inact",
+                    whatsappIdentityId = "WA_INACTIVE",
+                    routingKey = "routing-inactive",
+                    senderPhone = "+2348011112222",
+                    messageId = "msg-inact",
+                    messageText = "Hello",
+                    receivedAt = 1000L
+                )
+            )
+        }
+    }
+
+    @Test
+    fun identityMismatchedProfessionalId_failsClosed() {
+        val directory = InMemoryWhatsAppRoutingDirectory()
+        val router = WhatsAppGatewayRouter(directory)
+        directory.register(
+            WhatsAppIdentity(identityId = "WA_MISMATCH", professionalId = "PRO_DIFFERENT", provider = "META", routingKey = "routing-mismatch"),
+            ProfessionalProfile("PRO_REAL", "uid-real", "Real", ProfessionalVerificationStatus.VERIFIED)
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            router.routeInbound(
+                WhatsAppInboundEvent(
+                    provider = "META",
+                    providerEventId = "evt-mism",
+                    whatsappIdentityId = "WA_MISMATCH",
+                    routingKey = "routing-mismatch",
+                    senderPhone = "+2348011112222",
+                    messageId = "msg-mism",
+                    messageText = "Hello",
+                    receivedAt = 1000L
+                )
+            )
+        }
+    }
+
+    @Test
+    fun conversationLastMessageAt_isMonotonicEvenWithOutdatedEventTimestamp() {
+        val router = router()
+        val first = router.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-1",
+                whatsappIdentityId = "WA_JOHN",
+                routingKey = "john-doe",
+                senderPhone = "+2348099998888",
+                messageId = "msg-1",
+                messageText = "Message 1",
+                receivedAt = 5_000L
+            )
+        )
+        assertEquals(5_000L, first.conversation.lastMessageAt)
+
+        // Arrives out-of-order with older timestamp
+        val second = router.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-2",
+                whatsappIdentityId = "WA_JOHN",
+                routingKey = "john-doe",
+                senderPhone = "+2348099998888",
+                messageId = "msg-2",
+                messageText = "Message 2 older timestamp",
+                receivedAt = 3_000L
+            )
+        )
+        // Timestamp remains at max (5000L)
+        assertEquals(5_000L, second.conversation.lastMessageAt)
+    }
+
+    @Test
+    fun registrationStoreLookup_preventsToctouSuspensionBypass() {
+        val directory = InMemoryWhatsAppRoutingDirectory()
+        val regStore = com.careflux.backend.professional.InMemoryProfessionalRegistrationStore()
+        val router = WhatsAppGatewayRouter(directory, regStore)
+
+        val reg = com.careflux.backend.professional.ProfessionalRegistration(
+            registrationId = "REG_TOCTOU",
+            professionalId = "PRO_TOCTOU",
+            userUid = "uid-toctou",
+            status = com.careflux.backend.professional.ProfessionalRegistrationStatus.VERIFIED,
+            createdAt = 1000L,
+            updatedAt = 1000L
+        )
+        regStore.saveRegistration(reg)
+
+        directory.register(
+            WhatsAppIdentity(identityId = "WA_TOCTOU", professionalId = "PRO_TOCTOU", provider = "META", routingKey = "routing-toctou"),
+            ProfessionalProfile("PRO_TOCTOU", "uid-toctou", "Toctou", ProfessionalVerificationStatus.VERIFIED)
+        )
+
+        // Valid while verified in registration store
+        val valid = router.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-1",
+                whatsappIdentityId = "WA_TOCTOU",
+                routingKey = "routing-toctou",
+                senderPhone = "+2348011112222",
+                messageId = "msg-1",
+                messageText = "Hello",
+                receivedAt = 1000L
+            )
+        )
+        assertTrue(!valid.isDuplicate)
+
+        // Now professional gets suspended in store
+        regStore.saveRegistration(reg.copy(status = com.careflux.backend.professional.ProfessionalRegistrationStatus.SUSPENDED))
+
+        // Inbound traffic MUST fail closed immediately
+        assertThrows(IllegalArgumentException::class.java) {
+            router.routeInbound(
+                WhatsAppInboundEvent(
+                    provider = "META",
+                    providerEventId = "evt-2",
+                    whatsappIdentityId = "WA_TOCTOU",
+                    routingKey = "routing-toctou",
+                    senderPhone = "+2348011112222",
+                    messageId = "msg-2",
+                    messageText = "Hello again",
+                    receivedAt = 2000L
+                )
+            )
+        }
+    }
 }

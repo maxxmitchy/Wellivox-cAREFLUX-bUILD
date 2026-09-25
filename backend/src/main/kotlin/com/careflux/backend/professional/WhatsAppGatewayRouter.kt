@@ -25,12 +25,16 @@ interface WhatsAppRoutingDirectory {
     fun register(identity: WhatsAppIdentity, professional: ProfessionalProfile)
     fun resolveByRoutingKey(routingKey: String): Pair<WhatsAppIdentity, ProfessionalProfile>?
     fun findConversation(professionalId: String, patientPhone: String): Conversation?
+    fun findConversationByConversationId(conversationId: String): Conversation?
     fun saveConversation(conversation: Conversation)
     fun saveMessage(message: ConversationMessage): Boolean
+    fun updateProfessional(professional: ProfessionalProfile)
+    fun deactivateIdentity(identityId: String)
 }
 
 class WhatsAppGatewayRouter(
-    private val directory: WhatsAppRoutingDirectory
+    private val directory: WhatsAppRoutingDirectory,
+    private val registrationStore: ProfessionalRegistrationStore? = null
 ) {
     fun registerProfessional(
         professional: ProfessionalProfile,
@@ -65,6 +69,37 @@ class WhatsAppGatewayRouter(
         require(identity.provider.equals(event.provider, ignoreCase = true)) {
             "WhatsApp provider does not match the configured identity."
         }
+        require(identity.isActive) {
+            "WhatsApp identity is inactive."
+        }
+        require(identity.professionalId == professional.professionalId) {
+            "WhatsApp identity does not belong to the professional."
+        }
+
+        // Authoritative verification check against registration store if configured
+        val authoritativeProfile = if (registrationStore != null) {
+            val reg = registrationStore.getByUserUid(professional.userUid)
+                ?: error("Professional registration record not found for user ${professional.userUid}")
+            professional.copy(
+                verificationStatus = when (reg.status) {
+                    ProfessionalRegistrationStatus.VERIFIED -> ProfessionalVerificationStatus.VERIFIED
+                    ProfessionalRegistrationStatus.SUSPENDED -> ProfessionalVerificationStatus.SUSPENDED
+                    ProfessionalRegistrationStatus.REVOKED -> ProfessionalVerificationStatus.REVOKED
+                    else -> ProfessionalVerificationStatus.PENDING
+                },
+                isActive = reg.status != ProfessionalRegistrationStatus.SUSPENDED &&
+                    reg.status != ProfessionalRegistrationStatus.REVOKED
+            )
+        } else {
+            professional
+        }
+
+        require(authoritativeProfile.verificationStatus == ProfessionalVerificationStatus.VERIFIED) {
+            "Professional is not verified to receive patient messages."
+        }
+        require(authoritativeProfile.isActive) {
+            "Professional is inactive."
+        }
 
         val existingConversation = directory.findConversation(
             professionalId = professional.professionalId,
@@ -93,6 +128,16 @@ class WhatsAppGatewayRouter(
         )
 
         val inserted = directory.saveMessage(message)
+        if (!inserted) {
+            // Duplicate provider message: idempotent early exit without mutating conversation
+            return RoutedWhatsAppMessage(
+                professionalId = professional.professionalId,
+                conversation = existingConversation ?: conversation,
+                message = message,
+                isDuplicate = true
+            )
+        }
+
         val updatedConversation = conversation.copy(
             status = ConversationStatus.OPEN,
             lastMessageAt = maxOf(conversation.lastMessageAt, event.receivedAt)
@@ -103,7 +148,7 @@ class WhatsAppGatewayRouter(
             professionalId = professional.professionalId,
             conversation = updatedConversation,
             message = message,
-            isDuplicate = !inserted
+            isDuplicate = false
         )
     }
 
@@ -115,9 +160,9 @@ class WhatsAppGatewayRouter(
 }
 
 class InMemoryWhatsAppRoutingDirectory : WhatsAppRoutingDirectory {
-    private val identities = mutableMapOf<String, Pair<WhatsAppIdentity, ProfessionalProfile>>()
-    private val conversations = mutableMapOf<String, Conversation>()
-    private val messages = mutableMapOf<String, ConversationMessage>()
+    private val identities = java.util.concurrent.ConcurrentHashMap<String, Pair<WhatsAppIdentity, ProfessionalProfile>>()
+    private val conversations = java.util.concurrent.ConcurrentHashMap<String, Conversation>()
+    private val messages = java.util.concurrent.ConcurrentHashMap<String, ConversationMessage>()
 
     override fun register(identity: WhatsAppIdentity, professional: ProfessionalProfile) {
         identities[identity.routingKey] = identity to professional
@@ -126,11 +171,16 @@ class InMemoryWhatsAppRoutingDirectory : WhatsAppRoutingDirectory {
     override fun resolveByRoutingKey(routingKey: String): Pair<WhatsAppIdentity, ProfessionalProfile>? =
         identities[routingKey]
 
-    override fun findConversation(professionalId: String, patientPhone: String): Conversation? =
-        conversations.values.firstOrNull {
+    override fun findConversation(professionalId: String, patientPhone: String): Conversation? {
+        val convId = "CONV_" + professionalId + "_" + stableContactKey(patientPhone)
+        return conversations[convId] ?: conversations.values.firstOrNull {
             it.professionalId == professionalId &&
                 it.patientContactId == "CONTACT_" + stableContactKey(patientPhone)
         }
+    }
+
+    override fun findConversationByConversationId(conversationId: String): Conversation? =
+        conversations[conversationId]
 
     override fun saveConversation(conversation: Conversation) {
         conversations[conversation.conversationId] = conversation
@@ -138,6 +188,22 @@ class InMemoryWhatsAppRoutingDirectory : WhatsAppRoutingDirectory {
 
     override fun saveMessage(message: ConversationMessage): Boolean =
         messages.putIfAbsent(message.messageId, message) == null
+
+    override fun updateProfessional(professional: ProfessionalProfile) {
+        for ((key, pair) in identities) {
+            if (pair.second.professionalId == professional.professionalId) {
+                identities[key] = pair.first to professional
+            }
+        }
+    }
+
+    override fun deactivateIdentity(identityId: String) {
+        for ((key, pair) in identities) {
+            if (pair.first.identityId == identityId) {
+                identities[key] = pair.first.copy(isActive = false) to pair.second
+            }
+        }
+    }
 
     private fun stableContactKey(phone: String): String =
         MessageDigest.getInstance("SHA-256")

@@ -7,7 +7,9 @@ import com.careflux.backend.service.CarefluxRealTrustedMessagingBackend
 import com.careflux.backend.auth.CarefluxServerAuthenticator
 import com.careflux.backend.auth.ServerAuthenticationProvider
 import com.careflux.backend.professional.ProfessionalRegistrationService
+import com.careflux.backend.professional.ProfessionalWorkflowService
 import com.careflux.backend.professional.installProfessionalRegistrationRoutes
+import com.careflux.backend.professional.installProfessionalWorkflowRoutes
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -25,7 +27,12 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.serialization.json.Json
 
-fun Application.carefluxModule(backendService: CarefluxRealTrustedMessagingBackend, authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(), professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService()) {
+fun Application.carefluxModule(
+    backendService: CarefluxRealTrustedMessagingBackend,
+    authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(),
+    professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService(),
+    professionalWorkflowService: ProfessionalWorkflowService = ProfessionalWorkflowService()
+) {
     install(ContentNegotiation) {
         json(Json {
             ignoreUnknownKeys = true
@@ -36,6 +43,7 @@ fun Application.carefluxModule(backendService: CarefluxRealTrustedMessagingBacke
 
     routing {
         installProfessionalRegistrationRoutes(authenticationProvider, professionalRegistrationService)
+        installProfessionalWorkflowRoutes(authenticationProvider, professionalWorkflowService)
 
         get("/health") {
             call.respond(
@@ -158,9 +166,10 @@ fun createCarefluxServer(
     port: Int = BackendServerConfig.PORT,
     backendService: CarefluxRealTrustedMessagingBackend = CarefluxRealTrustedMessagingBackend(),
     authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(),
-    professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService()
+    professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService(),
+    professionalWorkflowService: ProfessionalWorkflowService = ProfessionalWorkflowService()
 ): ApplicationEngine {
     return embeddedServer(Netty, host = host, port = port) {
-        carefluxModule(backendService, authenticationProvider, professionalRegistrationService)
+        carefluxModule(backendService, authenticationProvider, professionalRegistrationService, professionalWorkflowService)
     }
 }

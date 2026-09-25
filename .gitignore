@@ -20,3 +20,4 @@ app/src/debug/google-services.json
 src/debug/google-services.json
 .build-outputs/
 node_modules/
+backend/build/

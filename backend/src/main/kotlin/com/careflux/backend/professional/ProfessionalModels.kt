@@ -175,6 +175,7 @@ data class Referral(
     val branchId: String,
     val productId: String,
     val status: ReferralStatus = ReferralStatus.REFERRED,
+    val sourceReferralId: String? = null,
     val createdAt: Long,
     val updatedAt: Long
 )
@@ -216,6 +217,8 @@ data class Consultation(
     val professionalId: String,
     val patientContactId: String,
     val status: ConsultationStatus = ConsultationStatus.STARTED,
+    val isHighRiskClinical: Boolean = false,
+    val triageNote: String? = null,
     val startedAt: Long,
     val completedAt: Long? = null,
     val followUpAt: Long? = null

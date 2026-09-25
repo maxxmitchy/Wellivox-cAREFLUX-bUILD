@@ -1,0 +1,535 @@
+package com.careflux.backend
+
+import com.careflux.backend.auth.AuthenticatedActor
+import com.careflux.backend.auth.CarefluxServerAuthenticator
+import com.careflux.backend.model.BackendUserRecord
+import com.careflux.backend.professional.*
+import com.careflux.backend.server.createCarefluxServer
+import com.careflux.backend.service.CarefluxRealTrustedMessagingBackend
+import io.ktor.server.engine.ApplicationEngine
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import java.net.ServerSocket
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+class ProfessionalWorkflowIntegrationTest {
+
+    private lateinit var server: ApplicationEngine
+    private var port: Int = 0
+    private val client = OkHttpClient()
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private lateinit var authenticator: CarefluxServerAuthenticator
+    private lateinit var regStore: InMemoryProfessionalRegistrationStore
+    private lateinit var regService: ProfessionalRegistrationService
+    private lateinit var routingDirectory: InMemoryWhatsAppRoutingDirectory
+    private lateinit var gatewayRouter: WhatsAppGatewayRouter
+    private lateinit var workflowStore: InMemoryProfessionalWorkflowStore
+    private lateinit var workflowService: ProfessionalWorkflowService
+
+    @Before
+    fun setUp() {
+        port = ServerSocket(0).use { it.localPort }
+
+        authenticator = CarefluxServerAuthenticator()
+        regStore = InMemoryProfessionalRegistrationStore()
+        regService = ProfessionalRegistrationService(regStore)
+        routingDirectory = InMemoryWhatsAppRoutingDirectory()
+        gatewayRouter = WhatsAppGatewayRouter(routingDirectory, regStore)
+        workflowStore = InMemoryProfessionalWorkflowStore()
+        workflowService = ProfessionalWorkflowService(workflowStore, regStore, routingDirectory)
+
+        // Setup verified pharmacist 1
+        authenticator.registerSession(
+            "pharm-token-1",
+            AuthenticatedActor(
+                uid = "uid-pharm-1",
+                organizationId = "ORG_1",
+                authorizedBranches = setOf("BRANCH_1"),
+                role = "Pharmacist"
+            )
+        )
+        val created1 = regService.getOrCreateProfile("uid-pharm-1", "Pharm. Alice")
+        val sub1 = regService.submitVerification("uid-pharm-1", "Alice Alabi", "PCN-111")
+        regService.verify(sub1.registrationId, "admin-reviewer")
+        val profile1 = regService.getOrCreateProfile("uid-pharm-1", "Pharm. Alice").first
+
+        // Setup verified pharmacist 2 (different professional)
+        authenticator.registerSession(
+            "pharm-token-2",
+            AuthenticatedActor(
+                uid = "uid-pharm-2",
+                organizationId = "ORG_1",
+                authorizedBranches = setOf("BRANCH_1"),
+                role = "Pharmacist"
+            )
+        )
+        val created2 = regService.getOrCreateProfile("uid-pharm-2", "Pharm. Bob")
+        val sub2 = regService.submitVerification("uid-pharm-2", "Bob Adeleke", "PCN-222")
+        regService.verify(sub2.registrationId, "admin-reviewer")
+
+        // Register WhatsApp identity for Pharmacist 1 with their real professionalId
+        gatewayRouter.registerProfessional(
+            profile1,
+            WhatsAppIdentity(
+                identityId = "WA_ALICE",
+                professionalId = profile1.professionalId,
+                provider = "META",
+                routingKey = "alice-pharma"
+            )
+        )
+
+        val backend = CarefluxRealTrustedMessagingBackend(
+            authProvider = authenticator,
+            persistenceStore = com.careflux.backend.persistence.DurableFileBackendPersistenceStore(
+                java.io.File(System.getProperty("java.io.tmpdir"), "test_workflow_store_" + System.currentTimeMillis())
+            ),
+            messagingProvider = com.careflux.backend.provider.TwilioServerProvider()
+        )
+
+        server = createCarefluxServer(
+            host = "127.0.0.1",
+            port = port,
+            backendService = backend,
+            authenticationProvider = authenticator,
+            professionalRegistrationService = regService,
+            professionalWorkflowService = workflowService
+        )
+        server.start(wait = false)
+    }
+
+    @After
+    fun tearDown() {
+        server.stop(100, 500)
+    }
+
+    @Test
+    fun completeWorkflow_fromConversationToFulfillment_succeeds() {
+        // 1. Inbound WhatsApp message routes to Alice
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-100",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348033334444",
+                messageId = "wamid-100",
+                messageText = "Hello, do you have Artemether 80mg in stock?",
+                receivedAt = 1000L
+            )
+        )
+        val aliceProId = regStore.getByUserUid("uid-pharm-1")!!.professionalId
+        assertEquals(aliceProId, routed.professionalId)
+        val convId = routed.conversation.conversationId
+
+        // 2. Create Medicine Request
+        val medReq = workflowService.createMedicineRequest(
+            actingUserUid = "uid-pharm-1",
+            conversationId = convId,
+            requestedProductText = "Artemether 80mg",
+            patientLocationText = "Victoria Island, Lagos"
+        )
+        assertEquals(MedicineRequestStatus.REQUESTED, medReq.status)
+        assertEquals("Artemether 80mg", medReq.requestedProductText)
+
+        // 3. Search Availability
+        val searched = workflowService.searchAvailability("uid-pharm-1", medReq.medicineRequestId)
+        assertEquals(MedicineRequestStatus.SEARCHED, searched.status)
+
+        // 4. Record Availability
+        val availResult = AvailabilityResult(
+            availabilityResultId = "AV_1",
+            medicineRequestId = medReq.medicineRequestId,
+            pharmacyId = "PHARM_CENTRAL",
+            branchId = "BRANCH_VI",
+            productId = "PROD_ARTEMETHER",
+            displayName = "Artemether 80mg 6 tabs",
+            availableQuantity = 25
+        )
+        val (availableReq, results) = workflowService.recordAvailability(
+            "uid-pharm-1",
+            medReq.medicineRequestId,
+            listOf(availResult)
+        )
+        assertEquals(MedicineRequestStatus.AVAILABLE, availableReq.status)
+        assertEquals(1, results.size)
+
+        // 5. Create Recommendation
+        val draftRec = workflowService.createRecommendation(
+            actingUserUid = "uid-pharm-1",
+            medicineRequestId = medReq.medicineRequestId,
+            pharmacyId = "PHARM_CENTRAL",
+            branchId = "BRANCH_VI",
+            productId = "PROD_ARTEMETHER"
+        )
+        assertEquals(RecommendationStatus.DRAFT, draftRec.status)
+
+        // 6. Send Recommendation
+        val sentRec = workflowService.sendRecommendation("uid-pharm-1", draftRec.recommendationId)
+        assertEquals(RecommendationStatus.SENT, sentRec.status)
+        assertNotNull(sentRec.sentAt)
+
+        val updatedReq = workflowStore.getMedicineRequest(medReq.medicineRequestId)!!
+        assertEquals(MedicineRequestStatus.RECOMMENDED, updatedReq.status)
+
+        // 7. Create Referral
+        val referral = workflowService.createReferral("uid-pharm-1", sentRec.recommendationId)
+        assertEquals(ReferralStatus.REFERRED, referral.status)
+        assertEquals("PHARM_CENTRAL", referral.pharmacyId)
+
+        // 8. Pharmacy Confirms Referral
+        val confirmed = workflowService.confirmReferral("pharmacy-rep", referral.referralId)
+        assertEquals(ReferralStatus.CONFIRMED, confirmed.status)
+
+        // 9. Pharmacy Fulfills Referral
+        val fulfilled = workflowService.fulfillReferral("pharmacy-rep", referral.referralId)
+        assertEquals(ReferralStatus.FULFILLED, fulfilled.status)
+
+        val finalReq = workflowStore.getMedicineRequest(medReq.medicineRequestId)!!
+        assertEquals(MedicineRequestStatus.FULFILLED, finalReq.status)
+    }
+
+    @Test
+    fun alternateReferral_preservesOriginalReferralHistoryAndLineage() {
+        // Inbound message and setup
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-200",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348055556666",
+                messageId = "wamid-200",
+                messageText = "Need Augmentin 625mg urgently",
+                receivedAt = 1000L
+            )
+        )
+        val medReq = workflowService.createMedicineRequest(
+            "uid-pharm-1",
+            routed.conversation.conversationId,
+            "Augmentin 625mg"
+        )
+        workflowService.searchAvailability("uid-pharm-1", medReq.medicineRequestId)
+        workflowService.recordAvailability(
+            "uid-pharm-1",
+            medReq.medicineRequestId,
+            listOf(
+                AvailabilityResult("AV_AUG", medReq.medicineRequestId, "PHARM_A", "BRANCH_A", "PROD_AUG", "Augmentin")
+            )
+        )
+        val rec = workflowService.createRecommendation(
+            "uid-pharm-1",
+            medReq.medicineRequestId,
+            "PHARM_A",
+            "BRANCH_A",
+            "PROD_AUG"
+        )
+        workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId)
+        val originalReferral = workflowService.createReferral("uid-pharm-1", rec.recommendationId)
+
+        assertEquals("PHARM_A", originalReferral.pharmacyId)
+        assertEquals("BRANCH_A", originalReferral.branchId)
+        assertNull(originalReferral.sourceReferralId)
+
+        // Pharmacy A is out of stock -> Pharmacist selects Alternate Pharmacy B
+        val (updatedOriginal, alternateReferral) = workflowService.handlePharmacyUnavailableAndCreateAlternate(
+            actingUserUid = "uid-pharm-1",
+            originalReferralId = originalReferral.referralId,
+            alternatePharmacyId = "PHARM_B",
+            alternateBranchId = "BRANCH_B",
+            alternateProductId = "PROD_AUG_ALT",
+            reason = "Original pharmacy stock depleted on arrival"
+        )
+
+        // 1. Original referral status is PHARMACY_UNAVAILABLE and historical pharmacy is PRESERVED (NOT overwritten)
+        assertEquals(ReferralStatus.PHARMACY_UNAVAILABLE, updatedOriginal.status)
+        assertEquals("PHARM_A", updatedOriginal.pharmacyId)
+        assertEquals("BRANCH_A", updatedOriginal.branchId)
+
+        // 2. Alternate referral is a BRAND NEW record
+        assertNotEquals(originalReferral.referralId, alternateReferral.referralId)
+        assertEquals(ReferralStatus.REFERRED, alternateReferral.status)
+        assertEquals("PHARM_B", alternateReferral.pharmacyId)
+        assertEquals("BRANCH_B", alternateReferral.branchId)
+        assertEquals("PROD_AUG_ALT", alternateReferral.productId)
+
+        // 3. Complete attribution lineage is preserved
+        assertEquals(originalReferral.referralId, alternateReferral.sourceReferralId)
+
+        // 4. Events recorded for both
+        val originalEvents = workflowStore.getReferralEvents(originalReferral.referralId)
+        assertTrue(originalEvents.any { it.type == ReferralEventType.PHARMACY_UNAVAILABLE })
+
+        val alternateEvents = workflowStore.getReferralEvents(alternateReferral.referralId)
+        assertTrue(alternateEvents.any { it.type == ReferralEventType.ALTERNATIVE_SELECTED })
+    }
+
+    @Test
+    fun clinicalConsultation_requiresExplicitDomainEscalation_andSurfacesHighRiskContent() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-300",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348077778888",
+                messageId = "wamid-300",
+                messageText = "I have crushing chest pain and shortness of breath after taking my pills",
+                receivedAt = 1000L
+            )
+        )
+
+        // High-risk message must trigger clinical triage flag
+        val consultation = workflowService.escalateToConsultation(
+            actingUserUid = "uid-pharm-1",
+            conversationId = routed.conversation.conversationId,
+            patientMessageText = "I have crushing chest pain and shortness of breath after taking my pills"
+        )
+
+        assertTrue(consultation.isHighRiskClinical)
+        assertTrue(consultation.triageNote?.contains("HIGH_RISK") == true)
+        assertEquals(ConsultationStatus.STARTED, consultation.status)
+
+        // Advance consultation
+        val inProgress = workflowService.updateConsultationStatus(
+            "uid-pharm-1",
+            consultation.consultationId,
+            ConsultationEvent.RESPONSE_STARTED
+        )
+        assertEquals(ConsultationStatus.IN_PROGRESS, inProgress.status)
+
+        val completed = workflowService.updateConsultationStatus(
+            "uid-pharm-1",
+            consultation.consultationId,
+            ConsultationEvent.COMPLETED
+        )
+        assertEquals(ConsultationStatus.COMPLETED, completed.status)
+        assertNotNull(completed.completedAt)
+
+        val closed = workflowService.updateConsultationStatus(
+            "uid-pharm-1",
+            consultation.consultationId,
+            ConsultationEvent.CLOSED
+        )
+        assertEquals(ConsultationStatus.CLOSED, closed.status)
+    }
+
+    @Test
+    fun crossProfessionalAccess_failsClosed() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-400",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348088889999",
+                messageId = "wamid-400",
+                messageText = "Looking for Paracetamol",
+                receivedAt = 1000L
+            )
+        )
+
+        // Pharmacist Bob (uid-pharm-2) attempts to create medicine request on Pharmacist Alice's conversation
+        assertThrows(IllegalStateException::class.java) {
+            workflowService.createMedicineRequest(
+                actingUserUid = "uid-pharm-2",
+                conversationId = routed.conversation.conversationId,
+                requestedProductText = "Paracetamol"
+            )
+        }
+
+        // Pharmacist Bob attempts to escalate Alice's conversation
+        assertThrows(IllegalStateException::class.java) {
+            workflowService.escalateToConsultation(
+                actingUserUid = "uid-pharm-2",
+                conversationId = routed.conversation.conversationId
+            )
+        }
+    }
+
+    @Test
+    fun unverifiedOrSuspendedProfessional_cannotPerformWorkflowActions() {
+        // Setup unverified user
+        authenticator.registerSession(
+            "unverified-token",
+            AuthenticatedActor("uid-unv", "ORG_1", setOf("BRANCH_1"), "Pharmacist")
+        )
+        regService.getOrCreateProfile("uid-unv", "Unverified Person")
+
+        // Unregistered user throws SecurityException
+        assertThrows(SecurityException::class.java) {
+            workflowService.createMedicineRequest(
+                actingUserUid = "unknown-uid",
+                conversationId = "CONV_ANY",
+                requestedProductText = "Any"
+            )
+        }
+
+        // Unverified user throws IllegalStateException
+        assertThrows(IllegalStateException::class.java) {
+            workflowService.createMedicineRequest(
+                actingUserUid = "uid-unv",
+                conversationId = "CONV_ANY",
+                requestedProductText = "Any"
+            )
+        }
+
+        // Suspend Pharmacist Alice
+        val aliceReg = regStore.getByUserUid("uid-pharm-1")!!
+        regStore.saveRegistration(aliceReg.copy(status = ProfessionalRegistrationStatus.SUSPENDED))
+
+        assertThrows(IllegalStateException::class.java) {
+            workflowService.createMedicineRequest(
+                actingUserUid = "uid-pharm-1",
+                conversationId = "CONV_ANY",
+                requestedProductText = "Any"
+            )
+        }
+    }
+
+    @Test
+    fun concurrentDuplicateMedicineRequest_isIdempotent() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-500",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348099990000",
+                messageId = "wamid-500",
+                messageText = "Metformin 500mg",
+                receivedAt = 1000L
+            )
+        )
+
+        val executor = Executors.newFixedThreadPool(10)
+        val clientRequestId = "REQ_TX_12345"
+        val results = java.util.concurrent.CopyOnWriteArrayList<MedicineRequest>()
+
+        for (i in 1..10) {
+            executor.submit {
+                val req = workflowService.createMedicineRequest(
+                    actingUserUid = "uid-pharm-1",
+                    conversationId = routed.conversation.conversationId,
+                    requestedProductText = "Metformin 500mg",
+                    clientRequestId = clientRequestId
+                )
+                results.add(req)
+            }
+        }
+
+        executor.shutdown()
+        executor.awaitTermination(5, TimeUnit.SECONDS)
+
+        assertEquals(10, results.size)
+        val firstId = results.first().medicineRequestId
+        // All 10 concurrent requests return the EXACT same medicineRequestId
+        assertTrue(results.all { it.medicineRequestId == firstId })
+    }
+
+    @Test
+    fun httpEndpoints_enforceAuthentication_andWorkflowExecution() {
+        // 1. Unauthenticated -> 401
+        val unauth = post("/professional/workflow/medicine-request", null, """{"conversationId":"C","requestedProductText":"P"}""")
+        assertEquals(401, unauth.code)
+
+        // 2. Inbound WhatsApp message via router
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-600",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348012340000",
+                messageId = "wamid-600",
+                messageText = "Need Amoxicillin",
+                receivedAt = 1000L
+            )
+        )
+
+        // 3. Create Medicine Request via HTTP
+        val createMedRes = post(
+            "/professional/workflow/medicine-request",
+            "pharm-token-1",
+            """{"conversationId":"${routed.conversation.conversationId}","requestedProductText":"Amoxicillin 500mg"}"""
+        )
+        assertEquals(200, createMedRes.code)
+        val parsedMed = json.decodeFromString<ProfessionalWorkflowResponse>(createMedRes.body)
+        assertTrue(parsedMed.success)
+        assertNotNull(parsedMed.medicineRequest)
+        val medReqId = parsedMed.medicineRequest!!.medicineRequestId
+
+        // 4. Record Availability via HTTP
+        val availRes = post(
+            "/professional/workflow/availability",
+            "pharm-token-1",
+            """{"medicineRequestId":"$medReqId","items":[{"pharmacyId":"PHARM_1","branchId":"BR_1","productId":"P_AMOX","displayName":"Amox 500mg"}]}"""
+        )
+        assertEquals(200, availRes.code)
+
+        // 5. Create Recommendation via HTTP
+        val recRes = post(
+            "/professional/workflow/recommendation",
+            "pharm-token-1",
+            """{"medicineRequestId":"$medReqId","pharmacyId":"PHARM_1","branchId":"BR_1","productId":"P_AMOX"}"""
+        )
+        assertEquals(200, recRes.code)
+        val parsedRec = json.decodeFromString<ProfessionalWorkflowResponse>(recRes.body)
+        val recId = parsedRec.recommendation!!.recommendationId
+
+        // 6. Send Recommendation via HTTP
+        val sendRes = post(
+            "/professional/workflow/recommendation/send",
+            "pharm-token-1",
+            """{"recommendationId":"$recId"}"""
+        )
+        assertEquals(200, sendRes.code)
+
+        // 7. Create Referral via HTTP
+        val refRes = post(
+            "/professional/workflow/referral",
+            "pharm-token-1",
+            """{"recommendationId":"$recId"}"""
+        )
+        assertEquals(200, refRes.code)
+        val parsedRef = json.decodeFromString<ProfessionalWorkflowResponse>(refRes.body)
+        val refId = parsedRef.referral!!.referralId
+
+        // 8. Alternate Referral via HTTP
+        val altRes = post(
+            "/professional/workflow/referral/alternate",
+            "pharm-token-1",
+            """{"originalReferralId":"$refId","alternatePharmacyId":"PHARM_ALT","alternateBranchId":"BR_ALT","reason":"Out of stock"}"""
+        )
+        assertEquals(200, altRes.code)
+        val parsedAlt = json.decodeFromString<ProfessionalWorkflowResponse>(altRes.body)
+        assertEquals("PHARMACY_UNAVAILABLE", parsedAlt.referral?.status?.name)
+        assertEquals("REFERRED", parsedAlt.alternateReferral?.status?.name)
+        assertEquals(refId, parsedAlt.alternateReferral?.sourceReferralId)
+    }
+
+    private data class HttpResult(val code: Int, val body: String)
+
+    private fun post(path: String, token: String?, body: String): HttpResult {
+        val reqBuilder = Request.Builder()
+            .url("http://127.0.0.1:$port$path")
+            .post(body.toRequestBody("application/json".toMediaType()))
+
+        if (!token.isNullOrBlank()) {
+            reqBuilder.addHeader("Authorization", "Bearer $token")
+        }
+
+        client.newCall(reqBuilder.build()).execute().use {
+            return HttpResult(it.code, it.body?.string().orEmpty())
+        }
+    }
+}
