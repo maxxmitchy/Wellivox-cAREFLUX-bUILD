@@ -33,9 +33,13 @@ fun Application.carefluxModule(
     backendService: CarefluxRealTrustedMessagingBackend,
     authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(),
     professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService(),
-    professionalWorkflowService: ProfessionalWorkflowService = ProfessionalWorkflowService(),
+    professionalWorkflowService: ProfessionalWorkflowService? = null,
     professionalRoutingDirectory: com.careflux.backend.professional.WhatsAppRoutingDirectory = InMemoryWhatsAppRoutingDirectory()
 ) {
+    val effectiveProfessionalWorkflowService =
+        professionalWorkflowService ?: ProfessionalWorkflowService(
+            routingDirectory = professionalRoutingDirectory
+        )
     install(ContentNegotiation) {
         json(Json {
             ignoreUnknownKeys = true
@@ -46,7 +50,7 @@ fun Application.carefluxModule(
 
     routing {
         installProfessionalRegistrationRoutes(authenticationProvider, professionalRegistrationService)
-        installProfessionalWorkflowRoutes(authenticationProvider, professionalWorkflowService)
+        installProfessionalWorkflowRoutes(authenticationProvider, effectiveProfessionalWorkflowService)
         installProfessionalInboxRoutes(authenticationProvider, professionalRegistrationService, professionalRoutingDirectory)
 
         get("/health") {
@@ -171,7 +175,7 @@ fun createCarefluxServer(
     backendService: CarefluxRealTrustedMessagingBackend = CarefluxRealTrustedMessagingBackend(),
     authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(),
     professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService(),
-    professionalWorkflowService: ProfessionalWorkflowService = ProfessionalWorkflowService(),
+    professionalWorkflowService: ProfessionalWorkflowService? = null,
     professionalRoutingDirectory: com.careflux.backend.professional.WhatsAppRoutingDirectory = InMemoryWhatsAppRoutingDirectory()
 ): ApplicationEngine {
     return embeddedServer(Netty, host = host, port = port) {
