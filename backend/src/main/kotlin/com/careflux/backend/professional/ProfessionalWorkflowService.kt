@@ -242,6 +242,16 @@ class DurableProfessionalWorkflowStore(
         }
     }
 
+    override fun markRecommendationSent(
+        recommendationId: String,
+        requestStatus: MedicineRequestStatus,
+        now: Long
+    ): Recommendation = synchronized(lock) {
+        val updated = delegate.markRecommendationSent(recommendationId, requestStatus, now)
+        flush()
+        updated
+    }
+
     override fun getRecommendation(recommendationId: String): Recommendation? =
         delegate.getRecommendation(recommendationId)
 
