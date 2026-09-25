@@ -72,6 +72,44 @@ class PharmacyRepository(
     suspend fun getAllRemoteDocuments(collection: String): Result<List<Map<String, Any>>> =
         remoteDataSource.getAllDocuments(collection)
 
+    /**
+     * Searches the existing Careflux branch inventory network without creating
+     * a second inventory store. Results are filtered locally after the
+     * branch-scoped documents are read and are returned with freshness data.
+     *
+     * Access remains governed by the existing Firestore security rules.
+     */
+    suspend fun searchAccessiblePharmacyInventory(query: String): Result<List<Map<String, Any>>> = runCatching {
+        val normalized = query.trim().lowercase()
+        require(normalized.isNotBlank()) { "Search query cannot be blank." }
+
+        val branches = remoteDataSource.getAllDocuments("branches").getOrThrow()
+        val branchNames = branches.associate {
+            (it["id"]?.toString() ?: "") to (
+                it["name"]?.toString()?.takeIf { name -> name.isNotBlank() } ?: "Pharmacy branch"
+            )
+        }
+
+        val inventory = remoteDataSource.getAllDocuments("branch_inventory").getOrThrow()
+        inventory.mapNotNull { item ->
+            val branchId = item["branchId"]?.toString().orEmpty()
+            val stock = (item["stockQuantity"] as? Number)?.toInt()
+                ?: item["stockQuantity"]?.toString()?.toIntOrNull()
+                ?: 0
+            val name = item["name"]?.toString().orEmpty()
+            val brand = item["brand"]?.toString().orEmpty()
+            val dosage = item["dosage"]?.toString().orEmpty()
+            val unitForm = item["unitForm"]?.toString().orEmpty()
+            val haystack = listOf(name, brand, dosage, unitForm).joinToString(" ").lowercase()
+            if (branchId.isBlank() || stock <= 0 || !haystack.contains(normalized)) return@mapNotNull null
+
+            item.toMutableMap().apply {
+                this["resolvedBranchName"] = branchNames[branchId] ?: "Pharmacy branch"
+                this["resolvedStockQuantity"] = stock
+            }
+        }.take(50)
+    }
+
     suspend fun upsertRemoteDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit> =
         remoteDataSource.upsertDocument(collection, documentId, data)
 
