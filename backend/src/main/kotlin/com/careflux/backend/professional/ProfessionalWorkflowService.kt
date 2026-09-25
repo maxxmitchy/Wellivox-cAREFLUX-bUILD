@@ -258,7 +258,7 @@ class DurableProfessionalWorkflowStore(
 
     private fun load() {
         if (!storageFile.isFile) return
-        runCatching {
+        try {
             val content = storageFile.readText(Charsets.UTF_8)
             if (content.isNotBlank()) {
                 val snapshot = json.decodeFromString<ProfessionalWorkflowSnapshot>(content)
@@ -274,6 +274,8 @@ class DurableProfessionalWorkflowStore(
                 snapshot.referralEvents.forEach { delegate.saveReferralEvent(it) }
                 snapshot.consultations.forEach { delegate.saveConsultation(it) }
             }
+        } catch (error: Exception) {
+            throw IllegalStateException("Unable to load Careflux professional workflow state.", error)
         }
     }
 
