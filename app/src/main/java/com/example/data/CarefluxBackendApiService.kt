@@ -100,7 +100,8 @@ data class BackendDeliveryStatusApiResponse(
 
 @JsonClass(generateAdapter = true)
 data class CreateProfessionalProfileApiRequest(
-    @Json(name = "displayName") val displayName: String
+    @Json(name = "displayName") val displayName: String,
+    @Json(name = "practiceMode") val practiceMode: String = "PHARMACY_AFFILIATED"
 )
 
 @JsonClass(generateAdapter = true)
