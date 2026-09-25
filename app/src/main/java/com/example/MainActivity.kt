@@ -189,6 +189,9 @@ class MainActivity : ComponentActivity() {
                                 practiceMode = mode
                             }
                         }
+                    } else {
+                        practiceMode = ""
+                        prefs.edit().remove("practice_mode").apply()
                     }
                 }
                 

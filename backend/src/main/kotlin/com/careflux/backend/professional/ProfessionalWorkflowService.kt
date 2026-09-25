@@ -38,7 +38,7 @@ interface ProfessionalWorkflowStore {
 }
 
 @Serializable
-private data class ProfessionalWorkflowSnapshot(
+data class ProfessionalWorkflowSnapshot(
     val medicineRequests: List<MedicineRequest> = emptyList(),
     val clientRequestMap: Map<String, String> = emptyMap(),
     val availabilityResults: List<AvailabilityResult> = emptyList(),

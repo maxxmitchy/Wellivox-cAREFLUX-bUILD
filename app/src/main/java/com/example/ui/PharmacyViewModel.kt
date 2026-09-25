@@ -849,6 +849,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 .remove("cached_is_system_admin")
                 .remove("cached_pharmacist_name")
                 .remove("cached_user_name")
+                .remove("practice_mode")
                 .apply()
 
             logAuditTrail("USER_LOGOUT", "User session cleared from memory and persistent storage")
@@ -1280,7 +1281,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
         viewModelScope.launch(Dispatchers.IO) {
             _currentPharmacistBranchId
-                .distinctUntilChanged()
                 .collectLatest { activeBranchId ->
                     val cleanBranchId = activeBranchId?.trim().orEmpty()
                     if (cleanBranchId.isBlank()) {

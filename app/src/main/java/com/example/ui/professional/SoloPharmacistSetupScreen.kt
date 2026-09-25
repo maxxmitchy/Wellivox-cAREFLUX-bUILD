@@ -64,6 +64,8 @@ fun SoloPharmacistSetupScreen(
     val submitted = status == "VERIFICATION_SUBMITTED"
     val verified = status == "VERIFIED"
     val rejected = status == "REJECTED"
+    val suspended = status == "SUSPENDED"
+    val revoked = status == "REVOKED"
 
     Column(
         modifier = modifier
@@ -125,7 +127,13 @@ fun SoloPharmacistSetupScreen(
                 modifier = Modifier.fillMaxWidth().padding(CarefluxTheme.spacing.xl)
             ) {
                 Text(
-                    text = if (submitted) "Verification submitted" else "Professional verification",
+                    text = when {
+                        verified -> "Verification approved"
+                        submitted -> "Verification submitted"
+                        suspended -> "Account suspended"
+                        revoked -> "Registration revoked"
+                        else -> if (rejected) "Verification rejected" else "Professional verification"
+                    },
                     style = CarefluxTheme.typography.cardTitle,
                     fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurface
@@ -143,6 +151,18 @@ fun SoloPharmacistSetupScreen(
                         text = "Your pharmacist details are under review. You do not need to create a pharmacy workspace while verification is pending.",
                         style = CarefluxTheme.typography.bodySecondary,
                         color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                } else if (suspended) {
+                    Text(
+                        text = "Your professional registration has been suspended by the network administrator. Please contact Careflux administration or your regulatory authority.",
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.error
+                    )
+                } else if (revoked) {
+                    Text(
+                        text = "Your professional license registration has been revoked. Access to the Careflux professional network has been terminated.",
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.error
                     )
                 } else {
                     OutlinedTextField(

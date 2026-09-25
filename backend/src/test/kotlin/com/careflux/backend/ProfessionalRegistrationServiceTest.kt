@@ -2,6 +2,7 @@ package com.careflux.backend
 
 import com.careflux.backend.professional.DurableProfessionalRegistrationStore
 import com.careflux.backend.professional.InMemoryProfessionalRegistrationStore
+import com.careflux.backend.professional.ProfessionalPracticeMode
 import com.careflux.backend.professional.ProfessionalRegistrationService
 import com.careflux.backend.professional.ProfessionalRegistrationStatus
 import org.junit.Assert.assertEquals

@@ -137,19 +137,31 @@ interface CarefluxBackendApiService {
     @GET("professional/registration")
     suspend fun getProfessionalRegistration(
         @Header("Authorization") authHeader: String
-    ): ProfessionalRegistrationApiResponse
+    ): ProfessionalRegistrationApiResponse = ProfessionalRegistrationApiResponse(
+        success = false,
+        errorCode = "UNIMPLEMENTED",
+        error = "Not implemented in mock"
+    )
 
     @POST("professional/profile")
     suspend fun createProfessionalProfile(
         @Header("Authorization") authHeader: String,
         @Body request: CreateProfessionalProfileApiRequest
-    ): ProfessionalRegistrationApiResponse
+    ): ProfessionalRegistrationApiResponse = ProfessionalRegistrationApiResponse(
+        success = false,
+        errorCode = "UNIMPLEMENTED",
+        error = "Not implemented in mock"
+    )
 
     @POST("professional/verification")
     suspend fun submitProfessionalVerification(
         @Header("Authorization") authHeader: String,
         @Body request: SubmitProfessionalVerificationApiRequest
-    ): ProfessionalRegistrationApiResponse
+    ): ProfessionalRegistrationApiResponse = ProfessionalRegistrationApiResponse(
+        success = false,
+        errorCode = "UNIMPLEMENTED",
+        error = "Not implemented in mock"
+    )
 
     @POST("messaging/send")
     suspend fun sendMessage(
