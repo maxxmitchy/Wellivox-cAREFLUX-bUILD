@@ -212,6 +212,8 @@ class ProfessionalRegistrationService(
     fun getRegistration(userUid: String): ProfessionalRegistration? =
         store.getByUserUid(userUid)
 
+    fun routingRegistrationStore(): ProfessionalRegistrationStore = store
+
     fun getRegistrationById(registrationId: String): ProfessionalRegistration? =
         store.getByRegistrationId(registrationId)
 
