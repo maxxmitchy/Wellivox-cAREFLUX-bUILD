@@ -11,3 +11,9 @@ data class AuthUser(
 interface AuthListenerToken {
     fun remove()
 }
+
+
+enum class PracticeMode {
+    PHARMACY_TEAM,
+    SOLO_PHARMACIST
+}
