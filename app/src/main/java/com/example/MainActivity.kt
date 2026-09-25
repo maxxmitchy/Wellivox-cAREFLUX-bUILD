@@ -169,6 +169,7 @@ class MainActivity : ComponentActivity() {
                 val prefs = remember(context) { context.getSharedPreferences("careflux_prefs", android.content.Context.MODE_PRIVATE) }
                 var hasCompletedOnboarding by remember { mutableStateOf(prefs.getBoolean("has_completed_onboarding", false)) }
                 var practiceMode by remember { mutableStateOf(prefs.getString("practice_mode", "")) }
+                var soloProfessionalReady by remember { mutableStateOf(false) }
                 val isSuspended by viewModel.isSuspended.collectAsStateWithLifecycle()
                 
                 LaunchedEffect(currentUser) {
@@ -192,6 +193,7 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         practiceMode = ""
+                        soloProfessionalReady = false
                         prefs.edit().remove("practice_mode").apply()
                     }
                 }
@@ -259,15 +261,23 @@ class MainActivity : ComponentActivity() {
                         val user = currentUser
                         val isSoloPharmacist = practiceMode == "SOLO_PHARMACIST"
                         if (user != null && (user.isEmailVerified || com.example.ui.isGoogleProvider(user)) && isSoloPharmacist) {
-                            SoloPharmacistSetupScreen(
-                                currentUser = user,
-                                onSignOut = {
-                                    viewModel.handleUserLoggedOut()
-                                    authRepository.signOut()
-                                    currentUser = null
-                                },
-                                modifier = Modifier.padding(innerPadding)
-                            )
+                            if (soloProfessionalReady) {
+                                ProfessionalInboxScreen(
+                                    pharmacyRepository = viewModel.repository,
+                                    localInventory = emptyList()
+                                )
+                            } else {
+                                SoloPharmacistSetupScreen(
+                                    currentUser = user,
+                                    onVerified = { soloProfessionalReady = true },
+                                    onSignOut = {
+                                        viewModel.handleUserLoggedOut()
+                                        authRepository.signOut()
+                                        currentUser = null
+                                    },
+                                    modifier = Modifier.padding(innerPadding)
+                                )
+                            }
                         } else if (user != null && (user.isEmailVerified || com.example.ui.isGoogleProvider(user))) {
                             val activeBranchId by viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle()
                             val isProfileLoading by viewModel.isProfileLoading.collectAsStateWithLifecycle()
