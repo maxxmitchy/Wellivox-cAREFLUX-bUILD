@@ -98,7 +98,56 @@ data class BackendDeliveryStatusApiResponse(
     @Json(name = "isTerminal") val isTerminal: Boolean = false
 )
 
+@JsonClass(generateAdapter = true)
+data class CreateProfessionalProfileApiRequest(
+    @Json(name = "displayName") val displayName: String
+)
+
+@JsonClass(generateAdapter = true)
+data class SubmitProfessionalVerificationApiRequest(
+    @Json(name = "legalName") val legalName: String,
+    @Json(name = "professionalRegistrationNumber") val professionalRegistrationNumber: String,
+    @Json(name = "supportingDocumentReferences") val supportingDocumentReferences: List<String> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class ProfessionalRegistrationApiResponse(
+    @Json(name = "success") val success: Boolean,
+    @Json(name = "errorCode") val errorCode: String? = null,
+    @Json(name = "error") val error: String? = null,
+    @Json(name = "registration") val registration: ProfessionalRegistrationDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class ProfessionalRegistrationDto(
+    @Json(name = "registrationId") val registrationId: String,
+    @Json(name = "professionalId") val professionalId: String,
+    @Json(name = "userUid") val userUid: String,
+    @Json(name = "displayName") val displayName: String = "",
+    @Json(name = "status") val status: String = "",
+    @Json(name = "submittedAt") val submittedAt: Long? = null,
+    @Json(name = "verifiedAt") val verifiedAt: Long? = null,
+    @Json(name = "rejectionReason") val rejectionReason: String? = null
+)
+
 interface CarefluxBackendApiService {
+
+    @GET("professional/registration")
+    suspend fun getProfessionalRegistration(
+        @Header("Authorization") authHeader: String
+    ): ProfessionalRegistrationApiResponse
+
+    @POST("professional/profile")
+    suspend fun createProfessionalProfile(
+        @Header("Authorization") authHeader: String,
+        @Body request: CreateProfessionalProfileApiRequest
+    ): ProfessionalRegistrationApiResponse
+
+    @POST("professional/verification")
+    suspend fun submitProfessionalVerification(
+        @Header("Authorization") authHeader: String,
+        @Body request: SubmitProfessionalVerificationApiRequest
+    ): ProfessionalRegistrationApiResponse
 
     @POST("messaging/send")
     suspend fun sendMessage(
