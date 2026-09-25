@@ -47,3 +47,12 @@ data class WhatsAppInboundWebhookResponse(
     val errorCode: String? = null,
     val error: String? = null
 )
+
+
+@Serializable
+data class ProfessionalWhatsAppConnectionResponse(
+    val success: Boolean,
+    val identities: List<WhatsAppIdentity> = emptyList(),
+    val errorCode: String? = null,
+    val error: String? = null
+)
