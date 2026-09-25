@@ -164,6 +164,7 @@ class InMemoryProfessionalRegistrationStore : ProfessionalRegistrationStore {
             professionalId = "PRO_" + UUID.randomUUID(),
             userUid = userUid,
             displayName = displayName.trim(),
+            practiceMode = practiceMode,
             createdAt = now,
             updatedAt = now
         )
