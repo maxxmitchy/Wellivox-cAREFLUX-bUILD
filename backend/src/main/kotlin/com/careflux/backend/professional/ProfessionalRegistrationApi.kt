@@ -4,7 +4,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class CreateProfessionalProfileRequest(
-    val displayName: String
+    val displayName: String,
+    val practiceMode: ProfessionalPracticeMode = ProfessionalPracticeMode.PHARMACY_AFFILIATED
 )
 
 @Serializable
