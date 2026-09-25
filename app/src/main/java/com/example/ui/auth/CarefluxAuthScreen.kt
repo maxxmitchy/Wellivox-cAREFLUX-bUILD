@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.auth.AuthRepository
 import com.example.data.auth.AuthUser
+import com.example.data.auth.PracticeMode
 import com.example.ui.components.controls.CarefluxButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
 import com.example.ui.components.operations.BannerType
@@ -109,6 +110,7 @@ fun CarefluxAuthScreen(
     var password by remember { mutableStateOf("") }
     var fullName by remember { mutableStateOf("") }
     var phoneNumber by remember { mutableStateOf("") }
+    var practiceMode by remember { mutableStateOf(PracticeMode.PHARMACY_TEAM) }
     var showPassword by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
 
@@ -277,7 +279,7 @@ fun CarefluxAuthScreen(
                     }
                     val subtitle = when (authMode) {
                         AuthMode.SIGN_IN -> "Access your pharmacy workspace"
-                        AuthMode.SIGN_UP -> "Register as a licensed pharmacy practitioner"
+                        AuthMode.SIGN_UP -> "Create your professional Careflux account"
                         AuthMode.FORGOT_PASSWORD -> "We will send recovery instructions to your email"
                     }
 
@@ -537,6 +539,76 @@ fun CarefluxAuthScreen(
                         }
 
                         AuthMode.SIGN_UP -> {
+                            // PRACTICE MODE
+                            Text(
+                                text = "How do you practice?",
+                                style = CarefluxTheme.typography.cardTitle,
+                                color = CarefluxTheme.colors.onSurface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("practice_mode_label")
+                            )
+                            Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
+                            Text(
+                                text = "You can work with a pharmacy team or operate independently as a solo pharmacist.",
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(modifier = Modifier.height(CarefluxTheme.spacing.sm))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                                horizontalArrangement = Arrangement.spacedBy(CarefluxTheme.spacing.sm)
+                            ) {
+                                val modes = listOf(
+                                    PracticeMode.PHARMACY_TEAM to ("Pharmacy / Team" to "Join or manage a pharmacy workspace"),
+                                    PracticeMode.SOLO_PHARMACIST to ("Solo Pharmacist" to "Professional practice without a pharmacy affiliation")
+                                )
+                                modes.forEach { (mode, copy) ->
+                                    val selected = practiceMode == mode
+                                    Card(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 92.dp)
+                                            .clickable(
+                                                role = Role.RadioButton,
+                                                onClickLabel = "Select "+copy.first
+                                            ) {
+                                                practiceMode = mode
+                                                errorMessage = null
+                                            }
+                                            .testTag("practice_mode_"+mode.name.lowercase()),
+                                        shape = CarefluxTheme.shapes.sm,
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = if (selected) CarefluxTheme.colors.primaryContainer else CarefluxTheme.colors.surfaceVariant
+                                        ),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            1.dp,
+                                            if (selected) CarefluxTheme.colors.primary else CarefluxTheme.colors.outline
+                                        )
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.fillMaxSize().padding(12.dp),
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            Text(
+                                                text = copy.first,
+                                                style = CarefluxTheme.typography.cardTitle,
+                                                fontWeight = FontWeight.Medium,
+                                                color = if (selected) CarefluxTheme.colors.onPrimaryContainer else CarefluxTheme.colors.onSurface
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = copy.second,
+                                                style = CarefluxTheme.typography.metadata,
+                                                color = if (selected) CarefluxTheme.colors.onPrimaryContainer else CarefluxTheme.colors.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(CarefluxTheme.spacing.md))
+
                             // FULL NAME
                             OutlinedTextField(
                                 value = fullName,
@@ -654,7 +726,11 @@ fun CarefluxAuthScreen(
 
                             // Note about workspace setup
                             Text(
-                                text = "Next step: You'll be prompted to create or join your pharmacy workspace.",
+                                text = if (practiceMode == PracticeMode.SOLO_PHARMACIST) {
+                                    "Next step: set up your professional profile and submit your pharmacist verification. A pharmacy affiliation is not required."
+                                } else {
+                                    "Next step: you'll be prompted to create or join your pharmacy workspace."
+                                },
                                 style = CarefluxTheme.typography.metadata,
                                 color = CarefluxTheme.colors.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -684,8 +760,9 @@ fun CarefluxAuthScreen(
                                                 authRepository.updateDisplayName(fullName.trim())
                                                 context.getSharedPreferences("careflux_prefs", android.content.Context.MODE_PRIVATE)
                                                     .edit()
-                                                    .putString("pending_phone_number", phoneNumber.trim().ifBlank { "+2348000000000" })
+                                                    .putString("pending_phone_number", phoneNumber.trim())
                                                     .putString("pending_display_name", fullName.trim())
+                                                    .putString("practice_mode", practiceMode.name)
                                                     .apply()
 
                                                 // Send verification email
