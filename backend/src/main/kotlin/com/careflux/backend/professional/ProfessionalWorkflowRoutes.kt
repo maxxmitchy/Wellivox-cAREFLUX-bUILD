@@ -11,6 +11,8 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import java.util.UUID
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 
 fun Route.installProfessionalWorkflowRoutes(
     authenticationProvider: ServerAuthenticationProvider,
@@ -378,10 +380,12 @@ fun Route.installProfessionalWorkflowRoutes(
     suspend fun handleWebhook(call: io.ktor.server.application.ApplicationCall) {
         val secretHeader = call.request.header("X-Careflux-Webhook-Secret")
             ?: call.request.header("X-Webhook-Secret")
-            ?: call.request.queryParameters["secret"]
 
         val expectedSecret = BackendServerConfig.WHATSAPP_WEBHOOK_SECRET
-        if (secretHeader.isNullOrBlank() || secretHeader != expectedSecret) {
+        val suppliedBytes = secretHeader?.toByteArray(StandardCharsets.UTF_8)
+        val expectedBytes = expectedSecret.toByteArray(StandardCharsets.UTF_8)
+        val secretValid = suppliedBytes != null && MessageDigest.isEqual(suppliedBytes, expectedBytes)
+        if (!secretValid) {
             call.respond(
                 HttpStatusCode.Unauthorized,
                 WhatsAppWebhookResponse(success = false, errorCode = "UNAUTHORIZED", error = "Invalid or missing webhook secret.")
