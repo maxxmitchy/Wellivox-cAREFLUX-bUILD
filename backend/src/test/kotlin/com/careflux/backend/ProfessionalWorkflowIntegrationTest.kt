@@ -47,7 +47,6 @@ class ProfessionalWorkflowIntegrationTest {
         routingDirectory = InMemoryWhatsAppRoutingDirectory()
         gatewayRouter = WhatsAppGatewayRouter(routingDirectory, regStore)
         workflowStore = InMemoryProfessionalWorkflowStore()
-        workflowService = ProfessionalWorkflowService(workflowStore, regStore, routingDirectory)
 
         // Setup verified pharmacist 1
         authenticator.registerSession(
@@ -95,6 +94,13 @@ class ProfessionalWorkflowIntegrationTest {
                 java.io.File(System.getProperty("java.io.tmpdir"), "test_workflow_store_" + System.currentTimeMillis())
             ),
             messagingProvider = com.careflux.backend.provider.TwilioServerProvider()
+        )
+        workflowService = ProfessionalWorkflowService(
+            workflowStore = workflowStore,
+            registrationStore = regStore,
+            routingDirectory = routingDirectory,
+            authenticationProvider = authenticator,
+            trustedMessagingBackend = backend
         )
 
         server = createCarefluxServer(
