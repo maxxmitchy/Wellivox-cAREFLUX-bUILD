@@ -33,6 +33,8 @@ interface WhatsAppRoutingDirectory {
     fun register(identity: WhatsAppIdentity, professional: ProfessionalProfile)
     fun resolveByRoutingKey(routingKey: String): Pair<WhatsAppIdentity, ProfessionalProfile>?
     fun listIdentities(professionalId: String): List<WhatsAppIdentity>
+    fun listConversations(professionalId: String): List<Conversation>
+    fun listMessages(conversationId: String): List<ConversationMessage>
     fun findConversation(professionalId: String, patientPhone: String): Conversation?
     fun findConversationByConversationId(conversationId: String): Conversation?
     fun saveConversation(conversation: Conversation)
