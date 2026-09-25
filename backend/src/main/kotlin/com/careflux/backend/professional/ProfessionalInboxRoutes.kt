@@ -4,9 +4,27 @@ import com.careflux.backend.auth.ServerAuthenticationProvider
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
 import io.ktor.server.request.header
+import io.ktor.server.request.receive
+import io.ktor.server.routing.post
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+
+fun interface WhatsAppWebhookAuthenticator {
+    fun isAuthorized(secretHeader: String?): Boolean
+}
+
+class EnvironmentWhatsAppWebhookAuthenticator(
+    private val expectedSecret: String? = System.getenv("CAREFLUX_WHATSAPP_WEBHOOK_SECRET")
+) : WhatsAppWebhookAuthenticator {
+    override fun isAuthorized(secretHeader: String?): Boolean =
+        !expectedSecret.isNullOrBlank() &&
+            !secretHeader.isNullOrBlank() &&
+            java.security.MessageDigest.isEqual(
+                expectedSecret.toByteArray(Charsets.UTF_8),
+                secretHeader.toByteArray(Charsets.UTF_8)
+            )
+}
 
 fun Route.installProfessionalInboxRoutes(
     authenticationProvider: ServerAuthenticationProvider,
@@ -16,8 +34,20 @@ fun Route.installProfessionalInboxRoutes(
         routingDirectory = routingDirectory,
         registrationStore = registrationService.routingRegistrationStore()
     )
+    webhookAuthenticator: WhatsAppWebhookAuthenticator = EnvironmentWhatsAppWebhookAuthenticator()
 ) {
     post("/webhooks/whatsapp/inbound") {
+        if (!webhookAuthenticator.isAuthorized(call.request.header("X-Careflux-Webhook-Secret"))) {
+            call.respond(
+                HttpStatusCode.Unauthorized,
+                WhatsAppInboundWebhookResponse(
+                    success = false,
+                    errorCode = "WEBHOOK_UNAUTHORIZED",
+                    error = "Webhook authentication failed."
+                )
+            )
+            return@post
+        }
         val payload = runCatching { call.receive<WhatsAppInboundWebhookPayload>() }.getOrElse {
             call.respond(
                 HttpStatusCode.BadRequest,
