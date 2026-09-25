@@ -41,6 +41,7 @@ fun SoloPharmacistSetupScreen(
     onSignOut: () -> Unit,
     authRepository: AuthRepository = remember { AuthRepository() },
     repository: ProfessionalRegistrationRepository = remember { ProfessionalRegistrationRepository(authRepository) },
+    onVerified: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -66,6 +67,10 @@ fun SoloPharmacistSetupScreen(
     val rejected = status == "REJECTED"
     val suspended = status == "SUSPENDED"
     val revoked = status == "REVOKED"
+
+    LaunchedEffect(verified) {
+        if (verified) onVerified()
+    }
 
     Column(
         modifier = modifier
