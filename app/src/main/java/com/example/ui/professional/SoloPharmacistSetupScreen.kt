@@ -37,7 +37,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun SoloPharmacistSetupScreen(
     currentUser: AuthUser,
-    onVerified: () -> Unit,
     onSignOut: () -> Unit,
     authRepository: AuthRepository = remember { AuthRepository() },
     repository: ProfessionalRegistrationRepository = remember { ProfessionalRegistrationRepository(authRepository) },
@@ -64,10 +63,6 @@ fun SoloPharmacistSetupScreen(
     val submitted = status == "VERIFICATION_SUBMITTED"
     val verified = status == "VERIFIED"
     val rejected = status == "REJECTED"
-
-    if (verified) {
-        LaunchedEffect(Unit) { onVerified() }
-    }
 
     Column(
         modifier = modifier
@@ -136,7 +131,13 @@ fun SoloPharmacistSetupScreen(
                 )
                 Spacer(modifier = Modifier.padding(4.dp))
 
-                if (submitted) {
+                if (verified) {
+                    Text(
+                        text = "Your professional verification has been approved. You can practice independently without creating or joining a pharmacy workspace.",
+                        style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                } else if (submitted) {
                     Text(
                         text = "Your pharmacist details are under review. You do not need to create a pharmacy workspace while verification is pending.",
                         style = CarefluxTheme.typography.bodySecondary,
