@@ -112,6 +112,54 @@ fun Route.installProfessionalInboxRoutes(
         }
     }
 
+    get("/professional/whatsapp/connection") {
+        val actor = authenticationProvider.authenticate(call.request.header("Authorization"))
+        if (actor == null) {
+            call.respond(
+                HttpStatusCode.Unauthorized,
+                ProfessionalWhatsAppConnectionResponse(
+                    success = false,
+                    errorCode = "UNAUTHENTICATED",
+                    error = "Authentication is required."
+                )
+            )
+            return@get
+        }
+
+        try {
+            val registration = registrationService.getRegistration(actor.uid)
+                ?: throw SecurityException("Professional registration not found.")
+            check(registration.status == ProfessionalRegistrationStatus.VERIFIED) {
+                "Professional verification required."
+            }
+            call.respond(
+                HttpStatusCode.OK,
+                ProfessionalWhatsAppConnectionResponse(
+                    success = true,
+                    identities = routingDirectory.listIdentities(registration.professionalId)
+                )
+            )
+        } catch (e: SecurityException) {
+            call.respond(
+                HttpStatusCode.Forbidden,
+                ProfessionalWhatsAppConnectionResponse(
+                    success = false,
+                    errorCode = "FORBIDDEN",
+                    error = e.message
+                )
+            )
+        } catch (e: IllegalStateException) {
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ProfessionalWhatsAppConnectionResponse(
+                    success = false,
+                    errorCode = "INVALID_STATE",
+                    error = e.message
+                )
+            )
+        }
+    }
+
     get("/professional/inbox") {
         val actor = authenticationProvider.authenticate(call.request.header("Authorization"))
         if (actor == null) {
