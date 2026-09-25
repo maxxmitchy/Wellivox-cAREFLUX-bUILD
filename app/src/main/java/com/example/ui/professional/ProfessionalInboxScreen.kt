@@ -58,12 +58,14 @@ private fun ProfessionalInboxList(
     var response by remember { mutableStateOf<ProfessionalInboxResponseDto?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var whatsappConnected by remember { mutableStateOf<Boolean?>(null) }
     val scope = rememberCoroutineScope()
 
     fun refresh() {
         loading = true
         error = null
         scope.launch {
+            repository.getWhatsAppConnection().onSuccess { whatsappConnected = it.success && it.identities.any { identity -> identity.isActive } }
             repository.getInbox()
                 .onSuccess {
                     response = it
@@ -82,6 +84,9 @@ private fun ProfessionalInboxList(
             Column(Modifier.weight(1f)) {
                 Text("Professional Inbox", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text("WhatsApp conversations requiring pharmacist action", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                whatsappConnected?.let { connected ->
+                    Text(if (connected) "WhatsApp connected" else "WhatsApp not connected", style = MaterialTheme.typography.labelSmall, color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                }
             }
             IconButton(onClick = { refresh() }) {
                 Icon(Icons.Default.Refresh, contentDescription = "Refresh")
