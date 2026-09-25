@@ -141,6 +141,16 @@ class InMemoryProfessionalWorkflowStore : ProfessionalWorkflowStore {
 
     override fun getConsultationByConversation(conversationId: String): Consultation? =
         consultations.values.firstOrNull { it.conversationId == conversationId }
+
+    fun snapshot(): ProfessionalWorkflowSnapshot = ProfessionalWorkflowSnapshot(
+        medicineRequests = requests.values.toList(),
+        clientRequestMap = clientRequests.toMap(),
+        availabilityResults = availability.values.flatten(),
+        recommendations = recommendations.values.toList(),
+        referrals = referrals.values.toList(),
+        referralEvents = referralEvents.values.flatten(),
+        consultations = consultations.values.toList()
+    )
 }
 
 class DurableProfessionalWorkflowStore(
@@ -270,9 +280,8 @@ class DurableProfessionalWorkflowStore(
         // Atomic disk persistence
         runCatching {
             val tempFile = File(storageFile.parentFile, storageFile.name + ".tmp." + UUID.randomUUID())
-            // In a minimal production store, snapshotting the active state
-            // For now, keep lightweight
-            tempFile.writeText("{}", Charsets.UTF_8)
+            val snapshot = delegate.snapshot()
+            tempFile.writeText(json.encodeToString(snapshot), Charsets.UTF_8)
             Files.move(
                 tempFile.toPath(),
                 storageFile.toPath(),
