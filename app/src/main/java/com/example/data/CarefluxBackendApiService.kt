@@ -164,6 +164,23 @@ data class ProfessionalConversationSummaryDto(
 )
 
 @JsonClass(generateAdapter = true)
+data class ProfessionalWhatsAppConnectionResponseDto(
+    @Json(name = "success") val success: Boolean,
+    @Json(name = "identities") val identities: List<ProfessionalWhatsAppIdentityDto> = emptyList(),
+    @Json(name = "errorCode") val errorCode: String? = null,
+    @Json(name = "error") val error: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class ProfessionalWhatsAppIdentityDto(
+    @Json(name = "identityId") val identityId: String,
+    @Json(name = "professionalId") val professionalId: String,
+    @Json(name = "provider") val provider: String,
+    @Json(name = "routingKey") val routingKey: String,
+    @Json(name = "isActive") val isActive: Boolean = true
+)
+
+@JsonClass(generateAdapter = true)
 data class ProfessionalInboxResponseDto(
     @Json(name = "success") val success: Boolean,
     @Json(name = "conversations") val conversations: List<ProfessionalConversationSummaryDto> = emptyList(),
@@ -252,6 +269,15 @@ interface CarefluxBackendApiService {
         @Header("Authorization") authHeader: String,
         @Body request: SubmitProfessionalVerificationApiRequest
     ): ProfessionalRegistrationApiResponse = ProfessionalRegistrationApiResponse(
+        success = false,
+        errorCode = "UNIMPLEMENTED",
+        error = "Not implemented in mock"
+    )
+
+    @GET("professional/whatsapp/connection")
+    suspend fun getProfessionalWhatsAppConnection(
+        @Header("Authorization") authHeader: String
+    ): ProfessionalWhatsAppConnectionResponseDto = ProfessionalWhatsAppConnectionResponseDto(
         success = false,
         errorCode = "UNIMPLEMENTED",
         error = "Not implemented in mock"
