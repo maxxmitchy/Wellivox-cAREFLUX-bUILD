@@ -683,12 +683,11 @@ fun PharmacyRootScreen(
                         onClick = {
                             activeTab = "professional_inbox"
                             scope.launch { drawerState.close() }
-                        }
-                if (isMessagingEnabled) {
-,
+                        },
                         icon = { Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                     )
+                if (isMessagingEnabled) {
                     androidx.compose.material3.NavigationDrawerItem(
                         label = { Text("Communication Workspace", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
                         selected = activeTab == "communication_workspace",
