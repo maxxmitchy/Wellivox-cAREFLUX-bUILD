@@ -125,6 +125,7 @@ data class ProfessionalRegistrationDto(
     @Json(name = "professionalId") val professionalId: String,
     @Json(name = "userUid") val userUid: String,
     @Json(name = "displayName") val displayName: String = "",
+    @Json(name = "practiceMode") val practiceMode: String = "PHARMACY_AFFILIATED",
     @Json(name = "status") val status: String = "",
     @Json(name = "submittedAt") val submittedAt: Long? = null,
     @Json(name = "verifiedAt") val verifiedAt: Long? = null,
