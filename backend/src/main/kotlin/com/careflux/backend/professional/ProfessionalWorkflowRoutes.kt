@@ -284,7 +284,7 @@ fun Route.installProfessionalWorkflowRoutes(
         try {
             val conversations = workflowService.getInboxConversations(actor.uid)
             val summaries = conversations.map { conv ->
-                val msgs = workflowService.routingDirectory.getMessagesForConversation(conv.conversationId)
+                val msgs = workflowService.routingDirectory.listMessages(conv.conversationId)
                 ConversationSummaryDto(
                     conversationId = conv.conversationId,
                     professionalId = conv.professionalId,
