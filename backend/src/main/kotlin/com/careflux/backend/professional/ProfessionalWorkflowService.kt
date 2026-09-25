@@ -637,23 +637,22 @@ class ProfessionalWorkflowService(
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
 
-        val nextStatus = ProfessionalStateMachine.transitionReferral(
-            referral.status,
-            ReferralEventType.PHARMACY_CONFIRMED
-        )
-        val now = System.currentTimeMillis()
-        val updated = referral.copy(status = nextStatus, updatedAt = now)
-        workflowStore.saveReferral(updated)
-
         val request = workflowStore.getMedicineRequest(referral.medicineRequestId)
             ?: throw IllegalStateException("Associated medicine request not found.")
         check(request.professionalId == referral.professionalId) {
             "Referral professional does not own the associated medicine request."
         }
+        val nextStatus = ProfessionalStateMachine.transitionReferral(
+            referral.status,
+            ReferralEventType.PHARMACY_CONFIRMED
+        )
         val reqStatus = ProfessionalStateMachine.transitionMedicineRequest(
             request.status,
             MedicineRequestEvent.PHARMACY_CONFIRMED
         )
+        val now = System.currentTimeMillis()
+        val updated = referral.copy(status = nextStatus, updatedAt = now)
+        workflowStore.saveReferral(updated)
         workflowStore.saveMedicineRequest(request.copy(status = reqStatus, updatedAt = now))
 
         workflowStore.saveReferralEvent(
@@ -677,23 +676,22 @@ class ProfessionalWorkflowService(
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
 
-        val nextStatus = ProfessionalStateMachine.transitionReferral(
-            referral.status,
-            ReferralEventType.FULFILLED
-        )
-        val now = System.currentTimeMillis()
-        val updated = referral.copy(status = nextStatus, updatedAt = now)
-        workflowStore.saveReferral(updated)
-
         val request = workflowStore.getMedicineRequest(referral.medicineRequestId)
             ?: throw IllegalStateException("Associated medicine request not found.")
         check(request.professionalId == referral.professionalId) {
             "Referral professional does not own the associated medicine request."
         }
+        val nextStatus = ProfessionalStateMachine.transitionReferral(
+            referral.status,
+            ReferralEventType.FULFILLED
+        )
         val reqStatus = ProfessionalStateMachine.transitionMedicineRequest(
             request.status,
             MedicineRequestEvent.FULFILMENT_CONFIRMED
         )
+        val now = System.currentTimeMillis()
+        val updated = referral.copy(status = nextStatus, updatedAt = now)
+        workflowStore.saveReferral(updated)
         workflowStore.saveMedicineRequest(request.copy(status = reqStatus, updatedAt = now))
 
         workflowStore.saveReferralEvent(
