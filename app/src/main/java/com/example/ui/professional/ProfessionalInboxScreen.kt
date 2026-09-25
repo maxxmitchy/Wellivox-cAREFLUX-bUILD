@@ -156,6 +156,7 @@ private fun ProfessionalConversationScreen(
     var location by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var networkResults by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
     val scope = rememberCoroutineScope()
 
     fun refresh() {
@@ -228,6 +229,7 @@ private fun ProfessionalConversationScreen(
                                         val network = pharmacyRepository?.searchAccessiblePharmacyInventory(medicine)
                                             ?.getOrElse { emptyList() }
                                             .orEmpty()
+                                        networkResults = network
 
                                         if (network.isEmpty()) {
                                             val query = medicine.trim().lowercase()
@@ -283,6 +285,20 @@ private fun ProfessionalConversationScreen(
                         Icon(Icons.Default.Search, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text("Find Medicine")
+                    }
+                }
+                if (networkResults.isNotEmpty()) {
+                    Text("Accessible pharmacy availability", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    networkResults.take(20).forEach { result ->
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
+                            Column(Modifier.padding(10.dp)) {
+                                Text(result["name"]?.toString().orEmpty(), fontWeight = FontWeight.SemiBold)
+                                val dosage = result["dosage"]?.toString().orEmpty()
+                                if (dosage.isNotBlank()) Text(dosage, style = MaterialTheme.typography.bodySmall)
+                                Text(result["resolvedBranchName"]?.toString() ?: "Pharmacy branch", style = MaterialTheme.typography.bodySmall)
+                                Text("Available: " + (result["resolvedStockQuantity"]?.toString() ?: "0") + " · Last updated " + formatTime((result["lastUpdated"] as? Number)?.toLong() ?: 0L), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
             }
