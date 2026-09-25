@@ -25,3 +25,25 @@ data class ProfessionalConversationResponse(
     val errorCode: String? = null,
     val error: String? = null
 )
+
+@Serializable
+data class WhatsAppInboundWebhookPayload(
+    val provider: String,
+    val providerEventId: String,
+    val whatsappIdentityId: String,
+    val routingKey: String,
+    val senderPhone: String,
+    val senderDisplayName: String? = null,
+    val messageId: String,
+    val messageText: String,
+    val receivedAt: Long
+)
+
+@Serializable
+data class WhatsAppInboundWebhookResponse(
+    val success: Boolean,
+    val duplicate: Boolean = false,
+    val conversationId: String? = null,
+    val errorCode: String? = null,
+    val error: String? = null
+)
