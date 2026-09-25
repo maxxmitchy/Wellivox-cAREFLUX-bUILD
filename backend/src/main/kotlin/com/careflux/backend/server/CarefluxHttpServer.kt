@@ -8,7 +8,7 @@ import com.careflux.backend.auth.CarefluxServerAuthenticator
 import com.careflux.backend.auth.ServerAuthenticationProvider
 import com.careflux.backend.professional.ProfessionalRegistrationService
 import com.careflux.backend.professional.ProfessionalWorkflowService
-import com.careflux.backend.professional.InMemoryWhatsAppRoutingDirectory
+import com.careflux.backend.professional.DurableWhatsAppRoutingDirectory
 import com.careflux.backend.professional.installProfessionalInboxRoutes
 import com.careflux.backend.professional.installProfessionalRegistrationRoutes
 import com.careflux.backend.professional.installProfessionalWorkflowRoutes
@@ -34,7 +34,7 @@ fun Application.carefluxModule(
     authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(),
     professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService(),
     professionalWorkflowService: ProfessionalWorkflowService? = null,
-    professionalRoutingDirectory: com.careflux.backend.professional.WhatsAppRoutingDirectory = InMemoryWhatsAppRoutingDirectory()
+    professionalRoutingDirectory: com.careflux.backend.professional.WhatsAppRoutingDirectory = DurableWhatsAppRoutingDirectory()
 ) {
     val effectiveProfessionalWorkflowService =
         professionalWorkflowService ?: ProfessionalWorkflowService(
