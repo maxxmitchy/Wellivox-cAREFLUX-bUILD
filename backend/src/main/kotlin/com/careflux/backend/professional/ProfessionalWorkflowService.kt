@@ -4,6 +4,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.careflux.backend.auth.ServerAuthenticationProvider
+import com.careflux.backend.auth.CarefluxServerAuthenticator
+import com.careflux.backend.model.BackendApprovalRequest
+import com.careflux.backend.model.BackendSendMessageRequest
+import com.careflux.backend.model.BackendChannel
+import com.careflux.backend.service.CarefluxRealTrustedMessagingBackend
 import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -608,6 +614,71 @@ class ProfessionalWorkflowService(
             request.status,
             MedicineRequestEvent.RECOMMENDATION_SENT
         )
+        val recipientPhone = routingDirectory.listMessages(request.conversationId)
+            .asReversed()
+            .firstOrNull { it.direction == MessageDirection.INBOUND }
+            ?.senderAddress
+            ?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Patient WhatsApp recipient could not be resolved.")
+
+        val recommendationText = "Medicine recommendation: " + recommendation.productId +
+            " at pharmacy " + recommendation.pharmacyId + ", branch " + recommendation.branchId + "."
+
+        val trustedBackend = trustedMessagingBackend
+        if (trustedBackend != null) {
+            val authHeader = authorizationToken?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("Authenticated messaging token is required to send a recommendation.")
+
+            val approval = trustedBackend.handleCreateApproval(
+                BackendApprovalRequest(
+                    messageGlobalId = recommendation.recommendationId,
+                    branchId = recommendation.branchId,
+                    recipientPhone = recipientPhone,
+                    messageContent = recommendationText,
+                    channel = BackendChannel.WHATSAPP.name,
+                    messageType = "ProfessionalRecommendation"
+                ),
+                authHeader
+            )
+            check(approval.success) {
+                approval.error ?: "Human approval for recommendation messaging was rejected."
+            }
+
+            val delivery = trustedBackend.handleSendMessage(
+                BackendSendMessageRequest(
+                    globalId = recommendation.recommendationId,
+                    clientTransactionId = recommendation.recommendationId,
+                    branchId = recommendation.branchId,
+                    originatingUserUid = actingUserUid,
+                    recipientPhone = recipientPhone,
+                    messageContent = recommendationText,
+                    channel = BackendChannel.WHATSAPP.name,
+                    messageType = "ProfessionalRecommendation",
+                    approvalToken = approval.approvalId
+                ),
+                authHeader
+            )
+            check(delivery.success) {
+                delivery.error ?: "WhatsApp provider rejected the recommendation."
+            }
+
+            routingDirectory.saveMessage(
+                ConversationMessage(
+                    messageId = "OUT_" + recommendation.recommendationId,
+                    conversationId = request.conversationId,
+                    direction = MessageDirection.OUTBOUND,
+                    senderAddress = actingUserUid,
+                    content = recommendationText,
+                    providerMessageId = delivery.providerMessageId,
+                    receivedAt = System.currentTimeMillis()
+                )
+            )
+        } else if (messagingProvider != null) {
+            throw IllegalStateException("Direct messaging provider injection is no longer accepted for professional recommendations; use the trusted messaging backend.")
+        } else {
+            throw IllegalStateException("Trusted messaging backend is not configured.")
+        }
+
         val now = System.currentTimeMillis()
         return workflowStore.markRecommendationSent(
             recommendationId = recommendation.recommendationId,
