@@ -261,6 +261,45 @@ interface CarefluxBackendApiService {
         error = "Not implemented in mock"
     )
 
+    @GET("professional/inbox")
+    suspend fun getProfessionalInbox(
+        @Header("Authorization") authHeader: String
+    ): ProfessionalInboxResponseDto = ProfessionalInboxResponseDto(
+        success = false,
+        errorCode = "UNIMPLEMENTED",
+        error = "Not implemented in mock"
+    )
+
+    @GET("professional/inbox/{conversationId}")
+    suspend fun getProfessionalConversation(
+        @Header("Authorization") authHeader: String,
+        @Path("conversationId") conversationId: String
+    ): ProfessionalConversationResponseDto = ProfessionalConversationResponseDto(
+        success = false,
+        errorCode = "UNIMPLEMENTED",
+        error = "Not implemented in mock"
+    )
+
+    @POST("professional/workflow/medicine-request")
+    suspend fun createProfessionalMedicineRequest(
+        @Header("Authorization") authHeader: String,
+        @Body request: CreateMedicineRequestApiRequest
+    ): ProfessionalWorkflowResponseDto = ProfessionalWorkflowResponseDto(
+        success = false,
+        errorCode = "UNIMPLEMENTED",
+        error = "Not implemented in mock"
+    )
+
+    @POST("professional/workflow/availability")
+    suspend fun recordProfessionalAvailability(
+        @Header("Authorization") authHeader: String,
+        @Body request: RecordAvailabilityApiRequest
+    ): ProfessionalWorkflowResponseDto = ProfessionalWorkflowResponseDto(
+        success = false,
+        errorCode = "UNIMPLEMENTED",
+        error = "Not implemented in mock"
+    )
+
     @POST("messaging/send")
     suspend fun sendMessage(
         @Header("Authorization") authHeader: String,
