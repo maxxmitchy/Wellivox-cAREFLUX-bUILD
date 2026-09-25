@@ -1,5 +1,6 @@
 package com.careflux.backend
 
+import com.careflux.backend.professional.DurableWhatsAppRoutingDirectory
 import com.careflux.backend.professional.InMemoryWhatsAppRoutingDirectory
 import com.careflux.backend.professional.ProfessionalProfile
 import com.careflux.backend.professional.ProfessionalVerificationStatus
@@ -9,6 +10,8 @@ import com.careflux.backend.professional.WhatsAppInboundEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
+import java.io.File
+import java.util.UUID
 import org.junit.Test
 
 class WhatsAppGatewayRouterTest {
@@ -30,6 +33,58 @@ class WhatsAppGatewayRouterTest {
             )
         )
         return router
+    }
+
+    @Test
+    fun durableRoutingStore_restoresConversationAndMessages() {
+        val file = File(
+            System.getProperty("java.io.tmpdir"),
+            "careflux_whatsapp_test_" + UUID.randomUUID() + ".json"
+        )
+
+        try {
+            val firstDirectory = DurableWhatsAppRoutingDirectory(file)
+            val router = WhatsAppGatewayRouter(firstDirectory)
+            router.registerProfessional(
+                ProfessionalProfile(
+                    professionalId = "PRO_DURABLE",
+                    userUid = "uid-durable",
+                    displayName = "Durable Pharmacist",
+                    verificationStatus = ProfessionalVerificationStatus.VERIFIED
+                ),
+                WhatsAppIdentity(
+                    identityId = "WA_DURABLE",
+                    professionalId = "PRO_DURABLE",
+                    provider = "META",
+                    routingKey = "durable"
+                )
+            )
+
+            val routed = router.routeInbound(
+                WhatsAppInboundEvent(
+                    provider = "META",
+                    providerEventId = "meta-durable-1",
+                    whatsappIdentityId = "WA_DURABLE",
+                    routingKey = "durable",
+                    senderPhone = "+2348012345678",
+                    messageId = "wamid-durable-1",
+                    messageText = "I need Amoxicillin",
+                    receivedAt = 100L
+                )
+            )
+
+            val restored = DurableWhatsAppRoutingDirectory(file)
+            assertEquals(
+                routed.conversation,
+                restored.findConversationByConversationId(routed.conversation.conversationId)
+            )
+            assertEquals(
+                1,
+                restored.listMessages(routed.conversation.conversationId).size
+            )
+        } finally {
+            file.delete()
+        }
     }
 
     @Test
