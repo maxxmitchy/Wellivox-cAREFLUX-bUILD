@@ -5,6 +5,7 @@ import com.example.data.CreateProfessionalProfileApiRequest
 import com.example.data.ProfessionalRegistrationApiResponse
 import com.example.data.SubmitProfessionalVerificationApiRequest
 import com.example.data.auth.AuthRepository
+import com.example.data.auth.PracticeMode
 
 class ProfessionalRegistrationRepository(
     private val authRepository: AuthRepository = AuthRepository()
@@ -21,10 +22,16 @@ class ProfessionalRegistrationRepository(
         service.getProfessionalRegistration(authHeader())
     }
 
-    suspend fun createProfile(displayName: String): Result<ProfessionalRegistrationApiResponse> = runCatching {
+    suspend fun createProfile(
+        displayName: String,
+        practiceMode: PracticeMode = PracticeMode.PHARMACY_TEAM
+    ): Result<ProfessionalRegistrationApiResponse> = runCatching {
         service.createProfessionalProfile(
             authHeader(),
-            CreateProfessionalProfileApiRequest(displayName = displayName.trim())
+            CreateProfessionalProfileApiRequest(
+                displayName = displayName.trim(),
+                practiceMode = if (practiceMode == PracticeMode.SOLO_PHARMACIST) "SOLO_PHARMACIST" else "PHARMACY_AFFILIATED"
+            )
         )
     }
 
