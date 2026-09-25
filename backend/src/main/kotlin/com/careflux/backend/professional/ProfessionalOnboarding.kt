@@ -11,6 +11,12 @@ import kotlinx.serialization.Serializable
  * pharmacy first.
  */
 @Serializable
+enum class ProfessionalPracticeMode {
+    PHARMACY_AFFILIATED,
+    SOLO_PHARMACIST
+}
+
+@Serializable
 enum class ProfessionalRegistrationStatus {
     PROFILE_CREATED,
     VERIFICATION_SUBMITTED,
@@ -26,6 +32,7 @@ data class ProfessionalRegistration(
     val professionalId: String,
     val userUid: String,
     val displayName: String = "",
+    val practiceMode: ProfessionalPracticeMode = ProfessionalPracticeMode.PHARMACY_AFFILIATED,
     val status: ProfessionalRegistrationStatus = ProfessionalRegistrationStatus.PROFILE_CREATED,
     val submittedAt: Long? = null,
     val verifiedAt: Long? = null,
