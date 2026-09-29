@@ -629,6 +629,12 @@ class ProfessionalWorkflowService(
             require(result.pharmacyId.isNotBlank()) { "pharmacyId cannot be blank." }
             require(result.branchId.isNotBlank()) { "branchId cannot be blank." }
             require(result.productId.isNotBlank()) { "productId cannot be blank." }
+            require(!result.inventoryItemGlobalId.isNullOrBlank()) {
+                "Availability must carry authoritative inventoryItemGlobalId."
+            }
+            require(result.observedAt > 0L) {
+                "Availability must carry a valid server-side observedAt timestamp."
+            }
         }
 
         workflowStore.saveAvailabilityResults(results)
