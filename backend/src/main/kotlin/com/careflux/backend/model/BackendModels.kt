@@ -26,6 +26,8 @@ data class BackendSendMessageRequest(
     val globalId: String,
     val clientTransactionId: String,
     val branchId: String,
+    /** Independent professional messaging authorization scope. */
+    val messagingScopeId: String? = null,
     val originatingUserUid: String,
     val recipientPhone: String,
     val messageContent: String,
@@ -44,6 +46,7 @@ data class BackendApprovalRecord(
     val messageGlobalId: String,
     val messagePayloadHash: String = "",
     val branchId: String,
+    val messagingScopeId: String? = null,
     val organizationId: String,
     val approvedByPharmacistUid: String,
     val approvedAtTimestamp: Long,
@@ -56,6 +59,7 @@ data class BackendApprovalRecord(
 data class BackendApprovalRequest(
     val messageGlobalId: String,
     val branchId: String,
+    val messagingScopeId: String? = null,
     val recipientPhone: String = "",
     val messageContent: String = "",
     val channel: String = "SMS",
@@ -104,6 +108,7 @@ data class BackendOutboundMessageRecord(
     val clientTransactionId: String,
     val organizationId: String,
     val branchId: String,
+    val messagingScopeId: String? = null,
     val originatingUserUid: String,
     val recipientPhone: String,
     val channel: String,
@@ -142,6 +147,7 @@ data class BackendAuditRecord(
     val clientTransactionId: String,
     val organizationId: String,
     val branchId: String,
+    val messagingScopeId: String? = null,
     val originatingUserUid: String,
     val action: String = "SEND_MESSAGE", // SEND_MESSAGE, QUERY_STATUS, APPROVE_MESSAGE
     val approvalPharmacistUid: String?,
