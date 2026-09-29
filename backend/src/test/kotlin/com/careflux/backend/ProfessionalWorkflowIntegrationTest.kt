@@ -217,6 +217,59 @@ class ProfessionalWorkflowIntegrationTest {
     }
 
     @Test
+    fun sendRecommendation_failsClosedWhenSourceBranchIsNotAuthorized() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-branch-boundary",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348100000099",
+                messageId = "wamid-branch-boundary",
+                messageText = "Need Amoxicillin",
+                receivedAt = 1000L
+            )
+        )
+
+        val request = workflowService.createMedicineRequest(
+            "uid-pharm-1",
+            routed.conversation.conversationId,
+            "Amoxicillin 500mg"
+        )
+        workflowService.recordAvailability(
+            "uid-pharm-1",
+            request.medicineRequestId,
+            listOf(
+                AvailabilityResult(
+                    "AV_BRANCH_BOUNDARY",
+                    request.medicineRequestId,
+                    "PHARM_SOURCE",
+                    "BRANCH_SOURCE",
+                    "PROD_AMOX",
+                    "Amoxicillin 500mg"
+                )
+            )
+        )
+        val recommendation = workflowService.createRecommendation(
+            "uid-pharm-1",
+            request.medicineRequestId,
+            "PHARM_SOURCE",
+            "BRANCH_SOURCE",
+            "PROD_AMOX"
+        )
+
+        assertThrows(IllegalStateException::class.java) {
+            workflowService.sendRecommendation(
+                "uid-pharm-1",
+                recommendation.recommendationId,
+                "pharm-token-1"
+            )
+        }
+        assertEquals(RecommendationStatus.DRAFT, workflowStore.getRecommendation(recommendation.recommendationId)?.status)
+        assertEquals(MedicineRequestStatus.AVAILABLE, workflowStore.getMedicineRequest(request.medicineRequestId)?.status)
+    }
+
+    @Test
     fun alternateReferral_cannotReplaceAlreadyUnavailableReferralTwice() {
         val routed = gatewayRouter.routeInbound(
             WhatsAppInboundEvent(
