@@ -450,8 +450,12 @@ class CarefluxRealTrustedMessagingBackend(
             )
         }
 
-        val authorized = messageRecord.organizationId == actor.organizationId &&
-                actor.authorizedBranches.contains(messageRecord.branchId)
+        val authorized = messageRecord.organizationId == actor.organizationId && (
+            (messageRecord.messagingScopeId?.isNotBlank() == true &&
+                actor.authorizedMessagingScopes.contains(messageRecord.messagingScopeId)) ||
+            (messageRecord.messagingScopeId.isNullOrBlank() &&
+                actor.authorizedBranches.contains(messageRecord.branchId))
+        )
         if (!authorized) {
             val auditRecord = BackendAuditRecord(
                 id = UUID.randomUUID().toString(),
@@ -459,6 +463,7 @@ class CarefluxRealTrustedMessagingBackend(
                 clientTransactionId = messageRecord.clientTransactionId,
                 organizationId = actor.organizationId,
                 branchId = messageRecord.branchId,
+                messagingScopeId = messageRecord.messagingScopeId,
                 originatingUserUid = actor.uid,
                 action = "QUERY_STATUS",
                 approvalPharmacistUid = null,
