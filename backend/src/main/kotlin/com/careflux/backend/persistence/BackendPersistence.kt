@@ -19,6 +19,7 @@ data class DurableIdempotencyEntry(
     val clientTransactionId: String,
     val requestGlobalId: String,
     val branchId: String,
+    val messagingScopeId: String? = null,
     val originatingUserUid: String,
     val recipientPhone: String,
     val messageContent: String,
@@ -144,6 +145,7 @@ class DurableFileBackendPersistenceStore(
 
     private fun isMatchingPayload(entry: DurableIdempotencyEntry, request: BackendSendMessageRequest): Boolean {
         return entry.branchId == request.branchId &&
+                entry.messagingScopeId == request.messagingScopeId &&
                 entry.recipientPhone == request.recipientPhone &&
                 entry.messageContent == request.messageContent &&
                 entry.channel.equals(request.channel, ignoreCase = true) &&
@@ -153,6 +155,7 @@ class DurableFileBackendPersistenceStore(
 
     private fun isMatchingInFlight(req1: BackendSendMessageRequest, req2: BackendSendMessageRequest): Boolean {
         return req1.branchId == req2.branchId &&
+                req1.messagingScopeId == req2.messagingScopeId &&
                 req1.recipientPhone == req2.recipientPhone &&
                 req1.messageContent == req2.messageContent &&
                 req1.channel.equals(req2.channel, ignoreCase = true) &&
