@@ -360,6 +360,99 @@ class ProfessionalWorkflowIntegrationTest {
     }
 
     @Test
+    fun soloProfessional_canSendRecommendationWithoutPharmacyBranchAuthorization() {
+        authenticator.registerSession(
+            "solo-token",
+            AuthenticatedActor(
+                uid = "uid-solo-1",
+                organizationId = "ORG_SOLO",
+                authorizedBranches = emptySet(),
+                authorizedMessagingScopes = setOf("MSG_SOLO_1"),
+                role = "Pharmacist"
+            )
+        )
+        val soloProfile = regService.getOrCreateProfile("uid-solo-1", "Pharm. Solo").first
+        val soloSubmission = regService.submitVerification("uid-solo-1", "Solo Pharmacist", "PCN-SOLO")
+        regService.verify(soloSubmission.registrationId, "admin-reviewer")
+        val verifiedSoloProfile = regService.getOrCreateProfile("uid-solo-1", "Pharm. Solo").first
+        gatewayRouter.registerProfessional(
+            verifiedSoloProfile,
+            WhatsAppIdentity(
+                identityId = "WA_SOLO",
+                professionalId = verifiedSoloProfile.professionalId,
+                provider = "META",
+                routingKey = "solo-professional"
+            )
+        )
+
+        val soloWorkflowService = ProfessionalWorkflowService(
+            workflowStore = workflowStore,
+            registrationStore = regStore,
+            routingDirectory = routingDirectory,
+            authenticationProvider = authenticator,
+            trustedMessagingBackend = backend,
+            availabilityProvider = InMemoryPharmacyAvailabilityProvider(
+                listOf(
+                    AuthoritativeAvailability(
+                        pharmacyId = "PHARM_EXTERNAL",
+                        branchId = "BRANCH_EXTERNAL",
+                        productId = "P_SOLO",
+                        displayName = "External medicine",
+                        availableQuantity = 10,
+                        inventoryItemGlobalId = "INV_SOLO",
+                        inventoryVersion = 3L,
+                        observedAt = 1000L
+                    )
+                )
+            ),
+            messagingScopeProvider = InMemoryProfessionalMessagingScopeProvider(
+                mapOf(
+                    verifiedSoloProfile.professionalId to ProfessionalMessagingScope(
+                        scopeId = "MSG_SOLO_1",
+                        organizationId = "ORG_SOLO",
+                        whatsappIdentityId = "WA_SOLO"
+                    )
+                )
+            )
+        )
+
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-solo-professional",
+                whatsappIdentityId = "WA_SOLO",
+                routingKey = "solo-professional",
+                senderPhone = "+2348100000100",
+                messageId = "wamid-solo-professional",
+                messageText = "Need external medicine",
+                receivedAt = 1000L
+            )
+        )
+        val request = soloWorkflowService.createMedicineRequest(
+            "uid-solo-1",
+            routed.conversation.conversationId,
+            "External medicine"
+        )
+        soloWorkflowService.searchAuthoritativeAvailability("uid-solo-1", request.medicineRequestId)
+        val recommendation = soloWorkflowService.createRecommendation(
+            "uid-solo-1",
+            request.medicineRequestId,
+            "PHARM_EXTERNAL",
+            "BRANCH_EXTERNAL",
+            "P_SOLO"
+        )
+
+        val sent = soloWorkflowService.sendRecommendation(
+            "uid-solo-1",
+            recommendation.recommendationId,
+            "solo-token"
+        )
+
+        assertEquals(RecommendationStatus.SENT, sent.status)
+        assertEquals("BRANCH_EXTERNAL", sent.branchId)
+    }
+
+    @Test
     fun sendRecommendation_separatesSourceBranchFromMessagingAuthorization() {
         val routed = gatewayRouter.routeInbound(
             WhatsAppInboundEvent(
