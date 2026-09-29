@@ -60,7 +60,11 @@ fun Route.installProfessionalWorkflowRoutes(
         if (actor == null) {
             call.respond(
                 HttpStatusCode.Unauthorized,
-                ProfessionalWorkflowResponse(success = false, errorCode = "UNAUTHENTICATED", error = "Authentication is required.")
+                ProfessionalWorkflowResponse(
+                    success = false,
+                    errorCode = "UNAUTHENTICATED",
+                    error = "Authentication is required."
+                )
             )
             return@post
         }
@@ -68,32 +72,54 @@ fun Route.installProfessionalWorkflowRoutes(
         val payload = runCatching { call.receive<RecordAvailabilityPayload>() }.getOrElse {
             call.respond(
                 HttpStatusCode.BadRequest,
-                ProfessionalWorkflowResponse(success = false, errorCode = "BAD_REQUEST", error = "Malformed payload.")
+                ProfessionalWorkflowResponse(
+                    success = false,
+                    errorCode = "BAD_REQUEST",
+                    error = "Malformed payload."
+                )
+            )
+            return@post
+        }
+
+        if (payload.items.isNotEmpty()) {
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ProfessionalWorkflowResponse(
+                    success = false,
+                    errorCode = "CLIENT_AVAILABILITY_REJECTED",
+                    error = "Client-supplied pharmacy availability is not authoritative. Submit only medicineRequestId; Careflux resolves availability from the authoritative inventory source."
+                )
             )
             return@post
         }
 
         try {
-            val domainResults = payload.items.map { item ->
-                AvailabilityResult(
-                    availabilityResultId = "AV_" + UUID.randomUUID(),
-                    medicineRequestId = payload.medicineRequestId,
-                    pharmacyId = item.pharmacyId,
-                    branchId = item.branchId,
-                    productId = item.productId,
-                    displayName = item.displayName,
-                    distanceMeters = item.distanceMeters,
-                    availableQuantity = item.availableQuantity
+            val result = workflowService.searchAuthoritativeAvailability(
+                actingUserUid = actor.uid,
+                medicineRequestId = payload.medicineRequestId
+            )
+            call.respond(
+                HttpStatusCode.OK,
+                ProfessionalWorkflowResponse(
+                    success = true,
+                    medicineRequest = result.first
                 )
-            }
-            val result = workflowService.recordAvailability(actor.uid, payload.medicineRequestId, domainResults)
-            call.respond(HttpStatusCode.OK, ProfessionalWorkflowResponse(success = true, medicineRequest = result.first))
+            )
         } catch (e: SecurityException) {
-            call.respond(HttpStatusCode.Forbidden, ProfessionalWorkflowResponse(success = false, errorCode = "FORBIDDEN", error = e.message))
+            call.respond(
+                HttpStatusCode.Forbidden,
+                ProfessionalWorkflowResponse(success = false, errorCode = "FORBIDDEN", error = e.message)
+            )
         } catch (e: IllegalStateException) {
-            call.respond(HttpStatusCode.BadRequest, ProfessionalWorkflowResponse(success = false, errorCode = "INVALID_STATE", error = e.message))
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ProfessionalWorkflowResponse(success = false, errorCode = "INVALID_STATE", error = e.message)
+            )
         } catch (e: IllegalArgumentException) {
-            call.respond(HttpStatusCode.BadRequest, ProfessionalWorkflowResponse(success = false, errorCode = "BAD_REQUEST", error = e.message))
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ProfessionalWorkflowResponse(success = false, errorCode = "BAD_REQUEST", error = e.message)
+            )
         }
     }
 
