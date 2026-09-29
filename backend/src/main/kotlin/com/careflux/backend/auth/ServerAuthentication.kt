@@ -258,6 +258,7 @@ class CarefluxServerAuthenticator(
             uid = userRecord.uid,
             organizationId = userRecord.organizationId,
             authorizedBranches = userRecord.authorizedBranches,
+            authorizedMessagingScopes = userRecord.authorizedMessagingScopes,
             role = userRecord.role,
             email = userRecord.email,
             isRevoked = false,
@@ -274,6 +275,7 @@ class CarefluxServerAuthenticator(
                 email = actor.email ?: "${actor.uid}@careflux.app",
                 organizationId = actor.organizationId,
                 authorizedBranches = actor.authorizedBranches,
+                authorizedMessagingScopes = actor.authorizedMessagingScopes,
                 role = actor.role,
                 isActive = !actor.isRevoked
             )
