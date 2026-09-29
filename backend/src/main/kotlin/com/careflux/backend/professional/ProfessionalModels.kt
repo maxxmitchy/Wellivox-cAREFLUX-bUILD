@@ -129,7 +129,15 @@ data class AvailabilityResult(
     val distanceMeters: Int? = null,
     val availableQuantity: Int? = null,
     val inventoryUpdatedAt: Long? = null,
-    val requiresConfirmation: Boolean = false
+    val requiresConfirmation: Boolean = false,
+    /** Canonical distributed inventory identity when supplied by the source system. */
+    val inventoryItemGlobalId: String? = null,
+    /** Batch provenance used for audit/reconciliation; never client-authored. */
+    val inventoryBatchGlobalIds: List<String> = emptyList(),
+    /** Authoritative inventory version observed at search time. */
+    val inventoryVersion: Long? = null,
+    /** Server-side observation timestamp. */
+    val observedAt: Long = System.currentTimeMillis()
 )
 
 @Serializable
