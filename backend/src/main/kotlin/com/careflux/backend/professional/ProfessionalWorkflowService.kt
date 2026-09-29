@@ -365,7 +365,8 @@ class ProfessionalWorkflowService(
     val authenticationProvider: ServerAuthenticationProvider? = null,
     val trustedMessagingBackend: CarefluxRealTrustedMessagingBackend? = null,
     val authorizationToken: String? = null,
-    val availabilityProvider: PharmacyAvailabilityProvider = UnconfiguredPharmacyAvailabilityProvider()
+    val availabilityProvider: PharmacyAvailabilityProvider = UnconfiguredPharmacyAvailabilityProvider(),
+    val messagingScopeProvider: ProfessionalMessagingScopeProvider = FailClosedProfessionalMessagingScopeProvider()
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val inFlightRecommendationSends = ConcurrentHashMap.newKeySet<String>()
@@ -382,7 +383,8 @@ class ProfessionalWorkflowService(
             authenticationProvider = this.authenticationProvider ?: authenticationProvider,
             trustedMessagingBackend = this.trustedMessagingBackend ?: trustedMessagingBackend,
             authorizationToken = authorizationToken,
-            availabilityProvider = availabilityProvider
+            availabilityProvider = availabilityProvider,
+            messagingScopeProvider = messagingScopeProvider
         )
     }
 
@@ -761,17 +763,24 @@ class ProfessionalWorkflowService(
                 throw SecurityException("Authenticated token user ${actor.uid} does not match acting user $actingUserUid.")
             }
 
-            // recommendation.branchId is the pharmacy resource being recommended,
-            // not the professional's messaging authorization tenant.
-            val outboundBranchId = actor.authorizedBranches.firstOrNull()
+            // The pharmacy branch remains recommendation resource metadata.
+            // Messaging authorization is resolved independently from the professional.
+            val messagingScope = messagingScopeProvider.resolve(profile, actor)
                 ?: throw SecurityException(
-                    "Professional messaging scope is not configured for ${profile.professionalId}."
+                    "Professional messaging scope is not configured for " + profile.professionalId + "."
                 )
+            check(actor.authorizedMessagingScopes.contains(messagingScope.scopeId)) {
+                "Authenticated professional is not authorized for messaging scope " + messagingScope.scopeId + "."
+            }
+            check(messagingScope.organizationId == actor.organizationId) {
+                "Professional messaging scope belongs to a different organization."
+            }
             trustedBackend.persistenceStore.registerRecipient(
                 BackendRecipientRecord(
                     id = "RECIP_" + request.conversationId,
                     organizationId = actor.organizationId,
-                    branchId = outboundBranchId,
+                    branchId = "",
+                    messagingScopeId = messagingScope.scopeId,
                     phoneNumber = recipientPhone,
                     messagingPermitted = true
                 )
@@ -781,7 +790,8 @@ class ProfessionalWorkflowService(
                 trustedBackend.handleCreateApproval(
                     BackendApprovalRequest(
                         messageGlobalId = recommendation.recommendationId,
-                        branchId = outboundBranchId,
+                        branchId = "",
+                        messagingScopeId = messagingScope.scopeId,
                         recipientPhone = recipientPhone,
                         messageContent = recommendationText,
                         channel = BackendChannel.WHATSAPP.name,
