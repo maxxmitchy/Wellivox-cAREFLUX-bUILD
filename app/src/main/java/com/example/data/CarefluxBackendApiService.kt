@@ -236,9 +236,95 @@ data class MedicineRequestDto(
 )
 
 @JsonClass(generateAdapter = true)
+data class CreateRecommendationApiRequest(
+    @Json(name = "medicineRequestId") val medicineRequestId: String,
+    @Json(name = "pharmacyId") val pharmacyId: String,
+    @Json(name = "branchId") val branchId: String,
+    @Json(name = "productId") val productId: String,
+    @Json(name = "messageId") val messageId: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SendRecommendationApiRequest(
+    @Json(name = "recommendationId") val recommendationId: String
+)
+
+@JsonClass(generateAdapter = true)
+data class CreateReferralApiRequest(
+    @Json(name = "recommendationId") val recommendationId: String
+)
+
+@JsonClass(generateAdapter = true)
+data class AlternateReferralApiRequest(
+    @Json(name = "originalReferralId") val originalReferralId: String,
+    @Json(name = "alternatePharmacyId") val alternatePharmacyId: String,
+    @Json(name = "alternateBranchId") val alternateBranchId: String,
+    @Json(name = "alternateProductId") val alternateProductId: String? = null,
+    @Json(name = "reason") val reason: String
+)
+
+@JsonClass(generateAdapter = true)
+data class EscalateConsultationApiRequest(
+    @Json(name = "conversationId") val conversationId: String,
+    @Json(name = "clinicalNotes") val clinicalNotes: String? = null,
+    @Json(name = "patientMessageText") val patientMessageText: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class RecommendationDto(
+    @Json(name = "recommendationId") val recommendationId: String,
+    @Json(name = "medicineRequestId") val medicineRequestId: String,
+    @Json(name = "professionalId") val professionalId: String,
+    @Json(name = "patientContactId") val patientContactId: String,
+    @Json(name = "pharmacyId") val pharmacyId: String,
+    @Json(name = "branchId") val branchId: String,
+    @Json(name = "productId") val productId: String,
+    @Json(name = "messageId") val messageId: String? = null,
+    @Json(name = "status") val status: String = "DRAFT",
+    @Json(name = "createdAt") val createdAt: Long = 0L,
+    @Json(name = "sentAt") val sentAt: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class ReferralDto(
+    @Json(name = "referralId") val referralId: String,
+    @Json(name = "recommendationId") val recommendationId: String,
+    @Json(name = "medicineRequestId") val medicineRequestId: String,
+    @Json(name = "professionalId") val professionalId: String,
+    @Json(name = "patientContactId") val patientContactId: String,
+    @Json(name = "pharmacyId") val pharmacyId: String,
+    @Json(name = "branchId") val branchId: String,
+    @Json(name = "productId") val productId: String,
+    @Json(name = "sourceReferralId") val sourceReferralId: String? = null,
+    @Json(name = "status") val status: String = "REFERRED",
+    @Json(name = "unavailableReason") val unavailableReason: String? = null,
+    @Json(name = "createdAt") val createdAt: Long = 0L,
+    @Json(name = "updatedAt") val updatedAt: Long = 0L
+)
+
+@JsonClass(generateAdapter = true)
+data class ConsultationDto(
+    @Json(name = "consultationId") val consultationId: String,
+    @Json(name = "conversationId") val conversationId: String,
+    @Json(name = "professionalId") val professionalId: String,
+    @Json(name = "patientContactId") val patientContactId: String,
+    @Json(name = "status") val status: String = "STARTED",
+    @Json(name = "clinicalNotes") val clinicalNotes: String? = null,
+    @Json(name = "requiresFollowUp") val requiresFollowUp: Boolean = false,
+    @Json(name = "highRiskFlagged") val highRiskFlagged: Boolean = false,
+    @Json(name = "highRiskReasons") val highRiskReasons: List<String> = emptyList(),
+    @Json(name = "createdAt") val createdAt: Long = 0L,
+    @Json(name = "updatedAt") val updatedAt: Long = 0L
+)
+
+@JsonClass(generateAdapter = true)
 data class ProfessionalWorkflowResponseDto(
     @Json(name = "success") val success: Boolean,
     @Json(name = "medicineRequest") val medicineRequest: MedicineRequestDto? = null,
+    @Json(name = "recommendation") val recommendation: RecommendationDto? = null,
+    @Json(name = "referral") val referral: ReferralDto? = null,
+    @Json(name = "alternateReferral") val alternateReferral: ReferralDto? = null,
+    @Json(name = "consultation") val consultation: ConsultationDto? = null,
     @Json(name = "errorCode") val errorCode: String? = null,
     @Json(name = "error") val error: String? = null
 )
@@ -316,6 +402,56 @@ interface CarefluxBackendApiService {
     suspend fun recordProfessionalAvailability(
         @Header("Authorization") authHeader: String,
         @Body request: RecordAvailabilityApiRequest
+    ): ProfessionalWorkflowResponseDto = ProfessionalWorkflowResponseDto(
+        success = false,
+        errorCode = "UNIMPLEMENTED",
+        error = "Not implemented in mock"
+    )
+
+    @POST("professional/workflow/recommendation")
+    suspend fun createProfessionalRecommendation(
+        @Header("Authorization") authHeader: String,
+        @Body request: CreateRecommendationApiRequest
+    ): ProfessionalWorkflowResponseDto = ProfessionalWorkflowResponseDto(
+        success = false,
+        errorCode = "UNIMPLEMENTED",
+        error = "Not implemented in mock"
+    )
+
+    @POST("professional/workflow/recommendation/send")
+    suspend fun sendProfessionalRecommendation(
+        @Header("Authorization") authHeader: String,
+        @Body request: SendRecommendationApiRequest
+    ): ProfessionalWorkflowResponseDto = ProfessionalWorkflowResponseDto(
+        success = false,
+        errorCode = "UNIMPLEMENTED",
+        error = "Not implemented in mock"
+    )
+
+    @POST("professional/workflow/referral")
+    suspend fun createProfessionalReferral(
+        @Header("Authorization") authHeader: String,
+        @Body request: CreateReferralApiRequest
+    ): ProfessionalWorkflowResponseDto = ProfessionalWorkflowResponseDto(
+        success = false,
+        errorCode = "UNIMPLEMENTED",
+        error = "Not implemented in mock"
+    )
+
+    @POST("professional/workflow/referral/alternate")
+    suspend fun createProfessionalAlternateReferral(
+        @Header("Authorization") authHeader: String,
+        @Body request: AlternateReferralApiRequest
+    ): ProfessionalWorkflowResponseDto = ProfessionalWorkflowResponseDto(
+        success = false,
+        errorCode = "UNIMPLEMENTED",
+        error = "Not implemented in mock"
+    )
+
+    @POST("professional/workflow/consultation/escalate")
+    suspend fun escalateProfessionalConsultation(
+        @Header("Authorization") authHeader: String,
+        @Body request: EscalateConsultationApiRequest
     ): ProfessionalWorkflowResponseDto = ProfessionalWorkflowResponseDto(
         success = false,
         errorCode = "UNIMPLEMENTED",

@@ -35,6 +35,8 @@ interface WhatsAppRoutingDirectory {
     fun listIdentities(professionalId: String): List<WhatsAppIdentity>
     fun listConversations(professionalId: String): List<Conversation>
     fun listMessages(conversationId: String): List<ConversationMessage>
+    fun getConversationsForProfessional(professionalId: String): List<Conversation> = listConversations(professionalId)
+    fun getMessagesForConversation(conversationId: String): List<ConversationMessage> = listMessages(conversationId)
     fun findConversation(professionalId: String, patientPhone: String): Conversation?
     fun findConversationByConversationId(conversationId: String): Conversation?
     fun saveConversation(conversation: Conversation)
@@ -58,6 +60,12 @@ class WhatsAppGatewayRouter(
         require(whatsappIdentity.isActive) { "WhatsApp identity is inactive." }
         require(whatsappIdentity.professionalId == professional.professionalId) {
             "WhatsApp identity does not belong to the professional."
+        }
+        if (registrationStore != null && professional.userUid.isNotBlank()) {
+            val existingReg = registrationStore.getByUserUid(professional.userUid)
+            if (existingReg != null && existingReg.professionalId != professional.professionalId) {
+                registrationStore.saveRegistration(existingReg.copy(professionalId = professional.professionalId))
+            }
         }
         directory.register(whatsappIdentity, professional)
     }
@@ -171,14 +179,14 @@ class WhatsAppGatewayRouter(
 }
 
 @Serializable
-private data class WhatsAppRoutingSnapshot(
+internal data class WhatsAppRoutingSnapshot(
     val identities: List<WhatsAppIdentityRecord> = emptyList(),
     val conversations: List<Conversation> = emptyList(),
     val messages: List<ConversationMessage> = emptyList()
 )
 
 @Serializable
-private data class WhatsAppIdentityRecord(
+internal data class WhatsAppIdentityRecord(
     val identity: WhatsAppIdentity,
     val professional: ProfessionalProfile
 )
@@ -241,11 +249,13 @@ class DurableWhatsAppRoutingDirectory(
         }
 
     private fun load() {
-        if (!storageFile.isFile) return
+        if (!storageFile.isFile || storageFile.length() == 0L) return
         try {
-            val snapshot = json.decodeFromString<WhatsAppRoutingSnapshot>(
-                storageFile.readText(Charsets.UTF_8)
-            )
+            val content = storageFile.readText(Charsets.UTF_8)
+            if (content.isBlank()) {
+                throw IllegalStateException("WhatsApp routing state file is blank.")
+            }
+            val snapshot = json.decodeFromString<WhatsAppRoutingSnapshot>(content)
             snapshot.identities.forEach {
                 delegate.register(it.identity, it.professional)
             }
@@ -297,6 +307,16 @@ class InMemoryWhatsAppRoutingDirectory : WhatsAppRoutingDirectory {
 
     override fun listIdentities(professionalId: String): List<WhatsAppIdentity> =
         identities.values.filter { it.second.professionalId == professionalId }.map { it.first }
+
+    override fun listConversations(professionalId: String): List<Conversation> =
+        conversations.values
+            .filter { it.professionalId == professionalId }
+            .sortedByDescending { it.lastMessageAt }
+
+    override fun listMessages(conversationId: String): List<ConversationMessage> =
+        messages.values
+            .filter { it.conversationId == conversationId }
+            .sortedWith(compareBy<ConversationMessage> { it.receivedAt }.thenBy { it.messageId })
 
     override fun findConversation(professionalId: String, patientPhone: String): Conversation? {
         val convId = "CONV_" + professionalId + "_" + stableContactKey(patientPhone)

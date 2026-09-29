@@ -297,4 +297,35 @@ class CarefluxServerAuthenticator(
         revokedUids.clear()
         tenantDirectory.clear()
     }
+
+    fun generateToken(
+        uid: String,
+        role: String = "Pharmacist",
+        name: String = "User",
+        organizationId: String = "ORG_DEFAULT",
+        authorizedBranches: Set<String> = setOf("MAIN_BRANCH")
+    ): String {
+        val normalizedRole = when (role.lowercase()) {
+            "pharmacist" -> "Pharmacist"
+            "admin" -> "Admin"
+            "superadmin" -> "SuperAdmin"
+            "tech" -> "Tech"
+            "assistant" -> "Assistant"
+            else -> role
+        }
+        tenantDirectory.registerUser(
+            BackendUserRecord(
+                uid = uid,
+                email = "$uid@careflux.app",
+                organizationId = organizationId,
+                authorizedBranches = authorizedBranches,
+                role = normalizedRole,
+                isActive = true
+            )
+        )
+        return JwtCryptographicVerifier.generateToken(
+            uid = uid,
+            email = "$uid@careflux.app"
+        )
+    }
 }

@@ -101,7 +101,7 @@ class WhatsAppWebhookAndInboxHttpTest {
             )
         }
 
-        val client = createClient { install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() } }
+        val client = createClient {}
 
         // Missing secret header
         val resp1 = client.post("/webhook/whatsapp") {
@@ -137,7 +137,7 @@ class WhatsAppWebhookAndInboxHttpTest {
             )
         }
 
-        val client = createClient { install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() } }
+        val client = createClient {}
 
         val resp = client.post("/webhook/whatsapp") {
             header("X-Careflux-Webhook-Secret", "test_webhook_secret_32_bytes_min!")
@@ -160,7 +160,7 @@ class WhatsAppWebhookAndInboxHttpTest {
             )
         }
 
-        val client = createClient { install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() } }
+        val client = createClient {}
 
         val payload = WhatsAppWebhookPayload(
             provider = "TWILIO",
@@ -177,7 +177,7 @@ class WhatsAppWebhookAndInboxHttpTest {
         val resp = client.post("/webhook/whatsapp") {
             header("X-Careflux-Webhook-Secret", "test_webhook_secret_32_bytes_min!")
             contentType(ContentType.Application.Json)
-            setBody(payload)
+            setBody(json.encodeToString(payload))
         }
 
         assertEquals(HttpStatusCode.OK, resp.status)
@@ -199,7 +199,7 @@ class WhatsAppWebhookAndInboxHttpTest {
             )
         }
 
-        val client = createClient { install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() } }
+        val client = createClient {}
 
         val resp = client.get("/professional/inbox")
         assertEquals(HttpStatusCode.Unauthorized, resp.status)
@@ -219,7 +219,7 @@ class WhatsAppWebhookAndInboxHttpTest {
             )
         }
 
-        val client = createClient { install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() } }
+        val client = createClient {}
 
         val resp = client.get("/professional/inbox") {
             header("Authorization", "Bearer $token")
@@ -255,7 +255,7 @@ class WhatsAppWebhookAndInboxHttpTest {
             )
         }
 
-        val client = createClient { install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() } }
+        val client = createClient {}
 
         // Sol's Inbox
         val solInboxResp = client.get("/professional/inbox") {
@@ -297,7 +297,7 @@ class WhatsAppWebhookAndInboxHttpTest {
             )
         }
 
-        val client = createClient { install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() } }
+        val client = createClient {}
 
         val resp = client.get("/professional/whatsapp/status") {
             header("Authorization", "Bearer $tokenSol")

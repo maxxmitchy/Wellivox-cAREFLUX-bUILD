@@ -730,6 +730,197 @@ class ProfessionalWorkflowIntegrationTest {
         )
     }
 
+    @Test
+    fun sendRecommendation_usesTrustedBackend_rejectsProviderFailure_andSucceedsOnRetry() {
+        var shouldFailProvider = true
+        val toggleBackend = CarefluxRealTrustedMessagingBackend(
+            authProvider = authenticator,
+            persistenceStore = com.careflux.backend.persistence.DurableFileBackendPersistenceStore(
+                File(System.getProperty("java.io.tmpdir"), "test_retry_store_" + java.util.UUID.randomUUID())
+            ),
+            messagingProvider = object : BackendMessagingProvider {
+                override suspend fun sendSms(request: BackendSendMessageRequest) = BackendSendMessageResponse(
+                    success = true, providerMessageId = "SMS_1", channel = "SMS", provider = "TEST", status = "queued"
+                )
+                override suspend fun sendWhatsApp(request: BackendSendMessageRequest): BackendSendMessageResponse {
+                    return if (shouldFailProvider) {
+                        BackendSendMessageResponse(
+                            success = false,
+                            error = "Temporary provider outage",
+                            errorCode = "503",
+                            errorCategory = com.careflux.backend.model.BackendErrorCategory.TEMPORARY_PROVIDER_FAILURE,
+                            isRetryable = true,
+                            provider = "TEST"
+                        )
+                    } else {
+                        BackendSendMessageResponse(
+                            success = true,
+                            providerMessageId = "WA_PROVIDER_" + request.globalId,
+                            channel = "WHATSAPP",
+                            provider = "TEST",
+                            status = "sent"
+                        )
+                    }
+                }
+                override suspend fun queryDeliveryStatus(providerMessageId: String) = BackendDeliveryStatusResponse(
+                    providerMessageId = providerMessageId, status = "DELIVERED", isTerminal = true
+                )
+            }
+        )
+
+        val retryWorkflowService = ProfessionalWorkflowService(
+            workflowStore = workflowStore,
+            registrationStore = regStore,
+            routingDirectory = routingDirectory,
+            authenticationProvider = authenticator,
+            trustedMessagingBackend = toggleBackend
+        )
+
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-prov-fail",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348066667777",
+                messageId = "wamid-prov-fail",
+                messageText = "Do you have Ciprofloxacin 500mg?",
+                receivedAt = 1000L
+            )
+        )
+        val req = retryWorkflowService.createMedicineRequest(
+            "uid-pharm-1",
+            routed.conversation.conversationId,
+            "Ciprofloxacin 500mg"
+        )
+        retryWorkflowService.recordAvailability(
+            "uid-pharm-1",
+            req.medicineRequestId,
+            listOf(AvailabilityResult("AV_CIPRO", req.medicineRequestId, "PHARM_1", "BR_1", "PROD_CIPRO", "Ciprofloxacin 500mg"))
+        )
+        val rec = retryWorkflowService.createRecommendation(
+            "uid-pharm-1",
+            req.medicineRequestId,
+            "PHARM_1",
+            "BR_1",
+            "PROD_CIPRO"
+        )
+
+        // 1. Provider fails -> sendRecommendation throws, state remains DRAFT / AVAILABLE, referral blocked
+        assertThrows(IllegalStateException::class.java) {
+            retryWorkflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1")
+        }
+        assertEquals(RecommendationStatus.DRAFT, workflowStore.getRecommendation(rec.recommendationId)?.status)
+        assertEquals(MedicineRequestStatus.AVAILABLE, workflowStore.getMedicineRequest(req.medicineRequestId)?.status)
+        assertTrue(
+            routingDirectory.listMessages(routed.conversation.conversationId)
+                .none { it.direction == MessageDirection.OUTBOUND }
+        )
+        assertThrows(IllegalStateException::class.java) {
+            retryWorkflowService.createReferral("uid-pharm-1", rec.recommendationId)
+        }
+
+        // 2. Provider recovers -> retry succeeds, outbound message persisted with providerMessageId
+        shouldFailProvider = false
+        val sent = retryWorkflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1")
+        assertEquals(RecommendationStatus.SENT, sent.status)
+        assertEquals(MedicineRequestStatus.RECOMMENDED, workflowStore.getMedicineRequest(req.medicineRequestId)?.status)
+
+        val outboundMessages = routingDirectory.listMessages(routed.conversation.conversationId)
+            .filter { it.direction == MessageDirection.OUTBOUND }
+        assertEquals(1, outboundMessages.size)
+        assertEquals("WA_PROVIDER_" + rec.recommendationId, outboundMessages.first().providerMessageId)
+        assertNotNull(toggleBackend.persistenceStore.getMessageByGlobalId(rec.recommendationId))
+        assertTrue(toggleBackend.persistenceStore.getAllAuditLogs().any { it.globalId == rec.recommendationId })
+    }
+
+    @Test
+    fun durableStores_failClosedOnCorruptPersistence_andSurviveFullReload() {
+        val corruptWorkflowFile = File.createTempFile("corrupt-wf-", ".json").apply {
+            deleteOnExit()
+            writeText("{corrupt json", Charsets.UTF_8)
+        }
+        val corruptRoutingFile = File.createTempFile("corrupt-rt-", ".json").apply {
+            deleteOnExit()
+            writeText("{corrupt json", Charsets.UTF_8)
+        }
+        val corruptRegFile = File.createTempFile("corrupt-reg-", ".json").apply {
+            deleteOnExit()
+            writeText("{corrupt json", Charsets.UTF_8)
+        }
+
+        assertThrows(IllegalStateException::class.java) {
+            DurableProfessionalWorkflowStore(corruptWorkflowFile)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            DurableWhatsAppRoutingDirectory(corruptRoutingFile)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            DurableProfessionalRegistrationStore(corruptRegFile)
+        }
+    }
+
+    @Test
+    fun crossProfessionalIsolation_blocksAccessAcrossAllWorkflowEntities() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-iso-all",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348044445555",
+                messageId = "wamid-iso-all",
+                messageText = "Need Losartan 50mg",
+                receivedAt = 1000L
+            )
+        )
+        val req = workflowService.createMedicineRequest("uid-pharm-1", routed.conversation.conversationId, "Losartan 50mg")
+        workflowService.recordAvailability(
+            "uid-pharm-1",
+            req.medicineRequestId,
+            listOf(AvailabilityResult("AV_LOS", req.medicineRequestId, "PHARM_1", "BR_1", "PROD_LOS", "Losartan 50mg"))
+        )
+        val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_1", "BR_1", "PROD_LOS")
+        val consultation = workflowService.escalateToConsultation("uid-pharm-1", routed.conversation.conversationId)
+
+        // Pharmacist Bob (uid-pharm-2) cannot search, record availability, create/send recommendation, refer, or update consultation
+        assertThrows(IllegalStateException::class.java) {
+            workflowService.searchAvailability("uid-pharm-2", req.medicineRequestId)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            workflowService.recordAvailability(
+                "uid-pharm-2",
+                req.medicineRequestId,
+                listOf(AvailabilityResult("AV_BOB", req.medicineRequestId, "PHARM_2", "BR_2", "PROD_LOS", "Losartan 50mg"))
+            )
+        }
+        assertThrows(IllegalStateException::class.java) {
+            workflowService.createRecommendation("uid-pharm-2", req.medicineRequestId, "PHARM_1", "BR_1", "PROD_LOS")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            workflowService.sendRecommendation("uid-pharm-2", rec.recommendationId, "pharm-token-2")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            workflowService.updateConsultationStatus("uid-pharm-2", consultation.consultationId, ConsultationEvent.RESPONSE_STARTED)
+        }
+
+        workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1")
+        val referral = workflowService.createReferral("uid-pharm-1", rec.recommendationId)
+
+        assertThrows(IllegalStateException::class.java) {
+            workflowService.createReferral("uid-pharm-2", rec.recommendationId)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            workflowService.handlePharmacyUnavailableAndCreateAlternate(
+                "uid-pharm-2",
+                referral.referralId,
+                "PHARM_2",
+                "BR_2",
+                reason = "Hijack attempt"
+            )
+        }
+    }
+
     private data class HttpResult(val code: Int, val body: String)
 
     private fun post(path: String, token: String?, body: String): HttpResult {

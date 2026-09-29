@@ -105,15 +105,19 @@ class DurableProfessionalRegistrationStore(
         submissions[registrationId]
 
     private fun load() {
-        if (!storageFile.isFile) return
-        runCatching {
-            val snapshot = json.decodeFromString<ProfessionalRegistrationSnapshot>(
-                storageFile.readText()
-            )
+        if (!storageFile.isFile || storageFile.length() == 0L) return
+        try {
+            val content = storageFile.readText(Charsets.UTF_8)
+            if (content.isBlank()) {
+                throw IllegalStateException("Professional registration state file is blank.")
+            }
+            val snapshot = json.decodeFromString<ProfessionalRegistrationSnapshot>(content)
             registrations.clear()
             submissions.clear()
             snapshot.registrations.forEach { registrations[it.registrationId] = it }
             snapshot.submissions.forEach { submissions[it.registrationId] = it }
+        } catch (error: Exception) {
+            throw IllegalStateException("Unable to load Careflux professional registration state.", error)
         }
     }
 
@@ -185,8 +189,31 @@ class InMemoryProfessionalRegistrationStore : ProfessionalRegistrationStore {
 }
 
 class ProfessionalRegistrationService(
-    private val store: ProfessionalRegistrationStore = DurableProfessionalRegistrationStore()
+    private val store: ProfessionalRegistrationStore = DurableProfessionalRegistrationStore(),
+    registrationStore: ProfessionalRegistrationStore? = null
 ) {
+    private val activeStore: ProfessionalRegistrationStore = registrationStore ?: store
+
+    fun createProfile(
+        userUid: String,
+        displayName: String,
+        practiceMode: String = "PHARMACY_AFFILIATED"
+    ): ProfessionalRegistrationResponse {
+        val parsedMode = runCatching {
+            ProfessionalPracticeMode.valueOf(practiceMode.trim().uppercase())
+        }.getOrDefault(ProfessionalPracticeMode.PHARMACY_AFFILIATED)
+        val (profile, registration) = getOrCreateProfile(userUid, displayName, parsedMode)
+        return ProfessionalRegistrationResponse(
+            success = true,
+            profile = profile,
+            registration = registration
+        )
+    }
+
+    fun verifyProfessional(
+        registrationId: String,
+        verifiedByUserUid: String
+    ): ProfessionalRegistration = verify(registrationId, verifiedByUserUid)
 
     fun getOrCreateProfile(
         userUid: String,
@@ -197,7 +224,7 @@ class ProfessionalRegistrationService(
         require(displayName.isNotBlank()) { "displayName is required" }
         require(displayName.trim().length <= 200) { "displayName is too long" }
 
-        val registration = store.getOrCreateRegistration(userUid, displayName, practiceMode)
+        val registration = activeStore.getOrCreateRegistration(userUid, displayName, practiceMode)
         val profile = ProfessionalProfile(
             professionalId = registration.professionalId,
             userUid = registration.userUid,
@@ -210,12 +237,12 @@ class ProfessionalRegistrationService(
     }
 
     fun getRegistration(userUid: String): ProfessionalRegistration? =
-        store.getByUserUid(userUid)
+        activeStore.getByUserUid(userUid)
 
-    fun routingRegistrationStore(): ProfessionalRegistrationStore = store
+    fun routingRegistrationStore(): ProfessionalRegistrationStore = activeStore
 
     fun getRegistrationById(registrationId: String): ProfessionalRegistration? =
-        store.getByRegistrationId(registrationId)
+        activeStore.getByRegistrationId(registrationId)
 
     fun submitVerification(
         userUid: String,
@@ -238,7 +265,7 @@ class ProfessionalRegistrationService(
             "Invalid supporting document reference"
         }
 
-        val existing = store.getByUserUid(userUid)
+        val existing = activeStore.getByUserUid(userUid)
             ?: error("Professional profile must be created before verification submission")
 
         check(
@@ -265,7 +292,7 @@ class ProfessionalRegistrationService(
             rejectionReason = null
         )
 
-        store.saveSubmission(
+        activeStore.saveSubmission(
             ProfessionalVerificationSubmission(
                 submissionId = "SUB_" + UUID.randomUUID(),
                 registrationId = existing.registrationId,
@@ -276,7 +303,7 @@ class ProfessionalRegistrationService(
                 supportingDocumentReferences = supportingDocumentReferences.filter { it.isNotBlank() }
             )
         )
-        store.saveRegistration(next)
+        activeStore.saveRegistration(next)
         return next
     }
 
@@ -285,7 +312,7 @@ class ProfessionalRegistrationService(
         reviewerUid: String
     ): ProfessionalRegistration {
         require(reviewerUid.isNotBlank()) { "reviewerUid is required" }
-        val existing = store.getByRegistrationId(registrationId)
+        val existing = activeStore.getByRegistrationId(registrationId)
             ?: error("Registration not found")
         check(existing.userUid != reviewerUid) {
             "Reviewer cannot review their own professional registration"
@@ -302,7 +329,7 @@ class ProfessionalRegistrationService(
             reviewedBy = reviewerUid,
             updatedAt = now,
             rejectionReason = null
-        ).also(store::saveRegistration)
+        ).also(activeStore::saveRegistration)
     }
 
     fun reject(
@@ -313,7 +340,7 @@ class ProfessionalRegistrationService(
         require(reviewerUid.isNotBlank()) { "reviewerUid is required" }
         require(reason.isNotBlank()) { "rejection reason is required" }
 
-        val existing = store.getByRegistrationId(registrationId)
+        val existing = activeStore.getByRegistrationId(registrationId)
             ?: error("Registration not found")
         check(existing.userUid != reviewerUid) {
             "Reviewer cannot review their own professional registration"
@@ -329,7 +356,7 @@ class ProfessionalRegistrationService(
             reviewedBy = reviewerUid,
             updatedAt = now,
             rejectionReason = reason.trim()
-        ).also(store::saveRegistration)
+        ).also(activeStore::saveRegistration)
     }
 
     private fun verificationStatusFor(

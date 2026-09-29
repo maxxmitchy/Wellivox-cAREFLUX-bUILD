@@ -74,27 +74,6 @@ data class ProfessionalWorkflowResponse(
 )
 
 @Serializable
-data class ConversationSummaryDto(
-    val conversationId: String,
-    val professionalId: String,
-    val patientContactId: String,
-    val whatsappIdentityId: String,
-    val status: String,
-    val interactionType: String,
-    val lastMessageText: String? = null,
-    val lastMessageAt: Long,
-    val createdAt: Long
-)
-
-@Serializable
-data class ProfessionalInboxResponse(
-    val success: Boolean,
-    val conversations: List<ConversationSummaryDto> = emptyList(),
-    val errorCode: String? = null,
-    val error: String? = null
-)
-
-@Serializable
 data class ConversationDetailResponse(
     val success: Boolean,
     val conversation: Conversation? = null,

@@ -6,7 +6,16 @@ import kotlinx.serialization.Serializable
 data class ProfessionalConversationSummary(
     val conversation: Conversation,
     val lastMessage: ConversationMessage? = null,
-    val messageCount: Int = 0
+    val messageCount: Int = 0,
+    val conversationId: String = conversation.conversationId,
+    val professionalId: String = conversation.professionalId,
+    val patientContactId: String = conversation.patientContactId,
+    val whatsappIdentityId: String = conversation.whatsappIdentityId,
+    val status: String = conversation.status.name,
+    val interactionType: String = conversation.interactionType.name,
+    val lastMessageText: String? = lastMessage?.content,
+    val lastMessageAt: Long = conversation.lastMessageAt,
+    val createdAt: Long = conversation.createdAt
 )
 
 @Serializable
@@ -22,6 +31,7 @@ data class ProfessionalConversationResponse(
     val success: Boolean,
     val conversation: Conversation? = null,
     val messages: List<ConversationMessage> = emptyList(),
+    val medicineRequests: List<MedicineRequest> = emptyList(),
     val errorCode: String? = null,
     val error: String? = null
 )

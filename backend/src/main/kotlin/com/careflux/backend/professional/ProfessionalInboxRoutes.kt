@@ -31,10 +31,11 @@ fun Route.installProfessionalInboxRoutes(
     registrationService: ProfessionalRegistrationService,
     routingDirectory: WhatsAppRoutingDirectory,
     gatewayRouter: WhatsAppGatewayRouter = WhatsAppGatewayRouter(
-        routingDirectory = routingDirectory,
+        directory = routingDirectory,
         registrationStore = registrationService.routingRegistrationStore()
     ),
-    webhookAuthenticator: WhatsAppWebhookAuthenticator = EnvironmentWhatsAppWebhookAuthenticator()
+    webhookAuthenticator: WhatsAppWebhookAuthenticator = EnvironmentWhatsAppWebhookAuthenticator(),
+    workflowService: ProfessionalWorkflowService? = null
 ) {
     post("/webhooks/whatsapp/inbound") {
         if (!webhookAuthenticator.isAuthorized(call.request.header("X-Careflux-Webhook-Secret"))) {
@@ -177,8 +178,8 @@ fun Route.installProfessionalInboxRoutes(
         try {
             val registration = registrationService.getRegistration(actor.uid)
                 ?: throw SecurityException("Professional registration not found.")
-            check(registration.status == ProfessionalRegistrationStatus.VERIFIED) {
-                "Professional verification required."
+            if (registration.status != ProfessionalRegistrationStatus.VERIFIED) {
+                throw SecurityException("Professional verification required.")
             }
 
             val conversations = routingDirectory.listConversations(registration.professionalId)
@@ -238,8 +239,8 @@ fun Route.installProfessionalInboxRoutes(
         try {
             val registration = registrationService.getRegistration(actor.uid)
                 ?: throw SecurityException("Professional registration not found.")
-            check(registration.status == ProfessionalRegistrationStatus.VERIFIED) {
-                "Professional verification required."
+            if (registration.status != ProfessionalRegistrationStatus.VERIFIED) {
+                throw SecurityException("Professional verification required.")
             }
 
             val conversation = routingDirectory.findConversationByConversationId(conversationId)
@@ -255,8 +256,8 @@ fun Route.installProfessionalInboxRoutes(
                     return@get
                 }
 
-            check(conversation.professionalId == registration.professionalId) {
-                "Conversation does not belong to this professional."
+            if (conversation.professionalId != registration.professionalId) {
+                throw SecurityException("Conversation does not belong to this professional.")
             }
 
             call.respond(
@@ -264,7 +265,10 @@ fun Route.installProfessionalInboxRoutes(
                 ProfessionalConversationResponse(
                     success = true,
                     conversation = conversation,
-                    messages = routingDirectory.listMessages(conversationId)
+                    messages = routingDirectory.listMessages(conversationId),
+                    medicineRequests = workflowService?.workflowStore
+                        ?.getMedicineRequestsByConversation(conversationId)
+                        .orEmpty()
                 )
             )
         } catch (e: SecurityException) {

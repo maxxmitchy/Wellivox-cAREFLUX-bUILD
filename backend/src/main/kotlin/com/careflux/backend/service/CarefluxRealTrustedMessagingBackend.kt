@@ -336,21 +336,26 @@ class CarefluxRealTrustedMessagingBackend(
                         )
                     }
 
-                    // Save Durable Idempotency Entry
-                    val idempotencyEntry = DurableIdempotencyEntry(
-                        clientTransactionId = request.clientTransactionId,
-                        requestGlobalId = request.globalId,
-                        branchId = request.branchId,
-                        originatingUserUid = request.originatingUserUid,
-                        recipientPhone = request.recipientPhone,
-                        messageContent = request.messageContent,
-                        channel = request.channel,
-                        templateContentSid = request.templateContentSid,
-                        templateVariablesJson = request.templateVariablesJson,
-                        response = providerResponse,
-                        recordedTimestamp = now
-                    )
-                    persistenceStore.finalizeClaim(request.clientTransactionId, idempotencyEntry, slot)
+                    // Save Durable Idempotency Entry for successful or non-retryable terminal responses;
+                    // release claim on retryable provider failure so caller retries can proceed.
+                    if (providerResponse.success || !providerResponse.isRetryable) {
+                        val idempotencyEntry = DurableIdempotencyEntry(
+                            clientTransactionId = request.clientTransactionId,
+                            requestGlobalId = request.globalId,
+                            branchId = request.branchId,
+                            originatingUserUid = request.originatingUserUid,
+                            recipientPhone = request.recipientPhone,
+                            messageContent = request.messageContent,
+                            channel = request.channel,
+                            templateContentSid = request.templateContentSid,
+                            templateVariablesJson = request.templateVariablesJson,
+                            response = providerResponse,
+                            recordedTimestamp = now
+                        )
+                        persistenceStore.finalizeClaim(request.clientTransactionId, idempotencyEntry, slot)
+                    } else {
+                        persistenceStore.releaseClaimOnError(request.clientTransactionId, slot, providerResponse)
+                    }
 
                     // 9. Save Durable Audit Log
                     val auditRecord = createAuditRecord(

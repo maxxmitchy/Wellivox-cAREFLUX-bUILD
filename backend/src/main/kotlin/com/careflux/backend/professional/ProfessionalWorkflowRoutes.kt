@@ -135,7 +135,8 @@ fun Route.installProfessionalWorkflowRoutes(
     }
 
     post("/professional/workflow/recommendation/send") {
-        val actor = authenticationProvider.authenticate(call.request.header("Authorization"))
+        val authHeader = call.request.header("Authorization")
+        val actor = authenticationProvider.authenticate(authHeader)
         if (actor == null) {
             call.respond(
                 HttpStatusCode.Unauthorized,
@@ -153,7 +154,7 @@ fun Route.installProfessionalWorkflowRoutes(
         }
 
         try {
-            val recommendation = workflowService.sendRecommendation(actor.uid, payload.recommendationId)
+            val recommendation = workflowService.sendRecommendation(actor.uid, payload.recommendationId, authHeader)
             call.respond(HttpStatusCode.OK, ProfessionalWorkflowResponse(success = true, recommendation = recommendation))
         } catch (e: SecurityException) {
             call.respond(HttpStatusCode.Forbidden, ProfessionalWorkflowResponse(success = false, errorCode = "FORBIDDEN", error = e.message))
@@ -270,81 +271,6 @@ fun Route.installProfessionalWorkflowRoutes(
             call.respond(HttpStatusCode.BadRequest, ProfessionalWorkflowResponse(success = false, errorCode = "INVALID_STATE", error = e.message))
         } catch (e: IllegalArgumentException) {
             call.respond(HttpStatusCode.BadRequest, ProfessionalWorkflowResponse(success = false, errorCode = "BAD_REQUEST", error = e.message))
-        }
-    }
-
-    get("/professional/inbox") {
-        val actor = authenticationProvider.authenticate(call.request.header("Authorization"))
-        if (actor == null) {
-            call.respond(
-                HttpStatusCode.Unauthorized,
-                ProfessionalInboxResponse(success = false, errorCode = "UNAUTHENTICATED", error = "Authentication is required.")
-            )
-            return@get
-        }
-
-        try {
-            val conversations = workflowService.getInboxConversations(actor.uid)
-            val summaries = conversations.map { conv ->
-                val msgs = workflowService.routingDirectory.listMessages(conv.conversationId)
-                ConversationSummaryDto(
-                    conversationId = conv.conversationId,
-                    professionalId = conv.professionalId,
-                    patientContactId = conv.patientContactId,
-                    whatsappIdentityId = conv.whatsappIdentityId,
-                    status = conv.status.name,
-                    interactionType = conv.interactionType.name,
-                    lastMessageText = msgs.lastOrNull()?.content,
-                    lastMessageAt = conv.lastMessageAt,
-                    createdAt = conv.createdAt
-                )
-            }
-            call.respond(HttpStatusCode.OK, ProfessionalInboxResponse(success = true, conversations = summaries))
-        } catch (e: SecurityException) {
-            call.respond(HttpStatusCode.Forbidden, ProfessionalInboxResponse(success = false, errorCode = "FORBIDDEN", error = e.message))
-        } catch (e: IllegalStateException) {
-            call.respond(HttpStatusCode.BadRequest, ProfessionalInboxResponse(success = false, errorCode = "INVALID_STATE", error = e.message))
-        } catch (e: Exception) {
-            call.respond(HttpStatusCode.InternalServerError, ProfessionalInboxResponse(success = false, errorCode = "INTERNAL_ERROR", error = e.message))
-        }
-    }
-
-    get("/professional/inbox/{conversationId}") {
-        val actor = authenticationProvider.authenticate(call.request.header("Authorization"))
-        if (actor == null) {
-            call.respond(
-                HttpStatusCode.Unauthorized,
-                ConversationDetailResponse(success = false, errorCode = "UNAUTHENTICATED", error = "Authentication is required.")
-            )
-            return@get
-        }
-
-        val conversationId = call.parameters["conversationId"]
-        if (conversationId.isNullOrBlank()) {
-            call.respond(
-                HttpStatusCode.BadRequest,
-                ConversationDetailResponse(success = false, errorCode = "BAD_REQUEST", error = "Missing conversationId.")
-            )
-            return@get
-        }
-
-        try {
-            val (conv, messages, reqs) = workflowService.getConversationDetail(actor.uid, conversationId)
-            call.respond(
-                HttpStatusCode.OK,
-                ConversationDetailResponse(
-                    success = true,
-                    conversation = conv,
-                    messages = messages,
-                    medicineRequests = reqs
-                )
-            )
-        } catch (e: SecurityException) {
-            call.respond(HttpStatusCode.Forbidden, ConversationDetailResponse(success = false, errorCode = "FORBIDDEN", error = e.message))
-        } catch (e: IllegalArgumentException) {
-            call.respond(HttpStatusCode.NotFound, ConversationDetailResponse(success = false, errorCode = "NOT_FOUND", error = e.message))
-        } catch (e: Exception) {
-            call.respond(HttpStatusCode.InternalServerError, ConversationDetailResponse(success = false, errorCode = "INTERNAL_ERROR", error = e.message))
         }
     }
 

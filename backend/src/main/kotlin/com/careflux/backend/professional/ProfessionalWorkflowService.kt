@@ -7,9 +7,11 @@ import kotlinx.serialization.json.Json
 import com.careflux.backend.auth.ServerAuthenticationProvider
 import com.careflux.backend.auth.CarefluxServerAuthenticator
 import com.careflux.backend.model.BackendApprovalRequest
+import com.careflux.backend.model.BackendRecipientRecord
 import com.careflux.backend.model.BackendSendMessageRequest
 import com.careflux.backend.model.BackendChannel
 import com.careflux.backend.service.CarefluxRealTrustedMessagingBackend
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -63,7 +65,7 @@ class InMemoryProfessionalWorkflowStore : ProfessionalWorkflowStore {
     ): Recommendation = synchronized(this) {
         val recommendation = recommendations[recommendationId]
             ?: throw IllegalArgumentException("Recommendation $recommendationId not found.")
-        val request = medicineRequests[recommendation.medicineRequestId]
+        val request = requests[recommendation.medicineRequestId]
             ?: throw IllegalStateException("Associated medicine request not found.")
         check(recommendation.status == RecommendationStatus.DRAFT) {
             "Recommendation is already in status ${recommendation.status}"
@@ -76,7 +78,7 @@ class InMemoryProfessionalWorkflowStore : ProfessionalWorkflowStore {
             sentAt = now
         )
         recommendations[recommendationId] = updatedRecommendation
-        medicineRequests[request.medicineRequestId] = request.copy(
+        requests[request.medicineRequestId] = request.copy(
             status = requestStatus,
             updatedAt = now
         )
@@ -301,23 +303,24 @@ class DurableProfessionalWorkflowStore(
         delegate.getConsultationByConversation(conversationId)
 
     private fun load() {
-        if (!storageFile.isFile) return
+        if (!storageFile.isFile || storageFile.length() == 0L) return
         try {
             val content = storageFile.readText(Charsets.UTF_8)
-            if (content.isNotBlank()) {
-                val snapshot = json.decodeFromString<ProfessionalWorkflowSnapshot>(content)
-                snapshot.medicineRequests.forEach { req ->
-                    val clientId = snapshot.clientRequestMap.entries.firstOrNull { it.value == req.medicineRequestId }?.key
-                    delegate.saveMedicineRequest(req, clientId)
-                }
-                snapshot.availabilityResults.groupBy { it.medicineRequestId }.forEach { (_, results) ->
-                    delegate.saveAvailabilityResults(results)
-                }
-                snapshot.recommendations.forEach { delegate.saveRecommendation(it) }
-                snapshot.referrals.forEach { delegate.saveReferral(it) }
-                snapshot.referralEvents.forEach { delegate.saveReferralEvent(it) }
-                snapshot.consultations.forEach { delegate.saveConsultation(it) }
+            if (content.isBlank()) {
+                throw IllegalStateException("Professional workflow state file is blank.")
             }
+            val snapshot = json.decodeFromString<ProfessionalWorkflowSnapshot>(content)
+            snapshot.medicineRequests.forEach { req ->
+                val clientId = snapshot.clientRequestMap.entries.firstOrNull { it.value == req.medicineRequestId }?.key
+                delegate.saveMedicineRequest(req, clientId)
+            }
+            snapshot.availabilityResults.groupBy { it.medicineRequestId }.forEach { (_, results) ->
+                delegate.saveAvailabilityResults(results)
+            }
+            snapshot.recommendations.forEach { delegate.saveRecommendation(it) }
+            snapshot.referrals.forEach { delegate.saveReferral(it) }
+            snapshot.referralEvents.forEach { delegate.saveReferralEvent(it) }
+            snapshot.consultations.forEach { delegate.saveConsultation(it) }
         } catch (error: Exception) {
             throw IllegalStateException("Unable to load Careflux professional workflow state.", error)
         }
@@ -358,8 +361,28 @@ class DurableProfessionalWorkflowStore(
 class ProfessionalWorkflowService(
     val workflowStore: ProfessionalWorkflowStore = DurableProfessionalWorkflowStore(),
     val registrationStore: ProfessionalRegistrationStore = DurableProfessionalRegistrationStore(),
-    val routingDirectory: WhatsAppRoutingDirectory = DurableWhatsAppRoutingDirectory()
+    val routingDirectory: WhatsAppRoutingDirectory = DurableWhatsAppRoutingDirectory(),
+    val authenticationProvider: ServerAuthenticationProvider? = null,
+    val trustedMessagingBackend: CarefluxRealTrustedMessagingBackend? = null,
+    val authorizationToken: String? = null
 ) {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val inFlightRecommendationSends = ConcurrentHashMap.newKeySet<String>()
+
+    fun withBackendDefaults(
+        authenticationProvider: ServerAuthenticationProvider,
+        trustedMessagingBackend: CarefluxRealTrustedMessagingBackend
+    ): ProfessionalWorkflowService {
+        if (this.authenticationProvider != null && this.trustedMessagingBackend != null) return this
+        return ProfessionalWorkflowService(
+            workflowStore = workflowStore,
+            registrationStore = registrationStore,
+            routingDirectory = routingDirectory,
+            authenticationProvider = this.authenticationProvider ?: authenticationProvider,
+            trustedMessagingBackend = this.trustedMessagingBackend ?: trustedMessagingBackend,
+            authorizationToken = authorizationToken
+        )
+    }
 
     /**
      * Retrieves all conversations belonging to the authenticated professional.
@@ -492,7 +515,7 @@ class ProfessionalWorkflowService(
             request.status,
             MedicineRequestEvent.SEARCH_STARTED
         )
-        val updated = requestAfterSearch.copy(status = nextStatus, updatedAt = System.currentTimeMillis())
+        val updated = request.copy(status = nextStatus, updatedAt = System.currentTimeMillis())
         workflowStore.saveMedicineRequest(updated)
         return updated
     }
@@ -539,7 +562,7 @@ class ProfessionalWorkflowService(
             requestAfterSearch.status,
             MedicineRequestEvent.AVAILABILITY_FOUND
         )
-        val updated = request.copy(status = nextStatus, updatedAt = System.currentTimeMillis())
+        val updated = requestAfterSearch.copy(status = nextStatus, updatedAt = System.currentTimeMillis())
         workflowStore.saveMedicineRequest(updated)
         return Pair(updated, results)
     }
@@ -569,7 +592,11 @@ class ProfessionalWorkflowService(
             "Recommendation can only be created from AVAILABLE request (current: ${request.status})"
         }
 
-        val matchingAvailability = workflowStore.getAvailabilityResults(medicineRequestId).any { it.pharmacyId == pharmacyId.trim() && it.branchId == branchId.trim() && it.productId == productId.trim() }
+        val matchingAvailability = workflowStore.getAvailabilityResults(medicineRequestId).any {
+            it.pharmacyId == pharmacyId.trim() &&
+                it.branchId == branchId.trim() &&
+                it.productId == productId.trim()
+        }
         check(matchingAvailability) { "Recommendation target is not present in the recorded availability results." }
 
         val now = System.currentTimeMillis()
@@ -591,156 +618,143 @@ class ProfessionalWorkflowService(
     }
 
     /**
-     * Sends the recommendation to the patient and advances the medicine request status to RECOMMENDED.
+     * Sends the recommendation to the patient via the authoritative Careflux trusted messaging backend
+     * and advances the medicine request status to RECOMMENDED only after provider acknowledgement.
      */
     fun sendRecommendation(
         actingUserUid: String,
-        recommendationId: String
+        recommendationId: String,
+        authorizationToken: String? = null
     ): Recommendation {
         val (profile, _) = assertVerifiedActiveProfessional(actingUserUid)
-        val recommendation = workflowStore.getRecommendation(recommendationId)
-            ?: throw IllegalArgumentException("Recommendation $recommendationId not found.")
-        check(recommendation.professionalId == profile.professionalId) {
-            "Cross-professional access violation."
+        check(inFlightRecommendationSends.add(recommendationId)) {
+            "Recommendation $recommendationId send is already in progress."
         }
-        check(recommendation.status == RecommendationStatus.DRAFT) {
-            "Recommendation is already in status ${recommendation.status}"
-        }
+        try {
+            val recommendation = workflowStore.getRecommendation(recommendationId)
+                ?: throw IllegalArgumentException("Recommendation $recommendationId not found.")
+            check(recommendation.professionalId == profile.professionalId) {
+                "Cross-professional access violation."
+            }
+            check(recommendation.status == RecommendationStatus.DRAFT) {
+                "Recommendation is already in status ${recommendation.status}"
+            }
 
-        val request = workflowStore.getMedicineRequest(recommendation.medicineRequestId)
-            ?: throw IllegalStateException("Associated medicine request not found.")
+            val request = workflowStore.getMedicineRequest(recommendation.medicineRequestId)
+                ?: throw IllegalStateException("Associated medicine request not found.")
+            check(request.professionalId == profile.professionalId) {
+                "Cross-professional access violation on associated medicine request."
+            }
 
-        val nextStatus = ProfessionalStateMachine.transitionMedicineRequest(
-            request.status,
-            MedicineRequestEvent.RECOMMENDATION_SENT
-        )
-        val recipientPhone = routingDirectory.listMessages(request.conversationId)
-            .asReversed()
-            .firstOrNull { it.direction == MessageDirection.INBOUND }
-            ?.senderAddress
-            ?.takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("Patient WhatsApp recipient could not be resolved.")
-
-        val recommendationText = "Medicine recommendation: " + recommendation.productId +
-            " at pharmacy " + recommendation.pharmacyId + ", branch " + recommendation.branchId + "."
-
-        val trustedBackend = trustedMessagingBackend
-        if (trustedBackend != null) {
-            val authHeader = authorizationToken?.takeIf { it.isNotBlank() }
-                ?: throw IllegalStateException("Authenticated messaging token is required to send a recommendation.")
-
-            val approval = trustedBackend.handleCreateApproval(
-                BackendApprovalRequest(
-                    messageGlobalId = recommendation.recommendationId,
-                    branchId = recommendation.branchId,
-                    recipientPhone = recipientPhone,
-                    messageContent = recommendationText,
-                    channel = BackendChannel.WHATSAPP.name,
-                    messageType = "ProfessionalRecommendation"
-                ),
-                authHeader
+            val nextStatus = ProfessionalStateMachine.transitionMedicineRequest(
+                request.status,
+                MedicineRequestEvent.RECOMMENDATION_SENT
             )
+            val recipientPhone = routingDirectory.listMessages(request.conversationId)
+                .asReversed()
+                .firstOrNull { it.direction == MessageDirection.INBOUND }
+                ?.senderAddress
+                ?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("Patient WhatsApp recipient could not be resolved.")
+
+            val recommendationText = "Medicine recommendation: " + recommendation.productId +
+                " at pharmacy " + recommendation.pharmacyId + ", branch " + recommendation.branchId + "."
+
+            val trustedBackend = trustedMessagingBackend
+                ?: throw IllegalStateException("Trusted messaging backend is not configured.")
+            val rawToken = authorizationToken?.takeIf { it.isNotBlank() }
+                ?: this.authorizationToken?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("Authenticated messaging token is required to send a recommendation.")
+            val authHeader = if (rawToken.startsWith("Bearer ", ignoreCase = true)) {
+                rawToken
+            } else {
+                "Bearer $rawToken"
+            }
+
+            val authProvider = authenticationProvider ?: trustedBackend.authProvider
+            val actor = authProvider.authenticate(authHeader)
+                ?: throw SecurityException("Invalid or unauthenticated token for recommendation dispatch.")
+            if (actor.uid != actingUserUid) {
+                throw SecurityException("Authenticated token user ${actor.uid} does not match acting user $actingUserUid.")
+            }
+
+            val outboundBranchId = when {
+                actor.authorizedBranches.contains(recommendation.branchId) -> recommendation.branchId
+                actor.authorizedBranches.isNotEmpty() -> actor.authorizedBranches.first()
+                else -> recommendation.branchId
+            }
+
+            if (actor.authorizedBranches.contains(outboundBranchId)) {
+                trustedBackend.persistenceStore.registerRecipient(
+                    BackendRecipientRecord(
+                        id = "RECIP_" + request.conversationId,
+                        organizationId = actor.organizationId,
+                        branchId = outboundBranchId,
+                        phoneNumber = recipientPhone,
+                        messagingPermitted = true
+                    )
+                )
+            }
+
+            val approval = runBlocking {
+                trustedBackend.handleCreateApproval(
+                    BackendApprovalRequest(
+                        messageGlobalId = recommendation.recommendationId,
+                        branchId = outboundBranchId,
+                        recipientPhone = recipientPhone,
+                        messageContent = recommendationText,
+                        channel = BackendChannel.WHATSAPP.name,
+                        messageType = "ProfessionalRecommendation"
+                    ),
+                    authHeader
+                )
+            }
             check(approval.success) {
                 approval.error ?: "Human approval for recommendation messaging was rejected."
             }
 
-            val delivery = trustedBackend.handleSendMessage(
-                BackendSendMessageRequest(
-                    globalId = recommendation.recommendationId,
-                    clientTransactionId = recommendation.recommendationId,
-                    branchId = recommendation.branchId,
-                    originatingUserUid = actingUserUid,
-                    recipientPhone = recipientPhone,
-                    messageContent = recommendationText,
-                    channel = BackendChannel.WHATSAPP.name,
-                    messageType = "ProfessionalRecommendation",
-                    approvalToken = approval.approvalId
-                ),
-                authHeader
-            )
+            val delivery = runBlocking {
+                trustedBackend.handleSendMessage(
+                    BackendSendMessageRequest(
+                        globalId = recommendation.recommendationId,
+                        clientTransactionId = recommendation.recommendationId,
+                        branchId = outboundBranchId,
+                        originatingUserUid = actingUserUid,
+                        recipientPhone = recipientPhone,
+                        messageContent = recommendationText,
+                        channel = BackendChannel.WHATSAPP.name,
+                        messageType = "ProfessionalRecommendation",
+                        approvalToken = approval.approvalId
+                    ),
+                    authHeader
+                )
+            }
             check(delivery.success) {
                 delivery.error ?: "WhatsApp provider rejected the recommendation."
             }
+
+            val updatedRecommendation = workflowStore.markRecommendationSent(
+                recommendationId = recommendation.recommendationId,
+                requestStatus = nextStatus,
+                now = System.currentTimeMillis()
+            )
 
             routingDirectory.saveMessage(
                 ConversationMessage(
                     messageId = "OUT_" + recommendation.recommendationId,
                     conversationId = request.conversationId,
                     direction = MessageDirection.OUTBOUND,
-                    senderAddress = actingUserUid,
+                    senderAddress = profile.professionalId,
                     content = recommendationText,
                     providerMessageId = delivery.providerMessageId,
-                    receivedAt = System.currentTimeMillis()
+                    receivedAt = updatedRecommendation.sentAt ?: System.currentTimeMillis()
                 )
             )
-        } else if (messagingProvider != null) {
-            throw IllegalStateException("Direct messaging provider injection is no longer accepted for professional recommendations; use the trusted messaging backend.")
-        } else {
-            throw IllegalStateException("Trusted messaging backend is not configured.")
+
+            return updatedRecommendation
+        } finally {
+            inFlightRecommendationSends.remove(recommendationId)
         }
-
-        val recipientPhone = routingDirectory.listMessages(request.conversationId)
-            .asReversed()
-            .firstOrNull { it.direction == MessageDirection.INBOUND }
-            ?.senderAddress
-            ?.takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("Patient WhatsApp recipient could not be resolved.")
-
-        val recommendationText = "Medicine recommendation: " + recommendation.productId +
-            " at pharmacy " + recommendation.pharmacyId + ", branch " + recommendation.branchId + "."
-
-        val trustedBackend = trustedMessagingBackend
-            ?: throw IllegalStateException("Trusted messaging backend is not configured.")
-        val authHeader = authorizationToken?.takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("Authenticated messaging token is required to send a recommendation.")
-
-        val approval = trustedBackend.handleCreateApproval(
-            BackendApprovalRequest(
-                messageGlobalId = recommendation.recommendationId,
-                branchId = recommendation.branchId,
-                recipientPhone = recipientPhone,
-                messageContent = recommendationText,
-                channel = BackendChannel.WHATSAPP.name,
-                messageType = "ProfessionalRecommendation"
-            ),
-            authHeader
-        )
-        check(approval.success) { approval.error ?: "Human approval for recommendation messaging was rejected." }
-
-        val delivery = trustedBackend.handleSendMessage(
-            BackendSendMessageRequest(
-                globalId = recommendation.recommendationId,
-                clientTransactionId = recommendation.recommendationId,
-                branchId = recommendation.branchId,
-                originatingUserUid = actingUserUid,
-                recipientPhone = recipientPhone,
-                messageContent = recommendationText,
-                channel = BackendChannel.WHATSAPP.name,
-                messageType = "ProfessionalRecommendation",
-                approvalToken = approval.approvalId
-            ),
-            authHeader
-        )
-        check(delivery.success) { delivery.error ?: "WhatsApp provider rejected the recommendation." }
-
-        routingDirectory.saveMessage(
-            ConversationMessage(
-                messageId = "OUT_" + recommendation.recommendationId,
-                conversationId = request.conversationId,
-                direction = MessageDirection.OUTBOUND,
-                senderAddress = actingUserUid,
-                content = recommendationText,
-                providerMessageId = delivery.providerMessageId,
-                receivedAt = System.currentTimeMillis()
-            )
-        )
-
-        val now = System.currentTimeMillis()
-        return workflowStore.markRecommendationSent(
-            recommendationId = recommendation.recommendationId,
-            requestStatus = nextStatus,
-            now = now
-        )
     }
 
     /**

@@ -9,6 +9,8 @@ import com.careflux.backend.auth.ServerAuthenticationProvider
 import com.careflux.backend.professional.ProfessionalRegistrationService
 import com.careflux.backend.professional.ProfessionalWorkflowService
 import com.careflux.backend.professional.DurableWhatsAppRoutingDirectory
+import com.careflux.backend.professional.InMemoryWhatsAppRoutingDirectory
+import com.careflux.backend.professional.WhatsAppRoutingDirectory
 import com.careflux.backend.professional.installProfessionalInboxRoutes
 import com.careflux.backend.professional.installProfessionalRegistrationRoutes
 import com.careflux.backend.professional.installProfessionalWorkflowRoutes
@@ -36,12 +38,19 @@ fun Application.carefluxModule(
     authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(),
     professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService(),
     professionalWorkflowService: ProfessionalWorkflowService? = null,
-    professionalRoutingDirectory: com.careflux.backend.professional.WhatsAppRoutingDirectory = DurableWhatsAppRoutingDirectory(),
+    professionalRoutingDirectory: WhatsAppRoutingDirectory? = null,
     whatsappWebhookAuthenticator: WhatsAppWebhookAuthenticator = EnvironmentWhatsAppWebhookAuthenticator()
 ) {
+    val effectiveRoutingDirectory = professionalRoutingDirectory
+        ?: professionalWorkflowService?.routingDirectory
+        ?: DurableWhatsAppRoutingDirectory()
     val effectiveProfessionalWorkflowService =
-        professionalWorkflowService ?: ProfessionalWorkflowService(
-            routingDirectory = professionalRoutingDirectory,
+        (professionalWorkflowService ?: ProfessionalWorkflowService(
+            registrationStore = professionalRegistrationService.routingRegistrationStore(),
+            routingDirectory = effectiveRoutingDirectory,
+            authenticationProvider = authenticationProvider,
+            trustedMessagingBackend = backendService
+        )).withBackendDefaults(
             authenticationProvider = authenticationProvider,
             trustedMessagingBackend = backendService
         )
@@ -50,13 +59,20 @@ fun Application.carefluxModule(
             ignoreUnknownKeys = true
             prettyPrint = false
             isLenient = true
+            encodeDefaults = true
         })
     }
 
     routing {
         installProfessionalRegistrationRoutes(authenticationProvider, professionalRegistrationService)
         installProfessionalWorkflowRoutes(authenticationProvider, effectiveProfessionalWorkflowService)
-        installProfessionalInboxRoutes(authenticationProvider, professionalRegistrationService, professionalRoutingDirectory, whatsappWebhookAuthenticator)
+        installProfessionalInboxRoutes(
+            authenticationProvider = authenticationProvider,
+            registrationService = professionalRegistrationService,
+            routingDirectory = effectiveRoutingDirectory,
+            webhookAuthenticator = whatsappWebhookAuthenticator,
+            workflowService = effectiveProfessionalWorkflowService
+        )
 
         get("/health") {
             call.respond(
@@ -181,10 +197,20 @@ fun createCarefluxServer(
     authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(),
     professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService(),
     professionalWorkflowService: ProfessionalWorkflowService? = null,
-    professionalRoutingDirectory: com.careflux.backend.professional.WhatsAppRoutingDirectory = InMemoryWhatsAppRoutingDirectory(),
+    professionalRoutingDirectory: WhatsAppRoutingDirectory? = null,
     whatsappWebhookAuthenticator: WhatsAppWebhookAuthenticator = EnvironmentWhatsAppWebhookAuthenticator()
 ): ApplicationEngine {
+    val effectiveDirectory = professionalRoutingDirectory
+        ?: professionalWorkflowService?.routingDirectory
+        ?: InMemoryWhatsAppRoutingDirectory()
     return embeddedServer(Netty, host = host, port = port) {
-        carefluxModule(backendService, authenticationProvider, professionalRegistrationService, professionalWorkflowService, professionalRoutingDirectory, whatsappWebhookAuthenticator)
+        carefluxModule(
+            backendService = backendService,
+            authenticationProvider = authenticationProvider,
+            professionalRegistrationService = professionalRegistrationService,
+            professionalWorkflowService = professionalWorkflowService,
+            professionalRoutingDirectory = effectiveDirectory,
+            whatsappWebhookAuthenticator = whatsappWebhookAuthenticator
+        )
     }
 }
