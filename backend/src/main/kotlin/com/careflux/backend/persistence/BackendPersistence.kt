@@ -223,7 +223,8 @@ class DurableFileBackendPersistenceStore(
     override fun isRecipientAuthorized(
         organizationId: String,
         branchId: String,
-        recipientPhone: String
+        recipientPhone: String,
+        messagingScopeId: String?
     ): Boolean {
         // FAIL-CLOSED: Recipient MUST explicitly match organizationId + branchId + recipientPhone + messagingPermitted == true
         val cleanPhone = recipientPhone.trim().replace(" ", "").replace("-", "")
