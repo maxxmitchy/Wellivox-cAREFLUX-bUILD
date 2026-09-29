@@ -87,6 +87,7 @@ data class BackendRecipientRecord(
     val id: String,
     val organizationId: String,
     val branchId: String,
+    val messagingScopeId: String? = null,
     val phoneNumber: String,
     val patientName: String? = null,
     val messagingPermitted: Boolean = true
