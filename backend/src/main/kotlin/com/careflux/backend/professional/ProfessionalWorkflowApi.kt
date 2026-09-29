@@ -50,6 +50,11 @@ data class CreateReferralPayload(
 )
 
 @Serializable
+data class ReferralActionPayload(
+    val referralId: String
+)
+
+@Serializable
 data class AlternateReferralPayload(
     val originalReferralId: String,
     val alternatePharmacyId: String,
