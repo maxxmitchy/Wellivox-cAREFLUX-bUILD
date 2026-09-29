@@ -352,7 +352,7 @@ class ProfessionalWorkflowIntegrationTest {
     }
 
     @Test
-    fun sendRecommendation_failsClosedWhenSourceBranchIsNotAuthorized() {
+    fun sendRecommendation_separatesSourceBranchFromMessagingAuthorization() {
         val routed = gatewayRouter.routeInbound(
             WhatsAppInboundEvent(
                 provider = "META",
@@ -393,16 +393,17 @@ class ProfessionalWorkflowIntegrationTest {
             "PROD_AMOX"
         )
 
-        assertThrows(IllegalStateException::class.java) {
-            workflowService.sendRecommendation(
-                "uid-pharm-1",
-                recommendation.recommendationId,
-                "pharm-token-1"
-            )
-        }
-        assertEquals(RecommendationStatus.DRAFT, workflowStore.getRecommendation(recommendation.recommendationId)?.status)
-        assertEquals(MedicineRequestStatus.AVAILABLE, workflowStore.getMedicineRequest(request.medicineRequestId)?.status)
+        val sent = workflowService.sendRecommendation(
+            "uid-pharm-1",
+            recommendation.recommendationId,
+            "pharm-token-1"
+        )
+
+        assertEquals(RecommendationStatus.SENT, sent.status)
+        assertEquals("BRANCH_SOURCE", sent.branchId)
+        assertEquals(MedicineRequestStatus.RECOMMENDED, workflowStore.getMedicineRequest(request.medicineRequestId)?.status)
     }
+
 
     @Test
     fun alternateReferral_cannotReplaceAlreadyUnavailableReferralTwice() {
