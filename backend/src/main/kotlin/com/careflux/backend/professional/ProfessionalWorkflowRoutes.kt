@@ -102,7 +102,8 @@ fun Route.installProfessionalWorkflowRoutes(
                 HttpStatusCode.OK,
                 ProfessionalWorkflowResponse(
                     success = true,
-                    medicineRequest = result.first
+                    medicineRequest = result.first,
+                    availabilityResults = result.second
                 )
             )
         } catch (e: SecurityException) {
