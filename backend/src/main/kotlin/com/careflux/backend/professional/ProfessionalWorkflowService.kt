@@ -364,7 +364,8 @@ class ProfessionalWorkflowService(
     val routingDirectory: WhatsAppRoutingDirectory = DurableWhatsAppRoutingDirectory(),
     val authenticationProvider: ServerAuthenticationProvider? = null,
     val trustedMessagingBackend: CarefluxRealTrustedMessagingBackend? = null,
-    val authorizationToken: String? = null
+    val authorizationToken: String? = null,
+    val availabilityProvider: PharmacyAvailabilityProvider = UnconfiguredPharmacyAvailabilityProvider()
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val inFlightRecommendationSends = ConcurrentHashMap.newKeySet<String>()
@@ -380,7 +381,8 @@ class ProfessionalWorkflowService(
             routingDirectory = routingDirectory,
             authenticationProvider = this.authenticationProvider ?: authenticationProvider,
             trustedMessagingBackend = this.trustedMessagingBackend ?: trustedMessagingBackend,
-            authorizationToken = authorizationToken
+            authorizationToken = authorizationToken,
+            availabilityProvider = availabilityProvider
         )
     }
 
@@ -495,6 +497,70 @@ class ProfessionalWorkflowService(
             "Cross-professional access violation on existing request."
         }
         return request
+    }
+
+    /**
+     * Executes an authoritative availability search.
+     *
+     * The caller supplies only the medicine request. Pharmacy, branch, product,
+     * quantity and inventory provenance are resolved by the server-side
+     * availability provider.
+     */
+    fun searchAuthoritativeAvailability(
+        actingUserUid: String,
+        medicineRequestId: String
+    ): Pair<MedicineRequest, List<AvailabilityResult>> {
+        val searched = searchAvailability(actingUserUid, medicineRequestId)
+        val authoritative = availabilityProvider.search(searched)
+
+        val results = authoritative.map { item ->
+            AvailabilityResult(
+                availabilityResultId = "AV_" + UUID.randomUUID(),
+                medicineRequestId = searched.medicineRequestId,
+                pharmacyId = item.pharmacyId.trim(),
+                branchId = item.branchId.trim(),
+                productId = item.productId.trim(),
+                displayName = item.displayName.trim(),
+                distanceMeters = item.distanceMeters,
+                availableQuantity = item.availableQuantity,
+                inventoryUpdatedAt = item.observedAt,
+                requiresConfirmation = item.requiresConfirmation,
+                inventoryItemGlobalId = item.inventoryItemGlobalId,
+                inventoryBatchGlobalIds = item.inventoryBatchGlobalIds.distinct(),
+                inventoryVersion = item.inventoryVersion,
+                observedAt = item.observedAt
+            )
+        }
+
+        check(results.isNotEmpty()) {
+            "Authoritative availability search returned no results."
+        }
+
+        return recordAuthoritativeAvailability(
+            actingUserUid = actingUserUid,
+            medicineRequestId = searched.medicineRequestId,
+            results = results
+        )
+    }
+
+    /**
+     * Persists only server-authoritative availability results.
+     */
+    fun recordAuthoritativeAvailability(
+        actingUserUid: String,
+        medicineRequestId: String,
+        results: List<AvailabilityResult>
+    ): Pair<MedicineRequest, List<AvailabilityResult>> {
+        require(results.isNotEmpty()) { "Authoritative availability results cannot be empty." }
+        results.forEach { result ->
+            check(result.inventoryItemGlobalId?.isNotBlank() == true) {
+                "Authoritative availability requires inventoryItemGlobalId."
+            }
+            check(result.observedAt > 0L) {
+                "Authoritative availability requires a valid observedAt timestamp."
+            }
+        }
+        return recordAvailability(actingUserUid, medicineRequestId, results)
     }
 
     /**
@@ -678,25 +744,21 @@ class ProfessionalWorkflowService(
                 throw SecurityException("Authenticated token user ${actor.uid} does not match acting user $actingUserUid.")
             }
 
-            // The recommendation branch is the authoritative source branch selected from
-            // recorded availability. Never silently substitute another authorized branch:
-            // doing so would change the tenant/source meaning of the recommendation.
-            check(actor.authorizedBranches.contains(recommendation.branchId)) {
-                "Authenticated professional is not authorized for recommendation branch ${recommendation.branchId}."
-            }
-            val outboundBranchId = recommendation.branchId
-
-            if (actor.authorizedBranches.contains(outboundBranchId)) {
-                trustedBackend.persistenceStore.registerRecipient(
-                    BackendRecipientRecord(
-                        id = "RECIP_" + request.conversationId,
-                        organizationId = actor.organizationId,
-                        branchId = outboundBranchId,
-                        phoneNumber = recipientPhone,
-                        messagingPermitted = true
-                    )
+            // recommendation.branchId is the pharmacy resource being recommended,
+            // not the professional's messaging authorization tenant.
+            val outboundBranchId = actor.authorizedBranches.firstOrNull()
+                ?: throw SecurityException(
+                    "Professional messaging scope is not configured for ${profile.professionalId}."
                 )
-            }
+            trustedBackend.persistenceStore.registerRecipient(
+                BackendRecipientRecord(
+                    id = "RECIP_" + request.conversationId,
+                    organizationId = actor.organizationId,
+                    branchId = outboundBranchId,
+                    phoneNumber = recipientPhone,
+                    messagingPermitted = true
+                )
+            )
 
             val approval = runBlocking {
                 trustedBackend.handleCreateApproval(
