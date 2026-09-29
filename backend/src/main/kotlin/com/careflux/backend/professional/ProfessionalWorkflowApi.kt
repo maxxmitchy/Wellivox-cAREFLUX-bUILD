@@ -74,6 +74,7 @@ data class EscalateConsultationPayload(
 data class ProfessionalWorkflowResponse(
     val success: Boolean,
     val medicineRequest: MedicineRequest? = null,
+    val availabilityResults: List<AvailabilityResult> = emptyList(),
     val recommendation: Recommendation? = null,
     val referral: Referral? = null,
     val alternateReferral: Referral? = null,
