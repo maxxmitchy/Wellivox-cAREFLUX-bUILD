@@ -38,6 +38,7 @@ fun Application.carefluxModule(
     authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(),
     professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService(),
     professionalWorkflowService: ProfessionalWorkflowService? = null,
+    professionalAvailabilityProvider: PharmacyAvailabilityProvider? = null,
     professionalRoutingDirectory: WhatsAppRoutingDirectory? = null,
     whatsappWebhookAuthenticator: WhatsAppWebhookAuthenticator = EnvironmentWhatsAppWebhookAuthenticator()
 ) {
@@ -49,7 +50,8 @@ fun Application.carefluxModule(
             registrationStore = professionalRegistrationService.routingRegistrationStore(),
             routingDirectory = effectiveRoutingDirectory,
             authenticationProvider = authenticationProvider,
-            trustedMessagingBackend = backendService
+            trustedMessagingBackend = backendService,
+            availabilityProvider = professionalAvailabilityProvider ?: HttpAuthoritativePharmacyAvailabilityProvider()
         )).withBackendDefaults(
             authenticationProvider = authenticationProvider,
             trustedMessagingBackend = backendService
@@ -197,6 +199,7 @@ fun createCarefluxServer(
     authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(),
     professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService(),
     professionalWorkflowService: ProfessionalWorkflowService? = null,
+    professionalAvailabilityProvider: PharmacyAvailabilityProvider? = null,
     professionalRoutingDirectory: WhatsAppRoutingDirectory? = null,
     whatsappWebhookAuthenticator: WhatsAppWebhookAuthenticator = EnvironmentWhatsAppWebhookAuthenticator()
 ): ApplicationEngine {
@@ -209,6 +212,7 @@ fun createCarefluxServer(
             authenticationProvider = authenticationProvider,
             professionalRegistrationService = professionalRegistrationService,
             professionalWorkflowService = professionalWorkflowService,
+            professionalAvailabilityProvider = professionalAvailabilityProvider,
             professionalRoutingDirectory = effectiveDirectory,
             whatsappWebhookAuthenticator = whatsappWebhookAuthenticator
         )
