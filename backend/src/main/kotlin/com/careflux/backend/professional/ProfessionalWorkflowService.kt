@@ -678,11 +678,13 @@ class ProfessionalWorkflowService(
                 throw SecurityException("Authenticated token user ${actor.uid} does not match acting user $actingUserUid.")
             }
 
-            val outboundBranchId = when {
-                actor.authorizedBranches.contains(recommendation.branchId) -> recommendation.branchId
-                actor.authorizedBranches.isNotEmpty() -> actor.authorizedBranches.first()
-                else -> recommendation.branchId
+            // The recommendation branch is the authoritative source branch selected from
+            // recorded availability. Never silently substitute another authorized branch:
+            // doing so would change the tenant/source meaning of the recommendation.
+            check(actor.authorizedBranches.contains(recommendation.branchId)) {
+                "Authenticated professional is not authorized for recommendation branch ${recommendation.branchId}."
             }
+            val outboundBranchId = recommendation.branchId
 
             if (actor.authorizedBranches.contains(outboundBranchId)) {
                 trustedBackend.persistenceStore.registerRecipient(
