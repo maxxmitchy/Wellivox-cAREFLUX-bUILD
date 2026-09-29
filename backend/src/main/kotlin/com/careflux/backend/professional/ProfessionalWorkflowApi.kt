@@ -23,7 +23,11 @@ data class AvailabilityItemPayload(
 @Serializable
 data class RecordAvailabilityPayload(
     val medicineRequestId: String,
-    val items: List<AvailabilityItemPayload>
+    /**
+     * Deprecated compatibility field. Client-supplied stock data is never
+     * accepted as authoritative. The server performs its own inventory search.
+     */
+    val items: List<AvailabilityItemPayload> = emptyList()
 )
 
 @Serializable
