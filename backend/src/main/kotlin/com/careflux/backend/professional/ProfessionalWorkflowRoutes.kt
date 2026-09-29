@@ -265,6 +265,62 @@ fun Route.installProfessionalWorkflowRoutes(
         }
     }
 
+    post("/pharmacy/workflow/referral/confirm") {
+        val authHeader = call.request.header("Authorization")
+        if (authenticationProvider.authenticate(authHeader) == null) {
+            call.respond(
+                HttpStatusCode.Unauthorized,
+                ProfessionalWorkflowResponse(success = false, errorCode = "UNAUTHENTICATED", error = "Authentication is required.")
+            )
+            return@post
+        }
+        val payload = runCatching { call.receive<CreateReferralPayload>() }.getOrElse {
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ProfessionalWorkflowResponse(success = false, errorCode = "BAD_REQUEST", error = "Malformed payload.")
+            )
+            return@post
+        }
+        try {
+            val referral = workflowService.confirmReferralAsAuthenticatedActor(authHeader, payload.recommendationId)
+            call.respond(HttpStatusCode.OK, ProfessionalWorkflowResponse(success = true, referral = referral))
+        } catch (e: SecurityException) {
+            call.respond(HttpStatusCode.Forbidden, ProfessionalWorkflowResponse(success = false, errorCode = "FORBIDDEN", error = e.message))
+        } catch (e: IllegalStateException) {
+            call.respond(HttpStatusCode.BadRequest, ProfessionalWorkflowResponse(success = false, errorCode = "INVALID_STATE", error = e.message))
+        } catch (e: IllegalArgumentException) {
+            call.respond(HttpStatusCode.BadRequest, ProfessionalWorkflowResponse(success = false, errorCode = "BAD_REQUEST", error = e.message))
+        }
+    }
+
+    post("/pharmacy/workflow/referral/fulfill") {
+        val authHeader = call.request.header("Authorization")
+        if (authenticationProvider.authenticate(authHeader) == null) {
+            call.respond(
+                HttpStatusCode.Unauthorized,
+                ProfessionalWorkflowResponse(success = false, errorCode = "UNAUTHENTICATED", error = "Authentication is required.")
+            )
+            return@post
+        }
+        val payload = runCatching { call.receive<CreateReferralPayload>() }.getOrElse {
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ProfessionalWorkflowResponse(success = false, errorCode = "BAD_REQUEST", error = "Malformed payload.")
+            )
+            return@post
+        }
+        try {
+            val referral = workflowService.fulfillReferralAsAuthenticatedActor(authHeader, payload.recommendationId)
+            call.respond(HttpStatusCode.OK, ProfessionalWorkflowResponse(success = true, referral = referral))
+        } catch (e: SecurityException) {
+            call.respond(HttpStatusCode.Forbidden, ProfessionalWorkflowResponse(success = false, errorCode = "FORBIDDEN", error = e.message))
+        } catch (e: IllegalStateException) {
+            call.respond(HttpStatusCode.BadRequest, ProfessionalWorkflowResponse(success = false, errorCode = "INVALID_STATE", error = e.message))
+        } catch (e: IllegalArgumentException) {
+            call.respond(HttpStatusCode.BadRequest, ProfessionalWorkflowResponse(success = false, errorCode = "BAD_REQUEST", error = e.message))
+        }
+    }
+
     post("/professional/workflow/consultation/escalate") {
         val actor = authenticationProvider.authenticate(call.request.header("Authorization"))
         if (actor == null) {
