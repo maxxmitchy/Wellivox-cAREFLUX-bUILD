@@ -17,6 +17,8 @@ data class AuthenticatedActor(
     val uid: String,
     val organizationId: String,
     val authorizedBranches: Set<String>,
+    /** Server-issued messaging scopes independent of pharmacy branches. */
+    val authorizedMessagingScopes: Set<String> = emptySet(),
     val role: String, // Pharmacist, Admin, SuperAdmin, Tech, Assistant
     val email: String? = null,
     val isRevoked: Boolean = false,
