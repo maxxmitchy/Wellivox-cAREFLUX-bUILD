@@ -524,7 +524,10 @@ class ProfessionalWorkflowIntegrationTest {
         workflowService.recordAvailability(
             "uid-pharm-1",
             req.medicineRequestId,
-            listOf(AvailabilityResult("AV_ALT_REPEAT", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_X", "Medicine X", inventoryItemGlobalId = "TEST_INV_5", observedAt = 1000L))
+            listOf(
+                AvailabilityResult("AV_ALT_REPEAT", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_X", "Medicine X", inventoryItemGlobalId = "TEST_INV_5", observedAt = 1000L),
+                AvailabilityResult("AV_ALT_REPEAT_B", req.medicineRequestId, "PHARM_B", "BR_B", "PROD_X", "Medicine X", inventoryItemGlobalId = "TEST_INV_5B", observedAt = 1000L)
+            )
         )
         val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_X")
         workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1")
@@ -705,6 +708,23 @@ class ProfessionalWorkflowIntegrationTest {
             "BRANCH_A",
             "PROD_AUG"
         )
+        workflowService.recordAvailability(
+            "uid-pharm-1",
+            medReq.medicineRequestId,
+            listOf(
+                AvailabilityResult(
+                    "AV_AUG_ALT",
+                    medReq.medicineRequestId,
+                    "PHARM_B",
+                    "BRANCH_B",
+                    "PROD_AUG_ALT",
+                    "Augmentin alternate",
+                    inventoryItemGlobalId = "INV_AUG_ALT",
+                    observedAt = 1000L
+                )
+            )
+        )
+
         workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1")
         val originalReferral = workflowService.createReferral("uid-pharm-1", rec.recommendationId)
 
