@@ -57,6 +57,7 @@ class ProfessionalWorkflowIntegrationTest {
                 uid = "uid-pharm-1",
                 organizationId = "ORG_1",
                 authorizedBranches = setOf("BRANCH_1"),
+                authorizedMessagingScopes = setOf("MSG_PROF_1"),
                 role = "Pharmacist"
             )
         )
@@ -124,6 +125,15 @@ class ProfessionalWorkflowIntegrationTest {
                         inventoryItemGlobalId = "INV_AMOX_1",
                         inventoryVersion = 7L,
                         observedAt = 1000L
+                    )
+                )
+            ),
+            messagingScopeProvider = InMemoryProfessionalMessagingScopeProvider(
+                mapOf(
+                    profile1.professionalId to ProfessionalMessagingScope(
+                        scopeId = "MSG_PROF_1",
+                        organizationId = "ORG_1",
+                        whatsappIdentityId = "WA_ALICE"
                     )
                 )
             )
