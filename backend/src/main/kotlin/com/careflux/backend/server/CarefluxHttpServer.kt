@@ -8,6 +8,8 @@ import com.careflux.backend.auth.CarefluxServerAuthenticator
 import com.careflux.backend.auth.ServerAuthenticationProvider
 import com.careflux.backend.professional.ProfessionalRegistrationService
 import com.careflux.backend.professional.ProfessionalWorkflowService
+import com.careflux.backend.professional.PharmacyAvailabilityProvider
+import com.careflux.backend.professional.HttpAuthoritativePharmacyAvailabilityProvider
 import com.careflux.backend.professional.DurableWhatsAppRoutingDirectory
 import com.careflux.backend.professional.InMemoryWhatsAppRoutingDirectory
 import com.careflux.backend.professional.WhatsAppRoutingDirectory
