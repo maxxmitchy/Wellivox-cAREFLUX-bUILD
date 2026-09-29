@@ -1051,6 +1051,20 @@ class ProfessionalWorkflowService(
             "Only an active REFERRED referral can be replaced by an alternate referral."
         }
 
+        val resolvedAlternateProductId = (alternateProductId ?: original.productId).trim()
+        val alternateAvailabilityExists = workflowStore
+            .getAvailabilityResults(original.medicineRequestId)
+            .any {
+                it.pharmacyId == alternatePharmacyId.trim() &&
+                    it.branchId == alternateBranchId.trim() &&
+                    it.productId == resolvedAlternateProductId &&
+                    !it.inventoryItemGlobalId.isNullOrBlank() &&
+                    it.observedAt > 0L
+            }
+        check(alternateAvailabilityExists) {
+            "Alternate pharmacy target is not present in authoritative availability results."
+        }
+
         val now = System.currentTimeMillis()
 
         // 1. Transition original referral to PHARMACY_UNAVAILABLE
@@ -1081,7 +1095,7 @@ class ProfessionalWorkflowService(
             patientContactId = original.patientContactId,
             pharmacyId = alternatePharmacyId.trim(),
             branchId = alternateBranchId.trim(),
-            productId = (alternateProductId ?: original.productId).trim(),
+            productId = resolvedAlternateProductId,
             status = ReferralStatus.REFERRED,
             sourceReferralId = original.referralId, // Attribution history preserved!
             createdAt = now,
