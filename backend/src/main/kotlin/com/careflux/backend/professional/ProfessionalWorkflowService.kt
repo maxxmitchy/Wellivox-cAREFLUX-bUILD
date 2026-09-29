@@ -809,7 +809,8 @@ class ProfessionalWorkflowService(
                     BackendSendMessageRequest(
                         globalId = recommendation.recommendationId,
                         clientTransactionId = recommendation.recommendationId,
-                        branchId = outboundBranchId,
+                        branchId = "",
+                        messagingScopeId = messagingScope.scopeId,
                         originatingUserUid = actingUserUid,
                         recipientPhone = recipientPhone,
                         messageContent = recommendationText,
