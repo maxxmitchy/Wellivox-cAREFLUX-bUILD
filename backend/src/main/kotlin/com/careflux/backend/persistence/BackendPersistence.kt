@@ -60,7 +60,7 @@ interface BackendPersistenceStore {
     fun getMessageByGlobalId(globalId: String): BackendOutboundMessageRecord?
 
     fun registerRecipient(recipient: BackendRecipientRecord)
-    fun isRecipientAuthorized(organizationId: String, branchId: String, recipientPhone: String): Boolean
+    fun isRecipientAuthorized(organizationId: String, branchId: String, recipientPhone: String, messagingScopeId: String? = null): Boolean
 
     fun recordAuditLog(audit: BackendAuditRecord)
     fun getAllAuditLogs(): List<BackendAuditRecord>
@@ -84,7 +84,7 @@ class DurableFileBackendPersistenceStore(
     private val approvalMap = ConcurrentHashMap<String, BackendApprovalRecord>()
     private val outboundMessagesByProviderId = ConcurrentHashMap<String, BackendOutboundMessageRecord>()
     private val outboundMessagesByGlobalId = ConcurrentHashMap<String, BackendOutboundMessageRecord>()
-    private val recipientsMap = ConcurrentHashMap<String, BackendRecipientRecord>() // key: org:branch:phone
+    private val recipientsMap = ConcurrentHashMap<String, BackendRecipientRecord>() // key: org:branch:scope:phone
     private val auditLogs = mutableListOf<BackendAuditRecord>()
     private val lock = Any()
 
@@ -214,7 +214,7 @@ class DurableFileBackendPersistenceStore(
 
     override fun registerRecipient(recipient: BackendRecipientRecord) {
         synchronized(lock) {
-            val key = "${recipient.organizationId}:${recipient.branchId}:${recipient.phoneNumber}"
+            val key = "${recipient.organizationId}:${recipient.branchId}:${recipient.messagingScopeId.orEmpty()}:${recipient.phoneNumber}"
             recipientsMap[key] = recipient
             flushRecipientToDisk(recipient)
         }
@@ -227,7 +227,7 @@ class DurableFileBackendPersistenceStore(
     ): Boolean {
         // FAIL-CLOSED: Recipient MUST explicitly match organizationId + branchId + recipientPhone + messagingPermitted == true
         val cleanPhone = recipientPhone.trim().replace(" ", "").replace("-", "")
-        val key = "$organizationId:$branchId:$cleanPhone"
+        val key = "$organizationId:$branchId:${messagingScopeId.orEmpty()}:$cleanPhone"
         val recipient = recipientsMap[key]
         return recipient?.messagingPermitted == true
     }
@@ -312,7 +312,7 @@ class DurableFileBackendPersistenceStore(
                     if (line.isNotBlank()) {
                         runCatching {
                             val record = json.decodeFromString<BackendRecipientRecord>(line)
-                            val key = "${record.organizationId}:${record.branchId}:${record.phoneNumber}"
+                            val key = "${record.organizationId}:${record.branchId}:${record.messagingScopeId.orEmpty()}:${record.phoneNumber}"
                             recipientsMap[key] = record
                         }
                     }
