@@ -20,6 +20,8 @@ object BackendServerConfig {
     @Volatile private var overrideJwtSecret: String? = null
     @Volatile private var overrideWebhookSecret: String? = null
     @Volatile private var overrideEnvironment: String? = null
+    @Volatile private var overrideInventoryAuthorityUrl: String? = null
+    @Volatile private var overrideInventoryAuthorityToken: String? = null
     @Volatile private var isReset: Boolean = false
 
     val HOST: String
@@ -82,12 +84,29 @@ object BackendServerConfig {
     val isProduction: Boolean
         get() = ENVIRONMENT.equals("production", ignoreCase = true)
 
+    val INVENTORY_AUTHORITY_URL: String
+        get() {
+            if (isReset && overrideInventoryAuthorityUrl == null) return ""
+            return overrideInventoryAuthorityUrl
+                ?: System.getenv("CAREFLUX_INVENTORY_AUTHORITY_URL")?.trim().orEmpty()
+        }
+
+    val INVENTORY_AUTHORITY_TOKEN: String
+        get() {
+            if (isReset && overrideInventoryAuthorityToken == null) return ""
+            return overrideInventoryAuthorityToken
+                ?: System.getenv("CAREFLUX_INVENTORY_AUTHORITY_TOKEN")?.trim().orEmpty()
+        }
+
     fun validateConfiguration() {
         if (isProduction) {
             // Trigger JWT validation
             JWT_SECRET_KEY
             if (ACCOUNT_SID.isBlank() || AUTH_TOKEN.isBlank()) {
                 throw IllegalStateException("Production environment requires TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.")
+            }
+            if (INVENTORY_AUTHORITY_URL.isBlank() || INVENTORY_AUTHORITY_TOKEN.isBlank()) {
+                throw IllegalStateException("Production environment requires CAREFLUX_INVENTORY_AUTHORITY_URL and CAREFLUX_INVENTORY_AUTHORITY_TOKEN.")
             }
         }
     }
@@ -183,7 +202,9 @@ object BackendServerConfig {
         port: Int? = null,
         jwtSecret: String? = null,
         webhookSecret: String? = null,
-        environment: String? = null
+        environment: String? = null,
+        inventoryAuthorityUrl: String? = null,
+        inventoryAuthorityToken: String? = null
     ) {
         isReset = false
         if (accountSid != null) overrideAccountSid = accountSid
@@ -199,6 +220,8 @@ object BackendServerConfig {
         if (jwtSecret != null) overrideJwtSecret = jwtSecret
         if (webhookSecret != null) overrideWebhookSecret = webhookSecret
         if (environment != null) overrideEnvironment = environment
+        if (inventoryAuthorityUrl != null) overrideInventoryAuthorityUrl = inventoryAuthorityUrl
+        if (inventoryAuthorityToken != null) overrideInventoryAuthorityToken = inventoryAuthorityToken
     }
 
     fun setEnvironmentForTesting(environment: String?) {
@@ -221,5 +244,7 @@ object BackendServerConfig {
         overrideJwtSecret = null
         overrideWebhookSecret = null
         overrideEnvironment = null
+        overrideInventoryAuthorityUrl = null
+        overrideInventoryAuthorityToken = null
     }
 }
