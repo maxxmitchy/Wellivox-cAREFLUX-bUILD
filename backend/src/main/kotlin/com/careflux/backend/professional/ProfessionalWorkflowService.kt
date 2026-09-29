@@ -885,6 +885,46 @@ class ProfessionalWorkflowService(
     }
 
     /**
+     * Secure pharmacy-side confirmation. Actor identity and branch authorization
+     * are derived from the bearer token; clients cannot choose actorId.
+     */
+    fun confirmReferralAsAuthenticatedActor(
+        authorizationHeader: String?,
+        referralId: String
+    ): Referral {
+        val provider = authenticationProvider
+            ?: throw IllegalStateException("Authentication provider is not configured.")
+        val actor = provider.authenticate(authorizationHeader)
+            ?: throw SecurityException("Authentication is required.")
+        val referral = workflowStore.getReferral(referralId)
+            ?: throw IllegalArgumentException("Referral $referralId not found.")
+        check(actor.authorizedBranches.contains(referral.branchId)) {
+            "Authenticated actor is not authorized for referral branch " + referral.branchId + "."
+        }
+        return confirmReferral(actor.uid, referralId)
+    }
+
+    /**
+     * Secure pharmacy-side fulfillment. Actor identity and branch authorization
+     * are derived from the bearer token; clients cannot choose actorId.
+     */
+    fun fulfillReferralAsAuthenticatedActor(
+        authorizationHeader: String?,
+        referralId: String
+    ): Referral {
+        val provider = authenticationProvider
+            ?: throw IllegalStateException("Authentication provider is not configured.")
+        val actor = provider.authenticate(authorizationHeader)
+            ?: throw SecurityException("Authentication is required.")
+        val referral = workflowStore.getReferral(referralId)
+            ?: throw IllegalArgumentException("Referral $referralId not found.")
+        check(actor.authorizedBranches.contains(referral.branchId)) {
+            "Authenticated actor is not authorized for referral branch " + referral.branchId + "."
+        }
+        return fulfillReferral(actor.uid, referralId)
+    }
+
+    /**
      * Confirms the referral by the pharmacy.
      */
     fun confirmReferral(actorId: String, referralId: String): Referral {
