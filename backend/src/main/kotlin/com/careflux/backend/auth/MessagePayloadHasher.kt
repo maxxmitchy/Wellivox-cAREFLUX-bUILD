@@ -37,10 +37,14 @@ object MessagePayloadHasher {
             return "$name=${bytes.size}:$value"
         }
 
-        val canonical = listOf(
+        val canonicalFields = mutableListOf(
             encodeField("messageGlobalId", messageGlobalId),
-            encodeField("branchId", branchId),
-            encodeField("messagingScopeId", messagingScopeId?.trim().orEmpty()),
+            encodeField("branchId", branchId)
+        )
+        if (!messagingScopeId.isNullOrBlank()) {
+            canonicalFields += encodeField("messagingScopeId", messagingScopeId.trim())
+        }
+        canonicalFields += listOf(
             encodeField("organizationId", organizationId),
             encodeField("recipientPhone", cleanPhone),
             encodeField("channel", normChannel),
@@ -49,7 +53,8 @@ object MessagePayloadHasher {
             encodeField("templateContentSid", normSid),
             encodeField("templateVariablesJson", normVars),
             encodeField("forceOverrideQuietHours", normQuiet)
-        ).joinToString(separator = "\n")
+        )
+        val canonical = canonicalFields.joinToString(separator = "\n")
 
         val digest = MessageDigest.getInstance("SHA-256")
         val hashBytes = digest.digest(canonical.toByteArray(StandardCharsets.UTF_8))
