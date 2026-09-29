@@ -201,7 +201,7 @@ fun Route.installProfessionalWorkflowRoutes(
             return@post
         }
 
-        val payload = runCatching { call.receive<ReferralActionPayload>() }.getOrElse {
+        val payload = runCatching { call.receive<CreateReferralPayload>() }.getOrElse {
             call.respond(
                 HttpStatusCode.BadRequest,
                 ProfessionalWorkflowResponse(success = false, errorCode = "BAD_REQUEST", error = "Malformed payload.")
@@ -210,7 +210,7 @@ fun Route.installProfessionalWorkflowRoutes(
         }
 
         try {
-            val referral = workflowService.createReferral(actor.uid, payload.referralId)
+            val referral = workflowService.createReferral(actor.uid, payload.recommendationId)
             call.respond(HttpStatusCode.OK, ProfessionalWorkflowResponse(success = true, referral = referral))
         } catch (e: SecurityException) {
             call.respond(HttpStatusCode.Forbidden, ProfessionalWorkflowResponse(success = false, errorCode = "FORBIDDEN", error = e.message))
@@ -274,7 +274,7 @@ fun Route.installProfessionalWorkflowRoutes(
             )
             return@post
         }
-        val payload = runCatching { call.receive<CreateReferralPayload>() }.getOrElse {
+        val payload = runCatching { call.receive<ReferralActionPayload>() }.getOrElse {
             call.respond(
                 HttpStatusCode.BadRequest,
                 ProfessionalWorkflowResponse(success = false, errorCode = "BAD_REQUEST", error = "Malformed payload.")
@@ -282,7 +282,7 @@ fun Route.installProfessionalWorkflowRoutes(
             return@post
         }
         try {
-            val referral = workflowService.confirmReferralAsAuthenticatedActor(authHeader, payload.recommendationId)
+            val referral = workflowService.confirmReferralAsAuthenticatedActor(authHeader, payload.referralId)
             call.respond(HttpStatusCode.OK, ProfessionalWorkflowResponse(success = true, referral = referral))
         } catch (e: SecurityException) {
             call.respond(HttpStatusCode.Forbidden, ProfessionalWorkflowResponse(success = false, errorCode = "FORBIDDEN", error = e.message))
@@ -302,7 +302,7 @@ fun Route.installProfessionalWorkflowRoutes(
             )
             return@post
         }
-        val payload = runCatching { call.receive<CreateReferralPayload>() }.getOrElse {
+        val payload = runCatching { call.receive<ReferralActionPayload>() }.getOrElse {
             call.respond(
                 HttpStatusCode.BadRequest,
                 ProfessionalWorkflowResponse(success = false, errorCode = "BAD_REQUEST", error = "Malformed payload.")
@@ -310,7 +310,7 @@ fun Route.installProfessionalWorkflowRoutes(
             return@post
         }
         try {
-            val referral = workflowService.fulfillReferralAsAuthenticatedActor(authHeader, payload.recommendationId)
+            val referral = workflowService.fulfillReferralAsAuthenticatedActor(authHeader, payload.referralId)
             call.respond(HttpStatusCode.OK, ProfessionalWorkflowResponse(success = true, referral = referral))
         } catch (e: SecurityException) {
             call.respond(HttpStatusCode.Forbidden, ProfessionalWorkflowResponse(success = false, errorCode = "FORBIDDEN", error = e.message))
