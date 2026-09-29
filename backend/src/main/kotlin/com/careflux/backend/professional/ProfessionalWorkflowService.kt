@@ -781,6 +781,12 @@ class ProfessionalWorkflowService(
             check(messagingScope.organizationId == actor.organizationId) {
                 "Professional messaging scope belongs to a different organization."
             }
+            check(
+                routingDirectory.listIdentities(profile.professionalId)
+                    .any { it.identityId == messagingScope.whatsappIdentityId && it.isActive }
+            ) {
+                "Professional messaging scope is not bound to an active WhatsApp identity."
+            }
             trustedBackend.persistenceStore.registerRecipient(
                 BackendRecipientRecord(
                     id = "RECIP_" + request.conversationId,
