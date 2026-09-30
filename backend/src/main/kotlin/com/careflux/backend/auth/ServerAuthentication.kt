@@ -19,12 +19,12 @@ data class AuthenticatedActor(
     val authorizedBranches: Set<String>,
     /** Server-issued messaging scopes independent of pharmacy branches. */
     val authorizedMessagingScopes: Set<String> = emptySet(),
-    /** Explicit pharmacy resources this actor may operate on. */
-    val authorizedPharmacies: Set<String> = emptySet(),
     val role: String, // Pharmacist, Admin, SuperAdmin, Tech, Assistant
     val email: String? = null,
     val isRevoked: Boolean = false,
-    val tokenExpiryMs: Long = Long.MAX_VALUE
+    val tokenExpiryMs: Long = Long.MAX_VALUE,
+    /** Explicit pharmacy resources this actor may operate on. */
+    val authorizedPharmacies: Set<String> = emptySet()
 )
 
 data class TokenClaims(
