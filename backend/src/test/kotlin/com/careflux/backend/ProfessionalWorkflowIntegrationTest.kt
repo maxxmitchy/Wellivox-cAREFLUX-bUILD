@@ -757,6 +757,48 @@ class ProfessionalWorkflowIntegrationTest {
     }
 
     @Test
+    fun concurrentReferralCreation_returnsSingleReferralAndSingleEvent() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-ref-concurrent",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348070000004",
+                messageId = "wamid-ref-concurrent",
+                messageText = "Need Amoxicillin 500mg",
+                receivedAt = 1000L
+            )
+        )
+        val req = workflowService.createMedicineRequest("uid-pharm-1", routed.conversation.conversationId, "Amoxicillin 500mg")
+        workflowService.recordAvailability(
+            "uid-pharm-1",
+            req.medicineRequestId,
+            listOf(AvailabilityResult("AV_REF_CONCURRENT", req.medicineRequestId, "PHARM_CENTRAL", "BRANCH_VI", "P_AMOX", "Amoxicillin 500mg", inventoryItemGlobalId = "INV_REF_CONCURRENT", observedAt = 1000L))
+        )
+        val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_CENTRAL", "BRANCH_VI", "P_AMOX")
+        workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1")
+
+        val executor = Executors.newFixedThreadPool(8)
+        val results = java.util.concurrent.CopyOnWriteArrayList<Referral>()
+        repeat(8) {
+            executor.submit {
+                results += workflowService.createReferral("uid-pharm-1", rec.recommendationId)
+            }
+        }
+        executor.shutdown()
+        assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS))
+
+        assertEquals(8, results.size)
+        assertEquals(1, results.map { it.referralId }.distinct().size)
+        assertEquals(
+            1,
+            workflowStore.getReferralEvents(results.first().referralId)
+                .count { it.type == ReferralEventType.REFERRED }
+        )
+    }
+
+    @Test
     fun referralActions_requireAuthenticatedPharmacyMembershipAndOperatorRole() {
         val routed = gatewayRouter.routeInbound(
             WhatsAppInboundEvent(
