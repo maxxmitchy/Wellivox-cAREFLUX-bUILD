@@ -35,9 +35,6 @@ class FirestorePharmacyAvailabilityProvider(
                 val pharmacyId = branch.getString("pharmacyId")
                     ?.trim()
                     ?.takeIf { it.isNotBlank() }
-                    ?: branch.getString("organizationId")
-                        ?.trim()
-                        ?.takeIf { it.isNotBlank() }
                     ?: return@mapNotNull null
 
                 val branchId = branch.id.trim()
