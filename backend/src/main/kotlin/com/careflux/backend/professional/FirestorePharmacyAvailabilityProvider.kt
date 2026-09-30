@@ -167,8 +167,7 @@ class FirestorePharmacyAvailabilityProvider(
         requestedTerms: Set<String>
     ): Boolean {
         if (requestedTerms.isEmpty()) return false
-        return requestedTerms.all { term -> searchableText.contains(term) } ||
-            requestedTerms.any { term -> searchableText.contains(term) }
+        return requestedTerms.all { term -> searchableText.contains(term) }
     }
 
     private fun tokenize(value: String): Set<String> =
