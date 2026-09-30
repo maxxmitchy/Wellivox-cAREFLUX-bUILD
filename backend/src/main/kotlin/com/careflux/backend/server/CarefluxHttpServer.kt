@@ -53,7 +53,7 @@ fun Application.carefluxModule(
             routingDirectory = effectiveRoutingDirectory,
             authenticationProvider = authenticationProvider,
             trustedMessagingBackend = backendService,
-            availabilityProvider = professionalAvailabilityProvider ?: HttpAuthoritativePharmacyAvailabilityProvider()
+            availabilityProvider = professionalAvailabilityProvider ?: FirestorePharmacyAvailabilityProvider()
         )).withBackendDefaults(
             authenticationProvider = authenticationProvider,
             trustedMessagingBackend = backendService
