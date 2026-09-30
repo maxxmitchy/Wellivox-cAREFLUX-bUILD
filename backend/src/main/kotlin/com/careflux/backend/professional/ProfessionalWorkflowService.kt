@@ -1007,6 +1007,27 @@ class ProfessionalWorkflowService(
      * Secure pharmacy-side confirmation. Actor identity and branch authorization
      * are derived from the bearer token; clients cannot choose actorId.
      */
+    private fun requireAuthorizedPharmacyOperator(
+        actor: com.careflux.backend.auth.AuthenticatedActor,
+        referral: Referral,
+        operation: String
+    ) {
+        check(actor.role.equals("Pharmacist", ignoreCase = true) ||
+            actor.role.equals("SuperAdmin", ignoreCase = true)) {
+            "Actor role ${actor.role} is not authorized to $operation referrals."
+        }
+        check(actor.authorizedPharmacies.contains(referral.pharmacyId)) {
+            "Authenticated actor is not authorized for referral pharmacy ${referral.pharmacyId}."
+        }
+        check(actor.authorizedBranches.contains(referral.branchId)) {
+            "Authenticated actor is not authorized for referral branch ${referral.branchId}."
+        }
+    }
+
+    /**
+     * Secure pharmacy-side confirmation. Actor identity, role, pharmacy and
+     * branch authorization are all derived from the bearer token.
+     */
     fun confirmReferralAsAuthenticatedActor(
         authorizationHeader: String?,
         referralId: String
@@ -1017,17 +1038,13 @@ class ProfessionalWorkflowService(
             ?: throw SecurityException("Authentication is required.")
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
-        if (!actor.authorizedBranches.contains(referral.branchId)) {
-            throw SecurityException(
-                "Authenticated actor is not authorized for referral branch " + referral.branchId + "."
-            )
-        }
+        requireAuthorizedPharmacyOperator(actor, referral, "confirm")
         return confirmReferral(actor.uid, referralId)
     }
 
     /**
-     * Secure pharmacy-side fulfillment. Actor identity and branch authorization
-     * are derived from the bearer token; clients cannot choose actorId.
+     * Secure pharmacy-side fulfillment. Actor identity, role, pharmacy and
+     * branch authorization are all derived from the bearer token.
      */
     fun fulfillReferralAsAuthenticatedActor(
         authorizationHeader: String?,
@@ -1039,21 +1056,21 @@ class ProfessionalWorkflowService(
             ?: throw SecurityException("Authentication is required.")
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
-        if (!actor.authorizedBranches.contains(referral.branchId)) {
-            throw SecurityException(
-                "Authenticated actor is not authorized for referral branch " + referral.branchId + "."
-            )
-        }
+        requireAuthorizedPharmacyOperator(actor, referral, "fulfill")
         return fulfillReferral(actor.uid, referralId)
     }
 
     /**
-     * Confirms the referral by the pharmacy.
+     * Confirms the referral by an already-authorized pharmacy actor.
+     * HTTP callers must use confirmReferralAsAuthenticatedActor().
      */
     fun confirmReferral(actorId: String, referralId: String): Referral {
         require(actorId.isNotBlank()) { "actorId cannot be blank." }
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
+        if (referral.status == ReferralStatus.CONFIRMED || referral.status == ReferralStatus.FULFILLED) {
+            return referral
+        }
 
         val request = workflowStore.getMedicineRequest(referral.medicineRequestId)
             ?: throw IllegalStateException("Associated medicine request not found.")
@@ -1073,7 +1090,7 @@ class ProfessionalWorkflowService(
         workflowStore.saveReferral(updated)
         workflowStore.saveMedicineRequest(request.copy(status = reqStatus, updatedAt = now))
 
-        workflowStore.saveReferralEvent(
+        workflowStore.saveReferralEventIfAbsent(
             ReferralEvent(
                 eventId = "EVT_" + UUID.randomUUID(),
                 referralId = referral.referralId,
@@ -1087,38 +1104,53 @@ class ProfessionalWorkflowService(
     }
 
     /**
-     * Fulfills the referral and medicine request.
+     * Fulfills a referral only after the authoritative fulfillment executor
+     * confirms the inventory/fulfillment operation. The executor owns its own
+     * idempotency boundary keyed by referralId.
      */
     fun fulfillReferral(actorId: String, referralId: String): Referral {
         require(actorId.isNotBlank()) { "actorId cannot be blank." }
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
+        if (referral.status == ReferralStatus.FULFILLED) {
+            return referral
+        }
+        check(referral.status == ReferralStatus.CONFIRMED) {
+            "Referral must be CONFIRMED before fulfillment."
+        }
 
         val request = workflowStore.getMedicineRequest(referral.medicineRequestId)
             ?: throw IllegalStateException("Associated medicine request not found.")
         check(request.professionalId == referral.professionalId) {
             "Referral professional does not own the associated medicine request."
         }
-        val nextStatus = ProfessionalStateMachine.transitionReferral(
-            referral.status,
-            ReferralEventType.FULFILLED
-        )
+
+        // No workflow state is mutated until the authoritative fulfillment
+        // boundary succeeds. This prevents a false FULFILLED state when stock
+        // deduction/dispensing fails.
+        val fulfillment = referralFulfillmentExecutor.fulfill(referral)
+
         val reqStatus = ProfessionalStateMachine.transitionMedicineRequest(
             request.status,
             MedicineRequestEvent.FULFILMENT_CONFIRMED
         )
         val now = System.currentTimeMillis()
-        val updated = referral.copy(status = nextStatus, updatedAt = now)
+        val updated = referral.copy(
+            status = ReferralStatus.FULFILLED,
+            fulfillmentId = fulfillment.fulfillmentId,
+            updatedAt = now
+        )
         workflowStore.saveReferral(updated)
         workflowStore.saveMedicineRequest(request.copy(status = reqStatus, updatedAt = now))
 
-        workflowStore.saveReferralEvent(
+        workflowStore.saveReferralEventIfAbsent(
             ReferralEvent(
                 eventId = "EVT_" + UUID.randomUUID(),
                 referralId = referral.referralId,
                 type = ReferralEventType.FULFILLED,
                 actorId = actorId,
-                createdAt = now
+                createdAt = now,
+                metadataJson = """{"fulfillmentId":${json.encodeToString(fulfillment.fulfillmentId)}}"""
             )
         )
 
