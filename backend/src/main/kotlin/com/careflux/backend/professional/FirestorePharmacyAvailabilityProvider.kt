@@ -9,7 +9,7 @@ import java.util.Locale
  *
  * It reads Firestore directly through the Admin SDK. No Android client payload
  * participates in the result. The provider deliberately requires an explicit
- * pharmacyId/organizationId on the branch document; branchId is NOT silently
+ * pharmacyId on the branch document; branchId and organizationId are NOT silently
  * reused as pharmacy identity.
  */
 class FirestorePharmacyAvailabilityProvider(
