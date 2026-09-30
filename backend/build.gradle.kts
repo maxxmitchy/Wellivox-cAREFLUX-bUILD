@@ -8,6 +8,13 @@ application {
     mainClass.set("com.careflux.backend.CarefluxBackendApplicationKt")
 }
 
+tasks.register<JavaExec>("migrateFirestorePharmacyIdentity") {
+    group = "careflux-migrations"
+    description = "Create explicit pharmacy resources for legacy Firestore branches."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.careflux.backend.migration.FirestorePharmacyIdentityMigrationKt")
+}
+
 kotlin {
     jvmToolchain(17)
 }
