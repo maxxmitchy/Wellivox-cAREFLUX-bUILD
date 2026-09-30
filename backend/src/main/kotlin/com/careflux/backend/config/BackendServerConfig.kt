@@ -113,9 +113,6 @@ object BackendServerConfig {
             if (ACCOUNT_SID.isBlank() || AUTH_TOKEN.isBlank()) {
                 throw IllegalStateException("Production environment requires TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.")
             }
-            if (INVENTORY_AUTHORITY_URL.isBlank() || INVENTORY_AUTHORITY_TOKEN.isBlank()) {
-                throw IllegalStateException("Production environment requires CAREFLUX_INVENTORY_AUTHORITY_URL and CAREFLUX_INVENTORY_AUTHORITY_TOKEN.")
-            }
         }
     }
 
