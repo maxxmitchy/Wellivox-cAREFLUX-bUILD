@@ -133,13 +133,15 @@ class FirestorePharmacyAvailabilityProvider(
             val inventoryVersion = (versions + listOfNotNull(item.getLong("version")))
                 .maxOrNull()
 
+            // observedAt is source freshness, not query time. Using clock() here
+            // would falsely make stale inventory appear freshly observed.
             val observedAt = maxOf(
                 itemUpdatedAt,
                 activeBatches.maxOfOrNull {
                     it.getLong("updatedAt") ?: it.getLong("lastUpdated") ?: 0L
-                } ?: 0L,
-                clock()
+                } ?: 0L
             )
+            if (observedAt <= 0L) return@mapNotNull null
 
             AuthoritativeAvailability(
                 pharmacyId = pharmacyId,
