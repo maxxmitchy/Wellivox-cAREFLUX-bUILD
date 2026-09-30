@@ -368,9 +368,11 @@ class Gate3OfflineTransactionCertificationTest {
         assertEquals(2, persistedLedger!!.quantity)
 
         val pendingOutbox = dao.getPendingOutboxRecords(0L)
-        assertEquals("Exactly one outbox record must be pending", 1, pendingOutbox.size)
-        assertEquals(clientTxId, pendingOutbox[0].clientTransactionId)
-        assertEquals("PENDING", pendingOutbox[0].status)
+        assertEquals("Sale checkout must queue both sale and authoritative batch sync records", 2, pendingOutbox.size)
+        assertTrue(pendingOutbox.all { it.clientTransactionId == clientTxId })
+        assertTrue(pendingOutbox.all { it.status == "PENDING" })
+        assertTrue(pendingOutbox.any { it.entityType == "SALE_TRANSACTION" && it.entityId == clientTxId })
+        assertTrue(pendingOutbox.any { it.entityType == "INVENTORY_BATCH" && it.entityId == updatedBatchMutation.globalId })
     }
 
     /**
@@ -550,7 +552,9 @@ class Gate3OfflineTransactionCertificationTest {
 
         // Invariant: Stock must STILL be 45 (not double-decremented to 40)
         assertEquals("Stock must NOT be double-decremented", 45, dao.getBatchByIdAndBranchDirect(301, branchA)!!.stockQuantity)
-        assertEquals("Outbox must still contain exactly one record", 1, dao.getPendingOutboxRecords(0L).size)
+        val pendingOutbox = dao.getPendingOutboxRecords(0L)
+        assertEquals("Duplicate checkout must not create additional outbox records", 2, pendingOutbox.size)
+        assertTrue(pendingOutbox.all { it.clientTransactionId == clientTxId })
     }
 
     /**
