@@ -390,7 +390,7 @@ class ProfessionalWorkflowIntegrationTest {
             registrationStore = regStore,
             routingDirectory = routingDirectory,
             authenticationProvider = authenticator,
-            trustedMessagingBackend = backend,
+            trustedMessagingBackend = workflowService.trustedMessagingBackend!!,
             availabilityProvider = InMemoryPharmacyAvailabilityProvider(
                 listOf(
                     AuthoritativeAvailability(
