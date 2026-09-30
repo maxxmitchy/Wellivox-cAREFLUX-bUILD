@@ -336,7 +336,7 @@ class Gate3OfflineTransactionCertificationTest {
             status = "PENDING"
         )
 
-        val updatedBatch = dao.getBatchByIdAndBranchDirect(101, branchA)!!.copy(
+        val updatedBatchMutation = dao.getBatchByIdAndBranchDirect(101, branchA)!!.copy(
             stockQuantity = 98,
             version = 2L
         )
@@ -345,7 +345,7 @@ class Gate3OfflineTransactionCertificationTest {
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-            updatedBatches = listOf(updatedBatch),
+            updatedBatches = listOf(updatedBatchMutation),
             ledgerEntries = listOf(ledgerEntry),
             outboxRecords = listOf(outbox)
         )
