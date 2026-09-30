@@ -6,6 +6,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import com.careflux.backend.auth.ServerAuthenticationProvider
 import com.careflux.backend.auth.CarefluxServerAuthenticator
+import com.careflux.backend.config.BackendServerConfig
 import com.careflux.backend.model.BackendApprovalRequest
 import com.careflux.backend.model.BackendRecipientRecord
 import com.careflux.backend.model.BackendSendMessageRequest
@@ -41,6 +42,7 @@ interface ProfessionalWorkflowStore {
     fun getReferralsByMedicineRequest(medicineRequestId: String): List<Referral>
 
     fun saveReferralEvent(event: ReferralEvent)
+    fun saveReferralEventIfAbsent(event: ReferralEvent): Boolean
     fun getReferralEvents(referralId: String): List<ReferralEvent>
 
     fun saveConsultation(consultation: Consultation)
@@ -180,6 +182,13 @@ class InMemoryProfessionalWorkflowStore : ProfessionalWorkflowStore {
         referralEvents.computeIfAbsent(event.referralId) { java.util.concurrent.CopyOnWriteArrayList() }.add(event)
     }
 
+    override fun saveReferralEventIfAbsent(event: ReferralEvent): Boolean = synchronized(this) {
+        val events = referralEvents.computeIfAbsent(event.referralId) { java.util.concurrent.CopyOnWriteArrayList() }
+        if (events.any { it.type == event.type }) return@synchronized false
+        events.add(event)
+        true
+    }
+
     override fun getReferralEvents(referralId: String): List<ReferralEvent> =
         referralEvents[referralId] ?: emptyList()
 
@@ -315,6 +324,12 @@ class DurableProfessionalWorkflowStore(
         }
     }
 
+    override fun saveReferralEventIfAbsent(event: ReferralEvent): Boolean = synchronized(lock) {
+        val saved = delegate.saveReferralEventIfAbsent(event)
+        if (saved) flush()
+        saved
+    }
+
     override fun getReferralEvents(referralId: String): List<ReferralEvent> =
         delegate.getReferralEvents(referralId)
 
@@ -387,15 +402,55 @@ class DurableProfessionalWorkflowStore(
  * Coordinates conversation, medicine access, recommendations, referrals, and consultation boundaries.
  * Fails closed on unverified, inactive, suspended, revoked, or cross-tenant access.
  */
+private fun defaultProfessionalWorkflowStore(): ProfessionalWorkflowStore =
+    if (BackendServerConfig.isProduction) {
+        FailClosedProfessionalWorkflowStore()
+    } else {
+        DurableProfessionalWorkflowStore()
+    }
+
+class FailClosedProfessionalWorkflowStore : ProfessionalWorkflowStore {
+    private fun unavailable(): Nothing =
+        throw IllegalStateException(
+            "Professional workflow persistence is not configured for production. " +
+                "Configure a shared ProfessionalWorkflowStore before enabling professional workflow endpoints."
+        )
+
+    override fun saveMedicineRequest(request: MedicineRequest, clientRequestId: String?) = unavailable()
+    override fun getOrCreateMedicineRequest(clientRequestId: String?, creator: () -> MedicineRequest): MedicineRequest = unavailable()
+    override fun getMedicineRequest(medicineRequestId: String): MedicineRequest? = unavailable()
+    override fun getMedicineRequestByClientRequestId(clientRequestId: String): MedicineRequest? = unavailable()
+    override fun getMedicineRequestsByConversation(conversationId: String): List<MedicineRequest> = unavailable()
+    override fun saveAvailabilityResults(results: List<AvailabilityResult>) = unavailable()
+    override fun getAvailabilityResults(medicineRequestId: String): List<AvailabilityResult> = unavailable()
+    override fun saveRecommendation(recommendation: Recommendation) = unavailable()
+    override fun markRecommendationSent(recommendationId: String, requestStatus: MedicineRequestStatus, now: Long): Recommendation = unavailable()
+    override fun getRecommendation(recommendationId: String): Recommendation? = unavailable()
+    override fun getRecommendationsByMedicineRequest(medicineRequestId: String): List<Recommendation> = unavailable()
+    override fun saveReferral(referral: Referral) = unavailable()
+    override fun getOrCreateReferral(recommendationId: String, creator: () -> Referral): Referral = unavailable()
+    override fun getReferral(referralId: String): Referral? = unavailable()
+    override fun getReferralByRecommendationId(recommendationId: String): Referral? = unavailable()
+    override fun getReferralsByMedicineRequest(medicineRequestId: String): List<Referral> = unavailable()
+    override fun saveReferralEvent(event: ReferralEvent) = unavailable()
+    override fun saveReferralEventIfAbsent(event: ReferralEvent): Boolean = unavailable()
+    override fun getReferralEvents(referralId: String): List<ReferralEvent> = unavailable()
+    override fun saveConsultation(consultation: Consultation) = unavailable()
+    override fun getConsultation(consultationId: String): Consultation? = unavailable()
+    override fun getConsultationByConversation(conversationId: String): Consultation? = unavailable()
+}
+
 class ProfessionalWorkflowService(
-    val workflowStore: ProfessionalWorkflowStore = DurableProfessionalWorkflowStore(),
+    val workflowStore: ProfessionalWorkflowStore = defaultProfessionalWorkflowStore(),
     val registrationStore: ProfessionalRegistrationStore = DurableProfessionalRegistrationStore(),
     val routingDirectory: WhatsAppRoutingDirectory = DurableWhatsAppRoutingDirectory(),
     val authenticationProvider: ServerAuthenticationProvider? = null,
     val trustedMessagingBackend: CarefluxRealTrustedMessagingBackend? = null,
     val authorizationToken: String? = null,
     val availabilityProvider: PharmacyAvailabilityProvider = UnconfiguredPharmacyAvailabilityProvider(),
-    val messagingScopeProvider: ProfessionalMessagingScopeProvider = FailClosedProfessionalMessagingScopeProvider()
+    val messagingScopeProvider: ProfessionalMessagingScopeProvider = FailClosedProfessionalMessagingScopeProvider(),
+    val referralFulfillmentExecutor: ProfessionalReferralFulfillmentExecutor =
+        FailClosedProfessionalReferralFulfillmentExecutor()
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val inFlightRecommendationSends = ConcurrentHashMap.newKeySet<String>()
@@ -413,7 +468,8 @@ class ProfessionalWorkflowService(
             trustedMessagingBackend = this.trustedMessagingBackend ?: trustedMessagingBackend,
             authorizationToken = authorizationToken,
             availabilityProvider = availabilityProvider,
-            messagingScopeProvider = messagingScopeProvider
+            messagingScopeProvider = messagingScopeProvider,
+            referralFulfillmentExecutor = referralFulfillmentExecutor
         )
     }
 
@@ -934,17 +990,15 @@ class ProfessionalWorkflowService(
 
         // The store owns the idempotent create boundary. Only the caller that
         // actually created the referral should append the initial event.
-        if (workflowStore.getReferralEvents(referral.referralId).none { it.type == ReferralEventType.REFERRED }) {
-            workflowStore.saveReferralEvent(
-                ReferralEvent(
-                    eventId = "EVT_" + UUID.randomUUID(),
-                    referralId = referral.referralId,
-                    type = ReferralEventType.REFERRED,
-                    actorId = profile.professionalId,
-                    createdAt = now
-                )
+        workflowStore.saveReferralEventIfAbsent(
+            ReferralEvent(
+                eventId = "EVT_" + UUID.randomUUID(),
+                referralId = referral.referralId,
+                type = ReferralEventType.REFERRED,
+                actorId = profile.professionalId,
+                createdAt = now
             )
-        }
+        )
 
         return referral
     }
