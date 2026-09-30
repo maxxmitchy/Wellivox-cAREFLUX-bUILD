@@ -22,6 +22,7 @@ object BackendServerConfig {
     @Volatile private var overrideEnvironment: String? = null
     @Volatile private var overrideInventoryAuthorityUrl: String? = null
     @Volatile private var overrideInventoryAuthorityToken: String? = null
+    @Volatile private var overrideFirebaseProjectId: String? = null
     @Volatile private var isReset: Boolean = false
 
     val HOST: String
@@ -89,6 +90,13 @@ object BackendServerConfig {
             if (isReset && overrideInventoryAuthorityUrl == null) return ""
             return overrideInventoryAuthorityUrl
                 ?: System.getenv("CAREFLUX_INVENTORY_AUTHORITY_URL")?.trim().orEmpty()
+        }
+
+    val FIREBASE_PROJECT_ID: String
+        get() {
+            if (isReset && overrideFirebaseProjectId == null) return ""
+            return overrideFirebaseProjectId
+                ?: System.getenv("CAREFLUX_FIREBASE_PROJECT_ID")?.trim().orEmpty()
         }
 
     val INVENTORY_AUTHORITY_TOKEN: String
@@ -204,7 +212,8 @@ object BackendServerConfig {
         webhookSecret: String? = null,
         environment: String? = null,
         inventoryAuthorityUrl: String? = null,
-        inventoryAuthorityToken: String? = null
+        inventoryAuthorityToken: String? = null,
+        firebaseProjectId: String? = null
     ) {
         isReset = false
         if (accountSid != null) overrideAccountSid = accountSid
@@ -222,6 +231,7 @@ object BackendServerConfig {
         if (environment != null) overrideEnvironment = environment
         if (inventoryAuthorityUrl != null) overrideInventoryAuthorityUrl = inventoryAuthorityUrl
         if (inventoryAuthorityToken != null) overrideInventoryAuthorityToken = inventoryAuthorityToken
+        if (firebaseProjectId != null) overrideFirebaseProjectId = firebaseProjectId
     }
 
     fun setEnvironmentForTesting(environment: String?) {
@@ -246,5 +256,6 @@ object BackendServerConfig {
         overrideEnvironment = null
         overrideInventoryAuthorityUrl = null
         overrideInventoryAuthorityToken = null
+        overrideFirebaseProjectId = null
     }
 }
