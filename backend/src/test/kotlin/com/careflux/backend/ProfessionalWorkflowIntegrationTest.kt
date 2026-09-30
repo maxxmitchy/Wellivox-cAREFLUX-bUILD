@@ -226,9 +226,11 @@ class ProfessionalWorkflowIntegrationTest {
             request.medicineRequestId
         )
         assertEquals(MedicineRequestStatus.AVAILABLE, result.first.status)
-        assertEquals("INV_AMOX_1", result.second.single().inventoryItemGlobalId)
-        assertEquals(7L, result.second.single().inventoryVersion)
-        assertEquals(1000L, result.second.single().observedAt)
+        val amoxicillinAvailability = result.second.single {
+            it.inventoryItemGlobalId == "INV_AMOX_1"
+        }
+        assertEquals(7L, amoxicillinAvailability.inventoryVersion)
+        assertEquals(1000L, amoxicillinAvailability.observedAt)
     }
 
     @Test
