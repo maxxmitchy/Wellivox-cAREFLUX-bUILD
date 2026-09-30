@@ -1012,15 +1012,22 @@ class ProfessionalWorkflowService(
         referral: Referral,
         operation: String
     ) {
-        check(actor.role.equals("Pharmacist", ignoreCase = true) ||
-            actor.role.equals("SuperAdmin", ignoreCase = true)) {
-            "Actor role ${actor.role} is not authorized to $operation referrals."
+        if (!actor.role.equals("Pharmacist", ignoreCase = true) &&
+            !actor.role.equals("SuperAdmin", ignoreCase = true)
+        ) {
+            throw SecurityException(
+                "Actor role ${actor.role} is not authorized to $operation referrals."
+            )
         }
-        check(actor.authorizedPharmacies.contains(referral.pharmacyId)) {
-            "Authenticated actor is not authorized for referral pharmacy ${referral.pharmacyId}."
+        if (!actor.authorizedPharmacies.contains(referral.pharmacyId)) {
+            throw SecurityException(
+                "Authenticated actor is not authorized for referral pharmacy ${referral.pharmacyId}."
+            )
         }
-        check(actor.authorizedBranches.contains(referral.branchId)) {
-            "Authenticated actor is not authorized for referral branch ${referral.branchId}."
+        if (!actor.authorizedBranches.contains(referral.branchId)) {
+            throw SecurityException(
+                "Authenticated actor is not authorized for referral branch ${referral.branchId}."
+            )
         }
     }
 
