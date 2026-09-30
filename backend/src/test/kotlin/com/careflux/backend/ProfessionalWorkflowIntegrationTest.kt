@@ -127,6 +127,19 @@ class ProfessionalWorkflowIntegrationTest {
                         inventoryItemGlobalId = "INV_AMOX_1",
                         inventoryVersion = 7L,
                         observedAt = 1000L
+                    ),
+                    // Alternate target used by the HTTP referral lineage test.
+                    // It must be present in authoritative availability; the test must not
+                    // bypass the same production invariant enforced by the service.
+                    AuthoritativeAvailability(
+                        pharmacyId = "PHARM_ALT",
+                        branchId = "BR_ALT",
+                        productId = "P_AMOX",
+                        displayName = "Amox 500mg",
+                        availableQuantity = 10,
+                        inventoryItemGlobalId = "INV_AMOX_ALT",
+                        inventoryVersion = 3L,
+                        observedAt = 1000L
                     )
                 )
             ),
