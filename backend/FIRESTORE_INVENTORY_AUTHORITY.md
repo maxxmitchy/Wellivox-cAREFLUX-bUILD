@@ -22,18 +22,38 @@ Do not commit the service-account JSON file or place it in the Android applicati
 
 Google-hosted environments can use their attached service identity instead of a service-account file.
 
-## Required Firestore branch identity
+## Required Firestore pharmacy and branch identity
 
 The inventory authority does not use `branchId` as a fake pharmacy identity.
 
-Each `branches/{branchId}` document must eventually contain either:
+Each `branches/{branchId}` document must contain an explicit `pharmacyId`.
 
-- `pharmacyId`, or
-- `organizationId`
+The corresponding `pharmacies/{pharmacyId}` document is the pharmacy resource. A pharmacy may own multiple branches; the branch code remains only the branch identity.
 
-The value must represent the pharmacy/organization that owns the branch.
+`organizationId` remains a transitional compatibility field for any older integration that already has an authoritative organization identity, but new branch creation must use `pharmacyId`.
 
-Branches without an explicit pharmacy/organization identity are excluded from authoritative professional availability until they are migrated.
+Branches without an explicit pharmacy identity are excluded from authoritative professional availability until they are migrated.
+
+### Legacy migration
+
+The repository includes an idempotent migration task:
+
+```bash
+GOOGLE_APPLICATION_CREDENTIALS=/home/user/.config/careflux/careflux-firebase-admin.json \
+CAREFLUX_FIREBASE_PROJECT_ID=your-project-id \
+./gradlew :backend:migrateFirestorePharmacyIdentity
+```
+
+The default is a dry run. Apply the migration only after reviewing the planned branch-to-pharmacy mappings:
+
+```bash
+CAREFLUX_PHARMACY_IDENTITY_MIGRATION=APPLY \
+GOOGLE_APPLICATION_CREDENTIALS=/home/user/.config/careflux/careflux-firebase-admin.json \
+CAREFLUX_FIREBASE_PROJECT_ID=your-project-id \
+./gradlew :backend:migrateFirestorePharmacyIdentity
+```
+
+The migration creates the pharmacy document and branch binding together in an atomic Firestore batch.
 
 ## Inventory source
 
