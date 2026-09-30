@@ -921,8 +921,10 @@ class ProfessionalWorkflowService(
             ?: throw SecurityException("Authentication is required.")
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
-        check(actor.authorizedBranches.contains(referral.branchId)) {
-            "Authenticated actor is not authorized for referral branch " + referral.branchId + "."
+        if (!actor.authorizedBranches.contains(referral.branchId)) {
+            throw SecurityException(
+                "Authenticated actor is not authorized for referral branch " + referral.branchId + "."
+            )
         }
         return confirmReferral(actor.uid, referralId)
     }
@@ -941,8 +943,10 @@ class ProfessionalWorkflowService(
             ?: throw SecurityException("Authentication is required.")
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
-        check(actor.authorizedBranches.contains(referral.branchId)) {
-            "Authenticated actor is not authorized for referral branch " + referral.branchId + "."
+        if (!actor.authorizedBranches.contains(referral.branchId)) {
+            throw SecurityException(
+                "Authenticated actor is not authorized for referral branch " + referral.branchId + "."
+            )
         }
         return fulfillReferral(actor.uid, referralId)
     }
