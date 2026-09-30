@@ -837,7 +837,7 @@ class ProfessionalWorkflowIntegrationTest {
                 role = "Tech"
             )
         )
-        assertThrows(IllegalStateException::class.java) {
+        assertThrows(SecurityException::class.java) {
             workflowService.confirmReferralAsAuthenticatedActor("tech-token", referral.referralId)
         }
         assertEquals(ReferralStatus.REFERRED, workflowStore.getReferral(referral.referralId)!!.status)
