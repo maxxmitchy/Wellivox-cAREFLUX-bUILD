@@ -3012,10 +3012,43 @@ interface PharmacyDao {
             }
         }
 
-        // 2. Cross-aggregate validation MUST happen before any batch mutation.        // This preserves precise fail-closed semantics for ledger/outbox identity invariants        // and prevents a missing client-supplied mutation from masking a more fundamental        // transaction-graph violation.        for (ledger in ledgerEntries) {            if (ledger.branchId.isBlank() || ledger.branchId != saleTransaction.branchId) {                throw IllegalArgumentException("Ledger entry branchId (${ledger.branchId}) does not match transaction branchId (${saleTransaction.branchId})")            }            if (ledger.referenceId.isBlank() || ledger.referenceId != saleTransaction.clientTransactionId) {                throw IllegalArgumentException("Ledger entry referenceId (${ledger.referenceId}) does not match clientTransactionId (${saleTransaction.clientTransactionId})")            }            if (ledger.inventoryItemId !in itemIds) {                throw IllegalArgumentException("Ledger entry inventoryItemId (${ledger.inventoryItemId}) does not match any sold item in transaction ($itemIds)")            }            if (ledger.quantity <= 0) {                throw IllegalArgumentException("Ledger entry quantity must be positive: (${ledger.quantity})")            }        }        for (outbox in outboxRecords) {            if (outbox.branchId.isBlank() || outbox.branchId != saleTransaction.branchId) {                throw IllegalArgumentException("Outbox branchId (${outbox.branchId}) does not match transaction branchId (${saleTransaction.branchId})")            }            if (outbox.originatingUserUid.isBlank()) {                throw IllegalArgumentException("Outbox originatingUserUid cannot be blank")            }            if (outbox.clientTransactionId.isBlank() || outbox.clientTransactionId != saleTransaction.clientTransactionId) {                throw IllegalArgumentException("Outbox clientTransactionId (${outbox.clientTransactionId}) does not match transaction (${saleTransaction.clientTransactionId})")            }            if (outbox.payloadJson.isBlank()) {                throw IllegalArgumentException("Outbox payloadJson cannot be blank")            }            org.json.JSONObject(outbox.payloadJson)        }        // 2. Authoritative Batch Stock Mutation & Verification
-        // Check authoritative stock before requiring the client mutation set. This ensures
-        // a deliberately insufficient checkout fails with the stock invariant rather than
-        // being masked by an unrelated missing-mutation error.
+        // 2. Cross-aggregate validation MUST happen before any batch mutation.
+        // This preserves precise fail-closed semantics for ledger/outbox identity invariants
+        // and prevents a missing client-supplied mutation from masking a more fundamental
+        // transaction-graph violation.
+        for (ledger in ledgerEntries) {
+            if (ledger.branchId.isBlank() || ledger.branchId != saleTransaction.branchId) {
+                throw IllegalArgumentException("Ledger entry branchId (${ledger.branchId}) does not match transaction branchId (${saleTransaction.branchId})")
+            }
+            if (ledger.referenceId.isBlank() || ledger.referenceId != saleTransaction.clientTransactionId) {
+                throw IllegalArgumentException("Ledger entry referenceId (${ledger.referenceId}) does not match clientTransactionId (${saleTransaction.clientTransactionId})")
+            }
+            if (ledger.inventoryItemId !in itemIds) {
+                throw IllegalArgumentException("Ledger entry inventoryItemId (${ledger.inventoryItemId}) does not match any sold item in transaction ($itemIds)")
+            }
+            if (ledger.quantity <= 0) {
+                throw IllegalArgumentException("Ledger entry quantity must be positive: ${ledger.quantity}")
+            }
+        }
+
+        for (outbox in outboxRecords) {
+            if (outbox.branchId.isBlank() || outbox.branchId != saleTransaction.branchId) {
+                throw IllegalArgumentException("Outbox branchId (${outbox.branchId}) does not match transaction branchId (${saleTransaction.branchId})")
+            }
+            if (outbox.originatingUserUid.isBlank()) {
+                throw IllegalArgumentException("Outbox originatingUserUid cannot be blank")
+            }
+            if (outbox.clientTransactionId.isBlank() || outbox.clientTransactionId != saleTransaction.clientTransactionId) {
+                throw IllegalArgumentException("Outbox clientTransactionId (${outbox.clientTransactionId}) does not match transaction (${saleTransaction.clientTransactionId})")
+            }
+            if (outbox.payloadJson.isBlank()) {
+                throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+            }
+            org.json.JSONObject(outbox.payloadJson)
+        }
+
+                // 2. Authoritative Batch Stock Mutation & Verification
+        // Check authoritative stock before requiring the client mutation set.
         for ((batchId, totalDeductQty) in batchDeductionQuantities) {
             val batch = authoritativeBatchesMap[batchId]!!
             if (batch.stockQuantity < totalDeductQty) {
@@ -3035,6 +3068,61 @@ interface PharmacyDao {
         for ((batchId, totalDeductQty) in batchDeductionQuantities) {
             val batch = authoritativeBatchesMap[batchId]!!
             val requestedUpdatedBatch = updatedBatches.first { it.id == batchId }
+            if (requestedUpdatedBatch.inventoryItemId != batch.inventoryItemId ||
+                requestedUpdatedBatch.branchId != saleTransaction.branchId ||
+                requestedUpdatedBatch.globalId != batch.globalId
+            ) {
+                throw IllegalArgumentException(
+                    "Updated batch ${batch.id} identity does not match authoritative sale batch"
+                )
+            }
+            val expectedStock = batch.stockQuantity - totalDeductQty
+            if (requestedUpdatedBatch.stockQuantity != expectedStock) {
+                throw IllegalArgumentException(
+                    "Stale or inconsistent batch mutation for batch ${batch.id}: " +
+                        "expected stock $expectedStock after deducting $totalDeductQty, " +
+                        "received ${requestedUpdatedBatch.stockQuantity}"
+                )
+            }
+            val newStock = expectedStock
+            val updatedBatch = batch.copy(
+                stockQuantity = newStock,
+                version = batch.version + 1L,
+                updatedAt = now,
+                originatingUserUid = saleTransaction.originatingUserUid
+            )
+            updateInventoryBatch(updatedBatch)
+
+            val batchPayload = mapOf(
+                "id" to batch.id,
+                "inventoryItemId" to batch.inventoryItemId,
+                "batchNumber" to updatedBatch.batchNumber,
+                "stockQuantity" to updatedBatch.stockQuantity,
+                "expiryDate" to updatedBatch.expiryDate,
+                "price" to updatedBatch.price,
+                "costPrice" to updatedBatch.costPrice,
+                "supplier" to updatedBatch.supplier,
+                "receivedAt" to updatedBatch.receivedAt,
+                "dateReceived" to updatedBatch.dateReceived,
+                "branchId" to saleTransaction.branchId,
+                "originatingUserUid" to updatedBatch.originatingUserUid,
+                "globalId" to updatedBatch.globalId,
+                "status" to updatedBatch.status,
+                "version" to updatedBatch.version,
+                "updatedAt" to updatedBatch.updatedAt
+            )
+            insertOutboxRecord(
+                com.example.data.sync.SyncOutboxRecord(
+                    branchId = saleTransaction.branchId,
+                    entityType = "INVENTORY_BATCH",
+                    entityId = updatedBatch.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = org.json.JSONObject(batchPayload).toString(),
+                    clientTransactionId = saleTransaction.clientTransactionId,
+                    originatingUserUid = saleTransaction.originatingUserUid
+                )
+            )
+        }
 
         // 3. Recalculate and update aggregate stock on every affected InventoryItem strictly from active unexpired batches
         for (itemId in itemIds) {
