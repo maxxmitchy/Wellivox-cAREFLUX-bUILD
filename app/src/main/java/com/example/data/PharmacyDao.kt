@@ -4202,6 +4202,37 @@ interface PharmacyDao {
         expectedPoVersion: Long? = null,
         expectedLineVersion: Long? = null
     ): Long {
+        require(clientTransactionId.isNotBlank()) { "Goods receipt clientTransactionId cannot be blank" }
+        require(receiptGlobalId.isNotBlank()) { "Goods receipt receiptGlobalId cannot be blank" }
+        require(branchId.isNotBlank()) { "Goods receipt branchId cannot be blank" }
+        require(quantityReceived > 0) { "Goods receipt quantityReceived must be positive" }
+        require(batchNumber.isNotBlank()) { "Goods receipt batchNumber cannot be blank" }
+        require(userUid.isNotBlank()) { "Goods receipt userUid cannot be blank" }
+
+        val existingByClient = getPurchaseReceiptByClientTransactionId(clientTransactionId)
+        val existingByGlobal = getPurchaseReceiptByGlobalId(receiptGlobalId)
+        val existingReceipt = when {
+            existingByClient != null && existingByGlobal != null && existingByClient.id != existingByGlobal.id ->
+                throw IllegalStateException("Conflicting purchase receipt identity: clientTransactionId and receiptGlobalId resolve to different records")
+            else -> existingByClient ?: existingByGlobal
+        }
+        if (existingReceipt != null) {
+            val identical = existingReceipt.clientTransactionId == clientTransactionId &&
+                existingReceipt.receiptGlobalId == receiptGlobalId &&
+                existingReceipt.poId == poId &&
+                existingReceipt.poLineId == poLineId &&
+                existingReceipt.branchId == branchId &&
+                existingReceipt.quantityReceived == quantityReceived &&
+                existingReceipt.batchNumber == batchNumber &&
+                existingReceipt.expiryDate == expiryDate &&
+                kotlin.math.abs(existingReceipt.unitCost - unitCost) <= 0.001 &&
+                existingReceipt.supplierInvoiceNumber == supplierInvoiceNumber &&
+                existingReceipt.originatingUserUid == userUid
+            if (!identical) {
+                throw IllegalStateException("Conflicting purchase receipt for clientTransactionId '$clientTransactionId' or receiptGlobalId '$receiptGlobalId'")
+            }
+            return existingReceipt.id
+        }
         val po = getPurchaseOrderById(poId) ?: throw IllegalArgumentException("PurchaseOrder $poId not found")
         if (expectedPoVersion != null && po.version != expectedPoVersion) {
             throw IllegalStateException("Stale PO state: expected $expectedPoVersion but found ${po.version}")
