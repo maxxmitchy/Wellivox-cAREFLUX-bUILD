@@ -3012,7 +3012,50 @@ interface PharmacyDao {
             }
         }
 
-        // 2. Authoritative Batch Stock Mutation & Verification
+        // 2. Cross-aggregate validation MUST happen before any batch mutation.
+        // This preserves precise fail-closed semantics for ledger/outbox identity invariants
+        // and prevents a missing client-supplied mutation from masking a more fundamental
+        // transaction-graph violation.
+        for (ledger in ledgerEntries) {
+            if (ledger.branchId.isBlank() || ledger.branchId != saleTransaction.branchId) {
+                throw IllegalArgumentException("Ledger entry branchId (${ledger.branchId}) does not match transaction branchId (${saleTransaction.branchId})")
+            }
+            if (ledger.referenceId.isBlank() || ledger.referenceId != saleTransaction.clientTransactionId) {
+                throw IllegalArgumentException("Ledger entry referenceId (${ledger.referenceId}) does not match clientTransactionId (${saleTransaction.clientTransactionId})")
+            }
+            if (ledger.inventoryItemId !in itemIds) {
+                throw IllegalArgumentException("Ledger entry inventoryItemId (${ledger.inventoryItemId}) does not match any sold item in transaction ($itemIds)")
+            }
+            if (ledger.quantity <= 0) {
+                throw IllegalArgumentException("Ledger entry quantity must be positive: ${ledger.quantity}")
+            }
+        }
+
+        for (outbox in outboxRecords) {
+            if (outbox.branchId.isBlank() || outbox.branchId != saleTransaction.branchId) {
+                throw IllegalArgumentException("Outbox branchId (${outbox.branchId}) does not match transaction branchId (${saleTransaction.branchId})")
+            }
+            if (outbox.originatingUserUid.isBlank()) {
+                throw IllegalArgumentException("Outbox originatingUserUid cannot be blank")
+            }
+            if (outbox.clientTransactionId.isBlank() || outbox.clientTransactionId != saleTransaction.clientTransactionId) {
+                throw IllegalArgumentException("Outbox clientTransactionId (${outbox.clientTransactionId}) does not match transaction (${saleTransaction.clientTransactionId})")
+            }
+            if (outbox.payloadJson.isBlank()) {
+                throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+            }
+            org.json.JSONObject(outbox.payloadJson)
+        }
+
+        // 2a. Authoritative Batch Stock Mutation & Verification
+        // Check authoritative stock before requiring the client mutation set.
+        for ((batchId, totalDeductQty) in batchDeductionQuantities) {
+            val batch = authoritativeBatchesMap[batchId]!!
+            if (batch.stockQuantity < totalDeductQty) {
+                throw IllegalArgumentException("Insufficient stock in batch ${batch.id} (${batch.batchNumber}). Required: $totalDeductQty, Available: ${batch.stockQuantity}")
+            }
+        }
+
         val suppliedBatchIds = updatedBatches.map { it.id }.toSet()
         val allocatedBatchIds = batchDeductionQuantities.keys
         if (suppliedBatchIds != allocatedBatchIds) {
@@ -3025,9 +3068,6 @@ interface PharmacyDao {
         for ((batchId, totalDeductQty) in batchDeductionQuantities) {
             val batch = authoritativeBatchesMap[batchId]!!
             val requestedUpdatedBatch = updatedBatches.first { it.id == batchId }
-            if (batch.stockQuantity < totalDeductQty) {
-                throw IllegalArgumentException("Insufficient stock in batch ${batch.id} (${batch.batchNumber}). Required: $totalDeductQty, Available: ${batch.stockQuantity}")
-            }
             if (requestedUpdatedBatch.inventoryItemId != batch.inventoryItemId ||
                 requestedUpdatedBatch.branchId != saleTransaction.branchId ||
                 requestedUpdatedBatch.globalId != batch.globalId
@@ -4162,6 +4202,37 @@ interface PharmacyDao {
         expectedPoVersion: Long? = null,
         expectedLineVersion: Long? = null
     ): Long {
+        require(clientTransactionId.isNotBlank()) { "Goods receipt clientTransactionId cannot be blank" }
+        require(receiptGlobalId.isNotBlank()) { "Goods receipt receiptGlobalId cannot be blank" }
+        require(branchId.isNotBlank()) { "Goods receipt branchId cannot be blank" }
+        require(quantityReceived > 0) { "Goods receipt quantityReceived must be positive" }
+        require(batchNumber.isNotBlank()) { "Goods receipt batchNumber cannot be blank" }
+        require(userUid.isNotBlank()) { "Goods receipt userUid cannot be blank" }
+
+        val existingByClient = getPurchaseReceiptByClientTransactionId(clientTransactionId)
+        val existingByGlobal = getPurchaseReceiptByGlobalId(receiptGlobalId)
+        val existingReceipt = when {
+            existingByClient != null && existingByGlobal != null && existingByClient.id != existingByGlobal.id ->
+                throw IllegalStateException("Conflicting purchase receipt identity: clientTransactionId and receiptGlobalId resolve to different records")
+            else -> existingByClient ?: existingByGlobal
+        }
+        if (existingReceipt != null) {
+            val identical = existingReceipt.clientTransactionId == clientTransactionId &&
+                existingReceipt.receiptGlobalId == receiptGlobalId &&
+                existingReceipt.poId == poId &&
+                existingReceipt.poLineId == poLineId &&
+                existingReceipt.branchId == branchId &&
+                existingReceipt.quantityReceived == quantityReceived &&
+                existingReceipt.batchNumber == batchNumber &&
+                existingReceipt.expiryDate == expiryDate &&
+                kotlin.math.abs(existingReceipt.unitCost - unitCost) <= 0.001 &&
+                existingReceipt.supplierInvoiceNumber == supplierInvoiceNumber &&
+                existingReceipt.originatingUserUid == userUid
+            if (!identical) {
+                throw IllegalStateException("Conflicting purchase receipt for clientTransactionId '$clientTransactionId' or receiptGlobalId '$receiptGlobalId'")
+            }
+            return existingReceipt.id
+        }
         val po = getPurchaseOrderById(poId) ?: throw IllegalArgumentException("PurchaseOrder $poId not found")
         if (expectedPoVersion != null && po.version != expectedPoVersion) {
             throw IllegalStateException("Stale PO state: expected $expectedPoVersion but found ${po.version}")

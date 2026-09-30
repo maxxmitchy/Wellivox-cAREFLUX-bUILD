@@ -6,6 +6,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import com.careflux.backend.auth.ServerAuthenticationProvider
 import com.careflux.backend.auth.CarefluxServerAuthenticator
+import com.careflux.backend.config.BackendServerConfig
 import com.careflux.backend.model.BackendApprovalRequest
 import com.careflux.backend.model.BackendRecipientRecord
 import com.careflux.backend.model.BackendSendMessageRequest
@@ -35,10 +36,13 @@ interface ProfessionalWorkflowStore {
     fun getRecommendationsByMedicineRequest(medicineRequestId: String): List<Recommendation>
 
     fun saveReferral(referral: Referral)
+    fun getOrCreateReferral(recommendationId: String, creator: () -> Referral): Referral
     fun getReferral(referralId: String): Referral?
+    fun getReferralByRecommendationId(recommendationId: String): Referral?
     fun getReferralsByMedicineRequest(medicineRequestId: String): List<Referral>
 
     fun saveReferralEvent(event: ReferralEvent)
+    fun saveReferralEventIfAbsent(event: ReferralEvent): Boolean
     fun getReferralEvents(referralId: String): List<ReferralEvent>
 
     fun saveConsultation(consultation: Consultation)
@@ -156,14 +160,33 @@ class InMemoryProfessionalWorkflowStore : ProfessionalWorkflowStore {
         referrals[referral.referralId] = referral
     }
 
+    override fun getOrCreateReferral(
+        recommendationId: String,
+        creator: () -> Referral
+    ): Referral = synchronized(this) {
+        referrals.values.firstOrNull { it.recommendationId == recommendationId } ?: creator().also {
+            referrals[it.referralId] = it
+        }
+    }
+
     override fun getReferral(referralId: String): Referral? =
         referrals[referralId]
+
+    override fun getReferralByRecommendationId(recommendationId: String): Referral? =
+        referrals.values.firstOrNull { it.recommendationId == recommendationId }
 
     override fun getReferralsByMedicineRequest(medicineRequestId: String): List<Referral> =
         referrals.values.filter { it.medicineRequestId == medicineRequestId }
 
     override fun saveReferralEvent(event: ReferralEvent) {
         referralEvents.computeIfAbsent(event.referralId) { java.util.concurrent.CopyOnWriteArrayList() }.add(event)
+    }
+
+    override fun saveReferralEventIfAbsent(event: ReferralEvent): Boolean = synchronized(this) {
+        val events = referralEvents.computeIfAbsent(event.referralId) { java.util.concurrent.CopyOnWriteArrayList() }
+        if (events.any { it.type == event.type }) return@synchronized false
+        events.add(event)
+        true
     }
 
     override fun getReferralEvents(referralId: String): List<ReferralEvent> =
@@ -273,8 +296,23 @@ class DurableProfessionalWorkflowStore(
         }
     }
 
+    override fun getOrCreateReferral(
+        recommendationId: String,
+        creator: () -> Referral
+    ): Referral = synchronized(lock) {
+        val existing = delegate.getReferralByRecommendationId(recommendationId)
+        if (existing != null) return@synchronized existing
+        val created = creator()
+        delegate.saveReferral(created)
+        flush()
+        created
+    }
+
     override fun getReferral(referralId: String): Referral? =
         delegate.getReferral(referralId)
+
+    override fun getReferralByRecommendationId(recommendationId: String): Referral? =
+        delegate.getReferralByRecommendationId(recommendationId)
 
     override fun getReferralsByMedicineRequest(medicineRequestId: String): List<Referral> =
         delegate.getReferralsByMedicineRequest(medicineRequestId)
@@ -284,6 +322,12 @@ class DurableProfessionalWorkflowStore(
             delegate.saveReferralEvent(event)
             flush()
         }
+    }
+
+    override fun saveReferralEventIfAbsent(event: ReferralEvent): Boolean = synchronized(lock) {
+        val saved = delegate.saveReferralEventIfAbsent(event)
+        if (saved) flush()
+        saved
     }
 
     override fun getReferralEvents(referralId: String): List<ReferralEvent> =
@@ -358,13 +402,55 @@ class DurableProfessionalWorkflowStore(
  * Coordinates conversation, medicine access, recommendations, referrals, and consultation boundaries.
  * Fails closed on unverified, inactive, suspended, revoked, or cross-tenant access.
  */
+private fun defaultProfessionalWorkflowStore(): ProfessionalWorkflowStore =
+    if (BackendServerConfig.isProduction) {
+        FailClosedProfessionalWorkflowStore()
+    } else {
+        DurableProfessionalWorkflowStore()
+    }
+
+class FailClosedProfessionalWorkflowStore : ProfessionalWorkflowStore {
+    private fun unavailable(): Nothing =
+        throw IllegalStateException(
+            "Professional workflow persistence is not configured for production. " +
+                "Configure a shared ProfessionalWorkflowStore before enabling professional workflow endpoints."
+        )
+
+    override fun saveMedicineRequest(request: MedicineRequest, clientRequestId: String?) = unavailable()
+    override fun getOrCreateMedicineRequest(clientRequestId: String?, creator: () -> MedicineRequest): MedicineRequest = unavailable()
+    override fun getMedicineRequest(medicineRequestId: String): MedicineRequest? = unavailable()
+    override fun getMedicineRequestByClientRequestId(clientRequestId: String): MedicineRequest? = unavailable()
+    override fun getMedicineRequestsByConversation(conversationId: String): List<MedicineRequest> = unavailable()
+    override fun saveAvailabilityResults(results: List<AvailabilityResult>) = unavailable()
+    override fun getAvailabilityResults(medicineRequestId: String): List<AvailabilityResult> = unavailable()
+    override fun saveRecommendation(recommendation: Recommendation) = unavailable()
+    override fun markRecommendationSent(recommendationId: String, requestStatus: MedicineRequestStatus, now: Long): Recommendation = unavailable()
+    override fun getRecommendation(recommendationId: String): Recommendation? = unavailable()
+    override fun getRecommendationsByMedicineRequest(medicineRequestId: String): List<Recommendation> = unavailable()
+    override fun saveReferral(referral: Referral) = unavailable()
+    override fun getOrCreateReferral(recommendationId: String, creator: () -> Referral): Referral = unavailable()
+    override fun getReferral(referralId: String): Referral? = unavailable()
+    override fun getReferralByRecommendationId(recommendationId: String): Referral? = unavailable()
+    override fun getReferralsByMedicineRequest(medicineRequestId: String): List<Referral> = unavailable()
+    override fun saveReferralEvent(event: ReferralEvent) = unavailable()
+    override fun saveReferralEventIfAbsent(event: ReferralEvent): Boolean = unavailable()
+    override fun getReferralEvents(referralId: String): List<ReferralEvent> = unavailable()
+    override fun saveConsultation(consultation: Consultation) = unavailable()
+    override fun getConsultation(consultationId: String): Consultation? = unavailable()
+    override fun getConsultationByConversation(conversationId: String): Consultation? = unavailable()
+}
+
 class ProfessionalWorkflowService(
-    val workflowStore: ProfessionalWorkflowStore = DurableProfessionalWorkflowStore(),
+    val workflowStore: ProfessionalWorkflowStore = defaultProfessionalWorkflowStore(),
     val registrationStore: ProfessionalRegistrationStore = DurableProfessionalRegistrationStore(),
     val routingDirectory: WhatsAppRoutingDirectory = DurableWhatsAppRoutingDirectory(),
     val authenticationProvider: ServerAuthenticationProvider? = null,
     val trustedMessagingBackend: CarefluxRealTrustedMessagingBackend? = null,
-    val authorizationToken: String? = null
+    val authorizationToken: String? = null,
+    val availabilityProvider: PharmacyAvailabilityProvider = UnconfiguredPharmacyAvailabilityProvider(),
+    val messagingScopeProvider: ProfessionalMessagingScopeProvider = FailClosedProfessionalMessagingScopeProvider(),
+    val referralFulfillmentExecutor: ProfessionalReferralFulfillmentExecutor =
+        FailClosedProfessionalReferralFulfillmentExecutor()
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val inFlightRecommendationSends = ConcurrentHashMap.newKeySet<String>()
@@ -380,7 +466,10 @@ class ProfessionalWorkflowService(
             routingDirectory = routingDirectory,
             authenticationProvider = this.authenticationProvider ?: authenticationProvider,
             trustedMessagingBackend = this.trustedMessagingBackend ?: trustedMessagingBackend,
-            authorizationToken = authorizationToken
+            authorizationToken = authorizationToken,
+            availabilityProvider = availabilityProvider,
+            messagingScopeProvider = messagingScopeProvider,
+            referralFulfillmentExecutor = referralFulfillmentExecutor
         )
     }
 
@@ -476,6 +565,23 @@ class ProfessionalWorkflowService(
             "Professional ${profile.professionalId} does not own conversation $conversationId"
         }
 
+        val existingByClientRequestId = clientRequestId?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            workflowStore.getMedicineRequestByClientRequestId(it)
+        }
+        if (existingByClientRequestId != null) {
+            check(existingByClientRequestId.professionalId == profile.professionalId) {
+                "Cross-professional idempotency key reuse is forbidden."
+            }
+            check(existingByClientRequestId.conversationId == conversation.conversationId &&
+                existingByClientRequestId.patientContactId == conversation.patientContactId &&
+                existingByClientRequestId.requestedProductText == requestedProductText.trim() &&
+                existingByClientRequestId.patientLocationText == patientLocationText?.trim()
+            ) {
+                "Idempotency key was reused with a different medicine request payload."
+            }
+            return existingByClientRequestId
+        }
+
         val request = workflowStore.getOrCreateMedicineRequest(clientRequestId) {
             val now = System.currentTimeMillis()
             MedicineRequest(
@@ -495,6 +601,70 @@ class ProfessionalWorkflowService(
             "Cross-professional access violation on existing request."
         }
         return request
+    }
+
+    /**
+     * Executes an authoritative availability search.
+     *
+     * The caller supplies only the medicine request. Pharmacy, branch, product,
+     * quantity and inventory provenance are resolved by the server-side
+     * availability provider.
+     */
+    fun searchAuthoritativeAvailability(
+        actingUserUid: String,
+        medicineRequestId: String
+    ): Pair<MedicineRequest, List<AvailabilityResult>> {
+        val searched = searchAvailability(actingUserUid, medicineRequestId)
+        val authoritative = availabilityProvider.search(searched)
+
+        val results = authoritative.map { item ->
+            AvailabilityResult(
+                availabilityResultId = "AV_" + UUID.randomUUID(),
+                medicineRequestId = searched.medicineRequestId,
+                pharmacyId = item.pharmacyId.trim(),
+                branchId = item.branchId.trim(),
+                productId = item.productId.trim(),
+                displayName = item.displayName.trim(),
+                distanceMeters = item.distanceMeters,
+                availableQuantity = item.availableQuantity,
+                inventoryUpdatedAt = item.observedAt,
+                requiresConfirmation = item.requiresConfirmation,
+                inventoryItemGlobalId = item.inventoryItemGlobalId,
+                inventoryBatchGlobalIds = item.inventoryBatchGlobalIds.distinct(),
+                inventoryVersion = item.inventoryVersion,
+                observedAt = item.observedAt
+            )
+        }
+
+        check(results.isNotEmpty()) {
+            "Authoritative availability search returned no results."
+        }
+
+        return recordAuthoritativeAvailability(
+            actingUserUid = actingUserUid,
+            medicineRequestId = searched.medicineRequestId,
+            results = results
+        )
+    }
+
+    /**
+     * Persists only server-authoritative availability results.
+     */
+    fun recordAuthoritativeAvailability(
+        actingUserUid: String,
+        medicineRequestId: String,
+        results: List<AvailabilityResult>
+    ): Pair<MedicineRequest, List<AvailabilityResult>> {
+        require(results.isNotEmpty()) { "Authoritative availability results cannot be empty." }
+        results.forEach { result ->
+            check(result.inventoryItemGlobalId?.isNotBlank() == true) {
+                "Authoritative availability requires inventoryItemGlobalId."
+            }
+            check(result.observedAt > 0L) {
+                "Authoritative availability requires a valid observedAt timestamp."
+            }
+        }
+        return recordAvailability(actingUserUid, medicineRequestId, results)
     }
 
     /**
@@ -544,6 +714,12 @@ class ProfessionalWorkflowService(
             require(result.pharmacyId.isNotBlank()) { "pharmacyId cannot be blank." }
             require(result.branchId.isNotBlank()) { "branchId cannot be blank." }
             require(result.productId.isNotBlank()) { "productId cannot be blank." }
+            require(!result.inventoryItemGlobalId.isNullOrBlank()) {
+                "Availability must carry authoritative inventoryItemGlobalId."
+            }
+            require(result.observedAt > 0L) {
+                "Availability must carry a valid server-side observedAt timestamp."
+            }
         }
 
         workflowStore.saveAvailabilityResults(results)
@@ -678,31 +854,41 @@ class ProfessionalWorkflowService(
                 throw SecurityException("Authenticated token user ${actor.uid} does not match acting user $actingUserUid.")
             }
 
-            // The recommendation branch is the authoritative source branch selected from
-            // recorded availability. Never silently substitute another authorized branch:
-            // doing so would change the tenant/source meaning of the recommendation.
-            check(actor.authorizedBranches.contains(recommendation.branchId)) {
-                "Authenticated professional is not authorized for recommendation branch ${recommendation.branchId}."
-            }
-            val outboundBranchId = recommendation.branchId
-
-            if (actor.authorizedBranches.contains(outboundBranchId)) {
-                trustedBackend.persistenceStore.registerRecipient(
-                    BackendRecipientRecord(
-                        id = "RECIP_" + request.conversationId,
-                        organizationId = actor.organizationId,
-                        branchId = outboundBranchId,
-                        phoneNumber = recipientPhone,
-                        messagingPermitted = true
-                    )
+            // The pharmacy branch remains recommendation resource metadata.
+            // Messaging authorization is resolved independently from the professional.
+            val messagingScope = messagingScopeProvider.resolve(profile, actor)
+                ?: throw SecurityException(
+                    "Professional messaging scope is not configured for " + profile.professionalId + "."
                 )
+            check(actor.authorizedMessagingScopes.contains(messagingScope.scopeId)) {
+                "Authenticated professional is not authorized for messaging scope " + messagingScope.scopeId + "."
             }
+            check(messagingScope.organizationId == actor.organizationId) {
+                "Professional messaging scope belongs to a different organization."
+            }
+            check(
+                routingDirectory.listIdentities(profile.professionalId)
+                    .any { it.identityId == messagingScope.whatsappIdentityId && it.isActive }
+            ) {
+                "Professional messaging scope is not bound to an active WhatsApp identity."
+            }
+            trustedBackend.persistenceStore.registerRecipient(
+                BackendRecipientRecord(
+                    id = "RECIP_" + request.conversationId,
+                    organizationId = actor.organizationId,
+                    branchId = "",
+                    messagingScopeId = messagingScope.scopeId,
+                    phoneNumber = recipientPhone,
+                    messagingPermitted = true
+                )
+            )
 
             val approval = runBlocking {
                 trustedBackend.handleCreateApproval(
                     BackendApprovalRequest(
                         messageGlobalId = recommendation.recommendationId,
-                        branchId = outboundBranchId,
+                        branchId = "",
+                        messagingScopeId = messagingScope.scopeId,
                         recipientPhone = recipientPhone,
                         messageContent = recommendationText,
                         channel = BackendChannel.WHATSAPP.name,
@@ -720,7 +906,8 @@ class ProfessionalWorkflowService(
                     BackendSendMessageRequest(
                         globalId = recommendation.recommendationId,
                         clientTransactionId = recommendation.recommendationId,
-                        branchId = outboundBranchId,
+                        branchId = "",
+                        messagingScopeId = messagingScope.scopeId,
                         originatingUserUid = actingUserUid,
                         recipientPhone = recipientPhone,
                         messageContent = recommendationText,
@@ -776,23 +963,34 @@ class ProfessionalWorkflowService(
             "Referral requires a SENT recommendation (current: ${recommendation.status})"
         }
 
-        val now = System.currentTimeMillis()
-        val referral = Referral(
-            referralId = "REF_" + UUID.randomUUID(),
-            recommendationId = recommendation.recommendationId,
-            medicineRequestId = recommendation.medicineRequestId,
-            professionalId = profile.professionalId,
-            patientContactId = recommendation.patientContactId,
-            pharmacyId = recommendation.pharmacyId,
-            branchId = recommendation.branchId,
-            productId = recommendation.productId,
-            status = ReferralStatus.REFERRED,
-            createdAt = now,
-            updatedAt = now
-        )
+        val existing = workflowStore.getReferralByRecommendationId(recommendation.recommendationId)
+        if (existing != null) {
+            check(existing.professionalId == profile.professionalId) {
+                "Cross-professional referral access violation."
+            }
+            return existing
+        }
 
-        workflowStore.saveReferral(referral)
-        workflowStore.saveReferralEvent(
+        val now = System.currentTimeMillis()
+        val referral = workflowStore.getOrCreateReferral(recommendation.recommendationId) {
+            Referral(
+                referralId = "REF_" + UUID.randomUUID(),
+                recommendationId = recommendation.recommendationId,
+                medicineRequestId = recommendation.medicineRequestId,
+                professionalId = profile.professionalId,
+                patientContactId = recommendation.patientContactId,
+                pharmacyId = recommendation.pharmacyId,
+                branchId = recommendation.branchId,
+                productId = recommendation.productId,
+                status = ReferralStatus.REFERRED,
+                createdAt = now,
+                updatedAt = now
+            )
+        }
+
+        // The store owns the idempotent create boundary. Only the caller that
+        // actually created the referral should append the initial event.
+        workflowStore.saveReferralEventIfAbsent(
             ReferralEvent(
                 eventId = "EVT_" + UUID.randomUUID(),
                 referralId = referral.referralId,
@@ -806,12 +1004,80 @@ class ProfessionalWorkflowService(
     }
 
     /**
-     * Confirms the referral by the pharmacy.
+     * Secure pharmacy-side confirmation. Actor identity and branch authorization
+     * are derived from the bearer token; clients cannot choose actorId.
      */
-    fun confirmReferral(actorId: String, referralId: String): Referral {
+    private fun requireAuthorizedPharmacyOperator(
+        actor: com.careflux.backend.auth.AuthenticatedActor,
+        referral: Referral,
+        operation: String
+    ) {
+        if (!actor.role.equals("Pharmacist", ignoreCase = true) &&
+            !actor.role.equals("SuperAdmin", ignoreCase = true)
+        ) {
+            throw SecurityException(
+                "Actor role ${actor.role} is not authorized to $operation referrals."
+            )
+        }
+        if (!actor.authorizedPharmacies.contains(referral.pharmacyId)) {
+            throw SecurityException(
+                "Authenticated actor is not authorized for referral pharmacy ${referral.pharmacyId}."
+            )
+        }
+        if (!actor.authorizedBranches.contains(referral.branchId)) {
+            throw SecurityException(
+                "Authenticated actor is not authorized for referral branch ${referral.branchId}."
+            )
+        }
+    }
+
+    /**
+     * Secure pharmacy-side confirmation. Actor identity, role, pharmacy and
+     * branch authorization are all derived from the bearer token.
+     */
+    fun confirmReferralAsAuthenticatedActor(
+        authorizationHeader: String?,
+        referralId: String
+    ): Referral {
+        val provider = authenticationProvider
+            ?: throw IllegalStateException("Authentication provider is not configured.")
+        val actor = provider.authenticate(authorizationHeader)
+            ?: throw SecurityException("Authentication is required.")
+        val referral = workflowStore.getReferral(referralId)
+            ?: throw IllegalArgumentException("Referral $referralId not found.")
+        requireAuthorizedPharmacyOperator(actor, referral, "confirm")
+        return confirmReferralAuthorizedActor(actor.uid, referralId)
+    }
+
+    /**
+     * Secure pharmacy-side fulfillment. Actor identity, role, pharmacy and
+     * branch authorization are all derived from the bearer token.
+     */
+    fun fulfillReferralAsAuthenticatedActor(
+        authorizationHeader: String?,
+        referralId: String
+    ): Referral {
+        val provider = authenticationProvider
+            ?: throw IllegalStateException("Authentication provider is not configured.")
+        val actor = provider.authenticate(authorizationHeader)
+            ?: throw SecurityException("Authentication is required.")
+        val referral = workflowStore.getReferral(referralId)
+            ?: throw IllegalArgumentException("Referral $referralId not found.")
+        requireAuthorizedPharmacyOperator(actor, referral, "fulfill")
+        return fulfillReferralAuthorizedActor(actor.uid, referralId)
+    }
+
+    /**
+     * Confirms the referral by an already-authorized pharmacy actor.
+     * HTTP callers must use confirmReferralAsAuthenticatedActor().
+     */
+    private fun confirmReferralAuthorizedActor(actorId: String, referralId: String): Referral {
         require(actorId.isNotBlank()) { "actorId cannot be blank." }
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
+        if (referral.status == ReferralStatus.CONFIRMED || referral.status == ReferralStatus.FULFILLED) {
+            return referral
+        }
 
         val request = workflowStore.getMedicineRequest(referral.medicineRequestId)
             ?: throw IllegalStateException("Associated medicine request not found.")
@@ -831,7 +1097,7 @@ class ProfessionalWorkflowService(
         workflowStore.saveReferral(updated)
         workflowStore.saveMedicineRequest(request.copy(status = reqStatus, updatedAt = now))
 
-        workflowStore.saveReferralEvent(
+        workflowStore.saveReferralEventIfAbsent(
             ReferralEvent(
                 eventId = "EVT_" + UUID.randomUUID(),
                 referralId = referral.referralId,
@@ -845,38 +1111,53 @@ class ProfessionalWorkflowService(
     }
 
     /**
-     * Fulfills the referral and medicine request.
+     * Fulfills a referral only after the authoritative fulfillment executor
+     * confirms the inventory/fulfillment operation. The executor owns its own
+     * idempotency boundary keyed by referralId.
      */
-    fun fulfillReferral(actorId: String, referralId: String): Referral {
+    private fun fulfillReferralAuthorizedActor(actorId: String, referralId: String): Referral {
         require(actorId.isNotBlank()) { "actorId cannot be blank." }
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
+        if (referral.status == ReferralStatus.FULFILLED) {
+            return referral
+        }
+        check(referral.status == ReferralStatus.CONFIRMED) {
+            "Referral must be CONFIRMED before fulfillment."
+        }
 
         val request = workflowStore.getMedicineRequest(referral.medicineRequestId)
             ?: throw IllegalStateException("Associated medicine request not found.")
         check(request.professionalId == referral.professionalId) {
             "Referral professional does not own the associated medicine request."
         }
-        val nextStatus = ProfessionalStateMachine.transitionReferral(
-            referral.status,
-            ReferralEventType.FULFILLED
-        )
+
+        // No workflow state is mutated until the authoritative fulfillment
+        // boundary succeeds. This prevents a false FULFILLED state when stock
+        // deduction/dispensing fails.
+        val fulfillment = referralFulfillmentExecutor.fulfill(referral)
+
         val reqStatus = ProfessionalStateMachine.transitionMedicineRequest(
             request.status,
             MedicineRequestEvent.FULFILMENT_CONFIRMED
         )
         val now = System.currentTimeMillis()
-        val updated = referral.copy(status = nextStatus, updatedAt = now)
+        val updated = referral.copy(
+            status = ReferralStatus.FULFILLED,
+            fulfillmentId = fulfillment.fulfillmentId,
+            updatedAt = now
+        )
         workflowStore.saveReferral(updated)
         workflowStore.saveMedicineRequest(request.copy(status = reqStatus, updatedAt = now))
 
-        workflowStore.saveReferralEvent(
+        workflowStore.saveReferralEventIfAbsent(
             ReferralEvent(
                 eventId = "EVT_" + UUID.randomUUID(),
                 referralId = referral.referralId,
                 type = ReferralEventType.FULFILLED,
                 actorId = actorId,
-                createdAt = now
+                createdAt = now,
+                metadataJson = """{"fulfillmentId":${json.encodeToString(fulfillment.fulfillmentId)}}"""
             )
         )
 
@@ -909,6 +1190,20 @@ class ProfessionalWorkflowService(
             "Only an active REFERRED referral can be replaced by an alternate referral."
         }
 
+        val resolvedAlternateProductId = (alternateProductId ?: original.productId).trim()
+        val alternateAvailabilityExists = workflowStore
+            .getAvailabilityResults(original.medicineRequestId)
+            .any {
+                it.pharmacyId == alternatePharmacyId.trim() &&
+                    it.branchId == alternateBranchId.trim() &&
+                    it.productId == resolvedAlternateProductId &&
+                    !it.inventoryItemGlobalId.isNullOrBlank() &&
+                    it.observedAt > 0L
+            }
+        check(alternateAvailabilityExists) {
+            "Alternate pharmacy target is not present in authoritative availability results."
+        }
+
         val now = System.currentTimeMillis()
 
         // 1. Transition original referral to PHARMACY_UNAVAILABLE
@@ -939,7 +1234,7 @@ class ProfessionalWorkflowService(
             patientContactId = original.patientContactId,
             pharmacyId = alternatePharmacyId.trim(),
             branchId = alternateBranchId.trim(),
-            productId = (alternateProductId ?: original.productId).trim(),
+            productId = resolvedAlternateProductId,
             status = ReferralStatus.REFERRED,
             sourceReferralId = original.referralId, // Attribution history preserved!
             createdAt = now,

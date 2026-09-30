@@ -406,7 +406,9 @@ service cloud.firestore {
 
       allow create: if isAuth() &&
         request.resource.data.id == branchId &&
-        request.resource.data.createdBy == request.auth.uid;
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.get('pharmacyId', '') is string &&
+        request.resource.data.get('pharmacyId', '') != '';
 
       // Update & Delete: Restricted to Admin or the designated Manager/Creator of THAT SPECIFIC branch
       allow update: if isAuth() && (
@@ -414,7 +416,12 @@ service cloud.firestore {
         (
           (isBranchManager(branchId) || isBranchCreator(branchId)) &&
           request.resource.data.id == resource.data.id &&
-          request.resource.data.createdBy == resource.data.createdBy
+          request.resource.data.createdBy == resource.data.createdBy &&
+          (
+            (!('pharmacyId' in resource.data) && !('pharmacyId' in request.resource.data)) ||
+            (('pharmacyId' in resource.data) &&
+              request.resource.data.pharmacyId == resource.data.pharmacyId)
+          )
         )
       );
 
@@ -426,7 +433,45 @@ service cloud.firestore {
 
 
     // ============================================================
-    // 3. DEVICES REGISTRY (FCM Push Notification Devices)
+    // 3. PHARMACY RESOURCES
+    // ============================================================
+
+    // Pharmacy identity is distinct from branch identity. A pharmacy may own
+    // multiple branches; the branch code is never used as pharmacy identity.
+    match /pharmacies/{pharmacyId} {
+      allow get: if isAuth() && (
+        isAdmin() ||
+        (
+          resource.data.primaryBranchId != null &&
+          isAuthorizedForBranch(resource.data.primaryBranchId)
+        )
+      );
+
+      allow list: if false;
+
+      allow create: if isAuth() &&
+        request.resource.data.id == pharmacyId &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.primaryBranchId != null &&
+        isBranchCreator(request.resource.data.primaryBranchId);
+
+      allow update: if isAuth() && (
+        isAdmin() ||
+        (
+          resource.data.primaryBranchId != null &&
+          isAuthorizedForBranch(resource.data.primaryBranchId) &&
+          request.resource.data.id == resource.data.id &&
+          request.resource.data.createdBy == resource.data.createdBy &&
+          request.resource.data.primaryBranchId == resource.data.primaryBranchId
+        )
+      );
+
+      allow delete: if isAuth() && isAdmin();
+    }
+
+
+    // ============================================================
+    // 4. DEVICES REGISTRY (FCM Push Notification Devices)
     // ============================================================
 
     match /devices/{deviceId} {

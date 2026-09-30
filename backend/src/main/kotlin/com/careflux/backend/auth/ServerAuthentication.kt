@@ -17,10 +17,14 @@ data class AuthenticatedActor(
     val uid: String,
     val organizationId: String,
     val authorizedBranches: Set<String>,
+    /** Server-issued messaging scopes independent of pharmacy branches. */
+    val authorizedMessagingScopes: Set<String> = emptySet(),
     val role: String, // Pharmacist, Admin, SuperAdmin, Tech, Assistant
     val email: String? = null,
     val isRevoked: Boolean = false,
-    val tokenExpiryMs: Long = Long.MAX_VALUE
+    val tokenExpiryMs: Long = Long.MAX_VALUE,
+    /** Explicit pharmacy resources this actor may operate on. */
+    val authorizedPharmacies: Set<String> = emptySet()
 )
 
 data class TokenClaims(
@@ -256,6 +260,8 @@ class CarefluxServerAuthenticator(
             uid = userRecord.uid,
             organizationId = userRecord.organizationId,
             authorizedBranches = userRecord.authorizedBranches,
+            authorizedPharmacies = userRecord.authorizedPharmacies,
+            authorizedMessagingScopes = userRecord.authorizedMessagingScopes,
             role = userRecord.role,
             email = userRecord.email,
             isRevoked = false,
@@ -272,6 +278,8 @@ class CarefluxServerAuthenticator(
                 email = actor.email ?: "${actor.uid}@careflux.app",
                 organizationId = actor.organizationId,
                 authorizedBranches = actor.authorizedBranches,
+                authorizedPharmacies = actor.authorizedPharmacies,
+                authorizedMessagingScopes = actor.authorizedMessagingScopes,
                 role = actor.role,
                 isActive = !actor.isRevoked
             )
@@ -303,7 +311,8 @@ class CarefluxServerAuthenticator(
         role: String = "Pharmacist",
         name: String = "User",
         organizationId: String = "ORG_DEFAULT",
-        authorizedBranches: Set<String> = setOf("MAIN_BRANCH")
+        authorizedBranches: Set<String> = setOf("MAIN_BRANCH"),
+        authorizedPharmacies: Set<String> = emptySet()
     ): String {
         val normalizedRole = when (role.lowercase()) {
             "pharmacist" -> "Pharmacist"
@@ -319,6 +328,7 @@ class CarefluxServerAuthenticator(
                 email = "$uid@careflux.app",
                 organizationId = organizationId,
                 authorizedBranches = authorizedBranches,
+                authorizedPharmacies = authorizedPharmacies,
                 role = normalizedRole,
                 isActive = true
             )

@@ -20,6 +20,9 @@ object BackendServerConfig {
     @Volatile private var overrideJwtSecret: String? = null
     @Volatile private var overrideWebhookSecret: String? = null
     @Volatile private var overrideEnvironment: String? = null
+    @Volatile private var overrideInventoryAuthorityUrl: String? = null
+    @Volatile private var overrideInventoryAuthorityToken: String? = null
+    @Volatile private var overrideFirebaseProjectId: String? = null
     @Volatile private var isReset: Boolean = false
 
     val HOST: String
@@ -81,6 +84,27 @@ object BackendServerConfig {
 
     val isProduction: Boolean
         get() = ENVIRONMENT.equals("production", ignoreCase = true)
+
+    val INVENTORY_AUTHORITY_URL: String
+        get() {
+            if (isReset && overrideInventoryAuthorityUrl == null) return ""
+            return overrideInventoryAuthorityUrl
+                ?: System.getenv("CAREFLUX_INVENTORY_AUTHORITY_URL")?.trim().orEmpty()
+        }
+
+    val FIREBASE_PROJECT_ID: String
+        get() {
+            if (isReset && overrideFirebaseProjectId == null) return ""
+            return overrideFirebaseProjectId
+                ?: System.getenv("CAREFLUX_FIREBASE_PROJECT_ID")?.trim().orEmpty()
+        }
+
+    val INVENTORY_AUTHORITY_TOKEN: String
+        get() {
+            if (isReset && overrideInventoryAuthorityToken == null) return ""
+            return overrideInventoryAuthorityToken
+                ?: System.getenv("CAREFLUX_INVENTORY_AUTHORITY_TOKEN")?.trim().orEmpty()
+        }
 
     fun validateConfiguration() {
         if (isProduction) {
@@ -183,7 +207,10 @@ object BackendServerConfig {
         port: Int? = null,
         jwtSecret: String? = null,
         webhookSecret: String? = null,
-        environment: String? = null
+        environment: String? = null,
+        inventoryAuthorityUrl: String? = null,
+        inventoryAuthorityToken: String? = null,
+        firebaseProjectId: String? = null
     ) {
         isReset = false
         if (accountSid != null) overrideAccountSid = accountSid
@@ -199,6 +226,9 @@ object BackendServerConfig {
         if (jwtSecret != null) overrideJwtSecret = jwtSecret
         if (webhookSecret != null) overrideWebhookSecret = webhookSecret
         if (environment != null) overrideEnvironment = environment
+        if (inventoryAuthorityUrl != null) overrideInventoryAuthorityUrl = inventoryAuthorityUrl
+        if (inventoryAuthorityToken != null) overrideInventoryAuthorityToken = inventoryAuthorityToken
+        if (firebaseProjectId != null) overrideFirebaseProjectId = firebaseProjectId
     }
 
     fun setEnvironmentForTesting(environment: String?) {
@@ -221,5 +251,8 @@ object BackendServerConfig {
         overrideJwtSecret = null
         overrideWebhookSecret = null
         overrideEnvironment = null
+        overrideInventoryAuthorityUrl = null
+        overrideInventoryAuthorityToken = null
+        overrideFirebaseProjectId = null
     }
 }

@@ -519,6 +519,7 @@ class SystemAdminAuthorityAndProvisioningTest {
     fun testNewlyProvisionedBranchReceivesIntendedFeatureFlagDefaults() {
         val branchMap = FirestoreRemoteDataSourceImpl.buildInitialBranchMap(
             finalBranchCode = "CF-100200",
+            pharmacyId = "pharmacy-test-100200",
             cleanName = "Careflux Test Pharmacy",
             cleanLga = "Ikeja",
             cleanState = "Lagos",

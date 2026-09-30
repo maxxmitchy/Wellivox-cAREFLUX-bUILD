@@ -38,6 +38,7 @@ class ProfessionalWorkflowIntegrationTest {
     private lateinit var gatewayRouter: WhatsAppGatewayRouter
     private lateinit var workflowStore: InMemoryProfessionalWorkflowStore
     private lateinit var workflowService: ProfessionalWorkflowService
+    private lateinit var pharmacist1ProfessionalId: String
 
     @Before
     fun setUp() {
@@ -56,7 +57,9 @@ class ProfessionalWorkflowIntegrationTest {
             AuthenticatedActor(
                 uid = "uid-pharm-1",
                 organizationId = "ORG_1",
-                authorizedBranches = setOf("BRANCH_1"),
+                authorizedBranches = setOf("BRANCH_1", "BRANCH_VI"),
+                authorizedPharmacies = setOf("PHARM_CENTRAL"),
+                authorizedMessagingScopes = setOf("MSG_PROF_1"),
                 role = "Pharmacist"
             )
         )
@@ -64,6 +67,7 @@ class ProfessionalWorkflowIntegrationTest {
         val sub1 = regService.submitVerification("uid-pharm-1", "Alice Alabi", "PCN-111")
         regService.verify(sub1.registrationId, "admin-reviewer")
         val profile1 = regService.getOrCreateProfile("uid-pharm-1", "Pharm. Alice").first
+        pharmacist1ProfessionalId = profile1.professionalId
 
         // Setup verified pharmacist 2 (different professional)
         authenticator.registerSession(
@@ -72,6 +76,7 @@ class ProfessionalWorkflowIntegrationTest {
                 uid = "uid-pharm-2",
                 organizationId = "ORG_1",
                 authorizedBranches = setOf("BRANCH_1"),
+                authorizedPharmacies = setOf("PHARM_CENTRAL"),
                 role = "Pharmacist"
             )
         )
@@ -112,7 +117,44 @@ class ProfessionalWorkflowIntegrationTest {
             registrationStore = regStore,
             routingDirectory = routingDirectory,
             authenticationProvider = authenticator,
-            trustedMessagingBackend = backend
+            trustedMessagingBackend = backend,
+            referralFulfillmentExecutor = InMemoryProfessionalReferralFulfillmentExecutor(),
+            availabilityProvider = InMemoryPharmacyAvailabilityProvider(
+                listOf(
+                    AuthoritativeAvailability(
+                        pharmacyId = "PHARM_1",
+                        branchId = "BR_1",
+                        productId = "P_AMOX",
+                        displayName = "Amox 500mg",
+                        availableQuantity = 25,
+                        inventoryItemGlobalId = "INV_AMOX_1",
+                        inventoryVersion = 7L,
+                        observedAt = 1000L
+                    ),
+                    // Alternate target used by the HTTP referral lineage test.
+                    // It must be present in authoritative availability; the test must not
+                    // bypass the same production invariant enforced by the service.
+                    AuthoritativeAvailability(
+                        pharmacyId = "PHARM_ALT",
+                        branchId = "BR_ALT",
+                        productId = "P_AMOX",
+                        displayName = "Amox 500mg",
+                        availableQuantity = 10,
+                        inventoryItemGlobalId = "INV_AMOX_ALT",
+                        inventoryVersion = 3L,
+                        observedAt = 1000L
+                    )
+                )
+            ),
+            messagingScopeProvider = InMemoryProfessionalMessagingScopeProvider(
+                mapOf(
+                    profile1.professionalId to ProfessionalMessagingScope(
+                        scopeId = "MSG_PROF_1",
+                        organizationId = "ORG_1",
+                        whatsappIdentityId = "WA_ALICE"
+                    )
+                )
+            )
         )
 
         server = createCarefluxServer(
@@ -129,6 +171,129 @@ class ProfessionalWorkflowIntegrationTest {
     @After
     fun tearDown() {
         server.stop(100, 500)
+    }
+
+    @Test
+    fun clientCannotAuthorAvailabilityThroughHttp() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-client-authored-stock",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348100000001",
+                messageId = "wamid-client-authored-stock",
+                messageText = "Need Amoxicillin",
+                receivedAt = 1000L
+            )
+        )
+        val request = workflowService.createMedicineRequest(
+            "uid-pharm-1",
+            routed.conversation.conversationId,
+            "Amoxicillin 500mg"
+        )
+        val response = post(
+            "/professional/workflow/availability",
+            "pharm-token-1",
+            """{"medicineRequestId":"${request.medicineRequestId}","items":[{"pharmacyId":"ATTACKER_PHARM","branchId":"ATTACKER_BRANCH","productId":"FAKE","displayName":"Fake stock","availableQuantity":9999}]}"""
+        )
+        assertEquals(400, response.code)
+        val parsed = json.decodeFromString<ProfessionalWorkflowResponse>(response.body)
+        assertFalse(parsed.success)
+        assertEquals("CLIENT_AVAILABILITY_REJECTED", parsed.errorCode)
+        assertEquals(MedicineRequestStatus.REQUESTED, workflowStore.getMedicineRequest(request.medicineRequestId)?.status)
+        assertTrue(workflowStore.getAvailabilityResults(request.medicineRequestId).isEmpty())
+    }
+
+    @Test
+    fun authoritativeAvailabilityCarriesInventoryProvenanceIntoWorkflow() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-authoritative-availability",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348100000002",
+                messageId = "wamid-authoritative-availability",
+                messageText = "Need Amoxicillin",
+                receivedAt = 1000L
+            )
+        )
+        val request = workflowService.createMedicineRequest(
+            "uid-pharm-1",
+            routed.conversation.conversationId,
+            "Amoxicillin 500mg"
+        )
+        val result = workflowService.searchAuthoritativeAvailability(
+            "uid-pharm-1",
+            request.medicineRequestId
+        )
+        assertEquals(MedicineRequestStatus.AVAILABLE, result.first.status)
+        val amoxicillinAvailability = result.second.single {
+            it.inventoryItemGlobalId == "INV_AMOX_1"
+        }
+        assertEquals(7L, amoxicillinAvailability.inventoryVersion)
+        assertEquals(1000L, amoxicillinAvailability.observedAt)
+    }
+
+    @Test
+    fun idempotencyKeyReuseWithDifferentPayload_failsClosed() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-idempotency-conflict",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348100000003",
+                messageId = "wamid-idempotency-conflict",
+                messageText = "Need medicine",
+                receivedAt = 1000L
+            )
+        )
+        val first = workflowService.createMedicineRequest(
+            "uid-pharm-1",
+            routed.conversation.conversationId,
+            "Metformin 500mg",
+            clientRequestId = "IDEMPOTENCY-CONFLICT-1"
+        )
+        assertThrows(IllegalStateException::class.java) {
+            workflowService.createMedicineRequest(
+                "uid-pharm-1",
+                routed.conversation.conversationId,
+                "Metformin 850mg",
+                clientRequestId = "IDEMPOTENCY-CONFLICT-1"
+            )
+        }
+        assertEquals(first.medicineRequestId, workflowStore.getMedicineRequestByClientRequestId("IDEMPOTENCY-CONFLICT-1")?.medicineRequestId)
+    }
+
+    @Test
+    fun pharmacyReferralActionsRequireAuthenticatedBranchAuthorization() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-referral-auth",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348100000004",
+                messageId = "wamid-referral-auth",
+                messageText = "Need medicine",
+                receivedAt = 1000L
+            )
+        )
+        val request = workflowService.createMedicineRequest("uid-pharm-1", routed.conversation.conversationId, "Medicine")
+        workflowService.searchAvailability("uid-pharm-1", request.medicineRequestId)
+        workflowService.recordAvailability(
+            "uid-pharm-1",
+            request.medicineRequestId,
+            listOf(AvailabilityResult("AV_REF_AUTH", request.medicineRequestId, "PHARM_A", "BRANCH_A", "PROD_A", "Medicine", inventoryItemGlobalId = "TEST_INV_1", observedAt = 1000L))
+        )
+        val recommendation = workflowService.createRecommendation("uid-pharm-1", request.medicineRequestId, "PHARM_A", "BRANCH_A", "PROD_A")
+        workflowService.sendRecommendation("uid-pharm-1", recommendation.recommendationId, "pharm-token-1")
+        val referral = workflowService.createReferral("uid-pharm-1", recommendation.recommendationId)
+        assertThrows(SecurityException::class.java) {
+            workflowService.confirmReferralAsAuthenticatedActor("pharm-token-1", referral.referralId)
+        }
     }
 
     @Test
@@ -162,8 +327,7 @@ class ProfessionalWorkflowIntegrationTest {
                     "PHARM_A",
                     "BRANCH_A",
                     "PROD_A",
-                    "Artemether 80mg"
-                )
+                    "Artemether 80mg", inventoryItemGlobalId = "TEST_INV_2", observedAt = 1000L)
             )
         )
 
@@ -200,8 +364,7 @@ class ProfessionalWorkflowIntegrationTest {
                     "PHARM_A",
                     "BRANCH_A",
                     "PROD_A",
-                    "Amoxicillin 500mg"
-                )
+                    "Amoxicillin 500mg", inventoryItemGlobalId = "TEST_INV_3", observedAt = 1000L)
             )
         )
 
@@ -217,7 +380,100 @@ class ProfessionalWorkflowIntegrationTest {
     }
 
     @Test
-    fun sendRecommendation_failsClosedWhenSourceBranchIsNotAuthorized() {
+    fun soloProfessional_canSendRecommendationWithoutPharmacyBranchAuthorization() {
+        authenticator.registerSession(
+            "solo-token",
+            AuthenticatedActor(
+                uid = "uid-solo-1",
+                organizationId = "ORG_SOLO",
+                authorizedBranches = emptySet(),
+                authorizedMessagingScopes = setOf("MSG_SOLO_1"),
+                role = "Pharmacist"
+            )
+        )
+        val soloProfile = regService.getOrCreateProfile("uid-solo-1", "Pharm. Solo").first
+        val soloSubmission = regService.submitVerification("uid-solo-1", "Solo Pharmacist", "PCN-SOLO")
+        regService.verify(soloSubmission.registrationId, "admin-reviewer")
+        val verifiedSoloProfile = regService.getOrCreateProfile("uid-solo-1", "Pharm. Solo").first
+        gatewayRouter.registerProfessional(
+            verifiedSoloProfile,
+            WhatsAppIdentity(
+                identityId = "WA_SOLO",
+                professionalId = verifiedSoloProfile.professionalId,
+                provider = "META",
+                routingKey = "solo-professional"
+            )
+        )
+
+        val soloWorkflowService = ProfessionalWorkflowService(
+            workflowStore = workflowStore,
+            registrationStore = regStore,
+            routingDirectory = routingDirectory,
+            authenticationProvider = authenticator,
+            trustedMessagingBackend = workflowService.trustedMessagingBackend!!,
+            availabilityProvider = InMemoryPharmacyAvailabilityProvider(
+                listOf(
+                    AuthoritativeAvailability(
+                        pharmacyId = "PHARM_EXTERNAL",
+                        branchId = "BRANCH_EXTERNAL",
+                        productId = "P_SOLO",
+                        displayName = "External medicine",
+                        availableQuantity = 10,
+                        inventoryItemGlobalId = "INV_SOLO",
+                        inventoryVersion = 3L,
+                        observedAt = 1000L
+                    )
+                )
+            ),
+            messagingScopeProvider = InMemoryProfessionalMessagingScopeProvider(
+                mapOf(
+                    verifiedSoloProfile.professionalId to ProfessionalMessagingScope(
+                        scopeId = "MSG_SOLO_1",
+                        organizationId = "ORG_SOLO",
+                        whatsappIdentityId = "WA_SOLO"
+                    )
+                )
+            )
+        )
+
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-solo-professional",
+                whatsappIdentityId = "WA_SOLO",
+                routingKey = "solo-professional",
+                senderPhone = "+2348100000100",
+                messageId = "wamid-solo-professional",
+                messageText = "Need external medicine",
+                receivedAt = 1000L
+            )
+        )
+        val request = soloWorkflowService.createMedicineRequest(
+            "uid-solo-1",
+            routed.conversation.conversationId,
+            "External medicine"
+        )
+        soloWorkflowService.searchAuthoritativeAvailability("uid-solo-1", request.medicineRequestId)
+        val recommendation = soloWorkflowService.createRecommendation(
+            "uid-solo-1",
+            request.medicineRequestId,
+            "PHARM_EXTERNAL",
+            "BRANCH_EXTERNAL",
+            "P_SOLO"
+        )
+
+        val sent = soloWorkflowService.sendRecommendation(
+            "uid-solo-1",
+            recommendation.recommendationId,
+            "solo-token"
+        )
+
+        assertEquals(RecommendationStatus.SENT, sent.status)
+        assertEquals("BRANCH_EXTERNAL", sent.branchId)
+    }
+
+    @Test
+    fun sendRecommendation_separatesSourceBranchFromMessagingAuthorization() {
         val routed = gatewayRouter.routeInbound(
             WhatsAppInboundEvent(
                 provider = "META",
@@ -246,8 +502,7 @@ class ProfessionalWorkflowIntegrationTest {
                     "PHARM_SOURCE",
                     "BRANCH_SOURCE",
                     "PROD_AMOX",
-                    "Amoxicillin 500mg"
-                )
+                    "Amoxicillin 500mg", inventoryItemGlobalId = "TEST_INV_4", observedAt = 1000L)
             )
         )
         val recommendation = workflowService.createRecommendation(
@@ -258,16 +513,17 @@ class ProfessionalWorkflowIntegrationTest {
             "PROD_AMOX"
         )
 
-        assertThrows(IllegalStateException::class.java) {
-            workflowService.sendRecommendation(
-                "uid-pharm-1",
-                recommendation.recommendationId,
-                "pharm-token-1"
-            )
-        }
-        assertEquals(RecommendationStatus.DRAFT, workflowStore.getRecommendation(recommendation.recommendationId)?.status)
-        assertEquals(MedicineRequestStatus.AVAILABLE, workflowStore.getMedicineRequest(request.medicineRequestId)?.status)
+        val sent = workflowService.sendRecommendation(
+            "uid-pharm-1",
+            recommendation.recommendationId,
+            "pharm-token-1"
+        )
+
+        assertEquals(RecommendationStatus.SENT, sent.status)
+        assertEquals("BRANCH_SOURCE", sent.branchId)
+        assertEquals(MedicineRequestStatus.RECOMMENDED, workflowStore.getMedicineRequest(request.medicineRequestId)?.status)
     }
+
 
     @Test
     fun alternateReferral_cannotReplaceAlreadyUnavailableReferralTwice() {
@@ -288,7 +544,10 @@ class ProfessionalWorkflowIntegrationTest {
         workflowService.recordAvailability(
             "uid-pharm-1",
             req.medicineRequestId,
-            listOf(AvailabilityResult("AV_ALT_REPEAT", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_X", "Medicine X"))
+            listOf(
+                AvailabilityResult("AV_ALT_REPEAT", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_X", "Medicine X", inventoryItemGlobalId = "TEST_INV_5", observedAt = 1000L),
+                AvailabilityResult("AV_ALT_REPEAT_B", req.medicineRequestId, "PHARM_B", "BR_B", "PROD_X", "Medicine X", inventoryItemGlobalId = "TEST_INV_5B", observedAt = 1000L)
+            )
         )
         val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_X")
         workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1")
@@ -324,7 +583,7 @@ class ProfessionalWorkflowIntegrationTest {
         workflowService.recordAvailability(
             "uid-pharm-1",
             req.medicineRequestId,
-            listOf(AvailabilityResult("AV_SEND_RACE", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_Y", "Medicine Y"))
+            listOf(AvailabilityResult("AV_SEND_RACE", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_Y", "Medicine Y", inventoryItemGlobalId = "TEST_INV_6", observedAt = 1000L))
         )
         val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_Y")
 
@@ -390,8 +649,7 @@ class ProfessionalWorkflowIntegrationTest {
             branchId = "BRANCH_VI",
             productId = "PROD_ARTEMETHER",
             displayName = "Artemether 80mg 6 tabs",
-            availableQuantity = 25
-        )
+            availableQuantity = 25, inventoryItemGlobalId = "TEST_INV_7", observedAt = 1000L)
         val (availableReq, results) = workflowService.recordAvailability(
             "uid-pharm-1",
             medReq.medicineRequestId,
@@ -424,15 +682,223 @@ class ProfessionalWorkflowIntegrationTest {
         assertEquals("PHARM_CENTRAL", referral.pharmacyId)
 
         // 8. Pharmacy Confirms Referral
-        val confirmed = workflowService.confirmReferral("pharmacy-rep", referral.referralId)
+        val confirmed = workflowService.confirmReferralAsAuthenticatedActor(
+            "pharm-token-1",
+            referral.referralId
+        )
         assertEquals(ReferralStatus.CONFIRMED, confirmed.status)
 
         // 9. Pharmacy Fulfills Referral
-        val fulfilled = workflowService.fulfillReferral("pharmacy-rep", referral.referralId)
+        val fulfilled = workflowService.fulfillReferralAsAuthenticatedActor(
+            "pharm-token-1",
+            referral.referralId
+        )
         assertEquals(ReferralStatus.FULFILLED, fulfilled.status)
+        assertNotNull(fulfilled.fulfillmentId)
 
         val finalReq = workflowStore.getMedicineRequest(medReq.medicineRequestId)!!
         assertEquals(MedicineRequestStatus.FULFILLED, finalReq.status)
+    }
+
+    @Test
+    fun referralCreation_isIdempotentAndReturnsSingleReferral() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-ref-idempotent",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348070000001",
+                messageId = "wamid-ref-idempotent",
+                messageText = "Need Amoxicillin 500mg",
+                receivedAt = 1000L
+            )
+        )
+        val req = workflowService.createMedicineRequest(
+            "uid-pharm-1",
+            routed.conversation.conversationId,
+            "Amoxicillin 500mg"
+        )
+        workflowService.recordAvailability(
+            "uid-pharm-1",
+            req.medicineRequestId,
+            listOf(
+                AvailabilityResult(
+                    "AV_REF_IDEMP",
+                    req.medicineRequestId,
+                    "PHARM_CENTRAL",
+                    "BRANCH_VI",
+                    "P_AMOX",
+                    "Amoxicillin 500mg",
+                    inventoryItemGlobalId = "INV_REF_IDEMP",
+                    observedAt = 1000L
+                )
+            )
+        )
+        val rec = workflowService.createRecommendation(
+            "uid-pharm-1",
+            req.medicineRequestId,
+            "PHARM_CENTRAL",
+            "BRANCH_VI",
+            "P_AMOX"
+        )
+        workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1")
+
+        val first = workflowService.createReferral("uid-pharm-1", rec.recommendationId)
+        val second = workflowService.createReferral("uid-pharm-1", rec.recommendationId)
+
+        assertEquals(first.referralId, second.referralId)
+        assertEquals(1, workflowStore.getReferralsByMedicineRequest(req.medicineRequestId).size)
+        assertEquals(
+            1,
+            workflowStore.getReferralEvents(first.referralId)
+                .count { it.type == ReferralEventType.REFERRED }
+        )
+    }
+
+    @Test
+    fun concurrentReferralCreation_returnsSingleReferralAndSingleEvent() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-ref-concurrent",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348070000004",
+                messageId = "wamid-ref-concurrent",
+                messageText = "Need Amoxicillin 500mg",
+                receivedAt = 1000L
+            )
+        )
+        val req = workflowService.createMedicineRequest("uid-pharm-1", routed.conversation.conversationId, "Amoxicillin 500mg")
+        workflowService.recordAvailability(
+            "uid-pharm-1",
+            req.medicineRequestId,
+            listOf(AvailabilityResult("AV_REF_CONCURRENT", req.medicineRequestId, "PHARM_CENTRAL", "BRANCH_VI", "P_AMOX", "Amoxicillin 500mg", inventoryItemGlobalId = "INV_REF_CONCURRENT", observedAt = 1000L))
+        )
+        val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_CENTRAL", "BRANCH_VI", "P_AMOX")
+        workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1")
+
+        val executor = Executors.newFixedThreadPool(8)
+        val results = java.util.concurrent.CopyOnWriteArrayList<Referral>()
+        repeat(8) {
+            executor.submit {
+                results += workflowService.createReferral("uid-pharm-1", rec.recommendationId)
+            }
+        }
+        executor.shutdown()
+        assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS))
+
+        assertEquals(8, results.size)
+        assertEquals(1, results.map { it.referralId }.distinct().size)
+        assertEquals(
+            1,
+            workflowStore.getReferralEvents(results.first().referralId)
+                .count { it.type == ReferralEventType.REFERRED }
+        )
+    }
+
+    @Test
+    fun referralActions_requireAuthenticatedPharmacyMembershipAndOperatorRole() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-ref-authz",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348070000002",
+                messageId = "wamid-ref-authz",
+                messageText = "Need Amoxicillin 500mg",
+                receivedAt = 1000L
+            )
+        )
+        val req = workflowService.createMedicineRequest("uid-pharm-1", routed.conversation.conversationId, "Amoxicillin 500mg")
+        workflowService.recordAvailability(
+            "uid-pharm-1",
+            req.medicineRequestId,
+            listOf(AvailabilityResult("AV_REF_AUTHZ", req.medicineRequestId, "PHARM_CENTRAL", "BRANCH_VI", "P_AMOX", "Amoxicillin 500mg", inventoryItemGlobalId = "INV_REF_AUTHZ", observedAt = 1000L))
+        )
+        val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_CENTRAL", "BRANCH_VI", "P_AMOX")
+        workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1")
+        val referral = workflowService.createReferral("uid-pharm-1", rec.recommendationId)
+
+        assertThrows(SecurityException::class.java) {
+            workflowService.confirmReferralAsAuthenticatedActor("pharm-token-2", referral.referralId)
+        }
+        assertEquals(ReferralStatus.REFERRED, workflowStore.getReferral(referral.referralId)!!.status)
+
+        authenticator.registerSession(
+            "tech-token",
+            AuthenticatedActor(
+                uid = "uid-tech",
+                organizationId = "ORG_1",
+                authorizedBranches = setOf("BRANCH_VI"),
+                authorizedPharmacies = setOf("PHARM_CENTRAL"),
+                role = "Tech"
+            )
+        )
+        assertThrows(SecurityException::class.java) {
+            workflowService.confirmReferralAsAuthenticatedActor("tech-token", referral.referralId)
+        }
+        assertEquals(ReferralStatus.REFERRED, workflowStore.getReferral(referral.referralId)!!.status)
+    }
+
+    @Test
+    fun fulfillmentAuthorityFailure_doesNotMarkReferralFulfilled() {
+        val routed = gatewayRouter.routeInbound(
+            WhatsAppInboundEvent(
+                provider = "META",
+                providerEventId = "evt-ref-fail-fulfill",
+                whatsappIdentityId = "WA_ALICE",
+                routingKey = "alice-pharma",
+                senderPhone = "+2348070000003",
+                messageId = "wamid-ref-fail-fulfill",
+                messageText = "Need Amoxicillin 500mg",
+                receivedAt = 1000L
+            )
+        )
+        val req = workflowService.createMedicineRequest("uid-pharm-1", routed.conversation.conversationId, "Amoxicillin 500mg")
+        workflowService.recordAvailability(
+            "uid-pharm-1",
+            req.medicineRequestId,
+            listOf(AvailabilityResult("AV_REF_FAIL", req.medicineRequestId, "PHARM_CENTRAL", "BRANCH_VI", "P_AMOX", "Amoxicillin 500mg", inventoryItemGlobalId = "INV_REF_FAIL", observedAt = 1000L))
+        )
+        val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_CENTRAL", "BRANCH_VI", "P_AMOX")
+        workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1")
+        val referral = workflowService.createReferral("uid-pharm-1", rec.recommendationId)
+        workflowService.confirmReferralAsAuthenticatedActor("pharm-token-1", referral.referralId)
+
+        val failClosedService = ProfessionalWorkflowService(
+            workflowStore = workflowStore,
+            registrationStore = regStore,
+            routingDirectory = routingDirectory,
+            authenticationProvider = authenticator,
+            trustedMessagingBackend = workflowService.trustedMessagingBackend,
+            referralFulfillmentExecutor = FailClosedProfessionalReferralFulfillmentExecutor()
+        )
+        assertThrows(IllegalStateException::class.java) {
+            failClosedService.fulfillReferralAsAuthenticatedActor("pharm-token-1", referral.referralId)
+        }
+        assertEquals(ReferralStatus.CONFIRMED, workflowStore.getReferral(referral.referralId)!!.status)
+    }
+
+    @Test
+    fun productionDefaultWorkflowPersistence_failsClosed() {
+        val store = FailClosedProfessionalWorkflowStore()
+        assertThrows(IllegalStateException::class.java) {
+            store.getMedicineRequest("ANY")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            store.saveReferralEventIfAbsent(
+                ReferralEvent(
+                    eventId = "EVT_FAIL_CLOSED",
+                    referralId = "REF_FAIL_CLOSED",
+                    type = ReferralEventType.REFERRED,
+                    actorId = "actor",
+                    createdAt = 1L
+                )
+            )
+        }
     }
 
     @Test
@@ -460,7 +926,8 @@ class ProfessionalWorkflowIntegrationTest {
             "uid-pharm-1",
             medReq.medicineRequestId,
             listOf(
-                AvailabilityResult("AV_AUG", medReq.medicineRequestId, "PHARM_A", "BRANCH_A", "PROD_AUG", "Augmentin")
+                AvailabilityResult("AV_AUG", medReq.medicineRequestId, "PHARM_A", "BRANCH_A", "PROD_AUG", "Augmentin", inventoryItemGlobalId = "TEST_INV_8", observedAt = 1000L),
+                AvailabilityResult("AV_AUG_ALT", medReq.medicineRequestId, "PHARM_B", "BRANCH_B", "PROD_AUG_ALT", "Augmentin alternate", inventoryItemGlobalId = "INV_AUG_ALT", observedAt = 1000L)
             )
         )
         val rec = workflowService.createRecommendation(
@@ -598,7 +1065,7 @@ class ProfessionalWorkflowIntegrationTest {
         // Setup unverified user
         authenticator.registerSession(
             "unverified-token",
-            AuthenticatedActor("uid-unv", "ORG_1", setOf("BRANCH_1"), "Pharmacist")
+            AuthenticatedActor(uid = "uid-unv", organizationId = "ORG_1", authorizedBranches = setOf("BRANCH_1"), role = "Pharmacist")
         )
         regService.getOrCreateProfile("uid-unv", "Unverified Person")
 
@@ -709,7 +1176,7 @@ class ProfessionalWorkflowIntegrationTest {
         val availRes = post(
             "/professional/workflow/availability",
             "pharm-token-1",
-            """{"medicineRequestId":"$medReqId","items":[{"pharmacyId":"PHARM_1","branchId":"BR_1","productId":"P_AMOX","displayName":"Amox 500mg"}]}"""
+            """{"medicineRequestId":"$medReqId"}"""
         )
         assertEquals(200, availRes.code)
 
@@ -826,7 +1293,16 @@ class ProfessionalWorkflowIntegrationTest {
             registrationStore = regStore,
             routingDirectory = routingDirectory,
             authenticationProvider = authenticator,
-            trustedMessagingBackend = toggleBackend
+            trustedMessagingBackend = toggleBackend,
+            messagingScopeProvider = InMemoryProfessionalMessagingScopeProvider(
+                mapOf(
+                    pharmacist1ProfessionalId to ProfessionalMessagingScope(
+                        scopeId = "MSG_PROF_1",
+                        organizationId = "ORG_1",
+                        whatsappIdentityId = "WA_ALICE"
+                    )
+                )
+            )
         )
 
         val routed = gatewayRouter.routeInbound(
@@ -849,7 +1325,7 @@ class ProfessionalWorkflowIntegrationTest {
         retryWorkflowService.recordAvailability(
             "uid-pharm-1",
             req.medicineRequestId,
-            listOf(AvailabilityResult("AV_CIPRO", req.medicineRequestId, "PHARM_1", "BR_1", "PROD_CIPRO", "Ciprofloxacin 500mg"))
+            listOf(AvailabilityResult("AV_CIPRO", req.medicineRequestId, "PHARM_1", "BR_1", "PROD_CIPRO", "Ciprofloxacin 500mg", inventoryItemGlobalId = "TEST_INV_9", observedAt = 1000L))
         )
         val rec = retryWorkflowService.createRecommendation(
             "uid-pharm-1",
@@ -931,7 +1407,7 @@ class ProfessionalWorkflowIntegrationTest {
         workflowService.recordAvailability(
             "uid-pharm-1",
             req.medicineRequestId,
-            listOf(AvailabilityResult("AV_LOS", req.medicineRequestId, "PHARM_1", "BR_1", "PROD_LOS", "Losartan 50mg"))
+            listOf(AvailabilityResult("AV_LOS", req.medicineRequestId, "PHARM_1", "BR_1", "PROD_LOS", "Losartan 50mg", inventoryItemGlobalId = "TEST_INV_10", observedAt = 1000L))
         )
         val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_1", "BR_1", "PROD_LOS")
         val consultation = workflowService.escalateToConsultation("uid-pharm-1", routed.conversation.conversationId)
@@ -944,7 +1420,7 @@ class ProfessionalWorkflowIntegrationTest {
             workflowService.recordAvailability(
                 "uid-pharm-2",
                 req.medicineRequestId,
-                listOf(AvailabilityResult("AV_BOB", req.medicineRequestId, "PHARM_2", "BR_2", "PROD_LOS", "Losartan 50mg"))
+                listOf(AvailabilityResult("AV_BOB", req.medicineRequestId, "PHARM_2", "BR_2", "PROD_LOS", "Losartan 50mg", inventoryItemGlobalId = "TEST_INV_11", observedAt = 1000L))
             )
         }
         assertThrows(IllegalStateException::class.java) {

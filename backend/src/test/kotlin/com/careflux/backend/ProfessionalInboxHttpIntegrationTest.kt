@@ -77,11 +77,11 @@ class ProfessionalInboxHttpIntegrationTest {
 
         authenticator.registerSession(
             "token-1",
-            AuthenticatedActor("pharmacist-1", "ORG_1", emptySet(), "Pharmacist")
+            AuthenticatedActor(uid = "pharmacist-1", organizationId = "ORG_1", authorizedBranches = emptySet(), role = "Pharmacist")
         )
         authenticator.registerSession(
             "token-2",
-            AuthenticatedActor("pharmacist-2", "ORG_1", emptySet(), "Pharmacist")
+            AuthenticatedActor(uid = "pharmacist-2", organizationId = "ORG_1", authorizedBranches = emptySet(), role = "Pharmacist")
         )
 
         val router = WhatsAppGatewayRouter(routingDirectory, store)

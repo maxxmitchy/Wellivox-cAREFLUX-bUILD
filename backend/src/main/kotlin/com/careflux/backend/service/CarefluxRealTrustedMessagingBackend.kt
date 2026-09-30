@@ -79,8 +79,14 @@ class CarefluxRealTrustedMessagingBackend(
             )
         }
 
-        // 2. Tenant & Branch Authorization Check
-        if (request.branchId.isBlank() || !actor.authorizedBranches.contains(request.branchId)) {
+        // 2. Tenant & Resource Authorization Check.
+        // Pharmacy messages use branch authorization; independent professionals use
+        // an explicitly provisioned messaging scope. These are separate identities.
+        val messagingScopeId = request.messagingScopeId?.trim().orEmpty()
+        val branchAuthorized = request.branchId.isNotBlank() && actor.authorizedBranches.contains(request.branchId)
+        val messagingScopeAuthorized = messagingScopeId.isNotBlank() &&
+            actor.authorizedMessagingScopes.contains(messagingScopeId)
+        if (!branchAuthorized && !messagingScopeAuthorized) {
             val blockedAudit = createAuditRecord(
                 request = request,
                 actorUid = actor.uid,
@@ -92,13 +98,13 @@ class CarefluxRealTrustedMessagingBackend(
                 errorCategory = BackendErrorCategory.POLICY_REJECTED,
                 providerSid = null,
                 timestamp = now,
-                diagnostics = "User ${actor.uid} not authorized for branch ${request.branchId}"
+                diagnostics = "User " + actor.uid + " not authorized for branch " + request.branchId + " or messaging scope " + messagingScopeId
             )
             persistenceStore.recordAuditLog(blockedAudit)
 
             return BackendSendMessageResponse(
                 success = false,
-                error = "Unauthorized branch access: User ${actor.uid} is not authorized for branch ${request.branchId}",
+                error = "Unauthorized messaging resource: User " + actor.uid + " is not authorized for branch " + request.branchId + " or messaging scope " + messagingScopeId,
                 errorCode = "UNAUTHORIZED_BRANCH",
                 errorCategory = BackendErrorCategory.POLICY_REJECTED,
                 isRetryable = false,
@@ -137,6 +143,7 @@ class CarefluxRealTrustedMessagingBackend(
         val approval = persistenceStore.getApproval(request.globalId)
         val isApproved = approval != null && !approval.isRevoked &&
                 approval.branchId == request.branchId &&
+                approval.messagingScopeId == request.messagingScopeId &&
                 approval.organizationId == actor.organizationId
 
         if (!isApproved) {
@@ -170,6 +177,7 @@ class CarefluxRealTrustedMessagingBackend(
         val expectedPayloadHash = MessagePayloadHasher.computeCanonicalHash(
             messageGlobalId = request.globalId,
             branchId = request.branchId,
+            messagingScopeId = request.messagingScopeId,
             organizationId = actor.organizationId,
             recipientPhone = request.recipientPhone,
             channel = request.channel,
@@ -245,7 +253,8 @@ class CarefluxRealTrustedMessagingBackend(
         val isRecipientAuthorized = persistenceStore.isRecipientAuthorized(
             organizationId = actor.organizationId,
             branchId = request.branchId,
-            recipientPhone = cleanPhone
+            recipientPhone = cleanPhone,
+            messagingScopeId = request.messagingScopeId
         )
         if (!isRecipientAuthorized) {
             val blockedAudit = createAuditRecord(
@@ -326,6 +335,7 @@ class CarefluxRealTrustedMessagingBackend(
                                 clientTransactionId = request.clientTransactionId,
                                 organizationId = actor.organizationId,
                                 branchId = request.branchId,
+                                messagingScopeId = request.messagingScopeId,
                                 originatingUserUid = actor.uid,
                                 recipientPhone = request.recipientPhone,
                                 channel = request.channel,
@@ -440,8 +450,12 @@ class CarefluxRealTrustedMessagingBackend(
             )
         }
 
-        val authorized = messageRecord.organizationId == actor.organizationId &&
-                actor.authorizedBranches.contains(messageRecord.branchId)
+        val authorized = messageRecord.organizationId == actor.organizationId && (
+            (messageRecord.messagingScopeId?.isNotBlank() == true &&
+                actor.authorizedMessagingScopes.contains(messageRecord.messagingScopeId)) ||
+            (messageRecord.messagingScopeId.isNullOrBlank() &&
+                actor.authorizedBranches.contains(messageRecord.branchId))
+        )
         if (!authorized) {
             val auditRecord = BackendAuditRecord(
                 id = UUID.randomUUID().toString(),
@@ -449,6 +463,7 @@ class CarefluxRealTrustedMessagingBackend(
                 clientTransactionId = messageRecord.clientTransactionId,
                 organizationId = actor.organizationId,
                 branchId = messageRecord.branchId,
+                messagingScopeId = messageRecord.messagingScopeId,
                 originatingUserUid = actor.uid,
                 action = "QUERY_STATUS",
                 approvalPharmacistUid = null,
@@ -524,11 +539,15 @@ class CarefluxRealTrustedMessagingBackend(
             )
         }
 
-        // Verify Branch Authorization
-        if (!actor.authorizedBranches.contains(request.branchId)) {
+        // Verify the explicit messaging resource authorization.
+        val approvalScopeId = request.messagingScopeId?.trim().orEmpty()
+        val branchAuthorized = request.branchId.isNotBlank() && actor.authorizedBranches.contains(request.branchId)
+        val messagingScopeAuthorized = approvalScopeId.isNotBlank() &&
+            actor.authorizedMessagingScopes.contains(approvalScopeId)
+        if (!branchAuthorized && !messagingScopeAuthorized) {
             return BackendApprovalResponse(
                 success = false,
-                error = "Unauthorized branch: User ${actor.uid} cannot approve for branch ${request.branchId}",
+                error = "Unauthorized messaging resource: User " + actor.uid + " cannot approve for branch " + request.branchId + " or messaging scope " + approvalScopeId,
                 errorCode = "UNAUTHORIZED_BRANCH"
             )
         }
@@ -536,6 +555,7 @@ class CarefluxRealTrustedMessagingBackend(
         val payloadHash = MessagePayloadHasher.computeCanonicalHash(
             messageGlobalId = request.messageGlobalId,
             branchId = request.branchId,
+            messagingScopeId = request.messagingScopeId,
             organizationId = actor.organizationId,
             recipientPhone = request.recipientPhone,
             channel = request.channel,
@@ -552,6 +572,7 @@ class CarefluxRealTrustedMessagingBackend(
             messageGlobalId = request.messageGlobalId,
             messagePayloadHash = payloadHash,
             branchId = request.branchId,
+            messagingScopeId = request.messagingScopeId,
             organizationId = actor.organizationId,
             approvedByPharmacistUid = actor.uid,
             approvedAtTimestamp = now,
@@ -616,6 +637,7 @@ class CarefluxRealTrustedMessagingBackend(
             clientTransactionId = request.clientTransactionId,
             organizationId = orgId,
             branchId = request.branchId,
+            messagingScopeId = request.messagingScopeId,
             originatingUserUid = actorUid,
             action = action,
             approvalPharmacistUid = approvalPharmacistUid,

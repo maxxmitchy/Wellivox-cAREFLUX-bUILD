@@ -11,6 +11,7 @@ import java.util.UUID
         Index(value = ["branchId"]),
         Index(value = ["status"]),
         Index(value = ["clientTransactionId"]),
+        Index(value = ["clientTransactionId", "entityType"], unique = true),
         Index(value = ["processingToken"])
     ]
 )

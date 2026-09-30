@@ -9,6 +9,7 @@ class FirestoreRemoteDataSourceImplTest {
     fun buildInitialBranchMap_disablesAiContentAndPharmacyTriageForNewPharmacy() {
         val branch = FirestoreRemoteDataSourceImpl.buildInitialBranchMap(
             finalBranchCode = "CF-123456",
+            pharmacyId = "pharmacy-test-123456",
             cleanName = "Test Pharmacy",
             cleanLga = "Ikeja",
             cleanState = "Lagos",

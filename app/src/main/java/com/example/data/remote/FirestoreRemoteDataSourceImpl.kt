@@ -15,6 +15,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import java.util.UUID
 
 private const val RESCUE_MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
 
@@ -1810,6 +1811,13 @@ class FirestoreRemoteDataSourceImpl(
                 }
             }
 
+            // Pharmacy identity is separate from branch identity. Never reuse the
+            // branch code as the pharmacy identifier.
+            val pharmacyId = existingBranchDoc.getString("pharmacyId")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: UUID.randomUUID().toString()
+
             val branchMap = buildInitialBranchMap(
                 finalBranchCode = finalBranchCode,
                 cleanName = cleanName,
@@ -1817,6 +1825,7 @@ class FirestoreRemoteDataSourceImpl(
                 cleanState = cleanState,
                 uid = uid,
                 displayName = displayName,
+                pharmacyId = pharmacyId,
                 email = email
             )
 
@@ -1863,6 +1872,21 @@ class FirestoreRemoteDataSourceImpl(
             updateMap["lastLoginAt"] = System.currentTimeMillis()
 
             val batch = firestore.batch()
+            val pharmacyRef = firestore.collection("pharmacies").document(pharmacyId)
+            batch.set(
+                pharmacyRef,
+                mapOf(
+                    "id" to pharmacyId,
+                    "name" to cleanName,
+                    "createdBy" to uid,
+                    "primaryBranchId" to finalBranchCode,
+                    "branchIds" to listOf(finalBranchCode),
+                    "isActive" to true,
+                    "createdAt" to (existingBranchDoc.getLong("createdAt") ?: System.currentTimeMillis()),
+                    "updatedAt" to System.currentTimeMillis()
+                ),
+                com.google.firebase.firestore.SetOptions.merge()
+            )
             batch.set(branchRef, branchMap, com.google.firebase.firestore.SetOptions.merge())
 
             // 1. Preserve legacy single branch membership remotely if present
@@ -2728,6 +2752,7 @@ class FirestoreRemoteDataSourceImpl(
         val fs = firestore ?: return Result.failure(IllegalStateException("Firestore uninitialized"))
         return try {
             val collections = listOf(
+                "pharmacies",
                 "branches",
                 "registered_pharmacists",
                 "device_configs",
@@ -2779,11 +2804,13 @@ class FirestoreRemoteDataSourceImpl(
             cleanState: String,
             uid: String,
             displayName: String,
+            pharmacyId: String,
             email: String,
             createdAt: Long = System.currentTimeMillis()
         ): Map<String, Any> {
             return mapOf(
                 "id" to finalBranchCode,
+                "pharmacyId" to pharmacyId,
                 "name" to cleanName,
                 // Keep the user-entered City / LGA value available for display while
                 // retaining the existing lga field used by branch administration.

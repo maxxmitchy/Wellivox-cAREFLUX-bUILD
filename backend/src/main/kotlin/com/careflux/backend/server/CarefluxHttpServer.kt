@@ -8,6 +8,8 @@ import com.careflux.backend.auth.CarefluxServerAuthenticator
 import com.careflux.backend.auth.ServerAuthenticationProvider
 import com.careflux.backend.professional.ProfessionalRegistrationService
 import com.careflux.backend.professional.ProfessionalWorkflowService
+import com.careflux.backend.professional.PharmacyAvailabilityProvider
+import com.careflux.backend.professional.FirestorePharmacyAvailabilityProvider
 import com.careflux.backend.professional.DurableWhatsAppRoutingDirectory
 import com.careflux.backend.professional.InMemoryWhatsAppRoutingDirectory
 import com.careflux.backend.professional.WhatsAppRoutingDirectory
@@ -23,7 +25,7 @@ import io.ktor.server.application.call
 import io.ktor.server.application.install
 import io.ktor.server.engine.ApplicationEngine
 import io.ktor.server.engine.embeddedServer
-import io.ktor.server.netty.Netty
+import io.ktor.server.cio.CIO
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.request.header
 import io.ktor.server.request.receive
@@ -38,18 +40,29 @@ fun Application.carefluxModule(
     authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(),
     professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService(),
     professionalWorkflowService: ProfessionalWorkflowService? = null,
+    professionalAvailabilityProvider: PharmacyAvailabilityProvider? = null,
     professionalRoutingDirectory: WhatsAppRoutingDirectory? = null,
     whatsappWebhookAuthenticator: WhatsAppWebhookAuthenticator = EnvironmentWhatsAppWebhookAuthenticator()
 ) {
     val effectiveRoutingDirectory = professionalRoutingDirectory
         ?: professionalWorkflowService?.routingDirectory
         ?: DurableWhatsAppRoutingDirectory()
+    if (BackendServerConfig.isProduction &&
+        professionalWorkflowService?.workflowStore is com.careflux.backend.professional.DurableProfessionalWorkflowStore
+    ) {
+        throw IllegalStateException(
+            "Production professional workflow cannot use DurableProfessionalWorkflowStore. " +
+                "Configure a shared transactional ProfessionalWorkflowStore."
+        )
+    }
+
     val effectiveProfessionalWorkflowService =
         (professionalWorkflowService ?: ProfessionalWorkflowService(
             registrationStore = professionalRegistrationService.routingRegistrationStore(),
             routingDirectory = effectiveRoutingDirectory,
             authenticationProvider = authenticationProvider,
-            trustedMessagingBackend = backendService
+            trustedMessagingBackend = backendService,
+            availabilityProvider = professionalAvailabilityProvider ?: FirestorePharmacyAvailabilityProvider()
         )).withBackendDefaults(
             authenticationProvider = authenticationProvider,
             trustedMessagingBackend = backendService
@@ -197,18 +210,20 @@ fun createCarefluxServer(
     authenticationProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(),
     professionalRegistrationService: ProfessionalRegistrationService = ProfessionalRegistrationService(),
     professionalWorkflowService: ProfessionalWorkflowService? = null,
+    professionalAvailabilityProvider: PharmacyAvailabilityProvider? = null,
     professionalRoutingDirectory: WhatsAppRoutingDirectory? = null,
     whatsappWebhookAuthenticator: WhatsAppWebhookAuthenticator = EnvironmentWhatsAppWebhookAuthenticator()
 ): ApplicationEngine {
     val effectiveDirectory = professionalRoutingDirectory
         ?: professionalWorkflowService?.routingDirectory
         ?: InMemoryWhatsAppRoutingDirectory()
-    return embeddedServer(Netty, host = host, port = port) {
+    return embeddedServer(CIO, host = host, port = port) {
         carefluxModule(
             backendService = backendService,
             authenticationProvider = authenticationProvider,
             professionalRegistrationService = professionalRegistrationService,
             professionalWorkflowService = professionalWorkflowService,
+            professionalAvailabilityProvider = professionalAvailabilityProvider,
             professionalRoutingDirectory = effectiveDirectory,
             whatsappWebhookAuthenticator = whatsappWebhookAuthenticator
         )

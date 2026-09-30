@@ -23,7 +23,11 @@ data class AvailabilityItemPayload(
 @Serializable
 data class RecordAvailabilityPayload(
     val medicineRequestId: String,
-    val items: List<AvailabilityItemPayload>
+    /**
+     * Deprecated compatibility field. Client-supplied stock data is never
+     * accepted as authoritative. The server performs its own inventory search.
+     */
+    val items: List<AvailabilityItemPayload> = emptyList()
 )
 
 @Serializable
@@ -46,6 +50,11 @@ data class CreateReferralPayload(
 )
 
 @Serializable
+data class ReferralActionPayload(
+    val referralId: String
+)
+
+@Serializable
 data class AlternateReferralPayload(
     val originalReferralId: String,
     val alternatePharmacyId: String,
@@ -65,6 +74,7 @@ data class EscalateConsultationPayload(
 data class ProfessionalWorkflowResponse(
     val success: Boolean,
     val medicineRequest: MedicineRequest? = null,
+    val availabilityResults: List<AvailabilityResult> = emptyList(),
     val recommendation: Recommendation? = null,
     val referral: Referral? = null,
     val alternateReferral: Referral? = null,
