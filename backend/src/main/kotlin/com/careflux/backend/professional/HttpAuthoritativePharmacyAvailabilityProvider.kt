@@ -50,7 +50,7 @@ class HttpAuthoritativePharmacyAvailabilityProvider(
             .post(body.toRequestBody("application/json".toMediaType()))
             .build()
 
-        httpClient.newCall(httpRequest).execute().use { response ->
+        return httpClient.newCall(httpRequest).execute().use { response ->
             val responseBody = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 throw IllegalStateException(
