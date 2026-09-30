@@ -28,6 +28,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.logging.interceptor)
     implementation(libs.moshi.kotlin)
+    implementation("com.google.firebase:firebase-admin:9.11.0")
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
