@@ -1065,7 +1065,16 @@ class ProfessionalWorkflowIntegrationTest {
             registrationStore = regStore,
             routingDirectory = routingDirectory,
             authenticationProvider = authenticator,
-            trustedMessagingBackend = toggleBackend
+            trustedMessagingBackend = toggleBackend,
+            messagingScopeProvider = InMemoryProfessionalMessagingScopeProvider(
+                mapOf(
+                    "PROF_" + "ALICE" to ProfessionalMessagingScope(
+                        scopeId = "MSG_PROF_1",
+                        organizationId = "ORG_1",
+                        whatsappIdentityId = "WA_ALICE"
+                    )
+                )
+            )
         )
 
         val routed = gatewayRouter.routeInbound(
