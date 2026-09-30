@@ -35,7 +35,9 @@ interface ProfessionalWorkflowStore {
     fun getRecommendationsByMedicineRequest(medicineRequestId: String): List<Recommendation>
 
     fun saveReferral(referral: Referral)
+    fun getOrCreateReferral(recommendationId: String, creator: () -> Referral): Referral
     fun getReferral(referralId: String): Referral?
+    fun getReferralByRecommendationId(recommendationId: String): Referral?
     fun getReferralsByMedicineRequest(medicineRequestId: String): List<Referral>
 
     fun saveReferralEvent(event: ReferralEvent)
@@ -156,8 +158,20 @@ class InMemoryProfessionalWorkflowStore : ProfessionalWorkflowStore {
         referrals[referral.referralId] = referral
     }
 
+    override fun getOrCreateReferral(
+        recommendationId: String,
+        creator: () -> Referral
+    ): Referral = synchronized(this) {
+        referrals.values.firstOrNull { it.recommendationId == recommendationId } ?: creator().also {
+            referrals[it.referralId] = it
+        }
+    }
+
     override fun getReferral(referralId: String): Referral? =
         referrals[referralId]
+
+    override fun getReferralByRecommendationId(recommendationId: String): Referral? =
+        referrals.values.firstOrNull { it.recommendationId == recommendationId }
 
     override fun getReferralsByMedicineRequest(medicineRequestId: String): List<Referral> =
         referrals.values.filter { it.medicineRequestId == medicineRequestId }
@@ -273,8 +287,23 @@ class DurableProfessionalWorkflowStore(
         }
     }
 
+    override fun getOrCreateReferral(
+        recommendationId: String,
+        creator: () -> Referral
+    ): Referral = synchronized(lock) {
+        val existing = delegate.getReferralByRecommendationId(recommendationId)
+        if (existing != null) return@synchronized existing
+        val created = creator()
+        delegate.saveReferral(created)
+        flush()
+        created
+    }
+
     override fun getReferral(referralId: String): Referral? =
         delegate.getReferral(referralId)
+
+    override fun getReferralByRecommendationId(recommendationId: String): Referral? =
+        delegate.getReferralByRecommendationId(recommendationId)
 
     override fun getReferralsByMedicineRequest(medicineRequestId: String): List<Referral> =
         delegate.getReferralsByMedicineRequest(medicineRequestId)
@@ -878,31 +907,44 @@ class ProfessionalWorkflowService(
             "Referral requires a SENT recommendation (current: ${recommendation.status})"
         }
 
-        val now = System.currentTimeMillis()
-        val referral = Referral(
-            referralId = "REF_" + UUID.randomUUID(),
-            recommendationId = recommendation.recommendationId,
-            medicineRequestId = recommendation.medicineRequestId,
-            professionalId = profile.professionalId,
-            patientContactId = recommendation.patientContactId,
-            pharmacyId = recommendation.pharmacyId,
-            branchId = recommendation.branchId,
-            productId = recommendation.productId,
-            status = ReferralStatus.REFERRED,
-            createdAt = now,
-            updatedAt = now
-        )
+        val existing = workflowStore.getReferralByRecommendationId(recommendation.recommendationId)
+        if (existing != null) {
+            check(existing.professionalId == profile.professionalId) {
+                "Cross-professional referral access violation."
+            }
+            return existing
+        }
 
-        workflowStore.saveReferral(referral)
-        workflowStore.saveReferralEvent(
-            ReferralEvent(
-                eventId = "EVT_" + UUID.randomUUID(),
-                referralId = referral.referralId,
-                type = ReferralEventType.REFERRED,
-                actorId = profile.professionalId,
-                createdAt = now
+        val now = System.currentTimeMillis()
+        val referral = workflowStore.getOrCreateReferral(recommendation.recommendationId) {
+            Referral(
+                referralId = "REF_" + UUID.randomUUID(),
+                recommendationId = recommendation.recommendationId,
+                medicineRequestId = recommendation.medicineRequestId,
+                professionalId = profile.professionalId,
+                patientContactId = recommendation.patientContactId,
+                pharmacyId = recommendation.pharmacyId,
+                branchId = recommendation.branchId,
+                productId = recommendation.productId,
+                status = ReferralStatus.REFERRED,
+                createdAt = now,
+                updatedAt = now
             )
-        )
+        }
+
+        // The store owns the idempotent create boundary. Only the caller that
+        // actually created the referral should append the initial event.
+        if (workflowStore.getReferralEvents(referral.referralId).none { it.type == ReferralEventType.REFERRED }) {
+            workflowStore.saveReferralEvent(
+                ReferralEvent(
+                    eventId = "EVT_" + UUID.randomUUID(),
+                    referralId = referral.referralId,
+                    type = ReferralEventType.REFERRED,
+                    actorId = profile.professionalId,
+                    createdAt = now
+                )
+            )
+        }
 
         return referral
     }
