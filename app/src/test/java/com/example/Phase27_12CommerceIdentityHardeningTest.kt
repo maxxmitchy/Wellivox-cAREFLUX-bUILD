@@ -1304,10 +1304,19 @@ class Phase27_12CommerceIdentityHardeningTest {
             originatingUserUid = testUserUid
         )
 
+        val updatedBatch1Mutation = batch1.copy(
+            stockQuantity = batch1.stockQuantity - alloc1.quantity,
+            version = batch1.version + 1L
+        )
+        val updatedBatch2Mutation = batch2.copy(
+            stockQuantity = batch2.stockQuantity - alloc2.quantity,
+            version = batch2.version + 1L
+        )
+
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(line1, listOf(alloc1)), Pair(line2, listOf(alloc2))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(updatedBatch1Mutation, updatedBatch2Mutation),
             ledgerEntries = listOf(ledger1, ledger2),
             outboxRecords = listOf(outbox)
         )
@@ -1437,10 +1446,15 @@ class Phase27_12CommerceIdentityHardeningTest {
             branchId = branchA,
             clientTransactionId = origTxId
         )
+        val updatedBatchMutation = batch1.copy(
+            stockQuantity = batch1.stockQuantity - alloc.quantity,
+            version = batch1.version + 1L
+        )
+
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(line, listOf(alloc))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(updatedBatchMutation),
             ledgerEntries = emptyList(),
             outboxRecords = emptyList()
         )
@@ -1500,10 +1514,15 @@ class Phase27_12CommerceIdentityHardeningTest {
             branchId = branchA,
             clientTransactionId = origTxId
         )
+        val updatedBatchMutation = batch.copy(
+            stockQuantity = batch.stockQuantity - alloc.quantity,
+            version = batch.version + 1L
+        )
+
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(line, listOf(alloc))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(updatedBatchMutation),
             ledgerEntries = emptyList(),
             outboxRecords = emptyList()
         )
@@ -1682,10 +1701,15 @@ class Phase27_12CommerceIdentityHardeningTest {
             clientTransactionId = txId
         )
 
+        val updatedValidBatchMutation = validBatch.copy(
+            stockQuantity = validBatch.stockQuantity - alloc.quantity,
+            version = validBatch.version + 1L
+        )
+
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(line, listOf(alloc))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(updatedValidBatchMutation),
             ledgerEntries = emptyList(),
             outboxRecords = emptyList()
         )
