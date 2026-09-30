@@ -3047,7 +3047,7 @@ interface PharmacyDao {
             org.json.JSONObject(outbox.payloadJson)
         }
 
-                // 2. Authoritative Batch Stock Mutation & Verification
+        // 2a. Authoritative Batch Stock Mutation & Verification
         // Check authoritative stock before requiring the client mutation set.
         for ((batchId, totalDeductQty) in batchDeductionQuantities) {
             val batch = authoritativeBatchesMap[batchId]!!
