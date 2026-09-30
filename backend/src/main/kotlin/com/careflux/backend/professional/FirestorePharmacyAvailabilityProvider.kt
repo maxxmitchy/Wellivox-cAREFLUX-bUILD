@@ -2,7 +2,6 @@ package com.careflux.backend.professional
 
 import com.google.cloud.firestore.DocumentSnapshot
 import com.google.cloud.firestore.Firestore
-import java.time.Instant
 import java.util.Locale
 
 /**
@@ -14,7 +13,7 @@ import java.util.Locale
  * reused as pharmacy identity.
  */
 class FirestorePharmacyAvailabilityProvider(
-    private val firestore: Firestore = FirebaseAdminFirestore.get(),
+    private val firestoreProvider: () -> Firestore = { FirebaseAdminFirestore.get() },
     private val clock: () -> Long = { System.currentTimeMillis() }
 ) : PharmacyAvailabilityProvider {
 
@@ -23,6 +22,7 @@ class FirestorePharmacyAvailabilityProvider(
         require(request.professionalId.isNotBlank())
         require(request.requestedProductText.isNotBlank())
 
+        val firestore = firestoreProvider()
         val branches = firestore.collection("branches").get().get().documents
             .filter { isActiveBranch(it) }
 
@@ -101,14 +101,11 @@ class FirestorePharmacyAvailabilityProvider(
                 ?: 0L
 
             val batches = batchDocuments.filter { batch ->
-                batch.getString("branchId") == branchId &&
-                    batch.getString("globalId")?.isNotBlank() == true &&
-                    batch.getString("inventoryItemGlobalId") == globalId ||
-                    (
-                        batch.getString("branchId") == branchId &&
-                            batch.getString("globalId")?.isNotBlank() == true &&
-                            batch.getLong("inventoryItemId") == item.getLong("id")
-                    )
+                val sameBranch = batch.getString("branchId") == branchId
+                val hasGlobalId = batch.getString("globalId")?.isNotBlank() == true
+                val sameParentGlobalId = batch.getString("inventoryItemGlobalId") == globalId
+                val sameLegacyParentId = batch.getLong("inventoryItemId") == item.getLong("id")
+                sameBranch && hasGlobalId && (sameParentGlobalId || sameLegacyParentId)
             }
 
             val activeBatches = batches.filter { batch ->
