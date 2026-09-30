@@ -837,7 +837,7 @@ class ProfessionalWorkflowIntegrationTest {
         // Setup unverified user
         authenticator.registerSession(
             "unverified-token",
-            AuthenticatedActor("uid-unv", "ORG_1", setOf("BRANCH_1"), "Pharmacist")
+            AuthenticatedActor(uid = "uid-unv", organizationId = "ORG_1", authorizedBranches = setOf("BRANCH_1"), role = "Pharmacist")
         )
         regService.getOrCreateProfile("uid-unv", "Unverified Person")
 
