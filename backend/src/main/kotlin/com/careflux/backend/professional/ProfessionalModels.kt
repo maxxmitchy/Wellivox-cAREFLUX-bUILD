@@ -184,6 +184,7 @@ data class Referral(
     val productId: String,
     val status: ReferralStatus = ReferralStatus.REFERRED,
     val sourceReferralId: String? = null,
+    val fulfillmentId: String? = null,
     val createdAt: Long,
     val updatedAt: Long
 )
