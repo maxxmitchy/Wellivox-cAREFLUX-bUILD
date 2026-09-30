@@ -47,6 +47,15 @@ fun Application.carefluxModule(
     val effectiveRoutingDirectory = professionalRoutingDirectory
         ?: professionalWorkflowService?.routingDirectory
         ?: DurableWhatsAppRoutingDirectory()
+    if (BackendServerConfig.isProduction &&
+        professionalWorkflowService?.workflowStore is com.careflux.backend.professional.DurableProfessionalWorkflowStore
+    ) {
+        throw IllegalStateException(
+            "Production professional workflow cannot use DurableProfessionalWorkflowStore. " +
+                "Configure a shared transactional ProfessionalWorkflowStore."
+        )
+    }
+
     val effectiveProfessionalWorkflowService =
         (professionalWorkflowService ?: ProfessionalWorkflowService(
             registrationStore = professionalRegistrationService.routingRegistrationStore(),
