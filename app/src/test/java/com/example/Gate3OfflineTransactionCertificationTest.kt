@@ -336,11 +336,16 @@ class Gate3OfflineTransactionCertificationTest {
             status = "PENDING"
         )
 
+        val updatedBatch = dao.getBatchByIdAndBranchDirect(101, branchA)!!.copy(
+            stockQuantity = 98,
+            version = 2L
+        )
+
         // Execute atomic multi-item checkout transaction
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(updatedBatch),
             ledgerEntries = listOf(ledgerEntry),
             outboxRecords = listOf(outbox)
         )
@@ -514,11 +519,16 @@ class Gate3OfflineTransactionCertificationTest {
             status = "PENDING"
         )
 
+        val updatedBatch = dao.getBatchByIdAndBranchDirect(301, branchA)!!.copy(
+            stockQuantity = 45,
+            version = 2L
+        )
+
         // First execution succeeds
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(updatedBatch),
             ledgerEntries = listOf(ledger),
             outboxRecords = listOf(outbox)
         )
@@ -885,11 +895,16 @@ class Gate3OfflineTransactionCertificationTest {
             originatingUserUid = userUid
         )
 
+        val updatedBatch = dao.getBatchByIdAndBranchDirect(901, branchA)!!.copy(
+            stockQuantity = 38,
+            version = 2L
+        )
+
         // Checkout with initial payment
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(updatedBatch),
             ledgerEntries = listOf(ledger),
             outboxRecords = emptyList(),
             initialPayment = payment
