@@ -2752,6 +2752,7 @@ class FirestoreRemoteDataSourceImpl(
         val fs = firestore ?: return Result.failure(IllegalStateException("Firestore uninitialized"))
         return try {
             val collections = listOf(
+                "pharmacies",
                 "branches",
                 "registered_pharmacists",
                 "device_configs",
