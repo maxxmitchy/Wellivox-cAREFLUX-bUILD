@@ -34,4 +34,6 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp)
     testImplementation(libs.ktor.server.test.host)
+    // Test-only logging so Ktor/Netty server exceptions are visible during integration diagnostics.
+    testRuntimeOnly("org.slf4j:slf4j-simple:2.0.13")
 }
