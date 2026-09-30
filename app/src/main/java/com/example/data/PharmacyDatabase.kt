@@ -1153,7 +1153,6 @@ abstract class PharmacyDatabase : RoomDatabase() {
                         FROM sync_outbox
                         GROUP BY clientTransactionId, entityType
                     )
-                    AND clientTransactionId != ''
                 """.trimIndent())
                 database.execSQL(
                     "CREATE UNIQUE INDEX IF NOT EXISTS `index_sync_outbox_clientTransactionId_entityType` " +
