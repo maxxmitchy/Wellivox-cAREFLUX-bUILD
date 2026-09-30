@@ -43,7 +43,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AppNotification::class,
         EngagementRecord::class
     ],
-    version = 67,
+    version = 68,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -1142,6 +1142,26 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_67_68 = object : Migration(67, 68) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Preserve the first durable outbox record for each logical transaction/entity
+                // and remove legacy duplicates before enforcing the uniqueness invariant.
+                database.execSQL("""
+                    DELETE FROM sync_outbox
+                    WHERE id NOT IN (
+                        SELECT MIN(id)
+                        FROM sync_outbox
+                        GROUP BY clientTransactionId, entityType
+                    )
+                    AND clientTransactionId != ''
+                """.trimIndent())
+                database.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_sync_outbox_clientTransactionId_entityType` " +
+                        "ON `sync_outbox` (`clientTransactionId`, `entityType`)"
+                )
+            }
+        }
+
         val MIGRATION_66_67 = object : Migration(66, 67) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // Device-independent inventory identity:
@@ -1274,6 +1294,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62,
                     MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66,
                     MIGRATION_66_67
+                    MIGRATION_67_68
                 )
                 .addCallback(DB_CALLBACK)
                 .build()
