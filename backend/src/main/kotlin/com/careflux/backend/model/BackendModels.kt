@@ -100,9 +100,9 @@ data class BackendUserRecord(
     val organizationId: String,
     val authorizedBranches: Set<String>,
     val authorizedMessagingScopes: Set<String> = emptySet(),
-    val authorizedPharmacies: Set<String> = emptySet(),
     val role: String, // Pharmacist, Admin, SuperAdmin, Tech, Assistant
-    val isActive: Boolean = true
+    val isActive: Boolean = true,
+    val authorizedPharmacies: Set<String> = emptySet()
 )
 
 @Serializable
