@@ -1039,7 +1039,7 @@ class ProfessionalWorkflowService(
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
         requireAuthorizedPharmacyOperator(actor, referral, "confirm")
-        return confirmReferral(actor.uid, referralId)
+        return confirmReferralAuthorizedActor(actor.uid, referralId)
     }
 
     /**
@@ -1057,14 +1057,14 @@ class ProfessionalWorkflowService(
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
         requireAuthorizedPharmacyOperator(actor, referral, "fulfill")
-        return fulfillReferral(actor.uid, referralId)
+        return fulfillReferralAuthorizedActor(actor.uid, referralId)
     }
 
     /**
      * Confirms the referral by an already-authorized pharmacy actor.
      * HTTP callers must use confirmReferralAsAuthenticatedActor().
      */
-    fun confirmReferral(actorId: String, referralId: String): Referral {
+    private fun confirmReferralAuthorizedActor(actorId: String, referralId: String): Referral {
         require(actorId.isNotBlank()) { "actorId cannot be blank." }
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
@@ -1108,7 +1108,7 @@ class ProfessionalWorkflowService(
      * confirms the inventory/fulfillment operation. The executor owns its own
      * idempotency boundary keyed by referralId.
      */
-    fun fulfillReferral(actorId: String, referralId: String): Referral {
+    private fun fulfillReferralAuthorizedActor(actorId: String, referralId: String): Referral {
         require(actorId.isNotBlank()) { "actorId cannot be blank." }
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
