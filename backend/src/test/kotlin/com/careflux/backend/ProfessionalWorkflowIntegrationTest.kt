@@ -38,6 +38,7 @@ class ProfessionalWorkflowIntegrationTest {
     private lateinit var gatewayRouter: WhatsAppGatewayRouter
     private lateinit var workflowStore: InMemoryProfessionalWorkflowStore
     private lateinit var workflowService: ProfessionalWorkflowService
+    private lateinit var pharmacist1ProfessionalId: String
 
     @Before
     fun setUp() {
@@ -65,6 +66,7 @@ class ProfessionalWorkflowIntegrationTest {
         val sub1 = regService.submitVerification("uid-pharm-1", "Alice Alabi", "PCN-111")
         regService.verify(sub1.registrationId, "admin-reviewer")
         val profile1 = regService.getOrCreateProfile("uid-pharm-1", "Pharm. Alice").first
+        pharmacist1ProfessionalId = profile1.professionalId
 
         // Setup verified pharmacist 2 (different professional)
         authenticator.registerSession(
@@ -1068,7 +1070,7 @@ class ProfessionalWorkflowIntegrationTest {
             trustedMessagingBackend = toggleBackend,
             messagingScopeProvider = InMemoryProfessionalMessagingScopeProvider(
                 mapOf(
-                    "PROF_" + "ALICE" to ProfessionalMessagingScope(
+                    pharmacist1ProfessionalId to ProfessionalMessagingScope(
                         scopeId = "MSG_PROF_1",
                         organizationId = "ORG_1",
                         whatsappIdentityId = "WA_ALICE"
