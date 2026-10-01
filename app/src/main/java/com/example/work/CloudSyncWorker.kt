@@ -2119,6 +2119,8 @@ class CloudSyncWorker(
 
     }
 
+}
+
 /**
  * Returns true only when the remote inventory document is explicitly a batch or
  * carries a legacy batch identity that cannot be confused with an InventoryItem.
@@ -2161,4 +2163,3 @@ internal fun resolveRemoteOperationTaskId(doc: Map<String, Any?>): Int? {
     }
 }
 
-}
