@@ -366,7 +366,7 @@ class CarefluxBackendSecurityTest {
         BackendServerConfig.setEnvironmentForTesting("production")
 
         // 1. Missing / default secret in production -> Must throw IllegalStateException
-        BackendServerConfig.setServerCredentials(
+        BackendServerConfig.setServerConfiguration(
             jwtSecret = BackendServerConfig.DEFAULT_DEV_JWT_SECRET
         )
         assertThrows(IllegalStateException::class.java) {
@@ -374,14 +374,14 @@ class CarefluxBackendSecurityTest {
         }
 
         // 2. Short secret in production -> Must throw
-        BackendServerConfig.setServerCredentials(jwtSecret = "short_secret_123")
+        BackendServerConfig.setServerConfiguration(jwtSecret = "short_secret_123")
         assertThrows(IllegalStateException::class.java) {
             BackendServerConfig.JWT_SECRET_KEY
         }
 
         // 3. Valid production secret >= 32 chars -> Must succeed
         val secureProdSecret = "production_secure_secret_key_exceeding_32_chars_now!"
-        BackendServerConfig.setServerCredentials(jwtSecret = secureProdSecret)
+        BackendServerConfig.setServerConfiguration(jwtSecret = secureProdSecret)
         assertEquals(secureProdSecret, BackendServerConfig.JWT_SECRET_KEY)
     }
 
