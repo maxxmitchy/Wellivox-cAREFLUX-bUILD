@@ -624,7 +624,7 @@ class CarefluxRealTrustedMessagingBackend(
             approvalTimestamp = approvalTimestamp,
             recipientPhoneMasked = maskedPhone,
             channel = request.channel,
-            provider = TwilioServerProvider.PROVIDER_NAME,
+            provider = UnconfiguredMessagingProvider.PROVIDER_NAME,
             providerMessageId = providerSid,
             outcome = outcome,
             errorCategory = errorCategory,
