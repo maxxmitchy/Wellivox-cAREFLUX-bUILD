@@ -154,7 +154,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
         assertEquals(request.globalId, storedLog.globalId)
         assertEquals(request.branchId, storedLog.branchId)
         assertEquals(request.recipientPhone, storedLog.recipientPhone)
-        assertEquals(success.providerMessageId, storedLog.twilioSid)
+        assertEquals(success.providerMessageId, storedLog.providerMessageId)
     }
 
     // 2. Valid WhatsApp Dispatch
@@ -174,7 +174,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
         assertNotNull(storedLog)
         assertEquals("SENT", storedLog!!.deliveryStatus)
         assertEquals("WHATSAPP", storedLog.channel)
-        assertEquals(success.providerMessageId, storedLog.twilioSid)
+        assertEquals(success.providerMessageId, storedLog.providerMessageId)
     }
 
     // 3. Unauthorized Recipient Rejected
@@ -357,7 +357,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
 
         val log = dao.getSmsLogByClientTransactionId(request.clientTransactionId)
         assertNotNull(log)
-        assertEquals(success.providerMessageId, log!!.twilioSid)
+        assertEquals(success.providerMessageId, log!!.providerMessageId)
     }
 
     // 14. Provider Message ID Persisted in Outbox Record
@@ -369,7 +369,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
 
         val log = dao.getSmsLogByClientTransactionId(request.clientTransactionId)
         assertNotNull(log)
-        assertEquals(success.providerMessageId, log!!.twilioSid)
+        assertEquals(success.providerMessageId, log!!.providerMessageId)
 
         val outbox = dao.getOutboxRecordByClientTxId(request.clientTransactionId)
         assertNotNull(outbox)
@@ -516,7 +516,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
 
     // 21. Backend Transport Fails Safely on Network Error
     @Test
-    fun test21_CredentialsAbsent_TwilioTransportFailsSafely() = runBlocking {
+    fun test21_CredentialsAbsent_external messaging providerTransportFailsSafely() = runBlocking {
         val backendTransport = CarefluxBackendMessagingTransport()
         val request = createValidRequest()
 
@@ -528,7 +528,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
 
     // 22. Backend Transport Interface Contract
     @Test
-    fun test22_TwilioErrorClassification_Deterministic() {
+    fun test22_external messaging providerErrorClassification_Deterministic() {
         val transport = CarefluxBackendMessagingTransport()
         assertTrue(transport is MessagingTransportGateway)
     }
@@ -715,7 +715,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
 
     // 30. Backend Transport Fails Closed on Missing Server Connectivity
     @Test
-    fun test30_MissingTwilioConfig_FailsClosed() = runBlocking {
+    fun test30_Missingexternal messaging providerConfig_FailsClosed() = runBlocking {
         val backendTransport = CarefluxBackendMessagingTransport()
         val smsReq = createValidRequest(channel = "SMS")
         val waReq = createValidRequest(channel = "WHATSAPP")
@@ -727,9 +727,9 @@ class Phase27_22ExternalMessagingIntegrationTest {
         assertTrue(waResult is TransportDispatchResult.Failed)
     }
 
-    // 31. TwilioConstants and CarefluxMessagingConstants Do Not Expose Privileged Credentials In Client
+    // 31. external messaging providerConstants and CarefluxMessagingConstants Do Not Expose Privileged Credentials In Client
     @Test
-    fun test31_TwilioConstants_NoPrivilegedCredentialsInClient() {
+    fun test31_external messaging providerConstants_NoPrivilegedCredentialsInClient() {
         val fields = CarefluxMessagingConstants::class.java.declaredFields.map { it.name }
         assertFalse("CarefluxMessagingConstants must not have AUTH_TOKEN field", fields.contains("AUTH_TOKEN"))
         assertFalse("CarefluxMessagingConstants must not have API_KEY_SECRET field", fields.contains("API_KEY_SECRET"))
