@@ -288,9 +288,9 @@ class ProfessionalWorkflowIntegrationTest {
         workflowService.recordAvailability(
             "uid-pharm-1",
             req.medicineRequestId,
-            listOf(AvailabilityResult("AV_ALT_REPEAT", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_X", "Medicine X"))
+            listOf(AvailabilityResult("AV_ALT_REPEAT", req.medicineRequestId, "PHARM_A", "BRANCH_1", "PROD_X", "Medicine X"))
         )
-        val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_X")
+        val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_A", "BRANCH_1", "PROD_X")
         workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1")
         val referral = workflowService.createReferral("uid-pharm-1", rec.recommendationId)
 
@@ -324,9 +324,9 @@ class ProfessionalWorkflowIntegrationTest {
         workflowService.recordAvailability(
             "uid-pharm-1",
             req.medicineRequestId,
-            listOf(AvailabilityResult("AV_SEND_RACE", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_Y", "Medicine Y"))
+            listOf(AvailabilityResult("AV_SEND_RACE", req.medicineRequestId, "PHARM_A", "BRANCH_1", "PROD_Y", "Medicine Y"))
         )
-        val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_A", "BR_A", "PROD_Y")
+        val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_A", "BRANCH_1", "PROD_Y")
 
         val executor = Executors.newFixedThreadPool(2)
         val successes = java.util.concurrent.CopyOnWriteArrayList<Recommendation>()
@@ -387,7 +387,7 @@ class ProfessionalWorkflowIntegrationTest {
             availabilityResultId = "AV_1",
             medicineRequestId = medReq.medicineRequestId,
             pharmacyId = "PHARM_CENTRAL",
-            branchId = "BRANCH_VI",
+            branchId = "BRANCH_1",
             productId = "PROD_ARTEMETHER",
             displayName = "Artemether 80mg 6 tabs",
             availableQuantity = 25
@@ -460,14 +460,14 @@ class ProfessionalWorkflowIntegrationTest {
             "uid-pharm-1",
             medReq.medicineRequestId,
             listOf(
-                AvailabilityResult("AV_AUG", medReq.medicineRequestId, "PHARM_A", "BRANCH_A", "PROD_AUG", "Augmentin")
+                AvailabilityResult("AV_AUG", medReq.medicineRequestId, "PHARM_A", "BRANCH_1", "PROD_AUG", "Augmentin")
             )
         )
         val rec = workflowService.createRecommendation(
             "uid-pharm-1",
             medReq.medicineRequestId,
             "PHARM_A",
-            "BRANCH_A",
+            "BRANCH_1",
             "PROD_AUG"
         )
         workflowService.sendRecommendation("uid-pharm-1", rec.recommendationId, "pharm-token-1")
@@ -717,7 +717,7 @@ class ProfessionalWorkflowIntegrationTest {
         val recRes = post(
             "/professional/workflow/recommendation",
             "pharm-token-1",
-            """{"medicineRequestId":"$medReqId","pharmacyId":"PHARM_1","branchId":"BR_1","productId":"P_AMOX"}"""
+            """{"medicineRequestId":"$medReqId","pharmacyId":"PHARM_1","branchId":"BRANCH_1","productId":"P_AMOX"}"""
         )
         assertEquals(200, recRes.code)
         val parsedRec = json.decodeFromString<ProfessionalWorkflowResponse>(recRes.body)
@@ -931,7 +931,7 @@ class ProfessionalWorkflowIntegrationTest {
         workflowService.recordAvailability(
             "uid-pharm-1",
             req.medicineRequestId,
-            listOf(AvailabilityResult("AV_LOS", req.medicineRequestId, "PHARM_1", "BR_1", "PROD_LOS", "Losartan 50mg"))
+            listOf(AvailabilityResult("AV_LOS", req.medicineRequestId, "PHARM_1", "BRANCH_1", "PROD_LOS", "Losartan 50mg"))
         )
         val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_1", "BR_1", "PROD_LOS")
         val consultation = workflowService.escalateToConsultation("uid-pharm-1", routed.conversation.conversationId)
@@ -944,7 +944,7 @@ class ProfessionalWorkflowIntegrationTest {
             workflowService.recordAvailability(
                 "uid-pharm-2",
                 req.medicineRequestId,
-                listOf(AvailabilityResult("AV_BOB", req.medicineRequestId, "PHARM_2", "BR_2", "PROD_LOS", "Losartan 50mg"))
+                listOf(AvailabilityResult("AV_BOB", req.medicineRequestId, "PHARM_2", "BRANCH_1", "PROD_LOS", "Losartan 50mg"))
             )
         }
         assertThrows(IllegalStateException::class.java) {
