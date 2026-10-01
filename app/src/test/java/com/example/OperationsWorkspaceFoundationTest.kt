@@ -73,6 +73,22 @@ class OperationsWorkspaceFoundationTest {
         runBlocking {
             dao.clearAllData()
             dao.clearSyncOutbox()
+
+            // Seed the same local authorization lineage that production startup
+            // requires before it can accept the cached branch as authoritative.
+            // This must exist before PharmacyViewModel construction because its
+            // init block performs an asynchronous fail-closed branch check.
+            val testRepository = PharmacyRepository(dao)
+            val localUser = testRepository.getOrCreateLocalUser(
+                globalId = activeStaffUid,
+                fullName = activeStaffName,
+                role = "Manager"
+            )
+            testRepository.ensureUserBranchAccess(
+                userId = localUser.id,
+                branchId = testBranchId,
+                isPrimary = true
+            )
         }
 
         viewModel = PharmacyViewModel(application)
