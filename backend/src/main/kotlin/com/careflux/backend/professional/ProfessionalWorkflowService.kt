@@ -173,6 +173,52 @@ class InMemoryProfessionalWorkflowStore : ProfessionalWorkflowStore {
         referrals[referral.referralId] = referral
     }
 
+    override fun transitionReferralAndRequest(
+        referralId: String,
+        expectedReferralStatus: ReferralStatus,
+        nextReferralStatus: ReferralStatus,
+        expectedRequestStatus: MedicineRequestStatus,
+        nextRequestStatus: MedicineRequestStatus,
+        event: ReferralEvent
+    ): Referral = synchronized(this) {
+        val referral = referrals[referralId] ?: throw IllegalArgumentException("Referral " + referralId + " not found.")
+        val request = requests[referral.medicineRequestId] ?: throw IllegalStateException("Associated medicine request not found.")
+        check(referral.status == expectedReferralStatus) { "Referral is not in the expected state." }
+        check(request.status == expectedRequestStatus) { "Medicine request is not in the expected state." }
+        check(event.referralId == referralId) { "Referral event must target the transitioned referral." }
+        check(referralEvents[referralId].orEmpty().none { it.eventId == event.eventId }) { "Referral event already exists." }
+        val updatedReferral = referral.copy(status = nextReferralStatus, updatedAt = event.createdAt)
+        referrals[referralId] = updatedReferral
+        requests[request.medicineRequestId] = request.copy(status = nextRequestStatus, updatedAt = event.createdAt)
+        referralEvents.computeIfAbsent(referralId) { java.util.concurrent.CopyOnWriteArrayList() }.add(event)
+        updatedReferral
+    }
+
+    override fun replaceReferralWithAlternate(
+        originalReferralId: String,
+        expectedOriginalStatus: ReferralStatus,
+        updatedOriginalStatus: ReferralStatus,
+        alternateReferral: Referral,
+        originalEvent: ReferralEvent,
+        alternateEvent: ReferralEvent
+    ): Pair<Referral, Referral> = synchronized(this) {
+        val original = referrals[originalReferralId] ?: throw IllegalArgumentException("Referral " + originalReferralId + " not found.")
+        check(original.status == expectedOriginalStatus) { "Original referral is not in the expected state." }
+        check(alternateReferral.sourceReferralId == originalReferralId) { "Alternate referral must preserve lineage." }
+        check(alternateReferral.medicineRequestId == original.medicineRequestId) { "Alternate referral must use the original medicine request." }
+        check(originalEvent.referralId == originalReferralId) { "Original event must target the original referral." }
+        check(alternateEvent.referralId == alternateReferral.referralId) { "Alternate event must target the alternate referral." }
+        check(!referrals.containsKey(alternateReferral.referralId)) { "Alternate referral already exists." }
+        check(referralEvents[originalReferralId].orEmpty().none { it.eventId == originalEvent.eventId }) { "Original referral event already exists." }
+        check(referralEvents[alternateReferral.referralId].orEmpty().none { it.eventId == alternateEvent.eventId }) { "Alternate referral event already exists." }
+        val updatedOriginal = original.copy(status = updatedOriginalStatus, updatedAt = originalEvent.createdAt)
+        referrals[originalReferralId] = updatedOriginal
+        referrals[alternateReferral.referralId] = alternateReferral
+        referralEvents.computeIfAbsent(originalReferralId) { java.util.concurrent.CopyOnWriteArrayList() }.add(originalEvent)
+        referralEvents.computeIfAbsent(alternateReferral.referralId) { java.util.concurrent.CopyOnWriteArrayList() }.add(alternateEvent)
+        Pair(updatedOriginal, alternateReferral)
+    }
+
     override fun getReferral(referralId: String): Referral? =
         referrals[referralId]
 
