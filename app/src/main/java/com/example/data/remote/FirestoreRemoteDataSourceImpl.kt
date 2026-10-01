@@ -2263,6 +2263,23 @@ class FirestoreRemoteDataSourceImpl(
             Result.failure(e)
         }
     }
+    override suspend fun getDocumentsWhereEqualsPreservingPayloadId(
+        collection: String,
+        field: String,
+        value: Any
+    ): Result<List<Map<String, Any>>> {
+        return try {
+            val qSnap = firestore.collection(collection).whereEqualTo(field, value).get().await()
+            val list = qSnap.documents.map { doc ->
+                val data = doc.data?.toMutableMap() ?: mutableMapOf()
+                data["firestoreDocumentId"] = doc.id
+                data
+            }
+            Result.success(list)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 
     override suspend fun getAllDocuments(collection: String): Result<List<Map<String, Any>>> {
         return try {
