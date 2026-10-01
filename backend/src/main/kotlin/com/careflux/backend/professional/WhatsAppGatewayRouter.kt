@@ -29,6 +29,11 @@ data class RoutedWhatsAppMessage(
     val isDuplicate: Boolean
 )
 
+data class InboundMessagePersistenceResult(
+    val conversation: Conversation,
+    val inserted: Boolean
+)
+
 interface WhatsAppRoutingDirectory {
     fun register(identity: WhatsAppIdentity, professional: ProfessionalProfile)
     fun resolveByRoutingKey(routingKey: String): Pair<WhatsAppIdentity, ProfessionalProfile>?
@@ -41,6 +46,17 @@ interface WhatsAppRoutingDirectory {
     fun findConversationByConversationId(conversationId: String): Conversation?
     fun saveConversation(conversation: Conversation)
     fun saveMessage(message: ConversationMessage): Boolean
+    fun saveInboundMessage(
+        conversation: Conversation,
+        message: ConversationMessage
+    ): InboundMessagePersistenceResult {
+        val inserted = saveMessage(message)
+        if (inserted) saveConversation(conversation)
+        return InboundMessagePersistenceResult(
+            conversation = conversation,
+            inserted = inserted
+        )
+    }
     fun updateProfessional(professional: ProfessionalProfile)
     fun deactivateIdentity(identityId: String)
 }
@@ -146,28 +162,17 @@ class WhatsAppGatewayRouter(
             receivedAt = event.receivedAt
         )
 
-        val inserted = directory.saveMessage(message)
-        if (!inserted) {
-            // Duplicate provider message: idempotent early exit without mutating conversation
-            return RoutedWhatsAppMessage(
-                professionalId = professional.professionalId,
-                conversation = existingConversation ?: conversation,
-                message = message,
-                isDuplicate = true
-            )
-        }
-
         val updatedConversation = conversation.copy(
             status = ConversationStatus.OPEN,
             lastMessageAt = maxOf(conversation.lastMessageAt, event.receivedAt)
         )
-        directory.saveConversation(updatedConversation)
+        val persistenceResult = directory.saveInboundMessage(updatedConversation, message)
 
         return RoutedWhatsAppMessage(
             professionalId = professional.professionalId,
-            conversation = updatedConversation,
+            conversation = persistenceResult.conversation,
             message = message,
-            isDuplicate = false
+            isDuplicate = !persistenceResult.inserted
         )
     }
 
@@ -234,6 +239,16 @@ class DurableWhatsAppRoutingDirectory(
             val inserted = delegate.saveMessage(message)
             if (inserted) flush()
             inserted
+        }
+
+    override fun saveInboundMessage(
+        conversation: Conversation,
+        message: ConversationMessage
+    ): InboundMessagePersistenceResult =
+        synchronized(lock) {
+            val result = delegate.saveInboundMessage(conversation, message)
+            if (result.inserted) flush()
+            result
         }
 
     override fun updateProfessional(professional: ProfessionalProfile) =
@@ -335,6 +350,60 @@ class InMemoryWhatsAppRoutingDirectory : WhatsAppRoutingDirectory {
 
     override fun saveMessage(message: ConversationMessage): Boolean =
         messages.putIfAbsent(message.messageId, message) == null
+
+    override fun saveInboundMessage(
+        conversation: Conversation,
+        message: ConversationMessage
+    ): InboundMessagePersistenceResult = synchronized(this) {
+        val existing = messages[message.messageId]
+        if (existing != null) {
+            require(existing == message) {
+                "Conversation message ID is already bound to different content."
+            }
+            return@synchronized InboundMessagePersistenceResult(
+                conversation = conversations[conversation.conversationId] ?: conversation,
+                inserted = false
+            )
+        }
+        val duplicateProviderMessage = message.providerMessageId
+            ?.takeIf { it.isNotBlank() }
+            ?.let { providerId ->
+                messages.values.firstOrNull { it.providerMessageId == providerId }
+            }
+        if (duplicateProviderMessage != null) {
+            require(duplicateProviderMessage == message) {
+                "Provider message ID is already bound to different content."
+            }
+            return@synchronized InboundMessagePersistenceResult(
+                conversation = conversations[conversation.conversationId] ?: conversation,
+                inserted = false
+            )
+        }
+        val existingConversation = conversations[conversation.conversationId]
+        val persistedConversation = if (existingConversation == null) {
+            conversation
+        } else {
+            require(existingConversation.professionalId == conversation.professionalId) {
+                "Conversation belongs to a different professional."
+            }
+            require(existingConversation.patientContactId == conversation.patientContactId) {
+                "Conversation belongs to a different patient contact."
+            }
+            require(existingConversation.whatsappIdentityId == conversation.whatsappIdentityId) {
+                "Conversation belongs to a different WhatsApp identity."
+            }
+            conversation.copy(
+                createdAt = existingConversation.createdAt,
+                lastMessageAt = maxOf(existingConversation.lastMessageAt, conversation.lastMessageAt)
+            )
+        }
+        messages[message.messageId] = message
+        conversations[persistedConversation.conversationId] = persistedConversation
+        InboundMessagePersistenceResult(
+            conversation = persistedConversation,
+            inserted = true
+        )
+    }
 
     override fun updateProfessional(professional: ProfessionalProfile) {
         for ((key, pair) in identities) {
