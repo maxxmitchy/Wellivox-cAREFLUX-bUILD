@@ -1,9 +1,8 @@
 package com.careflux.backend.config
 
 /**
- * Trusted backend runtime configuration for Twilio messaging provider.
- * This class runs EXCLUSIVELY in the server process and reads from environment variables / server config.
- * It is never bundled into the Android APK.
+ * Trusted Careflux backend runtime configuration.
+ * Runs exclusively in the server process and is never bundled into the Android APK.
  */
 object BackendServerConfig {
 
@@ -84,101 +83,32 @@ object BackendServerConfig {
 
     fun validateConfiguration() {
         if (isProduction) {
-            // Trigger JWT validation
             JWT_SECRET_KEY
-            if (ACCOUNT_SID.isBlank() || AUTH_TOKEN.isBlank()) {
-                throw IllegalStateException("Production environment requires TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.")
-            }
         }
     }
 
-    val ACCOUNT_SID: String
-        get() {
-            if (isReset && overrideAccountSid == null) return ""
-            return overrideAccountSid
-                ?: System.getenv("TWILIO_ACCOUNT_SID")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
-                ?: ""
-        }
-
-    val AUTH_TOKEN: String
-        get() {
-            if (isReset && overrideAuthToken == null) return ""
-            return overrideAuthToken
-                ?: System.getenv("TWILIO_AUTH_TOKEN")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
-                ?: ""
-        }
-
-    val API_KEY_SID: String
-        get() {
-            if (isReset && overrideApiKeySid == null) return ""
-            return overrideApiKeySid
-                ?: System.getenv("TWILIO_API_KEY_SID")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
-                ?: ""
-        }
-
-    val API_KEY_SECRET: String
-        get() {
-            if (isReset && overrideApiKeySecret == null) return ""
-            return overrideApiKeySecret
-                ?: System.getenv("TWILIO_API_KEY_SECRET")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
-                ?: ""
-        }
-
-    val SMS_NUMBER: String
-        get() {
-            if (isReset && overrideSmsNumber == null) return ""
-            return overrideSmsNumber
-                ?: System.getenv("TWILIO_SMS_NUMBER")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
-                ?: ""
-        }
-
-    val WHATSAPP_SENDER: String
-        get() {
-            if (isReset && overrideWhatsappSender == null) return ""
-            return overrideWhatsappSender
-                ?: System.getenv("TWILIO_WHATSAPP_SENDER")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
-                ?: ""
-        }
-
-    val TEMPLATE_REFILL_SID: String
-        get() {
-            if (isReset && overrideTemplateRefillSid == null) return "HXfe5ab5f00277942d4d4200328b4d403c"
-            return overrideTemplateRefillSid
-                ?: System.getenv("TWILIO_TEMPLATE_REFILL_SID")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
-                ?: "HXfe5ab5f00277942d4d4200328b4d403c"
-        }
-
-    val TEMPLATE_NOTIF_SID: String
-        get() {
-            if (isReset && overrideTemplateNotifSid == null) return "HXfe5ab5f00277942d4d4200328b4d403d"
-            return overrideTemplateNotifSid
-                ?: System.getenv("TWILIO_TEMPLATE_NOTIF_SID")?.takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
-                ?: "HXfe5ab5f00277942d4d4200328b4d403d"
-        }
-
-    fun isConfigured(): Boolean {
-        return ACCOUNT_SID.isNotBlank() && AUTH_TOKEN.isNotBlank()
+    fun setEnvironmentForTesting(environment: String?) {
+        isReset = false
+        overrideEnvironment = environment
     }
 
-    /**
-     * Server-side Basic Auth header generation for Twilio REST API.
-     * Uses standard Java java.util.Base64 (no Android runtime dependency).
-     */
-    fun getBasicAuthHeader(): String {
-        val userPass = "$ACCOUNT_SID:$AUTH_TOKEN"
-        val encoded = java.util.Base64.getEncoder().encodeToString(userPass.toByteArray(Charsets.UTF_8))
-        return "Basic $encoded"
+    fun resetForTesting() {
+        isReset = true
+        overrideAccountSid = null
+        overrideAuthToken = null
+        overrideApiKeySid = null
+        overrideApiKeySecret = null
+        overrideSmsNumber = null
+        overrideWhatsappSender = null
+        overrideTemplateRefillSid = null
+        overrideTemplateNotifSid = null
+        overrideHost = null
+        overridePort = null
+        overrideJwtSecret = null
+        overrideWebhookSecret = null
+        overrideEnvironment = null
     }
-
-    fun setServerCredentials(
-        accountSid: String? = null,
-        authToken: String? = null,
-        apiKeySid: String? = null,
-        apiKeySecret: String? = null,
-        smsNumber: String? = null,
-        whatsappSender: String? = null,
-        templateRefillSid: String? = null,
-        templateNotifSid: String? = null,
+}    fun setServerConfiguration(
         host: String? = null,
         port: Int? = null,
         jwtSecret: String? = null,
@@ -186,14 +116,63 @@ object BackendServerConfig {
         environment: String? = null
     ) {
         isReset = false
-        if (accountSid != null) overrideAccountSid = accountSid
-        if (authToken != null) overrideAuthToken = authToken
-        if (apiKeySid != null) overrideApiKeySid = apiKeySid
-        if (apiKeySecret != null) overrideApiKeySecret = apiKeySecret
-        if (smsNumber != null) overrideSmsNumber = smsNumber
-        if (whatsappSender != null) overrideWhatsappSender = whatsappSender
-        if (templateRefillSid != null) overrideTemplateRefillSid = templateRefillSid
-        if (templateNotifSid != null) overrideTemplateNotifSid = templateNotifSid
+        if (host != null) overrideHost = host
+        if (port != null) overridePort = port
+        if (jwtSecret != null) overrideJwtSecret = jwtSecret
+        if (webhookSecret != null) overrideWebhookSecret = webhookSecret
+        if (environment != null) overrideEnvironment = environment
+    }
+
+    fun setEnvironmentForTesting(environment: String?) {
+        isReset = false
+        overrideEnvironment = environment
+    }
+
+    fun resetForTesting() {
+        isReset = true
+        overrideAccountSid = null
+        overrideAuthToken = null
+        overrideApiKeySid = null
+        overrideApiKeySecret = null
+        overrideSmsNumber = null
+        overrideWhatsappSender = null
+        overrideTemplateRefillSid = null
+        overrideTemplateNotifSid = null
+        overrideHost = null
+        overridePort = null
+        overrideJwtSecret = null
+        overrideWebhookSecret = null
+        overrideEnvironment = null
+    }
+}    fun setEnvironmentForTesting(environment: String?) {
+        isReset = false
+        overrideEnvironment = environment
+    }
+
+    fun resetForTesting() {
+        isReset = true
+        overrideAccountSid = null
+        overrideAuthToken = null
+        overrideApiKeySid = null
+        overrideApiKeySecret = null
+        overrideSmsNumber = null
+        overrideWhatsappSender = null
+        overrideTemplateRefillSid = null
+        overrideTemplateNotifSid = null
+        overrideHost = null
+        overridePort = null
+        overrideJwtSecret = null
+        overrideWebhookSecret = null
+        overrideEnvironment = null
+    }
+}    fun setServerConfiguration(
+        host: String? = null,
+        port: Int? = null,
+        jwtSecret: String? = null,
+        webhookSecret: String? = null,
+        environment: String? = null
+    ) {
+        isReset = false
         if (host != null) overrideHost = host
         if (port != null) overridePort = port
         if (jwtSecret != null) overrideJwtSecret = jwtSecret
