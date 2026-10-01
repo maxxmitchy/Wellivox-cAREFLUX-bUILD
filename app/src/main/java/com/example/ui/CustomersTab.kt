@@ -1034,13 +1034,13 @@ fun CustomerCard(
                                     )
                                     when (result) {
                                         is com.example.util.CarefluxMessagingManager.DispatchResult.Success -> {
-                                            Toast.makeText(context, "Twilio check sent via ${result.channel} (SID: ${result.sid})", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Careflux check sent via ${result.channel} (SID: ${result.providerMessageId})", Toast.LENGTH_SHORT).show()
                                         }
                                         is com.example.util.CarefluxMessagingManager.DispatchResult.Blocked -> {
                                             Toast.makeText(context, result.reason, Toast.LENGTH_LONG).show()
                                         }
                                         is com.example.util.CarefluxMessagingManager.DispatchResult.Failed -> {
-                                            Toast.makeText(context, "Twilio dispatch failed: ${result.error}", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Messaging dispatch failed: ${result.error}", Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 }
@@ -1054,7 +1054,7 @@ fun CustomerCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Twilio Multi-Channel Promo") },
+                            text = { Text("Multi-Channel Promo") },
                             onClick = {
                                 showGeneralWhatsAppMenu = false
                                 coroutineScope.launch {
@@ -1526,14 +1526,14 @@ fun CustomerCard(
                                                             )
                                                             when (result) {
                                                                 is com.example.util.CarefluxMessagingManager.DispatchResult.Success -> {
-                                                                    Toast.makeText(context, "Refill Notice sent via ${result.channel} (SID: ${result.sid})", Toast.LENGTH_LONG).show()
+                                                                    Toast.makeText(context, "Refill Notice sent via ${result.channel} (SID: ${result.providerMessageId})", Toast.LENGTH_LONG).show()
                                                                     viewModel.activePostDispatchConfirm.value = com.example.ui.PostDispatchConfirmData(customer, med)
                                                                 }
                                                                 is com.example.util.CarefluxMessagingManager.DispatchResult.Blocked -> {
                                                                     Toast.makeText(context, result.reason, Toast.LENGTH_LONG).show()
                                                                 }
                                                                 is com.example.util.CarefluxMessagingManager.DispatchResult.Failed -> {
-                                                                    Toast.makeText(context, "Twilio dispatch failed: ${result.error}", Toast.LENGTH_LONG).show()
+                                                                    Toast.makeText(context, "Messaging dispatch failed: ${result.error}", Toast.LENGTH_LONG).show()
                                                                 }
                                                             }
                                                         }
