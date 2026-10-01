@@ -1023,11 +1023,11 @@ fun CustomerCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Twilio Welfare Follow-up (WhatsApp/SMS)") },
+                            text = { Text("Welfare Follow-up (WhatsApp/SMS)") },
                             onClick = {
                                 showGeneralWhatsAppMenu = false
                                 coroutineScope.launch {
-                                    val result = viewModel.sendTwilioWelfareCheck(
+                                    val result = viewModel.sendWelfareCheck(
                                         patientName = customer.name,
                                         phone = customer.phoneNumber,
                                         wellnessQuestion = "We hope you are recovering well. Let us know if you need any support!"
@@ -1058,7 +1058,7 @@ fun CustomerCard(
                             onClick = {
                                 showGeneralWhatsAppMenu = false
                                 coroutineScope.launch {
-                                    val result = viewModel.sendTwilioMessage(
+                                    val result = viewModel.sendMessage(
                                         phone = customer.phoneNumber,
                                         messageContent = "CareFlux Promo Notice:\nHello ${customer.name}, special wellness discounts are happening this week at CareFlux Pharmacy! Visit us for up to 15% off prescriptions.",
                                         messageType = "Promo",
@@ -1072,7 +1072,7 @@ fun CustomerCard(
                                             Toast.makeText(context, result.reason, Toast.LENGTH_LONG).show()
                                         }
                                         is com.example.util.CarefluxMessagingManager.DispatchResult.Failed -> {
-                                            Toast.makeText(context, "Twilio promo failed: ${result.error}", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Messaging promo failed: ${result.error}", Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 }
@@ -1512,11 +1512,11 @@ fun CustomerCard(
                                                     }
                                                 )
                                                 DropdownMenuItem(
-                                                    text = { Text("Twilio Refill Reminder (WhatsApp/SMS)") },
+                                                    text = { Text("Refill Reminder (WhatsApp/SMS)") },
                                                     onClick = {
                                                         showWhatsAppTemplatesFor = null
                                                         coroutineScope.launch {
-                                                            val result = viewModel.sendTwilioRefillReminder(
+                                                            val result = viewModel.sendRefillReminder(
                                                                 patientName = customer.name,
                                                                 phone = customer.phoneNumber,
                                                                 medicationName = med.medicationName,
@@ -1547,11 +1547,11 @@ fun CustomerCard(
                                                     }
                                                 )
                                                 DropdownMenuItem(
-                                                    text = { Text("Twilio Pick-up Ready Notice") },
+                                                    text = { Text("Pick-up Ready Notice") },
                                                     onClick = {
                                                         showWhatsAppTemplatesFor = null
                                                         coroutineScope.launch {
-                                                            val result = viewModel.sendTwilioMessage(
+                                                            val result = viewModel.sendMessage(
                                                                 phone = customer.phoneNumber,
                                                                 messageContent = "CareFlux Ready Notice:\nHello ${customer.name}, your prescription for ${med.medicationName} is packed and ready for pick-up. Stop by CareFlux Pharmacy at your convenience!",
                                                                 messageType = "Pick-up Ready",
@@ -1566,7 +1566,7 @@ fun CustomerCard(
                                                                     Toast.makeText(context, result.reason, Toast.LENGTH_LONG).show()
                                                                 }
                                                                 is com.example.util.CarefluxMessagingManager.DispatchResult.Failed -> {
-                                                                    Toast.makeText(context, "Twilio alert failed: ${result.error}", Toast.LENGTH_SHORT).show()
+                                                                    Toast.makeText(context, "Messaging alert failed: ${result.error}", Toast.LENGTH_SHORT).show()
                                                                 }
                                                             }
                                                         }
@@ -1580,11 +1580,11 @@ fun CustomerCard(
                                                     }
                                                 )
                                                 DropdownMenuItem(
-                                                    text = { Text("Twilio Welfare Follow-up Check") },
+                                                    text = { Text("Welfare Follow-up Check") },
                                                     onClick = {
                                                         showWhatsAppTemplatesFor = null
                                                         coroutineScope.launch {
-                                                            val result = viewModel.sendTwilioWelfareCheck(
+                                                            val result = viewModel.sendWelfareCheck(
                                                                 patientName = customer.name,
                                                                 phone = customer.phoneNumber,
                                                                 wellnessQuestion = "How are you getting on with your ${med.medicationName} dose regimen?"
@@ -4044,7 +4044,7 @@ fun RefillCommandCenter(
             icon = { Icon(Icons.Filled.FlashOn, contentDescription = null, tint = CarefluxTheme.colors.primary, modifier = Modifier.size(36.dp)) },
             title = { Text("Confirm Bulk Multi-Channel Dispatch", fontWeight = FontWeight.Medium, style = CarefluxTheme.typography.cardTitle) },
             text = {
-                Text("Are you sure you want to send refill reminders to the ${selectedIds.size} selected patient(s) via Twilio (WhatsApp/SMS)?", style = CarefluxTheme.typography.body)
+                Text("Are you sure you want to send refill reminders to the ${selectedIds.size} selected patient(s) via messaging (WhatsApp/SMS)?", style = CarefluxTheme.typography.body)
             },
             confirmButton = {
                 Button(
@@ -4060,7 +4060,7 @@ fun RefillCommandCenter(
                                 val customer = customers.find { it.id == med.customerId }
                                 if (customer != null) {
                                     val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(med.nextRefillDate))
-                                    val result = viewModel.sendTwilioRefillReminder(
+                                    val result = viewModel.sendRefillReminder(
                                         patientName = customer.name,
                                         phone = customer.phoneNumber,
                                         medicationName = med.medicationName,
@@ -4157,7 +4157,7 @@ fun RefillCommandCenter(
                             trackColor = CarefluxTheme.colors.outlineVariant
                         )
                         Text(
-                            text = "Dispatching Twilio Multi-Channel: $bulkSentCount / $bulkTotalCount completed...",
+                            text = "Dispatching Multi-Channel: $bulkSentCount / $bulkTotalCount completed...",
                             style = CarefluxTheme.typography.bodySecondary,
                             fontWeight = FontWeight.Medium
                         )
