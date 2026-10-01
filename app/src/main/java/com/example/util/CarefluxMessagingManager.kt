@@ -58,8 +58,8 @@ object CarefluxMessagingManager {
      * In Pay-As-You-Go mode: Configurable daily safety budget cap (default 200 msgs/day, or 0 for unlimited).
      */
     private const val MESSAGING_CONFIG_PREFS = "careflux_messaging_config"
-    private const val DAILY_CAP_PREFS = "twilio_daily_cap_cache"
-    private const val PATIENT_THROTTLE_PREFS = "twilio_patient_frequency_cache"
+    private const val DAILY_CAP_PREFS = "careflux_daily_cap_cache"
+    private const val PATIENT_THROTTLE_PREFS = "careflux_patient_frequency_cache"
 
     var DEFAULT_DAILY_MESSAGE_CAP = 50
     var DAILY_SAFETY_CAP = 200 // 0 = unlimited
