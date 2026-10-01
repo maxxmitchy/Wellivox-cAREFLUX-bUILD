@@ -453,7 +453,6 @@ private fun defaultProfessionalWorkflowStore(): ProfessionalWorkflowStore =
     } else {
         DurableProfessionalWorkflowStore()
     }
-
 class FailClosedProfessionalWorkflowStore : ProfessionalWorkflowStore {
     private fun unavailable(): Nothing =
         throw IllegalStateException(
@@ -478,6 +477,23 @@ class FailClosedProfessionalWorkflowStore : ProfessionalWorkflowStore {
     override fun saveReferralEvent(event: ReferralEvent) = unavailable()
     override fun getReferralEvents(referralId: String): List<ReferralEvent> = unavailable()
     override fun saveConsultation(consultation: Consultation) = unavailable()
+    override fun transitionReferralAndRequest(
+        referralId: String,
+        expectedReferralStatus: ReferralStatus,
+        nextReferralStatus: ReferralStatus,
+        expectedRequestStatus: MedicineRequestStatus,
+        nextRequestStatus: MedicineRequestStatus,
+        event: ReferralEvent
+    ): Referral = unavailable()
+
+    override fun replaceReferralWithAlternate(
+        originalReferralId: String,
+        expectedOriginalStatus: ReferralStatus,
+        updatedOriginalStatus: ReferralStatus,
+        alternateReferral: Referral,
+        originalEvent: ReferralEvent,
+        alternateEvent: ReferralEvent
+    ): Pair<Referral, Referral> = unavailable()
     override fun getConsultation(consultationId: String): Consultation? = unavailable()
     override fun getConsultationByConversation(conversationId: String): Consultation? = unavailable()
 }
