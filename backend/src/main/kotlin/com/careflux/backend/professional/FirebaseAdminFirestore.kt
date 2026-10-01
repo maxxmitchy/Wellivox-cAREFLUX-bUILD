@@ -1,6 +1,5 @@
 package com.careflux.backend.professional
 
-import com.careflux.backend.config.BackendServerConfig
 import com.google.auth.oauth2.GoogleCredentials
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
