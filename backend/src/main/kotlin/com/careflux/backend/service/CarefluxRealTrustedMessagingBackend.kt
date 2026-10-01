@@ -17,7 +17,7 @@ import com.careflux.backend.persistence.DurableFileBackendPersistenceStore
 import com.careflux.backend.persistence.DurableIdempotencyEntry
 import com.careflux.backend.persistence.IdempotencyClaimResult
 import com.careflux.backend.provider.BackendMessagingProvider
-import com.careflux.backend.provider.TwilioServerProvider
+import com.careflux.backend.provider.UnconfiguredMessagingProvider
 import kotlinx.serialization.json.Json
 import java.util.UUID
 
@@ -36,7 +36,7 @@ import java.util.UUID
 class CarefluxRealTrustedMessagingBackend(
     val authProvider: ServerAuthenticationProvider = CarefluxServerAuthenticator(),
     val persistenceStore: BackendPersistenceStore = DurableFileBackendPersistenceStore(),
-    val messagingProvider: BackendMessagingProvider = TwilioServerProvider()
+    val messagingProvider: BackendMessagingProvider = UnconfiguredMessagingProvider()
 ) {
 
     companion object {
@@ -489,7 +489,7 @@ class CarefluxRealTrustedMessagingBackend(
             approvalTimestamp = null,
             recipientPhoneMasked = "****",
             channel = messageRecord.channel,
-            provider = TwilioServerProvider.PROVIDER_NAME,
+            provider = UnconfiguredMessagingProvider.PROVIDER_NAME,
             providerMessageId = providerMessageId,
             outcome = "SUCCESS",
             errorCategory = null,
