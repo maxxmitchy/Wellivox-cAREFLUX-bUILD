@@ -90,6 +90,108 @@ class FirestoreProfessionalWorkflowStoreTest {
     }
 
     @Test
+    fun referralTransition_isAtomicAcrossReferralRequestAndEvent() {
+        val store = FirestoreProfessionalWorkflowStore()
+        val request = newMedicineRequest(
+            requestedProductText = "Atomic referral",
+            status = MedicineRequestStatus.RECOMMENDED
+        )
+        val referral = Referral(
+            referralId = "REF_${UUID.randomUUID()}",
+            recommendationId = "REC_${UUID.randomUUID()}",
+            medicineRequestId = request.medicineRequestId,
+            professionalId = request.professionalId,
+            patientContactId = request.patientContactId,
+            pharmacyId = "PHARMACY_A",
+            branchId = "BRANCH_A",
+            productId = "PRODUCT_A",
+            status = ReferralStatus.REFERRED,
+            createdAt = request.createdAt,
+            updatedAt = request.createdAt
+        )
+        store.saveMedicineRequest(request)
+        store.saveReferral(referral)
+        val event = ReferralEvent(
+            eventId = "EVT_${UUID.randomUUID()}",
+            referralId = referral.referralId,
+            type = ReferralEventType.PHARMACY_CONFIRMED,
+            actorId = "PHARMACY_A",
+            createdAt = System.currentTimeMillis()
+        )
+
+        val updated = store.transitionReferralAndRequest(
+            referralId = referral.referralId,
+            expectedReferralStatus = ReferralStatus.REFERRED,
+            nextReferralStatus = ReferralStatus.PHARMACY_CONFIRMED,
+            expectedRequestStatus = MedicineRequestStatus.RECOMMENDED,
+            nextRequestStatus = MedicineRequestStatus.PHARMACY_CONFIRMED,
+            event = event
+        )
+
+        assertEquals(ReferralStatus.PHARMACY_CONFIRMED, updated.status)
+        assertEquals(ReferralStatus.PHARMACY_CONFIRMED, store.getReferral(referral.referralId)?.status)
+        assertEquals(MedicineRequestStatus.PHARMACY_CONFIRMED, store.getMedicineRequest(request.medicineRequestId)?.status)
+        assertEquals(listOf(event), store.getReferralEvents(referral.referralId))
+    }
+
+    @Test
+    fun alternateReferralReplacement_isAtomicAcrossOriginalAlternateAndEvents() {
+        val store = FirestoreProfessionalWorkflowStore()
+        val request = newMedicineRequest("Atomic alternate", MedicineRequestStatus.RECOMMENDED)
+        val original = Referral(
+            referralId = "REF_${UUID.randomUUID()}",
+            recommendationId = "REC_${UUID.randomUUID()}",
+            medicineRequestId = request.medicineRequestId,
+            professionalId = request.professionalId,
+            patientContactId = request.patientContactId,
+            pharmacyId = "PHARMACY_A",
+            branchId = "BRANCH_A",
+            productId = "PRODUCT_A",
+            status = ReferralStatus.REFERRED,
+            createdAt = request.createdAt,
+            updatedAt = request.createdAt
+        )
+        val alternate = original.copy(
+            referralId = "REF_ALT_${UUID.randomUUID()}",
+            pharmacyId = "PHARMACY_B",
+            branchId = "BRANCH_B",
+            sourceReferralId = original.referralId
+        )
+        store.saveMedicineRequest(request)
+        store.saveReferral(original)
+        val now = System.currentTimeMillis()
+        val originalEvent = ReferralEvent(
+            eventId = "EVT_${UUID.randomUUID()}",
+            referralId = original.referralId,
+            type = ReferralEventType.PHARMACY_UNAVAILABLE,
+            actorId = "PROF_A",
+            createdAt = now
+        )
+        val alternateEvent = ReferralEvent(
+            eventId = "EVT_${UUID.randomUUID()}",
+            referralId = alternate.referralId,
+            type = ReferralEventType.ALTERNATIVE_SELECTED,
+            actorId = "PROF_A",
+            createdAt = now
+        )
+
+        val result = store.replaceReferralWithAlternate(
+            originalReferralId = original.referralId,
+            expectedOriginalStatus = ReferralStatus.REFERRED,
+            updatedOriginalStatus = ReferralStatus.PHARMACY_UNAVAILABLE,
+            alternateReferral = alternate,
+            originalEvent = originalEvent,
+            alternateEvent = alternateEvent
+        )
+
+        assertEquals(ReferralStatus.PHARMACY_UNAVAILABLE, result.first.status)
+        assertEquals(ReferralStatus.REFERRED, result.second.status)
+        assertEquals(ReferralStatus.PHARMACY_UNAVAILABLE, store.getReferral(original.referralId)?.status)
+        assertEquals(ReferralStatus.REFERRED, store.getReferral(alternate.referralId)?.status)
+        assertEquals(listOf(originalEvent), store.getReferralEvents(original.referralId))
+        assertEquals(listOf(alternateEvent), store.getReferralEvents(alternate.referralId))
+    }
+    @Test
     fun referralEvents_areIdempotentByEventId() {
         val store = FirestoreProfessionalWorkflowStore()
         val referralId = "REF_${UUID.randomUUID()}"
