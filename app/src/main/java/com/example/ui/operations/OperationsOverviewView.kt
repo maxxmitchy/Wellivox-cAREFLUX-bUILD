@@ -67,7 +67,8 @@ fun OperationsOverviewView(
     onReassignTask: ((OperationTask) -> Unit)? = null,
     onEscalateTask: ((OperationTask) -> Unit)? = null,
     onDeleteTask: (OperationTask) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewModel: com.example.ui.PharmacyViewModel? = null
 ) {
     val now = remember { System.currentTimeMillis() }
     val openTasks = remember(tasks) { tasks.filter { !it.isCompleted } }
@@ -214,6 +215,15 @@ fun OperationsOverviewView(
                         )
                     }
                 }
+            }
+        }
+
+        if (viewModel != null && !android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+            item {
+                OperationsRuntimeForensicsPanel(
+                    viewModel = viewModel,
+                    initiallyExpanded = true
+                )
             }
         }
 

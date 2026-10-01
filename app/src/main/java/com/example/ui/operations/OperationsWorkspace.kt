@@ -29,9 +29,6 @@ import com.example.data.OperationTask
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.operations.requiresApproval
 import com.example.ui.components.operations.requiresVerification
-import com.example.ui.components.status.ConnectivityBanner
-import com.example.ui.components.status.ConnectivityState
-import com.example.ui.components.status.resolveConnectivityMode
 import com.example.ui.theme.AppThemeManager
 import com.example.ui.theme.CarefluxTheme
 import com.example.ui.theme.TealPrimary
@@ -59,15 +56,6 @@ fun OperationsWorkspace(
     val operationTasks by viewModel.operationTasks.collectAsStateWithLifecycle()
     val staffList by viewModel.branchStaffList.collectAsStateWithLifecycle()
     val totalInventory by viewModel.inventoryItems.collectAsStateWithLifecycle()
-    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle(initialValue = true)
-    val actionableOutboxRecords by viewModel.actionableOutboxRecords.collectAsStateWithLifecycle()
-    val syncPendingCount = actionableOutboxRecords.count {
-        it.status == "PENDING" || it.status == "IN_PROGRESS"
-    }
-    val syncFailedCount = actionableOutboxRecords.count {
-        it.status == "FAILED" || it.status == "BLOCKED"
-    }
-    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val currentBranchId by viewModel.currentPharmacistBranchId.collectAsStateWithLifecycle()
     val branchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
     val currentPharmacistName by viewModel.currentPharmacistName.collectAsStateWithLifecycle()
@@ -402,26 +390,6 @@ fun OperationsWorkspace(
             }
         }
 
-        // Offline / Pending Sync banner
-        val connectivityState = ConnectivityState(
-            mode = resolveConnectivityMode(
-                isOnline = isOnline,
-                isSyncing = syncState is PharmacyViewModel.SyncState.Syncing,
-                hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
-                pendingCount = syncPendingCount,
-                failedCount = syncFailedCount
-            ),
-            pendingCount = syncPendingCount,
-            failedCount = syncFailedCount,
-            errorMessage = (syncState as? PharmacyViewModel.SyncState.Error)?.message
-        )
-        ConnectivityBanner(
-            state = connectivityState,
-            onRetryClick = { viewModel.triggerImmediateSync() },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            testTag = "operations_connectivity_banner"
-        )
-
         // Workspace Sub-surface Content
         Box(
             modifier = Modifier
@@ -459,7 +427,8 @@ fun OperationsWorkspace(
                         onRejectTask = { task -> taskForRejectDialog = task },
                         onReassignTask = { task -> taskForReassignDialog = task },
                         onEscalateTask = onEscalateTaskAction,
-                        onDeleteTask = { task -> taskForDeleteConfirm = task }
+                        onDeleteTask = { task -> taskForDeleteConfirm = task },
+                        viewModel = viewModel
                     )
                 }
 
