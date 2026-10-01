@@ -710,11 +710,11 @@ fun DispenseScreen(
                                             secondaryWarnings.add("Customer medication history could not be updated.")
                                         }
 
-                                        // Optional Twilio dispatch with truthful status verification
+                                        // Optional messaging dispatch with truthful status verification
                                         try {
                                             if (selectedCustomer!!.phoneNumber.isNotEmpty()) {
                                                 val itemsSummary = cartItems.joinToString(", ") { "${it.inventoryItem.name} (x${it.quantity})" }
-                                                val dispatchResult = viewModel.sendTwilioDispenseConfirmation(
+                                                val dispatchResult = viewModel.sendDispenseConfirmation(
                                                     patientName = selectedCustomer!!.name,
                                                     phone = selectedCustomer!!.phoneNumber,
                                                     itemsSummary = itemsSummary,
