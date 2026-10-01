@@ -143,7 +143,7 @@ object CarefluxMessagingManager {
     }
 
     sealed class DispatchResult {
-        data class Success(val sid: String, val channel: String, val status: String, val cost: String) : DispatchResult()
+        data class Success(val providerMessageId: String, val channel: String, val status: String, val cost: String) : DispatchResult()
         data class Blocked(val reason: String) : DispatchResult()
         data class Failed(val error: String) : DispatchResult()
     }
@@ -242,16 +242,16 @@ object CarefluxMessagingManager {
 
         when (dispatchResult) {
             is TransportDispatchResult.Success -> {
-                val sid = dispatchResult.providerMessageId
+                val providerMessageId = dispatchResult.providerMessageId
                 val status = "sent"
                 val costEst = if (requestedChannel == "WHATSAPP") "Standard WhatsApp Rate" else "Standard SMS Rate"
 
                 markDispatchRecord(context, cleanPhone, medicationIdOrKey, messageType)
                 incrementDailyMessageCount(context)
                 incrementPatientMessageCount(context, cleanPhone)
-                logDispatchToDb(dao, cleanPhone, messageContent, status, dispatchResult.provider, null, requestedChannel, messageType, sid, costEst)
+                logDispatchToDb(dao, cleanPhone, messageContent, status, dispatchResult.provider, null, requestedChannel, messageType, providerMessageId, costEst)
 
-                return@withContext DispatchResult.Success(sid = sid, channel = requestedChannel, status = status, cost = costEst)
+                return@withContext DispatchResult.Success(providerMessageId = providerMessageId, channel = requestedChannel, status = status, cost = costEst)
             }
             is TransportDispatchResult.Blocked -> {
                 logDispatchToDb(dao, cleanPhone, messageContent, "Blocked", "Careflux Multi-Channel", dispatchResult.reason, requestedChannel, messageType, null, "$0.00")
