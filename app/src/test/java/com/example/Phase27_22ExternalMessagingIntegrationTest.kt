@@ -579,10 +579,10 @@ class Phase27_22ExternalMessagingIntegrationTest {
         )
     }
 
-    // 26. WhatsApp Template ContentSid & ContentVariables Transmitted
+    // 26. WhatsApp Template TemplateReference & ContentVariables Transmitted
     @Test
     fun test26_WhatsAppTemplate_TransmittedCorrectly() = runBlocking {
-        val templateSid = "HXfe5ab5f00277942d4d4200328b4d403c"
+        val templateId = "TEMPLATE_REFILL_TEST"
         val templateVars = "{\"1\":\"Jane Doe\",\"2\":\"Amoxicillin 500mg\"}"
         val uuid = UUID.randomUUID().toString()
 
@@ -595,7 +595,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
             messageContent = "Jane Doe: Your refill for Amoxicillin 500mg is ready.",
             channel = "WHATSAPP",
             messageType = "Refill Template",
-            templateContentSid = templateSid,
+            templateReference = templateId,
             templateVariablesJson = templateVars
         )
 
@@ -604,7 +604,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
         assertEquals(1, mockMessagingProvider.whatsAppCallCount.get())
 
         val dispatchedReq = mockMessagingProvider.dispatchedWhatsAppRequests.first()
-        assertEquals(templateSid, dispatchedReq.templateContentSid)
+        assertEquals(templateId, dispatchedReq.templateReference)
         assertEquals(templateVars, dispatchedReq.templateVariablesJson)
     }
 
@@ -623,7 +623,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
             messageContent = "Test message content",
             channel = "WHATSAPP",
             messageType = "Refill Template",
-            templateContentSid = "HX1234567890",
+            templateReference = "TEMPLATE_TEST",
             templateVariablesJson = malformedJson
         )
 
@@ -638,7 +638,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
     // 28. WhatsApp Template Metadata Survives Room & Outbox Persistence
     @Test
     fun test28_WhatsAppTemplateMetadata_SurvivesPersistence() = runBlocking {
-        val templateSid = "HX_PERSIST_TEST_01"
+        val templateId = "TEMPLATE_PERSIST_TEST_01"
         val templateVars = "{\"patient\":\"John Smith\",\"rx\":\"Metformin\"}"
         val uuid = UUID.randomUUID().toString()
 
@@ -650,7 +650,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
             recipientPhone = validPhoneA,
             messageContent = "John Smith: Metformin ready",
             channel = "WHATSAPP",
-            templateContentSid = templateSid,
+            templateReference = templateId,
             templateVariablesJson = templateVars
         )
 
@@ -658,13 +658,13 @@ class Phase27_22ExternalMessagingIntegrationTest {
 
         val storedLog = dao.getSmsLogByClientTransactionId(request.clientTransactionId)
         assertNotNull(storedLog)
-        assertEquals(templateSid, storedLog!!.templateContentSid)
+        assertEquals(templateId, storedLog!!.templateReference)
         assertEquals(templateVars, storedLog.templateVariablesJson)
 
         val outbox = dao.getOutboxRecordByClientTxId(request.clientTransactionId)
         assertNotNull(outbox)
         val payload = org.json.JSONObject(outbox!!.payloadJson)
-        assertEquals(templateSid, payload.optString("templateContentSid"))
+        assertEquals(templateId, payload.optString("templateReference"))
         assertEquals(templateVars, payload.optString("templateVariablesJson"))
     }
 
@@ -672,7 +672,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
     @Test
     fun test29_WhatsAppTemplateMetadata_SurvivesRetry() = runBlocking {
         mockMessagingProvider.simulatedBehavior = MockMessagingProvider.SimulatedBehavior.TRANSIENT_FAILURE
-        val templateSid = "HX_RETRY_TEST_01"
+        val templateId = "TEMPLATE_RETRY_TEST_01"
         val templateVars = "{\"1\":\"Alice\",\"2\":\"Atorvastatin\"}"
         val uuid = UUID.randomUUID().toString()
 
@@ -684,7 +684,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
             recipientPhone = validPhoneA,
             messageContent = "Alice: Atorvastatin ready",
             channel = "WHATSAPP",
-            templateContentSid = templateSid,
+            templateReference = templateId,
             templateVariablesJson = templateVars
         )
 
@@ -692,7 +692,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
 
         val initialLog = dao.getSmsLogByClientTransactionId(request.clientTransactionId)!!
         assertEquals("TRANSIENT_FAILED", initialLog.deliveryStatus)
-        assertEquals(templateSid, initialLog.templateContentSid)
+        assertEquals(templateId, initialLog.templateReference)
         assertEquals(templateVars, initialLog.templateVariablesJson)
 
         // Clear provider history and set to SUCCESS
@@ -704,12 +704,12 @@ class Phase27_22ExternalMessagingIntegrationTest {
         assertEquals(1, mockMessagingProvider.whatsAppCallCount.get())
 
         val retriedRequest = mockMessagingProvider.dispatchedWhatsAppRequests.first()
-        assertEquals("Retried request must retain templateContentSid", templateSid, retriedRequest.templateContentSid)
+        assertEquals("Retried request must retain templateReference", templateId, retriedRequest.templateReference)
         assertEquals("Retried request must retain templateVariablesJson", templateVars, retriedRequest.templateVariablesJson)
 
         val retriedLog = dao.getSmsLogById(initialLog.id)!!
         assertEquals("SENT", retriedLog.deliveryStatus)
-        assertEquals(templateSid, retriedLog.templateContentSid)
+        assertEquals(templateId, retriedLog.templateReference)
         assertEquals(templateVars, retriedLog.templateVariablesJson)
     }
 
@@ -733,6 +733,6 @@ class Phase27_22ExternalMessagingIntegrationTest {
         val fields = CarefluxMessagingConstants::class.java.declaredFields.map { it.name }
         assertFalse("CarefluxMessagingConstants must not have AUTH_TOKEN field", fields.contains("AUTH_TOKEN"))
         assertFalse("CarefluxMessagingConstants must not have API_KEY_SECRET field", fields.contains("API_KEY_SECRET"))
-        assertFalse("CarefluxMessagingConstants must not have ACCOUNT_SID field", fields.contains("ACCOUNT_SID"))
+        assertFalse("CarefluxMessagingConstants must not have ACCOUNT_ID field", fields.contains("ACCOUNT_ID"))
     }
 }
