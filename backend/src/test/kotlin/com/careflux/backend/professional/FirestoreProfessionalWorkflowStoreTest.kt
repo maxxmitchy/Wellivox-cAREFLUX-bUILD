@@ -122,15 +122,15 @@ class FirestoreProfessionalWorkflowStoreTest {
         val updated = store.transitionReferralAndRequest(
             referralId = referral.referralId,
             expectedReferralStatus = ReferralStatus.REFERRED,
-            nextReferralStatus = ReferralStatus.PHARMACY_CONFIRMED,
+            nextReferralStatus = ReferralStatus.CONFIRMED,
             expectedRequestStatus = MedicineRequestStatus.RECOMMENDED,
-            nextRequestStatus = MedicineRequestStatus.PHARMACY_CONFIRMED,
+            nextRequestStatus = MedicineRequestStatus.CONFIRMED,
             event = event
         )
 
-        assertEquals(ReferralStatus.PHARMACY_CONFIRMED, updated.status)
-        assertEquals(ReferralStatus.PHARMACY_CONFIRMED, store.getReferral(referral.referralId)?.status)
-        assertEquals(MedicineRequestStatus.PHARMACY_CONFIRMED, store.getMedicineRequest(request.medicineRequestId)?.status)
+        assertEquals(ReferralStatus.CONFIRMED, updated.status)
+        assertEquals(ReferralStatus.CONFIRMED, store.getReferral(referral.referralId)?.status)
+        assertEquals(MedicineRequestStatus.CONFIRMED, store.getMedicineRequest(request.medicineRequestId)?.status)
         assertEquals(listOf(event), store.getReferralEvents(referral.referralId))
     }
 
