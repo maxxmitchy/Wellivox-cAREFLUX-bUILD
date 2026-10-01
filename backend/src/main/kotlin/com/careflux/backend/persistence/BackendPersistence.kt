@@ -26,7 +26,7 @@ data class DurableIdempotencyEntry(
     val channel: String,
     val messageType: String = "General",
     val forceOverrideQuietHours: Boolean = false,
-    val templateContentSid: String? = null,
+    val templateReference: String? = null,
     val templateVariablesJson: String? = null,
     val response: BackendSendMessageResponse,
     val recordedTimestamp: Long
@@ -155,7 +155,7 @@ class DurableFileBackendPersistenceStore(
                 entry.channel.equals(request.channel, ignoreCase = true) &&
                 entry.messageType == request.messageType &&
                 entry.forceOverrideQuietHours == request.forceOverrideQuietHours &&
-                entry.templateContentSid == request.templateContentSid &&
+                entry.templateReference == request.templateReference &&
                 entry.templateVariablesJson == request.templateVariablesJson
     }
 
@@ -168,7 +168,7 @@ class DurableFileBackendPersistenceStore(
                 req1.channel.equals(req2.channel, ignoreCase = true) &&
                 req1.messageType == req2.messageType &&
                 req1.forceOverrideQuietHours == req2.forceOverrideQuietHours &&
-                req1.templateContentSid == req2.templateContentSid &&
+                req1.templateReference == req2.templateReference &&
                 req1.templateVariablesJson == req2.templateVariablesJson
     }
 
