@@ -87,7 +87,7 @@ data class OutboundMessageRequest(
     val messageContent: String,
     val channel: String = "SMS", // "SMS" or "WHATSAPP"
     val messageType: String = "General",
-    val templateContentSid: String? = null,
+    val templateReference: String? = null,
     val templateVariablesJson: String? = null,
     val forceOverrideQuietHours: Boolean = false,
     val version: Long = 1L
@@ -133,7 +133,7 @@ interface MessagingTransportGateway {
         messageContent: String,
         channel: String = "SMS",
         messageType: String = "General",
-        templateContentSid: String? = null,
+        templateReference: String? = null,
         templateVariablesJson: String? = null,
         forceOverrideQuietHours: Boolean = false,
         notes: String? = null
