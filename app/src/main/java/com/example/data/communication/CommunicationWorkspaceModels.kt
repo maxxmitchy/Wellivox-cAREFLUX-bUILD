@@ -74,7 +74,7 @@ data class CommunicationDraftItem(
     val channel: String = "SMS", // "SMS" or "WhatsApp"
     val messageType: String = "Refill Due", // "Refill Due", "Daily Remind", "Ready for Pickup", "Clinical Follow-up", "Stock Shortage", "General"
     val messageContent: String = "",
-    val templateContentSid: String? = null,
+    val templateReference: String? = null,
     val templateVariablesJson: String? = null,
     val status: CommunicationStatus = CommunicationStatus.DRAFT,
     val approvalId: String? = null,
