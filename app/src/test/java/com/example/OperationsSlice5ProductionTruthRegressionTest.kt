@@ -64,6 +64,22 @@ class OperationsSlice5ProductionTruthRegressionTest {
         PharmacyDatabase.setTestInstance(database)
         dao = database.pharmacyDao()
 
+        // Seed the local authorization lineage required by PharmacyViewModel's
+        // fail-closed startup branch validation before constructing the ViewModel.
+        runBlocking {
+            val testRepository = PharmacyRepository(dao)
+            val localUser = testRepository.getOrCreateLocalUser(
+                globalId = testUserUid,
+                fullName = testUserName,
+                role = "Manager"
+            )
+            testRepository.ensureUserBranchAccess(
+                userId = localUser.id,
+                branchId = branchLagos,
+                isPrimary = true
+            )
+        }
+
         viewModel = PharmacyViewModel(application)
         viewModel.setActiveBranchIdForTesting(branchLagos)
         viewModel.setCurrentPharmacistNameForTesting(testUserName)
