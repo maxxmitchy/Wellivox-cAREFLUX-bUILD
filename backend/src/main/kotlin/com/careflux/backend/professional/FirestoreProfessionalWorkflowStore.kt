@@ -2,6 +2,7 @@ package com.careflux.backend.professional
 
 import com.google.cloud.firestore.DocumentReference
 import com.google.cloud.firestore.DocumentSnapshot
+import com.google.cloud.firestore.CollectionReference
 import com.google.cloud.firestore.Firestore
 import com.google.cloud.firestore.Query
 import kotlinx.serialization.decodeFromString
@@ -303,19 +304,19 @@ class FirestoreProfessionalWorkflowStore(
     private inline fun <reified T> DocumentSnapshot.toModelOrNull(): T? =
         if (exists()) decode<T>(this) else null
 
-    private fun medicineRequests(): Query =
+    private fun medicineRequests(): CollectionReference =
         firestore.collection(COLLECTION_MEDICINE_REQUESTS)
 
-    private fun availability(): Query =
+    private fun availability(): CollectionReference =
         firestore.collection(COLLECTION_AVAILABILITY)
 
-    private fun recommendations(): Query =
+    private fun recommendations(): CollectionReference =
         firestore.collection(COLLECTION_RECOMMENDATIONS)
 
-    private fun referrals(): Query =
+    private fun referrals(): CollectionReference =
         firestore.collection(COLLECTION_REFERRALS)
 
-    private fun consultations(): Query =
+    private fun consultations(): CollectionReference =
         firestore.collection(COLLECTION_CONSULTATIONS)
 
     private fun medicineRequestRef(id: String): DocumentReference =
