@@ -342,7 +342,7 @@ class FirestoreBackendPersistenceStore(
             a.channel.equals(b.channel, ignoreCase = true) &&
             a.messageType == b.messageType &&
             a.forceOverrideQuietHours == b.forceOverrideQuietHours &&
-            a.templateContentSid == b.templateContentSid &&
+            a.templateReference == b.templateReference &&
             a.templateVariablesJson == b.templateVariablesJson
 
     private fun fingerprintFromCompleted(entry: DurableIdempotencyEntry): String =
@@ -357,7 +357,7 @@ class FirestoreBackendPersistenceStore(
                 channel = entry.channel,
                 messageType = entry.messageType,
                 forceOverrideQuietHours = entry.forceOverrideQuietHours,
-                templateContentSid = entry.templateContentSid,
+                templateReference = entry.templateReference,
                 templateVariablesJson = entry.templateVariablesJson
             )
         )
@@ -368,7 +368,7 @@ class FirestoreBackendPersistenceStore(
                 request.globalId, request.clientTransactionId, request.branchId,
                 request.originatingUserUid, request.recipientPhone, request.messageContent,
                 request.channel.uppercase(), request.messageType,
-                request.templateContentSid.orEmpty(), request.templateVariablesJson.orEmpty(),
+                request.templateReference.orEmpty(), request.templateVariablesJson.orEmpty(),
                 request.forceOverrideQuietHours.toString()
             ).joinToString("\u0000")
         )
