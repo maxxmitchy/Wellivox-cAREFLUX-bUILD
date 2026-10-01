@@ -133,7 +133,6 @@ class FirestoreProfessionalRegistrationStore(
 
     private fun requireDocumentId(value: String): String {
         require(value.isNotBlank()) { "Firestore document ID cannot be blank." }
-NaN
         return value
     }
 
