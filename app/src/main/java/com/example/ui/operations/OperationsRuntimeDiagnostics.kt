@@ -723,23 +723,6 @@ fun OperationsRuntimeForensicsPanel(
                         value = "Room Inv(branch=${snapshot.roomInventoryForBranch}, all=${snapshot.roomInventoryAllBranches}, branches=[${snapshot.roomInventoryDistinctBranches}]) | Room Batch(branch=${snapshot.roomBatchesForBranch}, all=${snapshot.roomBatchesAllBranches}) | Room Tasks(branch=${snapshot.roomTasksForBranch}, all=${snapshot.roomTasksAllBranches}, branches=[${snapshot.roomTasksDistinctBranches}]) | VM Flows(inv=${snapshot.vmInventoryFlowCount}, tasks=${snapshot.vmTasksFlowCount}, open=${snapshot.vmOpenTasksCount}, myWork=${snapshot.vmMyWorkCount}, audits=${snapshot.vmAuditsCount}, overdue=${snapshot.vmOverdueCount})"
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(
-                            onClick = {
-                                viewModel.triggerImmediateSync()
-                                probeTrigger++
-                            },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Trigger CloudSyncWorker & Re-probe", fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
                 }
             }
         }
