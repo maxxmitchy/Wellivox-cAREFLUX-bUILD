@@ -55,7 +55,7 @@ class FirestoreBackendPersistenceStoreTest {
             success = true,
             providerMessageId = "SM" + UUID.randomUUID().toString().replace("-", ""),
             channel = "SMS",
-            provider = "Twilio",
+            provider = "MockProvider",
             status = "queued"
         )
         first.finalizeClaim(
@@ -157,7 +157,7 @@ class FirestoreBackendPersistenceStoreTest {
             approvalTimestamp = 1000L,
             recipientPhoneMasked = "+23****314",
             channel = request.channel,
-            provider = "Twilio",
+            provider = "MockProvider",
             providerMessageId = outbound.providerMessageId,
             outcome = "SUCCESS",
             errorCategory = null,
@@ -258,7 +258,7 @@ class FirestoreBackendPersistenceStoreTest {
                 success = true,
                 providerMessageId = "SM_SHARED_" + UUID.randomUUID(),
                 channel = "SMS",
-                provider = "Twilio",
+                provider = "MockProvider",
                 status = "queued"
             )
         }
