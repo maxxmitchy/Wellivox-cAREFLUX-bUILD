@@ -3,6 +3,8 @@ package com.example
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.BatchStatus
+import com.example.data.User
+import com.example.data.UserBranchAccess
 import com.example.data.InventoryBatch
 import com.example.data.InventoryItem
 import com.example.data.OperationTask
@@ -29,6 +31,7 @@ class OperationsSlice3InventoryWorkflowsTest {
     private lateinit var database: PharmacyDatabase
     private lateinit var viewModel: PharmacyViewModel
     private lateinit var application: Application
+    private lateinit var dao: com.example.data.PharmacyDao
 
     private val branchA = "BRANCH_LAGOS_01"
     private val branchB = "BRANCH_ABUJA_02"
@@ -49,6 +52,7 @@ class OperationsSlice3InventoryWorkflowsTest {
             .allowMainThreadQueries()
             .build()
         PharmacyDatabase.setTestInstance(database)
+        dao = database.pharmacyDao()
         runBlocking {
             val localUserId = dao.insertUser(
                 User(
