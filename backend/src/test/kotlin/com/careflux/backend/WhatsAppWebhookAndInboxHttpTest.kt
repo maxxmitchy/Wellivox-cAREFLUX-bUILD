@@ -40,7 +40,7 @@ class WhatsAppWebhookAndInboxHttpTest {
     @Before
     fun setUp() {
         BackendServerConfig.resetForTesting()
-        BackendServerConfig.setServerCredentials(webhookSecret = "test_webhook_secret_32_bytes_min!")
+        BackendServerConfig.setServerConfiguration(webhookSecret = "test_webhook_secret_32_bytes_min!")
 
         regStoreFile = File.createTempFile("reg_store_test", ".json").apply { deleteOnExit() }
         routingFile = File.createTempFile("routing_dir_test", ".json").apply { deleteOnExit() }
