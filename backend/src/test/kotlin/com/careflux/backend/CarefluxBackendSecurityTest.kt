@@ -202,7 +202,7 @@ class CarefluxBackendSecurityTest {
         messageContent: String = "Your prescription is ready for pickup.",
         channel: String = "SMS",
         messageType: String = "General",
-        templateContentSid: String? = null,
+        templateReference: String? = null,
         templateVariablesJson: String? = null,
         forceOverrideQuietHours: Boolean = false
     ) {
@@ -214,7 +214,7 @@ class CarefluxBackendSecurityTest {
             channel = channel,
             messageType = messageType,
             messageContent = messageContent,
-            templateContentSid = templateContentSid,
+            templateReference = templateReference,
             templateVariablesJson = templateVariablesJson,
             forceOverrideQuietHours = forceOverrideQuietHours
         )
@@ -428,7 +428,7 @@ class CarefluxBackendSecurityTest {
     }
 
     @Test
-    fun testHumanApprovalMustBeAuthoritativeServerSide() = runBlocking {
+    fun testHumanApprovalMustBeAuthoritativeServerIde() = runBlocking {
         val unapprovedGlobalId = "MSG_UNAPPROVED_999"
 
         val req = BackendSendMessageRequest(
@@ -803,14 +803,14 @@ class CarefluxBackendSecurityTest {
     }
 
     @Test
-    fun testRequirementR_S_WhatsAppContentSidAndVariablesPreserved() = runBlocking {
+    fun testRequirementR_S_WhatsAppTemplateReferenceAndVariablesPreserved() = runBlocking {
         val globalId = "MSG_WA_001"
         val variables = """{"1":"Chinedu","2":"Amoxicillin 500mg"}"""
         val msgText = "Refill ready"
         authorizeMessageApproval(
             globalId = globalId,
             channel = "WHATSAPP",
-            templateContentSid = "TEMPLATE_REFILL_TEST",
+            templateReference = "TEMPLATE_REFILL_TEST",
             templateVariablesJson = variables,
             messageContent = msgText
         )
@@ -823,7 +823,7 @@ class CarefluxBackendSecurityTest {
             recipientPhone = "+2348147578314",
             messageContent = msgText,
             channel = "WHATSAPP",
-            templateContentSid = "TEMPLATE_REFILL_TEST",
+            templateReference = "TEMPLATE_REFILL_TEST",
             templateVariablesJson = variables
         )
 
@@ -832,7 +832,7 @@ class CarefluxBackendSecurityTest {
         assertEquals(1, mockProvider.whatsAppCalls.get())
 
         val waReq = mockProvider.lastWhatsAppRequest.first()
-        assertEquals("TEMPLATE_REFILL_TEST", waReq.templateContentSid)
+        assertEquals("TEMPLATE_REFILL_TEST", waReq.templateReference)
         assertEquals(variables, waReq.templateVariablesJson)
     }
 
@@ -967,7 +967,7 @@ class CarefluxBackendSecurityTest {
         val globalId = "MSG_FIELD_DISCREPANCY"
         val basePhone = "+2348147578314"
         val baseContent = "Medication dosage instructions."
-        val baseSid = "HX1234567890abcdef"
+        val baseId = "TEMPLATE_BASE_TEST"
         val baseVars = """{"name":"John"}"""
 
         authorizeMessageApproval(
@@ -977,7 +977,7 @@ class CarefluxBackendSecurityTest {
             messageContent = baseContent,
             channel = "WHATSAPP",
             messageType = "RefillNotice",
-            templateContentSid = baseSid,
+            templateReference = baseId,
             templateVariablesJson = baseVars,
             forceOverrideQuietHours = false
         )
@@ -991,7 +991,7 @@ class CarefluxBackendSecurityTest {
             channel = "WHATSAPP",
             messageType = "RefillNotice",
             messageContent = baseContent,
-            templateContentSid = baseSid,
+            templateReference = baseId,
             templateVariablesJson = baseVars,
             forceOverrideQuietHours = false
         )
@@ -1008,10 +1008,10 @@ class CarefluxBackendSecurityTest {
         assertFalse("Message type change must trigger approval mismatch", resType.success)
         assertEquals("APPROVAL_PAYLOAD_MISMATCH", resType.errorCode)
 
-        // 3. Template SID mismatch
-        val resSid = backendService.handleSendMessage(baseReq.copy(clientTransactionId = "TX_DISC_3", templateContentSid = "HXother999"), "Bearer $validToken")
-        assertFalse("Template SID change must trigger approval mismatch", resSid.success)
-        assertEquals("APPROVAL_PAYLOAD_MISMATCH", resSid.errorCode)
+        // 3. Template ID mismatch
+        val resId = backendService.handleSendMessage(baseReq.copy(clientTransactionId = "TX_DISC_3", templateReference = "TEMPLATE_OTHER_TEST"), "Bearer $validToken")
+        assertFalse("Template ID change must trigger approval mismatch", resId.success)
+        assertEquals("APPROVAL_PAYLOAD_MISMATCH", resId.errorCode)
 
         // 4. Template variables mismatch
         val resVars = backendService.handleSendMessage(baseReq.copy(clientTransactionId = "TX_DISC_4", templateVariablesJson = """{"name":"Eve"}"""), "Bearer $validToken")
