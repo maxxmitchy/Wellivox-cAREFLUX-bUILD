@@ -23,11 +23,11 @@ data class OutboundSmsLog(
     val messageContent: String,
     val deliveryStatus: String, // "QUEUED", "SENT", "FAILED", "DELIVERED", "TRANSIENT_FAILED"
     val timestamp: Long = System.currentTimeMillis(),
-    val gatewayUsed: String = "Twilio Multi-Channel Gateway",
+    val gatewayUsed: String = "Careflux Messaging Backend",
     val errorMessage: String? = null,
     val channel: String = "SMS", // "SMS" or "WhatsApp"
     val messageType: String = "General", // "Refill Reminder", "Dispense Receipt", "Promo", "Welfare Check"
-    val twilioSid: String? = null,
+    val providerMessageId: String? = null,
     val costEstimate: String = "$0.0075",
     val retryCount: Int = 0,
     val lastAttemptAt: Long = 0L,
