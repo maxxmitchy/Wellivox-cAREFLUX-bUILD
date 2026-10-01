@@ -63,21 +63,22 @@ class FirestoreBackendPersistenceStore(
                 if (existingLeaseUntil > now) return@runTransaction ClaimDecision.InFlight
             }
 
+            val claimId = UUID.randomUUID().toString()
             transaction.set(
                 claimRef,
                 mapOf(
                     FIELD_REQUEST_FINGERPRINT to requestFingerprint,
                     FIELD_LEASE_UNTIL to now + CLAIM_LEASE_MS,
-                    FIELD_CLAIM_ID to UUID.randomUUID().toString()
+                    FIELD_CLAIM_ID to claimId
                 )
             )
-            ClaimDecision.Claimed
+            ClaimDecision.Claimed(claimId)
         }.get()
 
         return when (result) {
             is ClaimDecision.Completed -> IdempotencyClaimResult.Completed(result.entry.response)
-            ClaimDecision.Claimed -> IdempotencyClaimResult.Claimed(
-                InFlightSlot(clientTransactionId, request)
+            is ClaimDecision.Claimed -> IdempotencyClaimResult.Claimed(
+                InFlightSlot(clientTransactionId, request, result.claimId)
             )
             ClaimDecision.InFlight -> {
                 val deferred = CompletableDeferred<BackendSendMessageResponse>()
@@ -110,6 +111,9 @@ class FirestoreBackendPersistenceStore(
             require(claim.getString(FIELD_REQUEST_FINGERPRINT) == fingerprint(slot.request)) {
                 "Idempotency claim payload does not match the request."
             }
+            require(claim.getString(FIELD_CLAIM_ID) == slot.claimToken) {
+                "Idempotency claim is no longer owned by this worker."
+            }
 
             transaction.set(
                 idempotencyRef,
@@ -132,6 +136,9 @@ class FirestoreBackendPersistenceStore(
             if (claim.exists()) {
                 require(claim.getString(FIELD_REQUEST_FINGERPRINT) == fingerprint(slot.request)) {
                     "Idempotency claim payload does not match the request."
+                }
+                require(claim.getString(FIELD_CLAIM_ID) == slot.claimToken) {
+                    "Idempotency claim is no longer owned by this worker."
                 }
                 transaction.delete(ref)
             }
@@ -291,11 +298,7 @@ class FirestoreBackendPersistenceStore(
                     val snapshot = idempotencyRef(clientTransactionId).get().get()
                     if (snapshot.exists()) {
                         val entry = decodePayload<DurableIdempotencyEntry>(snapshot)
-                        if (fingerprintFromCompleted(entry) == requestFingerprint) {
-                            deferred.complete(entry.response)
-                            return@execute
-                        }
-                        deferred.complete(temporaryFailure("Idempotency key is bound to conflicting content."))
+                        deferred.complete(entry.response)
                         return@execute
                     }
                 } catch (_: Exception) {
@@ -390,7 +393,7 @@ class FirestoreBackendPersistenceStore(
 
     private sealed class ClaimDecision {
         data class Completed(val entry: DurableIdempotencyEntry) : ClaimDecision()
-        data object Claimed : ClaimDecision()
+        data class Claimed(val claimId: String) : ClaimDecision()
         data object InFlight : ClaimDecision()
     }
 
