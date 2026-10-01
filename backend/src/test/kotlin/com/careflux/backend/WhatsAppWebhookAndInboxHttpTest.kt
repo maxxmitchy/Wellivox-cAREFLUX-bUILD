@@ -83,7 +83,7 @@ class WhatsAppWebhookAndInboxHttpTest {
         val ident = WhatsAppIdentity(
             identityId = "WA-$profId",
             professionalId = profId,
-            provider = "TWILIO",
+            provider = "MOCK_PROVIDER",
             routingKey = routingKey
         )
         gatewayRouter.registerProfessional(prof, ident)
@@ -163,7 +163,7 @@ class WhatsAppWebhookAndInboxHttpTest {
         val client = createClient {}
 
         val payload = WhatsAppWebhookPayload(
-            provider = "TWILIO",
+            provider = "MOCK_PROVIDER",
             providerEventId = "evt-100",
             whatsappIdentityId = "WA-PRO_SOL",
             routingKey = "sol-routing",
@@ -235,7 +235,7 @@ class WhatsAppWebhookAndInboxHttpTest {
         // Route message to Sol
         gatewayRouter.routeInbound(
             WhatsAppInboundEvent(
-                provider = "TWILIO",
+                provider = "MOCK_PROVIDER",
                 providerEventId = "evt-sol-1",
                 whatsappIdentityId = "WA-PRO_SOL",
                 routingKey = "sol-routing",
