@@ -3,6 +3,7 @@ package com.careflux.backend
 import com.careflux.backend.auth.CarefluxServerAuthenticator
 import com.careflux.backend.config.BackendServerConfig
 import com.careflux.backend.persistence.DurableFileBackendPersistenceStore
+import com.careflux.backend.persistence.FirestoreBackendPersistenceStore
 import com.careflux.backend.professional.DurableProfessionalWorkflowStore
 import com.careflux.backend.professional.FirestoreProfessionalWorkflowStore
 import com.careflux.backend.professional.FirestoreProfessionalRegistrationStore
@@ -27,7 +28,11 @@ fun main(args: Array<String>) {
     BackendServerConfig.validateConfiguration()
 
     val authenticator = CarefluxServerAuthenticator()
-    val persistence = DurableFileBackendPersistenceStore()
+    val persistence = if (BackendServerConfig.isProduction) {
+        FirestoreBackendPersistenceStore()
+    } else {
+        DurableFileBackendPersistenceStore()
+    }
     val provider = TwilioServerProvider()
     val backendService = CarefluxRealTrustedMessagingBackend(authenticator, persistence, provider)
 
