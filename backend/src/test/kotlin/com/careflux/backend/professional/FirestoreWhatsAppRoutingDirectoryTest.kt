@@ -60,7 +60,7 @@ class FirestoreWhatsAppRoutingDirectoryTest {
         assertFalse(duplicate.inserted)
         assertEquals(conversation.conversationId, duplicate.conversation.conversationId)
         assertEquals(message, secondStore.listMessages(conversation.conversationId).single())
-        assertEquals(conversation.copy(status = ConversationStatus.OPEN, lastMessageAt = message.receivedAt), first.conversation)
+        assertEquals(conversation, first.conversation)
     }
 
     @Test
