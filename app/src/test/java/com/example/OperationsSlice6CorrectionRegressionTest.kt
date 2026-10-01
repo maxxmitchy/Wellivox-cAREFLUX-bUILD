@@ -85,6 +85,7 @@ class OperationsSlice6CorrectionRegressionTest {
         viewModel = PharmacyViewModel(application)
         viewModel.setActiveBranchIdForTesting(branchA)
         viewModel.setCurrentPharmacistNameForTesting(staffName)
+        viewModel.setCurrentPharmacistRole("Branch Manager")
         viewModel.setCurrentUserUidForTesting(staffUid)
         ShadowLooper.idleMainLooper()
     }
