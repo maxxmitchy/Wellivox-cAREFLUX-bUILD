@@ -2,7 +2,7 @@ package com.example
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
-import com.example.data.OperationTask
+import com.example.data.*
 import com.example.data.PharmacyDatabase
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.operations.OperationTaskState
@@ -38,9 +38,34 @@ class OperationsSlice2TaskOperationalModelTest {
         prefs.edit()
             .putString("cached_branch_id", "MAIN_BRANCH")
             .putString("cached_uid", "TEST_USER_UID")
+            .putString("cached_role", "Branch Manager")
+            .putString("cached_name", "Test Branch Manager")
+            .putString("current_pharmacist_branch_id", "MAIN_BRANCH")
+            .putString("current_pharmacist_role", "Branch Manager")
+            .putString("current_pharmacist_name", "Test Branch Manager")
             .commit()
 
         database = PharmacyDatabase.getDatabase(application)
+        runBlocking {
+            val dao = database.pharmacyDao()
+            val existingUser = dao.getUserByGlobalId("TEST_USER_UID")
+            val localUserId = existingUser?.id ?: dao.insertUser(
+                User(
+                    globalId = "TEST_USER_UID",
+                    fullName = "Test Branch Manager",
+                    phoneNumber = "08000000000",
+                    role = "BRANCH_MANAGER",
+                    isActive = true
+                )
+            ).toInt()
+            dao.insertUserBranchAccess(
+                UserBranchAccess(
+                    userId = localUserId,
+                    branchId = "MAIN_BRANCH",
+                    isPrimary = true
+                )
+            )
+        }
         runBlocking {
             val dao = database.pharmacyDao()
             dao.getAllOperationTasks().first().forEach { dao.deleteOperationTask(it) }
