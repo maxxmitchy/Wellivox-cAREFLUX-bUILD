@@ -339,7 +339,7 @@ class Phase27_28CommunicationWorkspaceTest {
         assertEquals("SENT", sentLog.deliveryStatus.uppercase())
 
         // Simulate provider confirming delivery
-        val sid = sentLog.twilioSid!!
+        val sid = sentLog.providerMessageId!!
         mockMessagingProvider.messageStatusStore[sid] = DeliveryStatusResult.StatusKnown(
             providerMessageId = sid,
             status = "DELIVERED",
