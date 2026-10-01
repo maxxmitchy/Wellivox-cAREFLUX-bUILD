@@ -6,9 +6,9 @@ import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 
 class FirestoreProfessionalWorkflowStoreTest {
 
