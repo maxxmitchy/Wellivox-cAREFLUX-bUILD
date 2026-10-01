@@ -10,7 +10,6 @@ import com.careflux.backend.professional.FirestoreProfessionalRegistrationStore
 import com.careflux.backend.professional.FirestoreWhatsAppRoutingDirectory
 import com.careflux.backend.professional.ProfessionalRegistrationService
 import com.careflux.backend.professional.ProfessionalWorkflowService
-import com.careflux.backend.provider.TwilioServerProvider
 import com.careflux.backend.server.createCarefluxServer
 import com.careflux.backend.service.CarefluxRealTrustedMessagingBackend
 
@@ -21,7 +20,7 @@ fun main(args: Array<String>) {
     println("Starting Careflux Trusted Messaging Backend Service")
     println("Host: $host, Port: $port")
     println("Environment: ${BackendServerConfig.ENVIRONMENT}")
-    println("Twilio Configured: ${BackendServerConfig.isConfigured()}")
+    println("Trusted messaging provider: not configured")
     println("==================================================")
 
     // Fail-closed configuration check at startup (enforces production JWT secrets and credentials)
@@ -33,8 +32,7 @@ fun main(args: Array<String>) {
     } else {
         DurableFileBackendPersistenceStore()
     }
-    val provider = TwilioServerProvider()
-    val backendService = CarefluxRealTrustedMessagingBackend(authenticator, persistence, provider)
+    val backendService = CarefluxRealTrustedMessagingBackend(authenticator, persistence)
 
     // Production professional workflow state must be backed by shared Firestore.
     // Local development retains the durable file store for emulator-free unit tests.
