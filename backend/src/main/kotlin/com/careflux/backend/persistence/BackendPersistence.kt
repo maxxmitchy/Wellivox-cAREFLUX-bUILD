@@ -24,6 +24,8 @@ data class DurableIdempotencyEntry(
     val recipientPhone: String,
     val messageContent: String,
     val channel: String,
+    val messageType: String = "General",
+    val forceOverrideQuietHours: Boolean = false,
     val templateContentSid: String? = null,
     val templateVariablesJson: String? = null,
     val response: BackendSendMessageResponse,
@@ -145,19 +147,27 @@ class DurableFileBackendPersistenceStore(
     }
 
     private fun isMatchingPayload(entry: DurableIdempotencyEntry, request: BackendSendMessageRequest): Boolean {
-        return entry.branchId == request.branchId &&
+        return entry.requestGlobalId == request.globalId &&
+                entry.branchId == request.branchId &&
+                entry.originatingUserUid == request.originatingUserUid &&
                 entry.recipientPhone == request.recipientPhone &&
                 entry.messageContent == request.messageContent &&
                 entry.channel.equals(request.channel, ignoreCase = true) &&
+                entry.messageType == request.messageType &&
+                entry.forceOverrideQuietHours == request.forceOverrideQuietHours &&
                 entry.templateContentSid == request.templateContentSid &&
                 entry.templateVariablesJson == request.templateVariablesJson
     }
 
     private fun isMatchingInFlight(req1: BackendSendMessageRequest, req2: BackendSendMessageRequest): Boolean {
-        return req1.branchId == req2.branchId &&
+        return req1.globalId == req2.globalId &&
+                req1.branchId == req2.branchId &&
+                req1.originatingUserUid == req2.originatingUserUid &&
                 req1.recipientPhone == req2.recipientPhone &&
                 req1.messageContent == req2.messageContent &&
                 req1.channel.equals(req2.channel, ignoreCase = true) &&
+                req1.messageType == req2.messageType &&
+                req1.forceOverrideQuietHours == req2.forceOverrideQuietHours &&
                 req1.templateContentSid == req2.templateContentSid &&
                 req1.templateVariablesJson == req2.templateVariablesJson
     }
