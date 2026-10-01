@@ -80,8 +80,8 @@ fun Application.carefluxModule(
                 mapOf(
                     "status" to "UP",
                     "service" to "CarefluxTrustedMessagingBackend",
-                    "provider" to "Twilio",
-                    "configured" to BackendServerConfig.isConfigured().toString(),
+                    "provider" to "Unconfigured",
+                    "configured" to BackendServerConfig.isProduction.toString(),
                     "environment" to BackendServerConfig.ENVIRONMENT
                 )
             )
@@ -92,7 +92,7 @@ fun Application.carefluxModule(
                 HttpStatusCode.OK,
                 mapOf(
                     "status" to "UP",
-                    "configured" to BackendServerConfig.isConfigured().toString()
+                    "configured" to BackendServerConfig.isProduction.toString()
                 )
             )
         }
