@@ -159,7 +159,7 @@ object CarefluxMessagingManager {
         messageType: String = "General",
         medicationIdOrKey: String = "general",
         forceOverrideQuietHours: Boolean = false,
-        templateContentSid: String? = null,
+        templateReference: String? = null,
         branchId: String = "",
         userUid: String = "",
         channel: String = "SMS"
@@ -228,7 +228,7 @@ object CarefluxMessagingManager {
             messageContent = messageContent,
             channel = requestedChannel,
             messageType = messageType,
-            templateContentSid = templateContentSid,
+            templateReference = templateReference,
             forceOverrideQuietHours = forceOverrideQuietHours
         )
 
