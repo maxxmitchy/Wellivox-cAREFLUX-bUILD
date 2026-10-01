@@ -1050,16 +1050,19 @@ class CarefluxBackendSecurityTest {
 
     @Test
     fun testStartupValidation_EnforcesConfigurationInProduction() {
+        BackendServerConfig.resetForTesting()
         BackendServerConfig.setEnvironmentForTesting("production")
 
-        // Missing credentials in production throws IllegalStateException
-        BackendServerConfig.setServerConfiguration(jwtSecret = "production_secure_secret_key_exceeding_32_chars_now!")
+        // A blank JWT secret is invalid in production.
+        BackendServerConfig.setServerConfiguration(jwtSecret = "")
         assertThrows(IllegalStateException::class.java) {
             BackendServerConfig.validateConfiguration()
         }
 
-        // Complete valid credentials in production succeeds
-        BackendServerConfig.setServerConfiguration(jwtSecret = "production_secure_secret_key_exceeding_32_chars_now!")
+        // A sufficiently long non-default JWT secret is valid in production.
+        BackendServerConfig.setServerConfiguration(
+            jwtSecret = "production_secure_secret_key_exceeding_32_chars_now!"
+        )
         BackendServerConfig.validateConfiguration() // Should not throw
     }
 }
