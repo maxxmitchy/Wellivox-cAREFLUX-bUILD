@@ -331,42 +331,24 @@ suspend fun collectOperationsForensicSnapshot(
         if (effectiveBranchId.isNotBlank()) {
             withTimeoutOrNull(8000L) {
                 runCatching {
-                    val docs = viewModel.repository.getRemoteDocumentsWhereEquals(
+                    val docs = viewModel.repository.getRemoteDocumentsWhereEqualsPreservingPayloadId(
                         "branch_inventory",
                         "branchId",
                         effectiveBranchId
                     ).getOrThrow()
                     remoteInvStatus = "OK"
                     remoteInvTotal = docs.size
-                    val prodDocs = docs.filter { doc ->
-                        val entityType = doc["entityType"] as? String
-                        val legacyInventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt()
-                        val hasLegacyBatchShape =
-                            legacyInventoryItemId != null &&
-                                legacyInventoryItemId != 0 &&
-                                doc["batchNumber"] != null
-                        val isBatchDocument = entityType == "INVENTORY_BATCH" || hasLegacyBatchShape
-                        !isBatchDocument
+                    val prodDocs = docs.filterNot { doc ->
+                        isRemoteInventoryBatchDocument(doc, effectiveBranchId)
                     }
                     val batchDocs = docs.filter { doc ->
-                        val entityType = doc["entityType"] as? String
-                        val legacyInventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt()
-                        val hasLegacyBatchShape =
-                            legacyInventoryItemId != null &&
-                                legacyInventoryItemId != 0 &&
-                                doc["batchNumber"] != null
-                        entityType == "INVENTORY_BATCH" || hasLegacyBatchShape
+                        isRemoteInventoryBatchDocument(doc, effectiveBranchId)
                     }
                     val misclassified = docs.filter { doc ->
-                        val entityType = doc["entityType"] as? String
-                        val legacyInventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt()
-                        val hasLegacyBatchShape =
-                            legacyInventoryItemId != null &&
-                                legacyInventoryItemId != 0 &&
-                                doc["batchNumber"] != null
-                        entityType != "INVENTORY_BATCH" &&
-                            hasLegacyBatchShape &&
-                            (doc["name"] as? String)?.isNotBlank() == true
+                        (doc["entityType"] as? String) != "INVENTORY_BATCH" &&
+                            (doc["inventoryItemId"] as? Number)?.toInt()?.let { it > 0 } == true &&
+                            (doc["name"] as? String)?.isNotBlank() == true &&
+                            isRemoteInventoryBatchDocument(doc, effectiveBranchId)
                     }
                     remoteInvProd = prodDocs.size
                     remoteInvBatch = batchDocs.size
@@ -383,7 +365,7 @@ suspend fun collectOperationsForensicSnapshot(
 
             withTimeoutOrNull(8000L) {
                 runCatching {
-                    val docs = viewModel.repository.getRemoteDocumentsWhereEquals(
+                    val docs = viewModel.repository.getRemoteDocumentsWhereEqualsPreservingPayloadId(
                         "branch_operation_tasks",
                         "branchId",
                         effectiveBranchId
@@ -393,15 +375,11 @@ suspend fun collectOperationsForensicSnapshot(
                     var numericOk = 0
                     var compositeSkipped = 0
                     docs.forEach { doc ->
-                        val parsed = (doc["id"] as? Number)?.toInt()
-                            ?: (doc["id"] as? String)?.toIntOrNull()
+                        val parsed = resolveRemoteOperationTaskId(doc)
                         if (parsed != null && parsed > 0) {
                             numericOk++
                         } else {
-                            val suffixInt = (doc["id"] as? String)?.substringAfterLast("_")?.toIntOrNull()
-                            if (suffixInt != null && suffixInt > 0) {
-                                compositeSkipped++
-                            }
+                            compositeSkipped++
                         }
                     }
                     remoteTaskNumericOk = numericOk
@@ -453,10 +431,10 @@ suspend fun collectOperationsForensicSnapshot(
         findings.add("GATE 5 FIRESTORE TASKS ERROR: $remoteTaskStatus")
     }
     if (remoteInvMisclassified > 0) {
-        findings.add("ROOT CAUSE CONFIRMED (INVENTORY): $remoteInvMisclassified of $remoteInvTotal remote branch_inventory docs are product docs with both inventoryItemId!=0 and batchNumber!=null, causing CloudSyncWorker lines 1409-1415 (hasLegacyBatchShape) to misclassify them as batches (productDocs=$remoteInvProd)!")
+        findings.add("INVENTORY CLASSIFICATION ANOMALY: $remoteInvMisclassified of $remoteInvTotal remote branch_inventory docs have product identity fields but are classified as batches.")
     }
     if (remoteTaskCompositeSkipped > 0) {
-        findings.add("ROOT CAUSE CONFIRMED (TASKS): $remoteTaskCompositeSkipped of $remoteTaskTotal remote branch_operation_tasks docs have composite doc.id ('branchId_taskId') that overwrote doc['id'] in getDocumentsWhereEquals(), causing CloudSyncWorker line 1654 (.toIntOrNull()) to return null and skip them!")
+        findings.add("TASK ID ANOMALY: $remoteTaskCompositeSkipped of $remoteTaskTotal remote branch_operation_tasks docs did not expose a valid numeric domain task id.")
     }
     if (remoteInvTotal == 0 && remoteInvStatus == "OK") {
         findings.add("REMOTE INVENTORY EMPTY: Firestore collection 'branch_inventory' has 0 documents for branchId='$effectiveBranchId'.")
