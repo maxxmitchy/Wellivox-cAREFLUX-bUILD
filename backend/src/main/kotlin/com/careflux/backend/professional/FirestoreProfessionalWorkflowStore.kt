@@ -220,6 +220,97 @@ class FirestoreProfessionalWorkflowStore(
             )
         ).get()
     }
+    override fun transitionReferralAndRequest(
+        referralId: String,
+        expectedReferralStatus: ReferralStatus,
+        nextReferralStatus: ReferralStatus,
+        expectedRequestStatus: MedicineRequestStatus,
+        nextRequestStatus: MedicineRequestStatus,
+        event: ReferralEvent
+    ): Referral {
+        require(event.referralId == referralId) { "Referral event must target the transitioned referral." }
+        return firestore.runTransaction { transaction ->
+            val referralRef = referralRef(referralId)
+            val referralSnapshot = transaction.get(referralRef).get()
+            if (!referralSnapshot.exists()) throw IllegalArgumentException("Referral $referralId not found.")
+            val referral = decode<Referral>(referralSnapshot)
+            val requestRef = medicineRequestRef(referral.medicineRequestId)
+            val requestSnapshot = transaction.get(requestRef).get()
+            if (!requestSnapshot.exists()) throw IllegalStateException("Associated medicine request not found.")
+            val request = decode<MedicineRequest>(requestSnapshot)
+            val eventRef = referralEventRef(referralId, event.eventId)
+            val eventSnapshot = transaction.get(eventRef).get()
+            check(referral.status == expectedReferralStatus) { "Referral is not in the expected state." }
+            check(request.status == expectedRequestStatus) { "Medicine request is not in the expected state." }
+            check(!eventSnapshot.exists()) { "Referral event already exists." }
+            val updatedReferral = referral.copy(status = nextReferralStatus, updatedAt = event.createdAt)
+            val updatedRequest = request.copy(status = nextRequestStatus, updatedAt = event.createdAt)
+            transaction.set(referralRef, mapOf(
+                FIELD_PAYLOAD to json.encodeToString(updatedReferral),
+                FIELD_MEDICINE_REQUEST_ID to updatedReferral.medicineRequestId,
+                FIELD_RECOMMENDATION_ID to updatedReferral.recommendationId
+            ))
+            transaction.set(requestRef, requestEnvelope(updatedRequest))
+            transaction.set(eventRef, mapOf(
+                FIELD_PAYLOAD to json.encodeToString(event),
+                FIELD_REFERRAL_ID to event.referralId,
+                FIELD_EVENT_TYPE to event.type.name
+            ))
+            updatedReferral
+        }.get()
+    }
+
+    override fun replaceReferralWithAlternate(
+        originalReferralId: String,
+        expectedOriginalStatus: ReferralStatus,
+        updatedOriginalStatus: ReferralStatus,
+        alternateReferral: Referral,
+        originalEvent: ReferralEvent,
+        alternateEvent: ReferralEvent
+    ): Pair<Referral, Referral> {
+        require(originalEvent.referralId == originalReferralId) { "Original event must target the original referral." }
+        require(alternateEvent.referralId == alternateReferral.referralId) { "Alternate event must target the alternate referral." }
+        return firestore.runTransaction { transaction ->
+            val originalRef = referralRef(originalReferralId)
+            val originalSnapshot = transaction.get(originalRef).get()
+            if (!originalSnapshot.exists()) throw IllegalArgumentException("Referral $originalReferralId not found.")
+            val original = decode<Referral>(originalSnapshot)
+            val alternateRef = referralRef(alternateReferral.referralId)
+            val alternateSnapshot = transaction.get(alternateRef).get()
+            val originalEventRef = referralEventRef(originalReferralId, originalEvent.eventId)
+            val alternateEventRef = referralEventRef(alternateReferral.referralId, alternateEvent.eventId)
+            val originalEventSnapshot = transaction.get(originalEventRef).get()
+            val alternateEventSnapshot = transaction.get(alternateEventRef).get()
+            check(original.status == expectedOriginalStatus) { "Original referral is not in the expected state." }
+            check(alternateReferral.sourceReferralId == originalReferralId) { "Alternate referral must preserve lineage." }
+            check(alternateReferral.medicineRequestId == original.medicineRequestId) { "Alternate referral must use the original medicine request." }
+            check(!alternateSnapshot.exists()) { "Alternate referral already exists." }
+            check(!originalEventSnapshot.exists()) { "Original referral event already exists." }
+            check(!alternateEventSnapshot.exists()) { "Alternate referral event already exists." }
+            val updatedOriginal = original.copy(status = updatedOriginalStatus, updatedAt = originalEvent.createdAt)
+            transaction.set(originalRef, mapOf(
+                FIELD_PAYLOAD to json.encodeToString(updatedOriginal),
+                FIELD_MEDICINE_REQUEST_ID to updatedOriginal.medicineRequestId,
+                FIELD_RECOMMENDATION_ID to updatedOriginal.recommendationId
+            ))
+            transaction.set(alternateRef, mapOf(
+                FIELD_PAYLOAD to json.encodeToString(alternateReferral),
+                FIELD_MEDICINE_REQUEST_ID to alternateReferral.medicineRequestId,
+                FIELD_RECOMMENDATION_ID to alternateReferral.recommendationId
+            ))
+            transaction.set(originalEventRef, mapOf(
+                FIELD_PAYLOAD to json.encodeToString(originalEvent),
+                FIELD_REFERRAL_ID to originalEvent.referralId,
+                FIELD_EVENT_TYPE to originalEvent.type.name
+            ))
+            transaction.set(alternateEventRef, mapOf(
+                FIELD_PAYLOAD to json.encodeToString(alternateEvent),
+                FIELD_REFERRAL_ID to alternateEvent.referralId,
+                FIELD_EVENT_TYPE to alternateEvent.type.name
+            ))
+            Pair(updatedOriginal, alternateReferral)
+        }.get()
+    }
 
     override fun getReferral(referralId: String): Referral? =
         referralRef(referralId).get().get().toModelOrNull()
