@@ -9,7 +9,7 @@ import com.example.data.auth.AuthRepository
 /**
  * Client-side transport adapter connecting Android application to the Careflux Trusted Messaging Backend.
  * The Android client only holds session credentials and the backend service URL;
- * privileged provider credentials (Twilio) are strictly encapsulated on the server.
+ * provider credentials are strictly encapsulated on the trusted server boundary.
  */
 class CarefluxBackendMessagingTransport(
     private val apiService: CarefluxBackendApiService = CarefluxBackendRetrofitClient.service,
