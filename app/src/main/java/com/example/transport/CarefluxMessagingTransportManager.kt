@@ -52,7 +52,7 @@ class CarefluxMessagingTransportManager(
                 existingLog.recipientPhone == request.recipientPhone &&
                 existingLog.messageContent == request.messageContent &&
                 existingLog.channel.equals(request.channel, ignoreCase = true) &&
-                existingLog.templateContentSid == request.templateContentSid &&
+                existingLog.templateReference == request.templateReference &&
                 existingLog.templateVariablesJson == request.templateVariablesJson
             ) {
                 // Identical replay -> return existing status result without duplicate provider call
@@ -88,7 +88,7 @@ class CarefluxMessagingTransportManager(
             put("channel", request.channel)
             put("messageType", request.messageType)
             put("messageContent", request.messageContent)
-            put("templateContentSid", request.templateContentSid)
+            put("templateReference", request.templateReference)
             put("templateVariablesJson", request.templateVariablesJson)
             put("action", "INITIATE")
             put("actorUid", userUid)
@@ -120,7 +120,7 @@ class CarefluxMessagingTransportManager(
             },
             channel = request.channel.uppercase(),
             messageType = request.messageType,
-            templateContentSid = request.templateContentSid,
+            templateReference = request.templateReference,
             templateVariablesJson = request.templateVariablesJson,
             version = 1L
         )
@@ -213,7 +213,7 @@ class CarefluxMessagingTransportManager(
 
         val providerMessageId = currentLog.providerMessageId
         if (providerMessageId.isNullOrBlank()) {
-            return@withContext DeliveryStatusResult.StatusUnknown(logId.toString(), "No provider message SID recorded")
+            return@withContext DeliveryStatusResult.StatusUnknown(logId.toString(), "No provider message ID recorded")
         }
 
         val statusResult = transportGateway.queryDeliveryStatus(providerMessageId)
@@ -288,7 +288,7 @@ class CarefluxMessagingTransportManager(
             messageContent = currentLog.messageContent,
             channel = currentLog.channel,
             messageType = currentLog.messageType,
-            templateContentSid = currentLog.templateContentSid,
+            templateReference = currentLog.templateReference,
             templateVariablesJson = currentLog.templateVariablesJson,
             version = currentLog.version + 1L
         )
@@ -400,7 +400,7 @@ class CarefluxMessagingTransportManager(
         messageContent: String,
         channel: String = "SMS",
         messageType: String = "General",
-        templateContentSid: String? = null,
+        templateReference: String? = null,
         templateVariablesJson: String? = null,
         forceOverrideQuietHours: Boolean = false,
         notes: String? = null
@@ -418,7 +418,7 @@ class CarefluxMessagingTransportManager(
             messageContent = messageContent,
             channel = channel,
             messageType = messageType,
-            templateContentSid = templateContentSid,
+            templateReference = templateReference,
             templateVariablesJson = templateVariablesJson,
             forceOverrideQuietHours = forceOverrideQuietHours,
             notes = notes
