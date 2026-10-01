@@ -110,10 +110,7 @@ class CarefluxConcurrencyIdempotencyTest {
             messagingProvider = mockProvider
         )
 
-        BackendServerConfig.setServerCredentials(
-            accountSid = "AC_CONCURRENCY_TEST",
-            authToken = "AUTH_CONCURRENCY_TEST"
-        )
+        BackendServerConfig.setServerConfiguration(jwtSecret = "careflux_test_secret_key_32_bytes_len!")
     }
 
     @After
