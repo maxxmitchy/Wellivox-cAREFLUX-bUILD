@@ -5967,7 +5967,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         channel = obj.optString("channel", "SMS"),
                         messageType = obj.optString("messageType", "Refill Due"),
                         messageContent = obj.optString("messageContent"),
-                        templateContentSid = if (obj.has("templateContentSid")) obj.optString("templateContentSid").takeIf { it.isNotBlank() } else null,
+                        templateReference = if (obj.has("templateReference")) obj.optString("templateReference").takeIf { it.isNotBlank() } else null,
                         templateVariablesJson = if (obj.has("templateVariablesJson")) obj.optString("templateVariablesJson").takeIf { it.isNotBlank() } else null,
                         status = try {
                             com.example.data.communication.CommunicationStatus.valueOf(obj.optString("status", "DRAFT"))
@@ -6013,7 +6013,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     put("channel", draft.channel)
                     put("messageType", draft.messageType)
                     put("messageContent", draft.messageContent)
-                    draft.templateContentSid?.let { put("templateContentSid", it) }
+                    draft.templateReference?.let { put("templateReference", it) }
                     draft.templateVariablesJson?.let { put("templateVariablesJson", it) }
                     put("status", draft.status.name)
                     draft.approvalId?.let { put("approvalId", it) }
@@ -6243,7 +6243,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             oldDraft.messageContent != draft.messageContent ||
             oldDraft.channel != draft.channel ||
             oldDraft.messageType != draft.messageType ||
-            oldDraft.templateContentSid != draft.templateContentSid ||
+            oldDraft.templateReference != draft.templateReference ||
             oldDraft.templateVariablesJson != draft.templateVariablesJson ||
             oldDraft.branchId != draft.branchId
         )
@@ -6379,7 +6379,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 messageContent = draft.messageContent,
                 channel = draft.channel,
                 messageType = draft.messageType,
-                templateContentSid = draft.templateContentSid,
+                templateReference = draft.templateReference,
                 templateVariablesJson = draft.templateVariablesJson,
                 forceOverrideQuietHours = false,
                 notes = notes.trim().ifBlank { null }
@@ -6483,7 +6483,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     put("messageContent", draft.messageContent)
                     put("channel", draft.channel)
                     put("messageType", draft.messageType)
-                    put("templateContentSid", draft.templateContentSid ?: "")
+                    put("templateReference", draft.templateReference ?: "")
                     put("templateVariablesJson", draft.templateVariablesJson ?: "")
                     put("deliveryStatus", "QUEUED")
                     put("timestamp", System.currentTimeMillis())
@@ -6509,7 +6509,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     deliveryStatus = "QUEUED",
                     channel = draft.channel,
                     messageType = draft.messageType,
-                    templateContentSid = draft.templateContentSid,
+                    templateReference = draft.templateReference,
                     templateVariablesJson = draft.templateVariablesJson,
                     timestamp = System.currentTimeMillis()
                 )
@@ -6558,7 +6558,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 messageContent = draft.messageContent,
                 channel = draft.channel,
                 messageType = draft.messageType,
-                templateContentSid = draft.templateContentSid,
+                templateReference = draft.templateReference,
                 templateVariablesJson = draft.templateVariablesJson
             )
 
@@ -7758,14 +7758,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             .apply()
     }
 
-    // --- Production Twilio Multi-Channel Messaging Gateway ---
-    suspend fun sendTwilioMessage(
+    // --- Provider-neutral Multi-Channel Messaging Gateway ---
+    suspend fun sendMessage(
         phone: String,
         messageContent: String,
         messageType: String = "General",
         medicationIdOrKey: String = "general",
         forceOverrideQuietHours: Boolean = false,
-        templateContentSid: String? = null
+        templateReference: String? = null
     ): com.example.util.CarefluxMessagingManager.DispatchResult {
         val branchId = getActiveBranchId()
         val userUid = getCurrentUserUid()
@@ -7782,13 +7782,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             messageType = messageType,
             medicationIdOrKey = medicationIdOrKey,
             forceOverrideQuietHours = forceOverrideQuietHours,
-            templateContentSid = templateContentSid,
+            templateReference = templateReference,
             branchId = branchId,
             userUid = userUid
         )
     }
 
-    suspend fun sendTwilioRefillReminder(
+    suspend fun sendRefillReminder(
         patientName: String,
         phone: String,
         medicationName: String,
@@ -7799,23 +7799,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     ): com.example.util.CarefluxMessagingManager.DispatchResult {
         val formattedCost = "%,.2f".format(cost)
         val message = "CareFlux Refill Notice:\nHello $patientName, your medication $medicationName is due for refill on $dateStr (Est. Cost: ₦$formattedCost). Stay consistent with your therapy! Reply or visit CareFlux Pharmacy to confirm."
-        return sendTwilioMessage(
+        return sendMessage(
             phone = phone,
             messageContent = message,
             messageType = "Refill Reminder",
             medicationIdOrKey = medicationId.toString(),
             forceOverrideQuietHours = forceSend,
-            templateContentSid = com.example.data.CarefluxMessagingConstants.TEMPLATE_REFILL_SID
+            templateReference = null
         )
     }
 
-    suspend fun sendTwilioWelfareCheck(
+    suspend fun sendWelfareCheck(
         patientName: String,
         phone: String,
         wellnessQuestion: String
     ): com.example.util.CarefluxMessagingManager.DispatchResult {
         val message = "CareFlux Health Check:\nHello $patientName, CareFlux Pharmacy checking up on your recovery! $wellnessQuestion Reply if you need any clinical guidance."
-        return sendTwilioMessage(
+        return sendMessage(
             phone = phone,
             messageContent = message,
             messageType = "Welfare Check",
@@ -7823,7 +7823,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
-    suspend fun sendTwilioDispenseConfirmation(
+    suspend fun sendDispenseConfirmation(
         patientName: String,
         phone: String,
         itemsSummary: String,
@@ -7831,7 +7831,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     ): com.example.util.CarefluxMessagingManager.DispatchResult {
         val formattedAmount = "%,.2f".format(amount)
         val message = "CareFlux Receipt Alert:\nDear $patientName, your prescription ($itemsSummary) was successfully dispensed. Total: ₦$formattedAmount. Thank you for choosing CareFlux Pharmacy!"
-        return sendTwilioMessage(
+        return sendMessage(
             phone = phone,
             messageContent = message,
             messageType = "Dispense Receipt",
