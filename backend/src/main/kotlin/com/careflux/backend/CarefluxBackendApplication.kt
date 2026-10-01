@@ -5,6 +5,8 @@ import com.careflux.backend.config.BackendServerConfig
 import com.careflux.backend.persistence.DurableFileBackendPersistenceStore
 import com.careflux.backend.professional.DurableProfessionalWorkflowStore
 import com.careflux.backend.professional.FirestoreProfessionalWorkflowStore
+import com.careflux.backend.professional.FirestoreProfessionalRegistrationStore
+import com.careflux.backend.professional.ProfessionalRegistrationService
 import com.careflux.backend.professional.ProfessionalWorkflowService
 import com.careflux.backend.provider.TwilioServerProvider
 import com.careflux.backend.server.createCarefluxServer
@@ -36,8 +38,18 @@ fun main(args: Array<String>) {
         } else {
             DurableProfessionalWorkflowStore()
         }
+    val professionalRegistrationStore =
+        if (BackendServerConfig.isProduction) {
+            FirestoreProfessionalRegistrationStore()
+        } else {
+            null
+        }
+    val professionalRegistrationService = ProfessionalRegistrationService(
+        registrationStore = professionalRegistrationStore
+    )
     val professionalWorkflowService = ProfessionalWorkflowService(
-        workflowStore = professionalWorkflowStore
+        workflowStore = professionalWorkflowStore,
+        registrationStore = professionalRegistrationStore ?: ProfessionalRegistrationService().routingRegistrationStore()
     )
 
     val server = createCarefluxServer(
