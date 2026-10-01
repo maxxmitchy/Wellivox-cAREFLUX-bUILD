@@ -34,6 +34,23 @@ interface ProfessionalWorkflowStore {
     fun getRecommendation(recommendationId: String): Recommendation?
     fun getRecommendationsByMedicineRequest(medicineRequestId: String): List<Recommendation>
 
+    fun transitionReferralAndRequest(
+        referralId: String,
+        expectedReferralStatus: ReferralStatus,
+        nextReferralStatus: ReferralStatus,
+        expectedRequestStatus: MedicineRequestStatus,
+        nextRequestStatus: MedicineRequestStatus,
+        event: ReferralEvent
+    ): Referral
+
+    fun replaceReferralWithAlternate(
+        originalReferralId: String,
+        expectedOriginalStatus: ReferralStatus,
+        updatedOriginalStatus: ReferralStatus,
+        alternateReferral: Referral,
+        originalEvent: ReferralEvent,
+        alternateEvent: ReferralEvent
+    ): Pair<Referral, Referral>
     fun saveReferral(referral: Referral)
     fun getReferral(referralId: String): Referral?
     fun getReferralsByMedicineRequest(medicineRequestId: String): List<Referral>
