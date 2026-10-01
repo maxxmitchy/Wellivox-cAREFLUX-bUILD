@@ -28,10 +28,6 @@ object CarefluxMessagingConstants {
             ?: "https://messaging.careflux.internal/"
 }
 
-object TwilioConstants {
-    const val TEMPLATE_REFILL_SID: String = CarefluxMessagingConstants.TEMPLATE_REFILL_SID
-    const val TEMPLATE_NOTIF_SID: String = CarefluxMessagingConstants.TEMPLATE_NOTIF_SID
-}
 
 @JsonClass(generateAdapter = true)
 data class BackendSendMessageApiRequest(
