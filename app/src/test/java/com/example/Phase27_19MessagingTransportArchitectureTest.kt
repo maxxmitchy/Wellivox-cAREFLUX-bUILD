@@ -829,9 +829,9 @@ class Phase27_19MessagingTransportArchitectureTest {
         }
     }
 
-    // 21. Twilio SID remains secondary correlation data
+    // 21. Provider message ID remains secondary correlation data
     @Test
-    fun test_21_twilio_sid_remains_secondary_correlation_data() {
+    fun test_21_externalProvider_sid_remains_secondary_correlation_data() {
         runBlocking {
             val req = OutboundMessageRequest(
                 globalId = "MSG_21_PRIMARY",
@@ -839,22 +839,22 @@ class Phase27_19MessagingTransportArchitectureTest {
                 branchId = branchA,
                 originatingUserUid = userA,
                 recipientPhone = "+2348033333333",
-                messageContent = "Twilio SID correlation test",
+                messageContent = "Provider message ID correlation test",
                 channel = "SMS"
             )
             mockGateway.nextSmsResult = TransportDispatchResult.Success(
-                providerMessageId = "SM_TWILIO_SID_21",
+                providerMessageId = "SM_PROVIDER_ID_21",
                 channel = "SMS",
-                provider = "Twilio"
+                provider = "MockProvider"
             )
 
             transportManager.executeOutboundMessageDispatch(req)
 
             val log = dao.getSmsLogByClientTransactionId("TX_21")!!
             assertEquals("MSG_21_PRIMARY", log.globalId)
-            assertEquals("SM_TWILIO_SID_21", log.twilioSid)
-            // Primary key is auto-generated integer, globalId is Careflux identity, twilioSid is external
-            assertNotEquals("SM_TWILIO_SID_21", log.globalId)
+            assertEquals("SM_PROVIDER_ID_21", log.providerMessageId)
+            // Primary key is auto-generated integer, globalId is Careflux identity, providerMessageId is external
+            assertNotEquals("SM_PROVIDER_ID_21", log.globalId)
         }
     }
 
@@ -1045,7 +1045,7 @@ class Phase27_19MessagingTransportArchitectureTest {
             dao.executeOutboundMessageStatusUpdateTransaction(
                 id = savedLog.id,
                 newStatus = "SENT",
-                providerMessageId = "SM_RETRY_29",
+                providerMessageId = "SM_PROVIDER_RETRY_29",
                 errorMessage = null,
                 isRetryAttempt = true,
                 clientTransactionId = retryTxId,
@@ -1056,13 +1056,13 @@ class Phase27_19MessagingTransportArchitectureTest {
             val retriedLog = dao.getSmsLogById(savedLog.id)!!
             assertEquals("SENT", retriedLog.deliveryStatus)
             assertEquals(1, retriedLog.retryCount)
-            assertEquals("SM_RETRY_29", retriedLog.twilioSid)
+            assertEquals("SM_PROVIDER_RETRY_29", retriedLog.providerMessageId)
         }
     }
 
     // 30. Mock gateway remains interchangeable with Backend gateway
     @Test
-    fun test_30_mock_gateway_remains_interchangeable_with_twilio_gateway() {
+    fun test_30_mock_gateway_remains_interchangeable_with_external_gateway() {
         val backendTransport = CarefluxBackendMessagingTransport()
         val mockTransport = MockMessagingTransportGateway()
 
