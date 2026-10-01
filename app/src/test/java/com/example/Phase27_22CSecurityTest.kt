@@ -22,18 +22,18 @@ import java.util.UUID
 @Config(sdk = [34])
 class Phase27_22CSecurityTest {
 
-    // A. Android contains no Twilio privileged credentials in source
+    // A. Android contains no privileged messaging-provider credentials in source
     @Test
-    fun testA_AndroidContainsNoTwilioPrivilegedCredentials() {
+    fun testA_AndroidContainsNoMessagingProviderPrivilegedCredentials() {
         val appSrcDir = File("src/main/java")
         if (appSrcDir.exists()) {
             val forbiddenKeywords = listOf(
-                "TWILIO_ACCOUNT_SID",
-                "TWILIO_AUTH_TOKEN",
-                "TWILIO_API_KEY_SID",
-                "TWILIO_API_KEY_SECRET",
-                "TWILIO_SMS_NUMBER",
-                "TWILIO_WHATSAPP_SENDER"
+                "ACCOUNT_SID",
+                "AUTH_TOKEN",
+                "API_KEY_SID",
+                "API_KEY_SECRET",
+                "SMS_NUMBER",
+                "WHATSAPP_SENDER"
             )
 
             val violatingFiles = mutableListOf<String>()
@@ -47,27 +47,27 @@ class Phase27_22CSecurityTest {
             }
 
             assertTrue(
-                "Android app source files must not contain Twilio privileged credential symbols: $violatingFiles",
+                "Android app source files must not contain privileged messaging-provider credential symbols: $violatingFiles",
                 violatingFiles.isEmpty()
             )
         }
     }
 
-    // B. Android contains no Twilio Basic Auth construction
+    // B. Android contains no provider-specific Basic Auth construction
     @Test
-    fun testB_AndroidContainsNoTwilioBasicAuthConstruction() {
+    fun testB_AndroidContainsNoProviderSpecificBasicAuthConstruction() {
         val appSrcDir = File("src/main/java")
         if (appSrcDir.exists()) {
             val violatingFiles = mutableListOf<String>()
             appSrcDir.walkTopDown().filter { it.extension == "kt" || it.extension == "java" }.forEach { file ->
                 val text = file.readText()
-                if (text.contains("api.twilio.com") || (text.contains("Basic ") && text.contains("twilio", ignoreCase = true))) {
+                if (text.contains("api.twilio.com") || text.contains("TWILIO") || (text.contains("Basic ") && text.contains("messaging", ignoreCase = true))) {
                     violatingFiles.add(file.name)
                 }
             }
 
             assertTrue(
-                "Android app source files must not construct Basic Auth for Twilio: $violatingFiles",
+                "Android app source files must not construct provider-specific Basic Auth: $violatingFiles",
                 violatingFiles.isEmpty()
             )
         }
@@ -132,7 +132,7 @@ class Phase27_22CSecurityTest {
         assertEquals("BRANCH_01", recordedReq?.branchId)
     }
 
-    // D. WhatsApp Template SID and Variables preserved in client transport
+    // D. WhatsApp Template Reference and Variables preserved in client transport
     @Test
     fun testD_WhatsAppTemplateFieldsPreserved() = runBlocking {
         var recordedReq: BackendSendMessageApiRequest? = null
@@ -177,13 +177,13 @@ class Phase27_22CSecurityTest {
             recipientPhone = "+2348147578314",
             messageContent = "WhatsApp Refill",
             channel = "WHATSAPP",
-            templateContentSid = "HXfe5ab5f00277942d4d4200328b4d403c",
+            templateReference = "HXfe5ab5f00277942d4d4200328b4d403c",
             templateVariablesJson = """{"1":"Chinedu","2":"Panadol"}"""
         )
 
         val result = clientTransport.dispatchWhatsApp(outRequest)
         assertTrue(result is TransportDispatchResult.Success)
-        assertEquals("HXfe5ab5f00277942d4d4200328b4d403c", recordedReq?.templateContentSid)
+        assertEquals("HXfe5ab5f00277942d4d4200328b4d403c", recordedReq?.templateReference)
         assertEquals("""{"1":"Chinedu","2":"Panadol"}""", recordedReq?.templateVariablesJson)
     }
 }
