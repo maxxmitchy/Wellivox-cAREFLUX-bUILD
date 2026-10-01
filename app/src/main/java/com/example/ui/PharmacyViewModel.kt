@@ -8582,7 +8582,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     adminName = _currentPharmacistName.value ?: "system",
                     actionPerformed = action,
                     reason = details,
-                    timestamp = System.currentTimeMillis()
+                    timestamp = System.currentTimeMillis(),
+                    affectedNodeId = affectedId
                 )
                 repository.insertAdminAuditLog(log)
             } catch (e: Exception) {
