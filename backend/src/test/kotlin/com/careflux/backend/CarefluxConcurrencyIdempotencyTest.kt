@@ -48,7 +48,7 @@ class CarefluxConcurrencyIdempotencyTest {
                 success = true,
                 providerMessageId = "SM_CONC_" + UUID.randomUUID().toString().take(16),
                 channel = "SMS",
-                provider = "Twilio",
+                provider = "MockProvider",
                 status = "queued"
             )
         }
@@ -60,7 +60,7 @@ class CarefluxConcurrencyIdempotencyTest {
                 success = true,
                 providerMessageId = "MM_CONC_" + UUID.randomUUID().toString().take(16),
                 channel = "WHATSAPP",
-                provider = "Twilio",
+                provider = "MockProvider",
                 status = "queued"
             )
         }
