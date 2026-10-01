@@ -638,7 +638,7 @@ interface PharmacyDao {
     @Query("SELECT * FROM outbound_sms_logs WHERE clientTransactionId = :clientTransactionId LIMIT 1")
     suspend fun getSmsLogByClientTransactionId(clientTransactionId: String): OutboundSmsLog?
 
-    @Query("SELECT * FROM outbound_sms_logs WHERE twilioSid = :providerMessageId LIMIT 1")
+    @Query("SELECT * FROM outbound_sms_logs WHERE providerMessageId = :providerMessageId LIMIT 1")
     suspend fun getSmsLogByProviderMessageId(providerMessageId: String): OutboundSmsLog?
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -4103,7 +4103,7 @@ interface PharmacyDao {
         if (currentLog != null) {
             val updated = currentLog.copy(
                 deliveryStatus = newStatus,
-                twilioSid = providerMessageId ?: currentLog.twilioSid,
+                providerMessageId = providerMessageId ?: currentLog.providerMessageId,
                 errorMessage = errorMessage ?: currentLog.errorMessage,
                 retryCount = if (isRetryAttempt) currentLog.retryCount + 1 else currentLog.retryCount,
                 lastAttemptAt = System.currentTimeMillis()
