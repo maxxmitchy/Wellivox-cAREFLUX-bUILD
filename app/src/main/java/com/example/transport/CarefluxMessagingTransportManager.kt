@@ -58,7 +58,7 @@ class CarefluxMessagingTransportManager(
                 // Identical replay -> return existing status result without duplicate provider call
                 return@withContext when (existingLog.deliveryStatus.uppercase()) {
                     "SENT", "DELIVERED" -> TransportDispatchResult.Success(
-                        providerMessageId = existingLog.twilioSid ?: "",
+                        providerMessageId = existingLog.providerMessageId ?: "",
                         channel = existingLog.channel,
                         provider = existingLog.gatewayUsed,
                         details = "Idempotent Replay (Status: ${existingLog.deliveryStatus})"
@@ -70,7 +70,7 @@ class CarefluxMessagingTransportManager(
                         provider = existingLog.gatewayUsed
                     )
                     else -> TransportDispatchResult.Success(
-                        providerMessageId = existingLog.twilioSid ?: "",
+                        providerMessageId = existingLog.providerMessageId ?: "",
                         channel = existingLog.channel,
                         provider = existingLog.gatewayUsed,
                         details = "Idempotent Replay (Status: ${existingLog.deliveryStatus})"
@@ -211,12 +211,12 @@ class CarefluxMessagingTransportManager(
             throw SecurityException("Branch mismatch for log $logId: ${currentLog.branchId} vs $branchId")
         }
 
-        val providerSid = currentLog.twilioSid
-        if (providerSid.isNullOrBlank()) {
+        val providerMessageId = currentLog.providerMessageId
+        if (providerMessageId.isNullOrBlank()) {
             return@withContext DeliveryStatusResult.StatusUnknown(logId.toString(), "No provider message SID recorded")
         }
 
-        val statusResult = transportGateway.queryDeliveryStatus(providerSid)
+        val statusResult = transportGateway.queryDeliveryStatus(providerMessageId)
         if (statusResult is DeliveryStatusResult.StatusKnown) {
             val statusTxId = TransportIdentityDerivation.deriveStatusTransactionId(
                 originalClientTransactionId = currentLog.clientTransactionId,
@@ -226,7 +226,7 @@ class CarefluxMessagingTransportManager(
             dao.executeOutboundMessageStatusUpdateTransaction(
                 id = currentLog.id,
                 newStatus = statusResult.status,
-                providerMessageId = providerSid,
+                providerMessageId = providerMessageId,
                 errorMessage = statusResult.errorMessage,
                 isRetryAttempt = false,
                 clientTransactionId = statusTxId,
@@ -263,7 +263,7 @@ class CarefluxMessagingTransportManager(
             dao.executeOutboundMessageStatusUpdateTransaction(
                 id = currentLog.id,
                 newStatus = "FAILED",
-                providerMessageId = currentLog.twilioSid,
+                providerMessageId = currentLog.providerMessageId,
                 errorMessage = "Exceeded maximum retry limit ($maxRetries)",
                 isRetryAttempt = true,
                 clientTransactionId = terminalFailedTxId,
