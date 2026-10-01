@@ -516,7 +516,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
 
     // 21. Backend Transport Fails Safely on Network Error
     @Test
-    fun test21_CredentialsAbsent_external messaging providerTransportFailsSafely() = runBlocking {
+    fun test21_CredentialsAbsent_MessagingProviderTransportFailsSafely() = runBlocking {
         val backendTransport = CarefluxBackendMessagingTransport()
         val request = createValidRequest()
 
@@ -715,7 +715,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
 
     // 30. Backend Transport Fails Closed on Missing Server Connectivity
     @Test
-    fun test30_Missingexternal messaging providerConfig_FailsClosed() = runBlocking {
+    fun test30_MissingMessagingProviderConfig_FailsClosed() = runBlocking {
         val backendTransport = CarefluxBackendMessagingTransport()
         val smsReq = createValidRequest(channel = "SMS")
         val waReq = createValidRequest(channel = "WHATSAPP")
