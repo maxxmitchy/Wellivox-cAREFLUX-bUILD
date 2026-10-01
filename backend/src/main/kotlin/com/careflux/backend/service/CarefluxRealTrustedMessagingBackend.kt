@@ -63,7 +63,7 @@ class CarefluxRealTrustedMessagingBackend(
                 approvalTimestamp = null,
                 outcome = "BLOCKED",
                 errorCategory = BackendErrorCategory.AUTHENTICATION_FAILURE,
-                providerSid = null,
+                providerMessageId = null,
                 timestamp = now,
                 diagnostics = "Missing or invalid bearer credentials"
             )
@@ -90,7 +90,7 @@ class CarefluxRealTrustedMessagingBackend(
                 approvalTimestamp = null,
                 outcome = "BLOCKED",
                 errorCategory = BackendErrorCategory.POLICY_REJECTED,
-                providerSid = null,
+                providerMessageId = null,
                 timestamp = now,
                 diagnostics = "User ${actor.uid} not authorized for branch ${request.branchId}"
             )
@@ -117,7 +117,7 @@ class CarefluxRealTrustedMessagingBackend(
                 approvalTimestamp = null,
                 outcome = "BLOCKED",
                 errorCategory = BackendErrorCategory.POLICY_REJECTED,
-                providerSid = null,
+                providerMessageId = null,
                 timestamp = now,
                 diagnostics = "Actor identity mismatch: token ${actor.uid} vs request ${request.originatingUserUid}"
             )
@@ -149,7 +149,7 @@ class CarefluxRealTrustedMessagingBackend(
                 approvalTimestamp = null,
                 outcome = "BLOCKED",
                 errorCategory = BackendErrorCategory.POLICY_REJECTED,
-                providerSid = null,
+                providerMessageId = null,
                 timestamp = now,
                 diagnostics = "Missing or invalid server approval for message ${request.globalId}"
             )
@@ -175,7 +175,7 @@ class CarefluxRealTrustedMessagingBackend(
             channel = request.channel,
             messageType = request.messageType,
             messageContent = request.messageContent,
-            templateContentSid = request.templateContentSid,
+            templateReference = request.templateReference,
             templateVariablesJson = request.templateVariablesJson,
             forceOverrideQuietHours = request.forceOverrideQuietHours
         )
@@ -197,7 +197,7 @@ class CarefluxRealTrustedMessagingBackend(
                 approvalTimestamp = approval.approvedAtTimestamp,
                 outcome = "BLOCKED",
                 errorCategory = BackendErrorCategory.POLICY_REJECTED,
-                providerSid = null,
+                providerMessageId = null,
                 timestamp = now,
                 diagnostics = "Approval payload hash mismatch for message ${request.globalId}"
             )
@@ -225,7 +225,7 @@ class CarefluxRealTrustedMessagingBackend(
                 approvalTimestamp = approval.approvedAtTimestamp,
                 outcome = "BLOCKED",
                 errorCategory = BackendErrorCategory.INVALID_RECIPIENT,
-                providerSid = null,
+                providerMessageId = null,
                 timestamp = now,
                 diagnostics = "Syntax check failed for recipient: $cleanPhone"
             )
@@ -257,7 +257,7 @@ class CarefluxRealTrustedMessagingBackend(
                 approvalTimestamp = approval.approvedAtTimestamp,
                 outcome = "BLOCKED",
                 errorCategory = BackendErrorCategory.POLICY_REJECTED,
-                providerSid = null,
+                providerMessageId = null,
                 timestamp = now,
                 diagnostics = "Recipient $cleanPhone not authorized for branch ${request.branchId}"
             )
@@ -349,7 +349,7 @@ class CarefluxRealTrustedMessagingBackend(
                             channel = request.channel,
                             messageType = request.messageType,
                             forceOverrideQuietHours = request.forceOverrideQuietHours,
-                            templateContentSid = request.templateContentSid,
+                            templateReference = request.templateReference,
                             templateVariablesJson = request.templateVariablesJson,
                             response = providerResponse,
                             recordedTimestamp = now
@@ -369,7 +369,7 @@ class CarefluxRealTrustedMessagingBackend(
                         approvalTimestamp = approval.approvedAtTimestamp,
                         outcome = if (providerResponse.success) "SUCCESS" else "FAILED",
                         errorCategory = providerResponse.errorCategory,
-                        providerSid = providerResponse.providerMessageId,
+                        providerMessageId = providerResponse.providerMessageId,
                         timestamp = now,
                         diagnostics = if (providerResponse.success) "Dispatched via ${providerResponse.provider}" else providerResponse.error
                     )
@@ -543,7 +543,7 @@ class CarefluxRealTrustedMessagingBackend(
             channel = request.channel,
             messageType = request.messageType,
             messageContent = request.messageContent,
-            templateContentSid = request.templateContentSid,
+            templateReference = request.templateReference,
             templateVariablesJson = request.templateVariablesJson,
             forceOverrideQuietHours = request.forceOverrideQuietHours
         )
@@ -603,7 +603,7 @@ class CarefluxRealTrustedMessagingBackend(
         approvalTimestamp: Long?,
         outcome: String,
         errorCategory: BackendErrorCategory?,
-        providerSid: String?,
+        providerMessageId: String?,
         timestamp: Long,
         diagnostics: String? = null
     ): BackendAuditRecord {
@@ -625,7 +625,7 @@ class CarefluxRealTrustedMessagingBackend(
             recipientPhoneMasked = maskedPhone,
             channel = request.channel,
             provider = UnconfiguredMessagingProvider.PROVIDER_NAME,
-            providerMessageId = providerSid,
+            providerMessageId = providerMessageId,
             outcome = outcome,
             errorCategory = errorCategory,
             timestamp = timestamp,
