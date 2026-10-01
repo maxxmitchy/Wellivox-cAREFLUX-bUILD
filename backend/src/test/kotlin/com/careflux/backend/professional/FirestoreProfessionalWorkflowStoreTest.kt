@@ -131,7 +131,7 @@ class FirestoreProfessionalWorkflowStoreTest {
         val result = store.getConsultationByConversation(conversationId)
 
         assertNotNull(result)
-        assertEquals(newer.consultationId, result.consultationId)
+        assertEquals(newer.consultationId, result!!.consultationId)
         assertTrue(result.startedAt == 200L)
     }
 
