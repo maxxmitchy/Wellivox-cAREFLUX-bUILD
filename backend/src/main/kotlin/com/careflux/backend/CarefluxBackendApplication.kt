@@ -6,6 +6,7 @@ import com.careflux.backend.persistence.DurableFileBackendPersistenceStore
 import com.careflux.backend.professional.DurableProfessionalWorkflowStore
 import com.careflux.backend.professional.FirestoreProfessionalWorkflowStore
 import com.careflux.backend.professional.FirestoreProfessionalRegistrationStore
+import com.careflux.backend.professional.FirestoreWhatsAppRoutingDirectory
 import com.careflux.backend.professional.ProfessionalRegistrationService
 import com.careflux.backend.professional.ProfessionalWorkflowService
 import com.careflux.backend.provider.TwilioServerProvider
@@ -47,16 +48,25 @@ fun main(args: Array<String>) {
     val professionalRegistrationService = ProfessionalRegistrationService(
         registrationStore = professionalRegistrationStore
     )
+    val professionalRoutingDirectory =
+        if (BackendServerConfig.isProduction) {
+            FirestoreWhatsAppRoutingDirectory()
+        } else {
+            null
+        }
     val professionalWorkflowService = ProfessionalWorkflowService(
         workflowStore = professionalWorkflowStore,
-        registrationStore = professionalRegistrationStore ?: ProfessionalRegistrationService().routingRegistrationStore()
+        registrationStore = professionalRegistrationStore ?: ProfessionalRegistrationService().routingRegistrationStore(),
+        routingDirectory = professionalRoutingDirectory
+            ?: ProfessionalWorkflowService().routingDirectory
     )
 
     val server = createCarefluxServer(
         host = host,
         port = port,
         backendService = backendService,
-        professionalWorkflowService = professionalWorkflowService
+        professionalWorkflowService = professionalWorkflowService,
+        professionalRoutingDirectory = professionalRoutingDirectory
     )
 
     println("Careflux Trusted Messaging Backend HTTP Server listening on http://$host:$port")
