@@ -13,6 +13,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
+import java.util.UUID
 
 @Serializable
 data class DurableIdempotencyEntry(
@@ -39,6 +40,7 @@ sealed class IdempotencyClaimResult {
 class InFlightSlot(
     val clientTransactionId: String,
     val request: BackendSendMessageRequest,
+    val claimToken: String = UUID.randomUUID().toString(),
     val deferred: CompletableDeferred<BackendSendMessageResponse> = CompletableDeferred()
 )
 
