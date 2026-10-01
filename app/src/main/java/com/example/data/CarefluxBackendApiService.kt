@@ -15,12 +15,10 @@ import java.util.concurrent.TimeUnit
 import com.example.BuildConfig
 
 /**
- * Non-sensitive public template identifiers and backend endpoint configurations.
- * Contains ZERO provider secrets or provider auth credentials.
+ * Provider-neutral messaging endpoint configuration.
+ * Contains no external messaging provider credentials.
  */
 object CarefluxMessagingConstants {
-    const val TEMPLATE_REFILL_SID: String = "HXfe5ab5f00277942d4d4200328b4d403c"
-    const val TEMPLATE_NOTIF_SID: String = "HXfe5ab5f00277942d4d4200328b4d403d"
 
     val CAREFLUX_MESSAGING_BACKEND_URL: String
         get() = runCatching { BuildConfig.CAREFLUX_MESSAGING_BACKEND_URL }.getOrNull()
@@ -39,7 +37,7 @@ data class BackendSendMessageApiRequest(
     @Json(name = "messageContent") val messageContent: String,
     @Json(name = "channel") val channel: String = "SMS",
     @Json(name = "messageType") val messageType: String = "General",
-    @Json(name = "templateContentSid") val templateContentSid: String? = null,
+    @Json(name = "templateReference") val templateReference: String? = null,
     @Json(name = "templateVariablesJson") val templateVariablesJson: String? = null,
     @Json(name = "forceOverrideQuietHours") val forceOverrideQuietHours: Boolean = false,
     @Json(name = "version") val version: Long = 1L
@@ -66,7 +64,7 @@ data class BackendApprovalApiRequest(
     @Json(name = "messageContent") val messageContent: String = "",
     @Json(name = "channel") val channel: String = "SMS",
     @Json(name = "messageType") val messageType: String = "General",
-    @Json(name = "templateContentSid") val templateContentSid: String? = null,
+    @Json(name = "templateReference") val templateReference: String? = null,
     @Json(name = "templateVariablesJson") val templateVariablesJson: String? = null,
     @Json(name = "forceOverrideQuietHours") val forceOverrideQuietHours: Boolean = false,
     @Json(name = "messagePayloadHash") val messagePayloadHash: String? = null,
