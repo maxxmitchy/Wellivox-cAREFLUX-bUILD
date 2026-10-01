@@ -66,6 +66,27 @@ class OperationsSlice7HardeningTest {
         PharmacyDatabase.setTestInstance(database)
         dao = database.pharmacyDao()
 
+        // Seed the local user and branch authorization before the ViewModel
+        // starts observing authorized branches. This keeps the fixture faithful
+        // to the production tenant/branch authorization model.
+        val localManagerId = dao.insertUser(
+            User(
+                globalId = managerUid,
+                fullName = managerName,
+                phoneNumber = "08000000000",
+                role = "BRANCH_MANAGER",
+                isActive = true
+            )
+        ).toInt()
+
+        dao.insertUserBranchAccess(
+            UserBranchAccess(
+                userId = localManagerId,
+                branchId = branchA,
+                isPrimary = true
+            )
+        )
+
         viewModel = PharmacyViewModel(application)
         viewModel.setActiveBranchIdForTesting(branchA)
         viewModel.setCurrentPharmacistNameForTesting(managerName)
