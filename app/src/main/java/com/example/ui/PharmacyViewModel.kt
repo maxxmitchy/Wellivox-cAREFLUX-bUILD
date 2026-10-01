@@ -6367,7 +6367,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
 
-            val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(draft.phoneNumber)
+            val cleanPhone = com.example.util.CarefluxMessagingManager.sanitizeE164Phone(draft.phoneNumber)
             val approverName = _currentPharmacistName.value ?: "Staff Pharmacist"
 
             // 2. Call Authoritative Backend Approval Endpoint
@@ -6468,7 +6468,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
             val userUid = currentUser.uid
 
-            val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(draft.phoneNumber)
+            val cleanPhone = com.example.util.CarefluxMessagingManager.sanitizeE164Phone(draft.phoneNumber)
 
             // OFFLINE CHECK
             if (!_isOnline.value) {
@@ -7766,15 +7766,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         medicationIdOrKey: String = "general",
         forceOverrideQuietHours: Boolean = false,
         templateContentSid: String? = null
-    ): com.example.util.TwilioMessagingManager.DispatchResult {
+    ): com.example.util.CarefluxMessagingManager.DispatchResult {
         val branchId = getActiveBranchId()
         val userUid = getCurrentUserUid()
         if (branchId.isBlank() || userUid.isBlank()) {
-            return com.example.util.TwilioMessagingManager.DispatchResult.Failed(
+            return com.example.util.CarefluxMessagingManager.DispatchResult.Failed(
                 "Authentication required: Active branch context and verified user identity must be present."
             )
         }
-        return com.example.util.TwilioMessagingManager.dispatchMessage(
+        return com.example.util.CarefluxMessagingManager.dispatchMessage(
             context = getApplication(),
             dao = com.example.data.PharmacyDatabase.getDatabase(getApplication()).pharmacyDao(),
             rawPhone = phone,
@@ -7796,7 +7796,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         cost: Double,
         medicationId: Long = 0L,
         forceSend: Boolean = false
-    ): com.example.util.TwilioMessagingManager.DispatchResult {
+    ): com.example.util.CarefluxMessagingManager.DispatchResult {
         val formattedCost = "%,.2f".format(cost)
         val message = "CareFlux Refill Notice:\nHello $patientName, your medication $medicationName is due for refill on $dateStr (Est. Cost: ₦$formattedCost). Stay consistent with your therapy! Reply or visit CareFlux Pharmacy to confirm."
         return sendTwilioMessage(
@@ -7805,7 +7805,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             messageType = "Refill Reminder",
             medicationIdOrKey = medicationId.toString(),
             forceOverrideQuietHours = forceSend,
-            templateContentSid = com.example.data.TwilioConstants.TEMPLATE_REFILL_SID
+            templateContentSid = com.example.data.CarefluxMessagingConstants.TEMPLATE_REFILL_SID
         )
     }
 
@@ -7813,7 +7813,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         patientName: String,
         phone: String,
         wellnessQuestion: String
-    ): com.example.util.TwilioMessagingManager.DispatchResult {
+    ): com.example.util.CarefluxMessagingManager.DispatchResult {
         val message = "CareFlux Health Check:\nHello $patientName, CareFlux Pharmacy checking up on your recovery! $wellnessQuestion Reply if you need any clinical guidance."
         return sendTwilioMessage(
             phone = phone,
@@ -7828,7 +7828,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         phone: String,
         itemsSummary: String,
         amount: Double
-    ): com.example.util.TwilioMessagingManager.DispatchResult {
+    ): com.example.util.CarefluxMessagingManager.DispatchResult {
         val formattedAmount = "%,.2f".format(amount)
         val message = "CareFlux Receipt Alert:\nDear $patientName, your prescription ($itemsSummary) was successfully dispensed. Total: ₦$formattedAmount. Thank you for choosing CareFlux Pharmacy!"
         return sendTwilioMessage(
