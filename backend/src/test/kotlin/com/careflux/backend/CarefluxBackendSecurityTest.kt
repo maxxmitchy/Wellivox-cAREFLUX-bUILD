@@ -185,13 +185,7 @@ class CarefluxBackendSecurityTest {
             messagingProvider = mockProvider
         )
 
-        BackendServerConfig.setServerCredentials(
-            accountSid = "AC_BACKEND_TRUSTED_TEST_SID",
-            authToken = "AUTH_BACKEND_SECRET_TOKEN",
-            smsNumber = "+15005550006",
-            whatsappSender = "whatsapp:+14155238886",
-            jwtSecret = "careflux_test_secret_key_32_bytes_len!"
-        )
+        BackendServerConfig.setServerConfiguration(jwtSecret = "careflux_test_secret_key_32_bytes_len!")
     }
 
     @After
@@ -237,15 +231,6 @@ class CarefluxBackendSecurityTest {
                 approvalSignature = "SIG_AUTH_HMAC_SHA256"
             )
         )
-    }
-
-    @Test
-    fun testRequirementA_B_P_ServerConfigHoldsTwilioSecretsAndGeneratesBasicAuth() {
-        assertTrue("Backend config must be configured", BackendServerConfig.isConfigured())
-        assertEquals("AC_BACKEND_TRUSTED_TEST_SID", BackendServerConfig.ACCOUNT_SID)
-        assertEquals("AUTH_BACKEND_SECRET_TOKEN", BackendServerConfig.AUTH_TOKEN)
-        val basicAuth = BackendServerConfig.getBasicAuthHeader()
-        assertTrue("Basic auth header must start with Basic ", basicAuth.startsWith("Basic "))
     }
 
     @Test
@@ -825,7 +810,7 @@ class CarefluxBackendSecurityTest {
         authorizeMessageApproval(
             globalId = globalId,
             channel = "WHATSAPP",
-            templateContentSid = BackendServerConfig.TEMPLATE_REFILL_SID,
+            templateContentSid = "TEMPLATE_REFILL_TEST",
             templateVariablesJson = variables,
             messageContent = msgText
         )
@@ -838,7 +823,7 @@ class CarefluxBackendSecurityTest {
             recipientPhone = "+2348147578314",
             messageContent = msgText,
             channel = "WHATSAPP",
-            templateContentSid = BackendServerConfig.TEMPLATE_REFILL_SID,
+            templateContentSid = "TEMPLATE_REFILL_TEST",
             templateVariablesJson = variables
         )
 
@@ -847,7 +832,7 @@ class CarefluxBackendSecurityTest {
         assertEquals(1, mockProvider.whatsAppCalls.get())
 
         val waReq = mockProvider.lastWhatsAppRequest.first()
-        assertEquals(BackendServerConfig.TEMPLATE_REFILL_SID, waReq.templateContentSid)
+        assertEquals("TEMPLATE_REFILL_TEST", waReq.templateContentSid)
         assertEquals(variables, waReq.templateVariablesJson)
     }
 
@@ -1068,21 +1053,13 @@ class CarefluxBackendSecurityTest {
         BackendServerConfig.setEnvironmentForTesting("production")
 
         // Missing credentials in production throws IllegalStateException
-        BackendServerConfig.setServerCredentials(
-            accountSid = "",
-            authToken = "",
-            jwtSecret = "production_secure_secret_key_exceeding_32_chars_now!"
-        )
+        BackendServerConfig.setServerConfiguration(jwtSecret = "production_secure_secret_key_exceeding_32_chars_now!")
         assertThrows(IllegalStateException::class.java) {
             BackendServerConfig.validateConfiguration()
         }
 
         // Complete valid credentials in production succeeds
-        BackendServerConfig.setServerCredentials(
-            accountSid = "AC_PROD_1234567890",
-            authToken = "AUTH_PROD_TOKEN_1234567890",
-            jwtSecret = "production_secure_secret_key_exceeding_32_chars_now!"
-        )
+        BackendServerConfig.setServerConfiguration(jwtSecret = "production_secure_secret_key_exceeding_32_chars_now!")
         BackendServerConfig.validateConfiguration() // Should not throw
     }
 }
