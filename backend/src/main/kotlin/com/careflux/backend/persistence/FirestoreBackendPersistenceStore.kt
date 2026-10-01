@@ -325,7 +325,7 @@ class FirestoreBackendPersistenceStore(
         provider = "CarefluxTrustedBackend"
     )
 
-    private fun <T> payloadEnvelope(payload: T, id: String, timestamp: Long): Map<String, Any?> =
+    private inline fun <reified T> payloadEnvelope(payload: T, id: String, timestamp: Long): Map<String, Any?> =
         mapOf(FIELD_PAYLOAD to json.encodeToString(payload), FIELD_RECORD_ID to id, FIELD_RECORDED_AT to timestamp)
 
     private inline fun <reified T> decodePayload(snapshot: DocumentSnapshot): T =
