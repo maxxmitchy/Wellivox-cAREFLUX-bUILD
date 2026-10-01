@@ -63,17 +63,17 @@ class CarefluxBackendSecurityTest {
                     success = true,
                     providerMessageId = "SM" + UUID.randomUUID().toString().replace("-", "").take(32),
                     channel = "SMS",
-                    provider = "Twilio",
+                    provider = "MockProvider",
                     status = "queued"
                 )
             } else {
                 BackendSendMessageResponse(
                     success = false,
-                    error = nextErrorMessage ?: "Twilio send failure",
+                    error = nextErrorMessage ?: "Mock provider send failure",
                     errorCode = nextErrorCode ?: "PROVIDER_ERROR",
                     errorCategory = BackendErrorCategory.TEMPORARY_PROVIDER_FAILURE,
                     isRetryable = true,
-                    provider = "Twilio"
+                    provider = "MockProvider"
                 )
             }
         }
@@ -86,17 +86,17 @@ class CarefluxBackendSecurityTest {
                     success = true,
                     providerMessageId = "MM" + UUID.randomUUID().toString().replace("-", "").take(32),
                     channel = "WHATSAPP",
-                    provider = "Twilio",
+                    provider = "MockProvider",
                     status = "queued"
                 )
             } else {
                 BackendSendMessageResponse(
                     success = false,
-                    error = nextErrorMessage ?: "Twilio WhatsApp failure",
+                    error = nextErrorMessage ?: "Mock provider WhatsApp failure",
                     errorCode = nextErrorCode ?: "PROVIDER_ERROR",
                     errorCategory = BackendErrorCategory.TEMPORARY_PROVIDER_FAILURE,
                     isRetryable = true,
-                    provider = "Twilio"
+                    provider = "MockProvider"
                 )
             }
         }
