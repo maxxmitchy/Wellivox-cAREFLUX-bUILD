@@ -18,14 +18,14 @@ object MessagePayloadHasher {
         channel: String,
         messageType: String = "General",
         messageContent: String,
-        templateContentSid: String? = null,
+        templateReference: String? = null,
         templateVariablesJson: String? = null,
         forceOverrideQuietHours: Boolean = false
     ): String {
         val cleanPhone = recipientPhone.trim().replace(" ", "").replace("-", "")
         val normChannel = channel.trim().uppercase()
         val normType = messageType.trim()
-        val normSid = templateContentSid?.trim().orEmpty()
+        val normTemplateReference = templateReference?.trim().orEmpty()
         val normVars = templateVariablesJson?.trim().orEmpty()
         val normQuiet = if (forceOverrideQuietHours) "true" else "false"
 
@@ -44,7 +44,7 @@ object MessagePayloadHasher {
             encodeField("channel", normChannel),
             encodeField("messageType", normType),
             encodeField("messageContent", messageContent),
-            encodeField("templateContentSid", normSid),
+            encodeField("templateReference", normTemplateReference),
             encodeField("templateVariablesJson", normVars),
             encodeField("forceOverrideQuietHours", normQuiet)
         ).joinToString(separator = "\n")
