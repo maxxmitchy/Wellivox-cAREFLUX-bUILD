@@ -931,7 +931,8 @@ class OperationsSlice3InventoryWorkflowsTest {
             category = "Tablet",
             price = 12.0,
             branchId = branchA,
-            originatingUserUid = testUserUid
+            originatingUserUid = testUserUid,
+            globalId = "ITEM_GLOBAL_150"
         )
         dao.insertInventoryItem(item)
 
@@ -957,7 +958,6 @@ class OperationsSlice3InventoryWorkflowsTest {
             category = "Audits",
             branchId = branchA,
             originatingUserUid = testUserUid,
-            globalId = "ITEM_GLOBAL_150",
             inventoryItemId = 150,
             inventoryBatchId = 1501,
             taskType = "INVENTORY_RECONCILE"
