@@ -7,7 +7,7 @@ import com.careflux.backend.model.BackendSendMessageRequest
 import com.careflux.backend.model.BackendSendMessageResponse
 import com.careflux.backend.persistence.DurableIdempotencyEntry
 import com.careflux.backend.persistence.FirestoreBackendPersistenceStore
-import com.careflux.backend.persistence.FirebaseAdminFirestore
+import com.careflux.backend.professional.FirebaseAdminFirestore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
