@@ -64,6 +64,35 @@ class FirestoreWhatsAppRoutingDirectoryTest {
     }
 
     @Test
+    fun routerInboundWebhook_isIdempotentAcrossRetries() {
+        val professional = verifiedProfessional()
+        val identity = identity(professional)
+        val store = FirestoreWhatsAppRoutingDirectory()
+        store.register(identity, professional)
+        val router = WhatsAppGatewayRouter(store)
+
+        val event = WhatsAppInboundEvent(
+            provider = identity.provider,
+            providerEventId = "EVENT_ROUTER_1",
+            whatsappIdentityId = identity.identityId,
+            routingKey = identity.routingKey,
+            senderPhone = "+2348000000000",
+            senderDisplayName = "Patient",
+            messageId = "MSG_ROUTER_1",
+            messageText = "Can you help me find this medicine?",
+            receivedAt = 2_000L
+        )
+
+        val first = router.routeInbound(event)
+        val retry = router.routeInbound(event)
+
+        assertFalse(first.isDuplicate)
+        assertTrue(retry.isDuplicate)
+        assertEquals(first.conversation, retry.conversation)
+        assertEquals(1, store.listMessages(first.conversation.conversationId).size)
+    }
+
+    @Test
     fun concurrentInboundMessages_shareOneConversation() {
         val professional = verifiedProfessional()
         val identity = identity(professional)
