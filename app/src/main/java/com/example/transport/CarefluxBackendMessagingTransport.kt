@@ -42,7 +42,7 @@ class CarefluxBackendMessagingTransport(
                 messageContent = request.messageContent,
                 channel = "SMS",
                 messageType = request.messageType,
-                templateContentSid = request.templateContentSid,
+                templateReference = request.templateReference,
                 templateVariablesJson = request.templateVariablesJson,
                 forceOverrideQuietHours = request.forceOverrideQuietHours,
                 version = request.version
@@ -101,7 +101,7 @@ class CarefluxBackendMessagingTransport(
                 messageContent = request.messageContent,
                 channel = "WHATSAPP",
                 messageType = request.messageType,
-                templateContentSid = request.templateContentSid,
+                templateReference = request.templateReference,
                 templateVariablesJson = request.templateVariablesJson,
                 forceOverrideQuietHours = request.forceOverrideQuietHours,
                 version = request.version
@@ -175,7 +175,7 @@ class CarefluxBackendMessagingTransport(
         messageContent: String,
         channel: String,
         messageType: String,
-        templateContentSid: String?,
+        templateReference: String?,
         templateVariablesJson: String?,
         forceOverrideQuietHours: Boolean,
         notes: String?
@@ -201,7 +201,7 @@ class CarefluxBackendMessagingTransport(
                 messageContent = messageContent,
                 channel = channel,
                 messageType = messageType,
-                templateContentSid = templateContentSid,
+                templateReference = templateReference,
                 templateVariablesJson = templateVariablesJson,
                 forceOverrideQuietHours = forceOverrideQuietHours,
                 messagePayloadHash = null, // Backend is authoritative and computes hash
