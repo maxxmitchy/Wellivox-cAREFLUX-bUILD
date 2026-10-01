@@ -51,10 +51,11 @@ class OperationsSlice6CorrectionRegressionTest {
         prefs.edit()
             .putString("cached_branch_id", branchA)
             .putString("cached_uid", staffUid)
-            .putString("cached_role", "Manager")
+            .putString("cached_role", "Branch Manager")
             .putString("cached_name", staffName)
             .putString("current_pharmacist_branch_id", branchA)
             .putString("current_pharmacist_name", staffName)
+            .putString("current_pharmacist_role", "Branch Manager")
             .commit()
 
         database = androidx.room.Room.inMemoryDatabaseBuilder(application, PharmacyDatabase::class.java)
@@ -62,6 +63,24 @@ class OperationsSlice6CorrectionRegressionTest {
             .build()
         PharmacyDatabase.setTestInstance(database)
         dao = database.pharmacyDao()
+        runBlocking {
+            val localUserId = dao.insertUser(
+                User(
+                    globalId = staffUid,
+                    fullName = staffName,
+                    phoneNumber = "08000000000",
+                    role = "BRANCH_MANAGER",
+                    isActive = true
+                )
+            ).toInt()
+            dao.insertUserBranchAccess(
+                UserBranchAccess(
+                    userId = localUserId,
+                    branchId = branchA,
+                    isPrimary = true
+                )
+            )
+        }
 
         viewModel = PharmacyViewModel(application)
         viewModel.setActiveBranchIdForTesting(branchA)
