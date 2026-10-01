@@ -48,7 +48,7 @@ class FirestoreWhatsAppRoutingDirectoryTest {
         firstStore.register(identity, professional)
 
         val conversation = conversation(professional, identity)
-        val message = message(conversation, "MSG_1", "EVENT_1", "Hello")
+        val message = message(conversation, "MSG_" + UUID.randomUUID(), "EVENT_" + UUID.randomUUID(), "Hello")
 
         val first = firstStore.saveInboundMessage(conversation, message)
         val duplicate = secondStore.saveInboundMessage(
@@ -73,12 +73,12 @@ class FirestoreWhatsAppRoutingDirectoryTest {
 
         val event = WhatsAppInboundEvent(
             provider = identity.provider,
-            providerEventId = "EVENT_ROUTER_1",
+            providerEventId = "EVENT_" + UUID.randomUUID(),
             whatsappIdentityId = identity.identityId,
             routingKey = identity.routingKey,
             senderPhone = "+2348000000000",
             senderDisplayName = "Patient",
-            messageId = "MSG_ROUTER_1",
+            messageId = "MSG_" + UUID.randomUUID(),
             messageText = "Can you help me find this medicine?",
             receivedAt = 2_000L
         )
