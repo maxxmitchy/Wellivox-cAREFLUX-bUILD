@@ -347,6 +347,8 @@ class CarefluxRealTrustedMessagingBackend(
                             recipientPhone = request.recipientPhone,
                             messageContent = request.messageContent,
                             channel = request.channel,
+                            messageType = request.messageType,
+                            forceOverrideQuietHours = request.forceOverrideQuietHours,
                             templateContentSid = request.templateContentSid,
                             templateVariablesJson = request.templateVariablesJson,
                             response = providerResponse,
