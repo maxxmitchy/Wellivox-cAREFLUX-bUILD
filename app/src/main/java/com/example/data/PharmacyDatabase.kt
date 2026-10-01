@@ -43,7 +43,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AppNotification::class,
         EngagementRecord::class
     ],
-    version = 67,
+    version = 68,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -1142,6 +1142,14 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_67_68 = object : Migration(67, 68) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "ALTER TABLE outbound_sms_logs RENAME COLUMN twilioSid TO providerMessageId"
+                )
+            }
+        }
+
         val MIGRATION_66_67 = object : Migration(66, 67) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // Device-independent inventory identity:
@@ -1273,7 +1281,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54,
                     MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62,
                     MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66,
-                    MIGRATION_66_67
+                    MIGRATION_66_67, MIGRATION_67_68
                 )
                 .addCallback(DB_CALLBACK)
                 .build()
