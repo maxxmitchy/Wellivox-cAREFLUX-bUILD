@@ -110,8 +110,8 @@ class FirestoreWhatsAppRoutingDirectoryTest {
                         baseConversation.copy(lastMessageAt = timestamp),
                         message(
                             baseConversation,
-                            "MSG_$index",
-                            "EVENT_$index",
+                            "MSG_" + UUID.randomUUID(),
+                            "EVENT_" + UUID.randomUUID(),
                             "Hello $index",
                             timestamp
                         )
