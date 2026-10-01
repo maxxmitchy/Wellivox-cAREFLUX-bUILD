@@ -3,6 +3,9 @@ package com.careflux.backend
 import com.careflux.backend.auth.CarefluxServerAuthenticator
 import com.careflux.backend.config.BackendServerConfig
 import com.careflux.backend.persistence.DurableFileBackendPersistenceStore
+import com.careflux.backend.professional.DurableProfessionalWorkflowStore
+import com.careflux.backend.professional.FirestoreProfessionalWorkflowStore
+import com.careflux.backend.professional.ProfessionalWorkflowService
 import com.careflux.backend.provider.TwilioServerProvider
 import com.careflux.backend.server.createCarefluxServer
 import com.careflux.backend.service.CarefluxRealTrustedMessagingBackend
@@ -25,10 +28,23 @@ fun main(args: Array<String>) {
     val provider = TwilioServerProvider()
     val backendService = CarefluxRealTrustedMessagingBackend(authenticator, persistence, provider)
 
+    // Production professional workflow state must be backed by shared Firestore.
+    // Local development retains the durable file store for emulator-free unit tests.
+    val professionalWorkflowStore =
+        if (BackendServerConfig.isProduction) {
+            FirestoreProfessionalWorkflowStore()
+        } else {
+            DurableProfessionalWorkflowStore()
+        }
+    val professionalWorkflowService = ProfessionalWorkflowService(
+        workflowStore = professionalWorkflowStore
+    )
+
     val server = createCarefluxServer(
         host = host,
         port = port,
-        backendService = backendService
+        backendService = backendService,
+        professionalWorkflowService = professionalWorkflowService
     )
 
     println("Careflux Trusted Messaging Backend HTTP Server listening on http://$host:$port")

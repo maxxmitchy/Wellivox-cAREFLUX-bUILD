@@ -358,8 +358,43 @@ class DurableProfessionalWorkflowStore(
  * Coordinates conversation, medicine access, recommendations, referrals, and consultation boundaries.
  * Fails closed on unverified, inactive, suspended, revoked, or cross-tenant access.
  */
+private fun defaultProfessionalWorkflowStore(): ProfessionalWorkflowStore =
+    if (com.careflux.backend.config.BackendServerConfig.isProduction) {
+        FailClosedProfessionalWorkflowStore()
+    } else {
+        DurableProfessionalWorkflowStore()
+    }
+
+class FailClosedProfessionalWorkflowStore : ProfessionalWorkflowStore {
+    private fun unavailable(): Nothing =
+        throw IllegalStateException(
+            "Professional workflow persistence is not configured for production. " +
+                "Configure a shared transactional ProfessionalWorkflowStore before enabling professional workflow endpoints."
+        )
+
+    override fun saveMedicineRequest(request: MedicineRequest, clientRequestId: String?) = unavailable()
+    override fun getOrCreateMedicineRequest(clientRequestId: String?, creator: () -> MedicineRequest): MedicineRequest = unavailable()
+    override fun getMedicineRequest(medicineRequestId: String): MedicineRequest? = unavailable()
+    override fun getMedicineRequestByClientRequestId(clientRequestId: String): MedicineRequest? = unavailable()
+    override fun getMedicineRequestsByConversation(conversationId: String): List<MedicineRequest> = unavailable()
+    override fun saveAvailabilityResults(results: List<AvailabilityResult>) = unavailable()
+    override fun getAvailabilityResults(medicineRequestId: String): List<AvailabilityResult> = unavailable()
+    override fun saveRecommendation(recommendation: Recommendation) = unavailable()
+    override fun markRecommendationSent(recommendationId: String, requestStatus: MedicineRequestStatus, now: Long): Recommendation = unavailable()
+    override fun getRecommendation(recommendationId: String): Recommendation? = unavailable()
+    override fun getRecommendationsByMedicineRequest(medicineRequestId: String): List<Recommendation> = unavailable()
+    override fun saveReferral(referral: Referral) = unavailable()
+    override fun getReferral(referralId: String): Referral? = unavailable()
+    override fun getReferralsByMedicineRequest(medicineRequestId: String): List<Referral> = unavailable()
+    override fun saveReferralEvent(event: ReferralEvent) = unavailable()
+    override fun getReferralEvents(referralId: String): List<ReferralEvent> = unavailable()
+    override fun saveConsultation(consultation: Consultation) = unavailable()
+    override fun getConsultation(consultationId: String): Consultation? = unavailable()
+    override fun getConsultationByConversation(conversationId: String): Consultation? = unavailable()
+}
+
 class ProfessionalWorkflowService(
-    val workflowStore: ProfessionalWorkflowStore = DurableProfessionalWorkflowStore(),
+    val workflowStore: ProfessionalWorkflowStore = defaultProfessionalWorkflowStore(),
     val registrationStore: ProfessionalRegistrationStore = DurableProfessionalRegistrationStore(),
     val routingDirectory: WhatsAppRoutingDirectory = DurableWhatsAppRoutingDirectory(),
     val authenticationProvider: ServerAuthenticationProvider? = null,
