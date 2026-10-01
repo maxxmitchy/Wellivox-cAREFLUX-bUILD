@@ -35,12 +35,12 @@ class Phase27_19MessagingTransportArchitectureTest {
         var smsCallCount = 0
         var whatsAppCallCount = 0
         var nextSmsResult: TransportDispatchResult = TransportDispatchResult.Success(
-            providerMessageId = "MOCK_SMS_SID_001",
+            providerMessageId = "MOCK_SMS_ID_001",
             channel = "SMS",
             provider = "MockGateway"
         )
         var nextWhatsAppResult: TransportDispatchResult = TransportDispatchResult.Success(
-            providerMessageId = "MOCK_WA_SID_001",
+            providerMessageId = "MOCK_WA_ID_001",
             channel = "WHATSAPP",
             provider = "MockGateway"
         )
@@ -379,7 +379,7 @@ class Phase27_19MessagingTransportArchitectureTest {
             val firstUpdate = dao.executeOutboundMessageStatusUpdateTransaction(
                 id = id,
                 newStatus = "SENT",
-                providerMessageId = "SM_SID_09",
+                providerMessageId = "SM_ID_09",
                 errorMessage = null,
                 isRetryAttempt = false,
                 clientTransactionId = statusTxId,
@@ -393,7 +393,7 @@ class Phase27_19MessagingTransportArchitectureTest {
             val replayUpdate = dao.executeOutboundMessageStatusUpdateTransaction(
                 id = id,
                 newStatus = "SENT",
-                providerMessageId = "SM_SID_09",
+                providerMessageId = "SM_ID_09",
                 errorMessage = null,
                 isRetryAttempt = false,
                 clientTransactionId = statusTxId,
@@ -428,7 +428,7 @@ class Phase27_19MessagingTransportArchitectureTest {
             dao.executeOutboundMessageStatusUpdateTransaction(
                 id = id,
                 newStatus = "SENT",
-                providerMessageId = "SM_SID_10",
+                providerMessageId = "SM_ID_10",
                 errorMessage = null,
                 isRetryAttempt = false,
                 clientTransactionId = statusTxId,
@@ -440,7 +440,7 @@ class Phase27_19MessagingTransportArchitectureTest {
             dao.executeOutboundMessageStatusUpdateTransaction(
                 id = id,
                 newStatus = "SENT",
-                providerMessageId = "SM_SID_10",
+                providerMessageId = "SM_ID_10",
                 errorMessage = null,
                 isRetryAttempt = false,
                 clientTransactionId = statusTxId,
@@ -474,7 +474,7 @@ class Phase27_19MessagingTransportArchitectureTest {
             dao.executeOutboundMessageStatusUpdateTransaction(
                 id = id,
                 newStatus = "SENT",
-                providerMessageId = "SM_SID_11",
+                providerMessageId = "SM_ID_11",
                 errorMessage = null,
                 isRetryAttempt = false,
                 clientTransactionId = statusTxId,
@@ -831,7 +831,7 @@ class Phase27_19MessagingTransportArchitectureTest {
 
     // 21. Provider message ID remains secondary correlation data
     @Test
-    fun test_21_externalProvider_sid_remains_secondary_correlation_data() {
+    fun test_21_externalProvider_id_remains_secondary_correlation_data() {
         runBlocking {
             val req = OutboundMessageRequest(
                 globalId = "MSG_21_PRIMARY",
