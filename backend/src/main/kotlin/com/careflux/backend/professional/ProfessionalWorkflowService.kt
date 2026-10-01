@@ -336,6 +336,32 @@ class DurableProfessionalWorkflowStore(
         }
     }
 
+    override fun transitionReferralAndRequest(
+        referralId: String,
+        expectedReferralStatus: ReferralStatus,
+        nextReferralStatus: ReferralStatus,
+        expectedRequestStatus: MedicineRequestStatus,
+        nextRequestStatus: MedicineRequestStatus,
+        event: ReferralEvent
+    ): Referral = synchronized(lock) {
+        val updated = delegate.transitionReferralAndRequest(referralId, expectedReferralStatus, nextReferralStatus, expectedRequestStatus, nextRequestStatus, event)
+        flush()
+        updated
+    }
+
+    override fun replaceReferralWithAlternate(
+        originalReferralId: String,
+        expectedOriginalStatus: ReferralStatus,
+        updatedOriginalStatus: ReferralStatus,
+        alternateReferral: Referral,
+        originalEvent: ReferralEvent,
+        alternateEvent: ReferralEvent
+    ): Pair<Referral, Referral> = synchronized(lock) {
+        val updated = delegate.replaceReferralWithAlternate(originalReferralId, expectedOriginalStatus, updatedOriginalStatus, alternateReferral, originalEvent, alternateEvent)
+        flush()
+        updated
+    }
+
     override fun getReferral(referralId: String): Referral? =
         delegate.getReferral(referralId)
 
