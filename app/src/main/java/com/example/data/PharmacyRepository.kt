@@ -962,7 +962,7 @@ class PharmacyRepository(
         messageContent: String,
         channel: String = "SMS",
         messageType: String = "General",
-        templateContentSid: String? = null,
+        templateReference: String? = null,
         templateVariablesJson: String? = null,
         forceOverrideQuietHours: Boolean = false,
         notes: String? = null
@@ -975,7 +975,7 @@ class PharmacyRepository(
             messageContent = messageContent,
             channel = channel,
             messageType = messageType,
-            templateContentSid = templateContentSid,
+            templateReference = templateReference,
             templateVariablesJson = templateVariablesJson,
             forceOverrideQuietHours = forceOverrideQuietHours,
             notes = notes
