@@ -51,7 +51,7 @@ import com.example.ui.components.status.ConnectivityMode
 import com.example.ui.components.status.ConnectivityState
 import com.example.ui.components.status.resolveConnectivityMode
 import com.example.ui.theme.CarefluxTheme
-import com.example.util.TwilioMessagingManager
+import com.example.util.CarefluxMessagingManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -844,7 +844,7 @@ fun ReviewClinicalContextView(
     }
 
     // Fatigue guard checks
-    val isQuietHours = remember { TwilioMessagingManager.isQuietHours() }
+    val isQuietHours = remember { CarefluxMessagingManager.isQuietHours() }
 
     Column(
         modifier = Modifier
@@ -2037,7 +2037,7 @@ fun CommunicationAuditTrailView(
             val matchesSearch = auditSearch.isBlank() ||
                 log.recipientPhone.contains(auditSearch) ||
                 log.messageContent.contains(auditSearch, ignoreCase = true) ||
-                (log.twilioSid ?: "").contains(auditSearch, ignoreCase = true)
+                (log.providerMessageId ?: "").contains(auditSearch, ignoreCase = true)
 
             val matchesStatus = when (selectedStatusFilter) {
                 "SENT" -> log.deliveryStatus.equals("sent", ignoreCase = true)
@@ -2281,7 +2281,7 @@ fun AuditDetailDialog(
             ) {
                 Text(text = "Global Message ID: ${log.globalId}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                 Text(text = "Client Transaction ID: ${log.clientTransactionId}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                Text(text = "Provider SID: ${log.twilioSid ?: "None"}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                Text(text = "Provider SID: ${log.providerMessageId ?: "None"}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                 Text(text = "Recipient: ${log.recipientPhone}")
                 Text(text = "Channel: ${log.channel}")
                 Text(text = "Delivery Status: ${log.deliveryStatus}", fontWeight = FontWeight.Medium)
