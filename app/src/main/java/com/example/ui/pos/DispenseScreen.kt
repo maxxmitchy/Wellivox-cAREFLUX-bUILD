@@ -721,10 +721,10 @@ fun DispenseScreen(
                                                     amount = total
                                                 )
                                                 when (dispatchResult) {
-                                                    is com.example.util.TwilioMessagingManager.DispatchResult.Failed -> {
+                                                    is com.example.util.CarefluxMessagingManager.DispatchResult.Failed -> {
                                                         secondaryWarnings.add("SMS confirmation could not be sent (${dispatchResult.error}).")
                                                     }
-                                                    is com.example.util.TwilioMessagingManager.DispatchResult.Blocked -> {
+                                                    is com.example.util.CarefluxMessagingManager.DispatchResult.Blocked -> {
                                                         secondaryWarnings.add("SMS confirmation blocked (${dispatchResult.reason}).")
                                                     }
                                                     else -> { /* Delivered or Skipped/No-op: truth preserved */ }
