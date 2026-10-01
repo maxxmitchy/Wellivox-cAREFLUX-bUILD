@@ -405,7 +405,7 @@ class ProfessionalWorkflowIntegrationTest {
             actingUserUid = "uid-pharm-1",
             medicineRequestId = medReq.medicineRequestId,
             pharmacyId = "PHARM_CENTRAL",
-            branchId = "BRANCH_VI",
+            branchId = "BRANCH_1",
             productId = "PROD_ARTEMETHER"
         )
         assertEquals(RecommendationStatus.DRAFT, draftRec.status)
@@ -474,7 +474,7 @@ class ProfessionalWorkflowIntegrationTest {
         val originalReferral = workflowService.createReferral("uid-pharm-1", rec.recommendationId)
 
         assertEquals("PHARM_A", originalReferral.pharmacyId)
-        assertEquals("BRANCH_A", originalReferral.branchId)
+        assertEquals("BRANCH_1", originalReferral.branchId)
         assertNull(originalReferral.sourceReferralId)
 
         // Pharmacy A is out of stock -> Pharmacist selects Alternate Pharmacy B
@@ -490,7 +490,7 @@ class ProfessionalWorkflowIntegrationTest {
         // 1. Original referral status is PHARMACY_UNAVAILABLE and historical pharmacy is PRESERVED (NOT overwritten)
         assertEquals(ReferralStatus.PHARMACY_UNAVAILABLE, updatedOriginal.status)
         assertEquals("PHARM_A", updatedOriginal.pharmacyId)
-        assertEquals("BRANCH_A", updatedOriginal.branchId)
+        assertEquals("BRANCH_1", updatedOriginal.branchId)
 
         // 2. Alternate referral is a BRAND NEW record
         assertNotEquals(originalReferral.referralId, alternateReferral.referralId)
@@ -709,7 +709,7 @@ class ProfessionalWorkflowIntegrationTest {
         val availRes = post(
             "/professional/workflow/availability",
             "pharm-token-1",
-            """{"medicineRequestId":"$medReqId","items":[{"pharmacyId":"PHARM_1","branchId":"BR_1","productId":"P_AMOX","displayName":"Amox 500mg"}]}"""
+            """{"medicineRequestId":"$medReqId","items":[{"pharmacyId":"PHARM_1","branchId":"BRANCH_1","productId":"P_AMOX","displayName":"Amox 500mg"}]}"""
         )
         assertEquals(200, availRes.code)
 
@@ -849,13 +849,13 @@ class ProfessionalWorkflowIntegrationTest {
         retryWorkflowService.recordAvailability(
             "uid-pharm-1",
             req.medicineRequestId,
-            listOf(AvailabilityResult("AV_CIPRO", req.medicineRequestId, "PHARM_1", "BR_1", "PROD_CIPRO", "Ciprofloxacin 500mg"))
+            listOf(AvailabilityResult("AV_CIPRO", req.medicineRequestId, "PHARM_1", "BRANCH_1", "PROD_CIPRO", "Ciprofloxacin 500mg"))
         )
         val rec = retryWorkflowService.createRecommendation(
             "uid-pharm-1",
             req.medicineRequestId,
             "PHARM_1",
-            "BR_1",
+            "BRANCH_1",
             "PROD_CIPRO"
         )
 
@@ -933,7 +933,7 @@ class ProfessionalWorkflowIntegrationTest {
             req.medicineRequestId,
             listOf(AvailabilityResult("AV_LOS", req.medicineRequestId, "PHARM_1", "BRANCH_1", "PROD_LOS", "Losartan 50mg"))
         )
-        val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_1", "BR_1", "PROD_LOS")
+        val rec = workflowService.createRecommendation("uid-pharm-1", req.medicineRequestId, "PHARM_1", "BRANCH_1", "PROD_LOS")
         val consultation = workflowService.escalateToConsultation("uid-pharm-1", routed.conversation.conversationId)
 
         // Pharmacist Bob (uid-pharm-2) cannot search, record availability, create/send recommendation, refer, or update consultation
@@ -948,7 +948,7 @@ class ProfessionalWorkflowIntegrationTest {
             )
         }
         assertThrows(IllegalStateException::class.java) {
-            workflowService.createRecommendation("uid-pharm-2", req.medicineRequestId, "PHARM_1", "BR_1", "PROD_LOS")
+            workflowService.createRecommendation("uid-pharm-2", req.medicineRequestId, "PHARM_1", "BRANCH_1", "PROD_LOS")
         }
         assertThrows(IllegalStateException::class.java) {
             workflowService.sendRecommendation("uid-pharm-2", rec.recommendationId, "pharm-token-2")
