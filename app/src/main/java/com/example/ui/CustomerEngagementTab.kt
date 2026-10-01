@@ -2273,7 +2273,7 @@ fun stageOpportunityForReview(
 
     return targetsToStage.map { customer ->
         val customized = templateText.replace("[Name]", customer.name)
-        val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(customer.phoneNumber)
+        val cleanPhone = com.example.util.CarefluxMessagingManager.sanitizeE164Phone(customer.phoneNumber)
         val txId = "TX_${UUID.randomUUID().toString().take(12)}"
         val globalId = "MSG_${UUID.randomUUID().toString().take(12)}"
 
@@ -2321,7 +2321,7 @@ fun isRecentlyContactedOnChannel(
     currentTimeMs: Long = System.currentTimeMillis(),
     recencyWindowMs: Long = 7L * 24 * 60 * 60 * 1000L
 ): Boolean {
-    val cleanPhone = com.example.util.TwilioMessagingManager.sanitizeE164Phone(customerPhoneNumber)
+    val cleanPhone = com.example.util.CarefluxMessagingManager.sanitizeE164Phone(customerPhoneNumber)
     val recentLog = logs
         .filter { it.recipientPhone == cleanPhone && it.channel.equals(channel, ignoreCase = true) }
         .maxByOrNull { it.timestamp }
