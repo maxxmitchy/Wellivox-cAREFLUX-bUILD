@@ -182,7 +182,7 @@ class OperationsSlice3InventoryWorkflowsTest {
 
         // 7. Verify Sync Outbox record created for INVENTORY
         val outboxRecords = dao.getOutboxRecordsForBranch(branchA).first()
-        val invOutbox = outboxRecords.find { it.entityType == "INVENTORY" && it.entityId == "1" }
+        val invOutbox = outboxRecords.find { it.entityType == "INVENTORY" && it.entityId == "ITEM_GLOBAL_1" }
         assertNotNull(invOutbox)
         assertEquals(branchA, invOutbox!!.branchId)
     }
@@ -987,7 +987,7 @@ class OperationsSlice3InventoryWorkflowsTest {
         val outboxAfter = dao.getOutboxRecordsForBranch(branchA).first()
         assertTrue("Outbox records must be produced during reconciliation mutation", outboxAfter.size > outboxBefore)
 
-        val invOutbox = outboxAfter.find { it.entityType == "INVENTORY" && it.entityId == "150" }
+        val invOutbox = outboxAfter.find { it.entityType == "INVENTORY" && it.entityId == "ITEM_GLOBAL_150" }
         assertNotNull("Inventory outbox record must exist", invOutbox)
         assertEquals("UPSERT", invOutbox!!.operationType)
 
