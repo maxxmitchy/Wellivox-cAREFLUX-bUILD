@@ -2060,7 +2060,7 @@ fun CommunicationAuditTrailView(
         OutlinedTextField(
             value = auditSearch,
             onValueChange = { auditSearch = it },
-            placeholder = { Text("Search audit logs by phone, content, or carrier SID...") },
+            placeholder = { Text("Search audit logs by phone, content, or provider message ID...") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             singleLine = true,
             modifier = Modifier
@@ -2281,7 +2281,7 @@ fun AuditDetailDialog(
             ) {
                 Text(text = "Global Message ID: ${log.globalId}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                 Text(text = "Client Transaction ID: ${log.clientTransactionId}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                Text(text = "Provider SID: ${log.providerMessageId ?: "None"}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                Text(text = "Provider message ID: ${log.providerMessageId ?: "None"}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                 Text(text = "Recipient: ${log.recipientPhone}")
                 Text(text = "Channel: ${log.channel}")
                 Text(text = "Delivery Status: ${log.deliveryStatus}", fontWeight = FontWeight.Medium)
