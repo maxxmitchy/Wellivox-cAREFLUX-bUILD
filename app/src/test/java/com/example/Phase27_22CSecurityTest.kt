@@ -61,7 +61,10 @@ class Phase27_22CSecurityTest {
             val violatingFiles = mutableListOf<String>()
             appSrcDir.walkTopDown().filter { it.extension == "kt" || it.extension == "java" }.forEach { file ->
                 val text = file.readText()
-                if (text.contains("api.twilio.com") || text.contains("TWILIO") || (text.contains("Basic ") && text.contains("messaging", ignoreCase = true))) {
+                if (text.contains("Authorization: Basic", ignoreCase = true) ||
+                    text.contains("BasicCredentials", ignoreCase = true) ||
+                    text.contains("Base64.getEncoder", ignoreCase = true)
+                ) {
                     violatingFiles.add(file.name)
                 }
             }
