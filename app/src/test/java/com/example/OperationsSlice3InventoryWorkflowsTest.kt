@@ -49,6 +49,24 @@ class OperationsSlice3InventoryWorkflowsTest {
             .allowMainThreadQueries()
             .build()
         PharmacyDatabase.setTestInstance(database)
+        runBlocking {
+            val localUserId = dao.insertUser(
+                User(
+                    globalId = testUserUid,
+                    fullName = "Dr. Test Pharmacist",
+                    phoneNumber = "08000000000",
+                    role = "PHARMACIST",
+                    isActive = true
+                )
+            ).toInt()
+            dao.insertUserBranchAccess(
+                UserBranchAccess(
+                    userId = localUserId,
+                    branchId = branchA,
+                    isPrimary = true
+                )
+            )
+        }
         viewModel = PharmacyViewModel(application)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
     }
