@@ -340,6 +340,8 @@ class FirestoreBackendPersistenceStore(
             a.recipientPhone == b.recipientPhone &&
             a.messageContent == b.messageContent &&
             a.channel.equals(b.channel, ignoreCase = true) &&
+            a.messageType == b.messageType &&
+            a.forceOverrideQuietHours == b.forceOverrideQuietHours &&
             a.templateContentSid == b.templateContentSid &&
             a.templateVariablesJson == b.templateVariablesJson
 
@@ -353,6 +355,8 @@ class FirestoreBackendPersistenceStore(
                 recipientPhone = entry.recipientPhone,
                 messageContent = entry.messageContent,
                 channel = entry.channel,
+                messageType = entry.messageType,
+                forceOverrideQuietHours = entry.forceOverrideQuietHours,
                 templateContentSid = entry.templateContentSid,
                 templateVariablesJson = entry.templateVariablesJson
             )
