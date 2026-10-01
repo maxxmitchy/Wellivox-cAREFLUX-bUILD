@@ -1033,13 +1033,13 @@ fun CustomerCard(
                                         wellnessQuestion = "We hope you are recovering well. Let us know if you need any support!"
                                     )
                                     when (result) {
-                                        is com.example.util.TwilioMessagingManager.DispatchResult.Success -> {
+                                        is com.example.util.CarefluxMessagingManager.DispatchResult.Success -> {
                                             Toast.makeText(context, "Twilio check sent via ${result.channel} (SID: ${result.sid})", Toast.LENGTH_SHORT).show()
                                         }
-                                        is com.example.util.TwilioMessagingManager.DispatchResult.Blocked -> {
+                                        is com.example.util.CarefluxMessagingManager.DispatchResult.Blocked -> {
                                             Toast.makeText(context, result.reason, Toast.LENGTH_LONG).show()
                                         }
-                                        is com.example.util.TwilioMessagingManager.DispatchResult.Failed -> {
+                                        is com.example.util.CarefluxMessagingManager.DispatchResult.Failed -> {
                                             Toast.makeText(context, "Twilio dispatch failed: ${result.error}", Toast.LENGTH_SHORT).show()
                                         }
                                     }
@@ -1065,13 +1065,13 @@ fun CustomerCard(
                                         medicationIdOrKey = "promo_${System.currentTimeMillis()}"
                                     )
                                     when (result) {
-                                        is com.example.util.TwilioMessagingManager.DispatchResult.Success -> {
+                                        is com.example.util.CarefluxMessagingManager.DispatchResult.Success -> {
                                             Toast.makeText(context, "Promo dispatched via ${result.channel}!", Toast.LENGTH_SHORT).show()
                                         }
-                                        is com.example.util.TwilioMessagingManager.DispatchResult.Blocked -> {
+                                        is com.example.util.CarefluxMessagingManager.DispatchResult.Blocked -> {
                                             Toast.makeText(context, result.reason, Toast.LENGTH_LONG).show()
                                         }
-                                        is com.example.util.TwilioMessagingManager.DispatchResult.Failed -> {
+                                        is com.example.util.CarefluxMessagingManager.DispatchResult.Failed -> {
                                             Toast.makeText(context, "Twilio promo failed: ${result.error}", Toast.LENGTH_SHORT).show()
                                         }
                                     }
@@ -1525,14 +1525,14 @@ fun CustomerCard(
                                                                 medicationId = med.id.toLong()
                                                             )
                                                             when (result) {
-                                                                is com.example.util.TwilioMessagingManager.DispatchResult.Success -> {
+                                                                is com.example.util.CarefluxMessagingManager.DispatchResult.Success -> {
                                                                     Toast.makeText(context, "Refill Notice sent via ${result.channel} (SID: ${result.sid})", Toast.LENGTH_LONG).show()
                                                                     viewModel.activePostDispatchConfirm.value = com.example.ui.PostDispatchConfirmData(customer, med)
                                                                 }
-                                                                is com.example.util.TwilioMessagingManager.DispatchResult.Blocked -> {
+                                                                is com.example.util.CarefluxMessagingManager.DispatchResult.Blocked -> {
                                                                     Toast.makeText(context, result.reason, Toast.LENGTH_LONG).show()
                                                                 }
-                                                                is com.example.util.TwilioMessagingManager.DispatchResult.Failed -> {
+                                                                is com.example.util.CarefluxMessagingManager.DispatchResult.Failed -> {
                                                                     Toast.makeText(context, "Twilio dispatch failed: ${result.error}", Toast.LENGTH_LONG).show()
                                                                 }
                                                             }
@@ -1559,13 +1559,13 @@ fun CustomerCard(
                                                                 forceOverrideQuietHours = true
                                                             )
                                                             when (result) {
-                                                                is com.example.util.TwilioMessagingManager.DispatchResult.Success -> {
+                                                                is com.example.util.CarefluxMessagingManager.DispatchResult.Success -> {
                                                                     Toast.makeText(context, "Pick-up alert dispatched via ${result.channel}!", Toast.LENGTH_SHORT).show()
                                                                 }
-                                                                is com.example.util.TwilioMessagingManager.DispatchResult.Blocked -> {
+                                                                is com.example.util.CarefluxMessagingManager.DispatchResult.Blocked -> {
                                                                     Toast.makeText(context, result.reason, Toast.LENGTH_LONG).show()
                                                                 }
-                                                                is com.example.util.TwilioMessagingManager.DispatchResult.Failed -> {
+                                                                is com.example.util.CarefluxMessagingManager.DispatchResult.Failed -> {
                                                                     Toast.makeText(context, "Twilio alert failed: ${result.error}", Toast.LENGTH_SHORT).show()
                                                                 }
                                                             }
@@ -1590,13 +1590,13 @@ fun CustomerCard(
                                                                 wellnessQuestion = "How are you getting on with your ${med.medicationName} dose regimen?"
                                                             )
                                                             when (result) {
-                                                                is com.example.util.TwilioMessagingManager.DispatchResult.Success -> {
+                                                                is com.example.util.CarefluxMessagingManager.DispatchResult.Success -> {
                                                                     Toast.makeText(context, "Welfare follow-up sent via ${result.channel}!", Toast.LENGTH_SHORT).show()
                                                                 }
-                                                                is com.example.util.TwilioMessagingManager.DispatchResult.Blocked -> {
+                                                                is com.example.util.CarefluxMessagingManager.DispatchResult.Blocked -> {
                                                                     Toast.makeText(context, result.reason, Toast.LENGTH_LONG).show()
                                                                 }
-                                                                is com.example.util.TwilioMessagingManager.DispatchResult.Failed -> {
+                                                                is com.example.util.CarefluxMessagingManager.DispatchResult.Failed -> {
                                                                     Toast.makeText(context, "Follow-up failed: ${result.error}", Toast.LENGTH_SHORT).show()
                                                                 }
                                                             }
@@ -4068,7 +4068,7 @@ fun RefillCommandCenter(
                                         cost = med.cost,
                                         medicationId = med.id.toLong()
                                     )
-                                    if (result is com.example.util.TwilioMessagingManager.DispatchResult.Success) {
+                                    if (result is com.example.util.CarefluxMessagingManager.DispatchResult.Success) {
                                         bulkSentCount++
                                     }
                                     kotlinx.coroutines.delay(1000L) // Anti-spam rate limiting: 1 msg/sec
