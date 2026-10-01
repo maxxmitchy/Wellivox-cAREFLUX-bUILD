@@ -528,7 +528,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
 
     // 22. Backend Transport Interface Contract
     @Test
-    fun test22_external messaging providerErrorClassification_Deterministic() {
+    fun test22_MessagingProviderErrorClassification_Deterministic() {
         val transport = CarefluxBackendMessagingTransport()
         assertTrue(transport is MessagingTransportGateway)
     }
@@ -729,7 +729,7 @@ class Phase27_22ExternalMessagingIntegrationTest {
 
     // 31. external messaging providerConstants and CarefluxMessagingConstants Do Not Expose Privileged Credentials In Client
     @Test
-    fun test31_external messaging providerConstants_NoPrivilegedCredentialsInClient() {
+    fun test31_MessagingProviderConstants_NoPrivilegedCredentialsInClient() {
         val fields = CarefluxMessagingConstants::class.java.declaredFields.map { it.name }
         assertFalse("CarefluxMessagingConstants must not have AUTH_TOKEN field", fields.contains("AUTH_TOKEN"))
         assertFalse("CarefluxMessagingConstants must not have API_KEY_SECRET field", fields.contains("API_KEY_SECRET"))
