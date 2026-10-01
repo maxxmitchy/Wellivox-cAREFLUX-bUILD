@@ -936,27 +936,25 @@ class ProfessionalWorkflowService(
         require(actorId.isNotBlank()) { "actorId cannot be blank." }
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
-
         val request = workflowStore.getMedicineRequest(referral.medicineRequestId)
             ?: throw IllegalStateException("Associated medicine request not found.")
         check(request.professionalId == referral.professionalId) {
             "Referral professional does not own the associated medicine request."
         }
         val nextStatus = ProfessionalStateMachine.transitionReferral(
-            referral.status,
-            ReferralEventType.PHARMACY_CONFIRMED
+            referral.status, ReferralEventType.PHARMACY_CONFIRMED
         )
         val reqStatus = ProfessionalStateMachine.transitionMedicineRequest(
-            request.status,
-            MedicineRequestEvent.PHARMACY_CONFIRMED
+            request.status, MedicineRequestEvent.PHARMACY_CONFIRMED
         )
         val now = System.currentTimeMillis()
-        val updated = referral.copy(status = nextStatus, updatedAt = now)
-        workflowStore.saveReferral(updated)
-        workflowStore.saveMedicineRequest(request.copy(status = reqStatus, updatedAt = now))
-
-        workflowStore.saveReferralEvent(
-            ReferralEvent(
+        return workflowStore.transitionReferralAndRequest(
+            referralId = referral.referralId,
+            expectedReferralStatus = referral.status,
+            nextReferralStatus = nextStatus,
+            expectedRequestStatus = request.status,
+            nextRequestStatus = reqStatus,
+            event = ReferralEvent(
                 eventId = "EVT_" + UUID.randomUUID(),
                 referralId = referral.referralId,
                 type = ReferralEventType.PHARMACY_CONFIRMED,
@@ -964,38 +962,31 @@ class ProfessionalWorkflowService(
                 createdAt = now
             )
         )
-
-        return updated
     }
 
-    /**
-     * Fulfills the referral and medicine request.
-     */
     fun fulfillReferral(actorId: String, referralId: String): Referral {
         require(actorId.isNotBlank()) { "actorId cannot be blank." }
         val referral = workflowStore.getReferral(referralId)
             ?: throw IllegalArgumentException("Referral $referralId not found.")
-
         val request = workflowStore.getMedicineRequest(referral.medicineRequestId)
             ?: throw IllegalStateException("Associated medicine request not found.")
         check(request.professionalId == referral.professionalId) {
             "Referral professional does not own the associated medicine request."
         }
         val nextStatus = ProfessionalStateMachine.transitionReferral(
-            referral.status,
-            ReferralEventType.FULFILLED
+            referral.status, ReferralEventType.FULFILLED
         )
         val reqStatus = ProfessionalStateMachine.transitionMedicineRequest(
-            request.status,
-            MedicineRequestEvent.FULFILMENT_CONFIRMED
+            request.status, MedicineRequestEvent.FULFILMENT_CONFIRMED
         )
         val now = System.currentTimeMillis()
-        val updated = referral.copy(status = nextStatus, updatedAt = now)
-        workflowStore.saveReferral(updated)
-        workflowStore.saveMedicineRequest(request.copy(status = reqStatus, updatedAt = now))
-
-        workflowStore.saveReferralEvent(
-            ReferralEvent(
+        return workflowStore.transitionReferralAndRequest(
+            referralId = referral.referralId,
+            expectedReferralStatus = referral.status,
+            nextReferralStatus = nextStatus,
+            expectedRequestStatus = request.status,
+            nextRequestStatus = reqStatus,
+            event = ReferralEvent(
                 eventId = "EVT_" + UUID.randomUUID(),
                 referralId = referral.referralId,
                 type = ReferralEventType.FULFILLED,
@@ -1003,14 +994,8 @@ class ProfessionalWorkflowService(
                 createdAt = now
             )
         )
-
-        return updated
     }
 
-    /**
-     * Handles pharmacy stockout/unavailability and creates a NEW alternate referral.
-     * Preserves original referral history and lineage (sourceReferralId) rather than mutating it.
-     */
     fun handlePharmacyUnavailableAndCreateAlternate(
         actingUserUid: String,
         originalReferralId: String,
@@ -1023,38 +1008,16 @@ class ProfessionalWorkflowService(
         require(alternatePharmacyId.isNotBlank()) { "alternatePharmacyId cannot be blank." }
         require(alternateBranchId.isNotBlank()) { "alternateBranchId cannot be blank." }
         require(reason.isNotBlank()) { "reason cannot be blank." }
-
         val original = workflowStore.getReferral(originalReferralId)
             ?: throw IllegalArgumentException("Referral $originalReferralId not found.")
-        check(original.professionalId == profile.professionalId) {
-            "Cross-professional access violation."
-        }
+        check(original.professionalId == profile.professionalId) { "Cross-professional access violation." }
         check(original.status == ReferralStatus.REFERRED) {
             "Only an active REFERRED referral can be replaced by an alternate referral."
         }
-
         val now = System.currentTimeMillis()
-
-        // 1. Transition original referral to PHARMACY_UNAVAILABLE
         val updatedOriginalStatus = ProfessionalStateMachine.transitionReferral(
-            original.status,
-            ReferralEventType.PHARMACY_UNAVAILABLE
+            original.status, ReferralEventType.PHARMACY_UNAVAILABLE
         )
-        val updatedOriginal = original.copy(status = updatedOriginalStatus, updatedAt = now)
-        workflowStore.saveReferral(updatedOriginal)
-
-        workflowStore.saveReferralEvent(
-            ReferralEvent(
-                eventId = "EVT_" + UUID.randomUUID(),
-                referralId = original.referralId,
-                type = ReferralEventType.PHARMACY_UNAVAILABLE,
-                actorId = profile.professionalId,
-                createdAt = now,
-                metadataJson = """{"reason":${json.encodeToString(reason.trim())}}"""
-            )
-        )
-
-        // 2. Create NEW alternate referral preserving attribution lineage
         val alternateReferral = Referral(
             referralId = "REF_ALT_" + UUID.randomUUID(),
             recommendationId = original.recommendationId,
@@ -1065,32 +1028,36 @@ class ProfessionalWorkflowService(
             branchId = alternateBranchId.trim(),
             productId = (alternateProductId ?: original.productId).trim(),
             status = ReferralStatus.REFERRED,
-            sourceReferralId = original.referralId, // Attribution history preserved!
+            sourceReferralId = original.referralId,
             createdAt = now,
             updatedAt = now
         )
-
-        workflowStore.saveReferral(alternateReferral)
-
-        workflowStore.saveReferralEvent(
-            ReferralEvent(
-                eventId = "EVT_" + UUID.randomUUID(),
-                referralId = alternateReferral.referralId,
-                type = ReferralEventType.ALTERNATIVE_SELECTED,
-                actorId = profile.professionalId,
-                createdAt = now,
-                metadataJson = """{"sourceReferralId":"${original.referralId}"}"""
-            )
+        val originalEvent = ReferralEvent(
+            eventId = "EVT_" + UUID.randomUUID(),
+            referralId = original.referralId,
+            type = ReferralEventType.PHARMACY_UNAVAILABLE,
+            actorId = profile.professionalId,
+            createdAt = now,
+            metadataJson = """{"reason":${json.encodeToString(reason.trim())}}"""
         )
-
-        return Pair(updatedOriginal, alternateReferral)
+        val alternateEvent = ReferralEvent(
+            eventId = "EVT_" + UUID.randomUUID(),
+            referralId = alternateReferral.referralId,
+            type = ReferralEventType.ALTERNATIVE_SELECTED,
+            actorId = profile.professionalId,
+            createdAt = now,
+            metadataJson = """{"sourceReferralId":"${original.referralId}"}"""
+        )
+        return workflowStore.replaceReferralWithAlternate(
+            originalReferralId = original.referralId,
+            expectedOriginalStatus = original.status,
+            updatedOriginalStatus = updatedOriginalStatus,
+            alternateReferral = alternateReferral,
+            originalEvent = originalEvent,
+            alternateEvent = alternateEvent
+        )
     }
 
-    /**
-     * Escalates a conversation to an explicit clinical consultation.
-     * Checks for high-risk clinical symptoms and flags them for human pharmacist triage.
-     * Prevents autonomous AI decision-making.
-     */
     fun escalateToConsultation(
         actingUserUid: String,
         conversationId: String,
