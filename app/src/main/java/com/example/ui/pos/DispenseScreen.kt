@@ -903,7 +903,7 @@ private fun DispenseSearchSection(
                     ) {
                         Text(
                             text = if (filteredResults.isEmpty()) "No matching medicines" else "Matching Medicines (${filteredResults.size})",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = CarefluxTheme.typography.metadata,
                             fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurfaceVariant
                         )
@@ -1309,7 +1309,7 @@ private fun DispenseCustomerSection(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "CUSTOMER / PATIENT",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = CarefluxTheme.typography.metadata,
                         fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
@@ -1435,7 +1435,7 @@ private fun DispensePrescriptionSection(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "PRESCRIPTION & DISPENSING DETAILS",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = CarefluxTheme.typography.metadata,
                         fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
