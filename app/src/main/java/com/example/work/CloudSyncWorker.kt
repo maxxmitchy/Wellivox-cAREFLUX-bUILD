@@ -1533,6 +1533,39 @@ class CloudSyncWorker(
                         val lastUpdated = (doc["lastUpdated"] as? Number)?.toLong() ?: syncTime
                         val originatingUserUid = doc["originatingUserUid"] as? String ?: ""
 
+                        // A successful legacy image repair must be published back to the
+                        // SAME Firestore document. Keep the original lastUpdated timestamp:
+                        // this is a repair of representation, not a domain mutation.
+                        if (!repairedRemoteImageUri.isNullOrBlank()) {
+                            val remoteDocumentId = (doc["firestoreDocumentId"] as? String)
+                                ?.takeIf { it.isNotBlank() }
+                                ?: (doc["id"] as? String)?.takeIf { it.isNotBlank() }
+                            if (!remoteDocumentId.isNullOrBlank()) {
+                                val repairPayload = doc.toMutableMap().apply {
+                                    this["imageUri"] = repairedRemoteImageUri
+                                    this["firestoreDocumentId"] = remoteDocumentId
+                                }
+                                val repairResult = repository.upsertInventoryWithTimestampCheck(
+                                    "branch_inventory",
+                                    remoteDocumentId,
+                                    repairPayload,
+                                    lastUpdated
+                                )
+                                if (repairResult.isFailure) {
+                                    android.util.Log.w(
+                                        "CloudSyncWorker",
+                                        "Inventory image repair uploaded but Firestore publication deferred for globalId=$canonicalGlobalId",
+                                        repairResult.exceptionOrNull()
+                                    )
+                                }
+                            } else {
+                                android.util.Log.w(
+                                    "CloudSyncWorker",
+                                    "Inventory image repair uploaded but remote document identity was unavailable for globalId=$canonicalGlobalId"
+                                )
+                            }
+                        }
+
                         val incomingItem = com.example.data.InventoryItem(
                             // A remote legacy numeric id is only compatibility metadata.
                             // Never import it as Room's local primary key on a fresh device.
