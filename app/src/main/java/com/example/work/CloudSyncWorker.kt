@@ -1371,7 +1371,8 @@ class CloudSyncWorker(
         dao: com.example.data.PharmacyDao,
         repository: PharmacyRepository,
         branchId: String,
-        syncTime: Long
+        syncTime: Long,
+        imageStorage: InventoryImageStorage
     ) {
                 // ==========================================
                 // 3.75 Customer Alert Sync (Remote Ingestion)
