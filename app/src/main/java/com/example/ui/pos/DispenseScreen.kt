@@ -1321,7 +1321,10 @@ private fun DispenseCustomerSection(
                         onClick = onClearCustomerClick,
                         modifier = Modifier.testTag("customer_clear_button")
                     ) {
-                        Text("Switch to Walk-in", fontSize = 12.sp)
+                        Text(
+                            "Switch to Walk-in",
+                            style = CarefluxTheme.typography.metadata
+                        )
                     }
                 }
             }
@@ -1331,43 +1334,44 @@ private fun DispenseCustomerSection(
             if (selectedCustomer == null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Walk-in Customer",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "Standard OTC / Counter Patient",
                             style = MaterialTheme.typography.bodySmall,
                             color = CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
-
+                    Spacer(modifier = Modifier.width(12.dp))
                     CarefluxSecondaryButton(
                         text = "Select Customer",
                         onClick = onSelectCustomerClick,
                         icon = Icons.Filled.PersonAdd,
+                        modifier = Modifier.defaultMinSize(minWidth = 180.dp),
                         testTag = "customer_select_button"
                     )
                 }
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = selectedCustomer.name,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = selectedCustomer.phoneNumber,
                             style = MaterialTheme.typography.bodySmall,
@@ -1382,7 +1386,7 @@ private fun DispenseCustomerSection(
                             )
                         }
                     }
-
+                    Spacer(modifier = Modifier.width(12.dp))
                     CarefluxSecondaryButton(
                         text = "Change",
                         onClick = onSelectCustomerClick,
@@ -1529,7 +1533,7 @@ private fun DispenseDeliverySection(
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = "FULFILLMENT MODE",
-                style = MaterialTheme.typography.labelSmall,
+                style = CarefluxTheme.typography.metadata,
                 fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurfaceVariant
             )
@@ -1665,7 +1669,7 @@ private fun DispensePaymentSection(
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = "SETTLEMENT & PAYMENT METHOD",
-                style = MaterialTheme.typography.labelSmall,
+                style = CarefluxTheme.typography.metadata,
                 fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurfaceVariant
             )
@@ -1743,7 +1747,7 @@ private fun DispensePaymentSection(
                         color = CarefluxTheme.colors.onSurface
                     )
                     Text(
-                        text = "Generate invoice for customer payment settlement later",
+                        text = "Generate invoice for later payment settlement",
                         style = MaterialTheme.typography.labelSmall,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
@@ -1779,7 +1783,7 @@ private fun DispenseSummarySection(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "TRANSACTION BREAKDOWN",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = CarefluxTheme.typography.metadata,
                     fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurfaceVariant
                 )
