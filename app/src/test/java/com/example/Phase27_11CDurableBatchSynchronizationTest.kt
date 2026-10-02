@@ -80,6 +80,20 @@ class Phase27_11CDurableBatchSynchronizationTest {
             return Result.success(matches)
         }
 
+        override suspend fun getDocumentsWhereEqualsPreservingPayloadId(collection: String, field: String, value: Any): Result<List<Map<String, Any>>> {
+            val prefix = "${collection}_"
+            @Suppress("UNCHECKED_CAST")
+            val matches = documents.entries
+                .filter { it.key.startsWith(prefix) }
+                .filter { it.value[field] == value }
+                .map { (key, valueMap) ->
+                    val data = valueMap.filterValues { v -> v != null }.toMutableMap()
+                    data["firestoreDocumentId"] = key.removePrefix(prefix)
+                    data as Map<String, Any>
+                }
+            return Result.success(matches)
+        }
+
         override suspend fun getAllDocuments(collection: String): Result<List<Map<String, Any>>> {
             val prefix = "${collection}_"
             @Suppress("UNCHECKED_CAST")
