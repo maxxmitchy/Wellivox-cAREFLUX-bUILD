@@ -975,6 +975,9 @@ class CloudSyncWorker(
                                             }
                                         }
 
+                                        val canonicalGlobalId = (inventoryPayload["globalId"] as? String)
+                                            ?.takeIf { it.isNotBlank() }
+
                                         val imageNormalizationResult = if (canonicalGlobalId != null) {
                                             InventoryImageSync.normalizeInventoryPayloadImage(
                                                 inventoryPayload = inventoryPayload,
@@ -1005,53 +1008,47 @@ class CloudSyncWorker(
                                             ) {
                                                 dao.updateInventoryItem(localInventoryItem.copy(imageUri = uploadedImageUri))
                                             }
-                                        }
 
-                                        // Device-local Room ids must never cause a second remote
-                                        // product document when the canonical product already exists.
-                                        // Reuse the existing Firestore document id discovered by
-                                        // globalId; this preserves legacy numeric document ids while
-                                        // remaining safe across device replacement.
-                                        val existingRemoteDocumentIds = if (canonicalGlobalId != null) {
-                                            // The branch_inventory list rule is branch-scoped, so the
-                                            // query must include branchId. Filter the canonical globalId
-                                            // locally after the authorized branch query.
-                                            repository.getRemoteDocumentsWhereEquals(
-                                                "branch_inventory",
-                                                "branchId",
-                                                inProgressRecord.branchId
-                                            ).getOrThrow()
-                                                .filter {
-                                                    (it["globalId"] as? String) == canonicalGlobalId &&
-                                                        (it["entityType"] as? String) != "INVENTORY_BATCH"
-                                                }
-                                                .mapNotNull { it["id"] as? String }
-                                                .distinct()
-                                        } else {
-                                            emptyList()
-                                        }
+                                            // Device-local Room ids must never cause a second remote
+                                            // product document when the canonical product already exists.
+                                            val existingRemoteDocumentIds = if (canonicalGlobalId != null) {
+                                                repository.getRemoteDocumentsWhereEquals(
+                                                    "branch_inventory",
+                                                    "branchId",
+                                                    inProgressRecord.branchId
+                                                ).getOrThrow()
+                                                    .filter {
+                                                        (it["globalId"] as? String) == canonicalGlobalId &&
+                                                            (it["entityType"] as? String) != "INVENTORY_BATCH"
+                                                    }
+                                                    .mapNotNull { it["id"] as? String }
+                                                    .distinct()
+                                            } else {
+                                                emptyList()
+                                            }
 
-                                        if (existingRemoteDocumentIds.size > 1) {
-                                            throw IllegalStateException(
-                                                "Multiple remote inventory documents share globalId=$canonicalGlobalId " +
-                                                    "within branch ${inProgressRecord.branchId}"
-                                            )
-                                        }
+                                            if (existingRemoteDocumentIds.size > 1) {
+                                                throw IllegalStateException(
+                                                    "Multiple remote inventory documents share globalId=$canonicalGlobalId " +
+                                                        "within branch ${inProgressRecord.branchId}"
+                                                )
+                                            }
 
-                                        val docId = existingRemoteDocumentIds.singleOrNull()
-                                            ?: (inventoryPayload["remoteDocumentId"] as? String)
-                                                ?.takeIf { it.isNotBlank() }
-                                            ?: "${inProgressRecord.branchId}_${legacyId ?: inProgressRecord.entityId}"
+                                            val docId = existingRemoteDocumentIds.singleOrNull()
+                                                ?: (inventoryPayload["remoteDocumentId"] as? String)
+                                                    ?.takeIf { it.isNotBlank() }
+                                                ?: "${inProgressRecord.branchId}_${legacyId ?: inProgressRecord.entityId}"
 
-                                        val lastUpdated = (inventoryPayload["lastUpdated"] as? Number)?.toLong() ?: 0L
-                                        uploadResult = if (lastUpdated > 0L) {
-                                            repository.upsertInventoryWithTimestampCheck(
-                                                "branch_inventory", docId, inventoryPayload, lastUpdated
-                                            )
-                                        } else {
-                                            kotlin.Result.failure(
-                                                IllegalArgumentException("Inventory outbox is missing authoritative lastUpdated")
-                                            )
+                                            val lastUpdated = (inventoryPayload["lastUpdated"] as? Number)?.toLong() ?: 0L
+                                            uploadResult = if (lastUpdated > 0L) {
+                                                repository.upsertInventoryWithTimestampCheck(
+                                                    "branch_inventory", docId, inventoryPayload, lastUpdated
+                                                )
+                                            } else {
+                                                kotlin.Result.failure(
+                                                    IllegalArgumentException("Inventory outbox is missing authoritative lastUpdated")
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1502,7 +1499,35 @@ class CloudSyncWorker(
                         val unitForm = doc["unitForm"] as? String ?: ""
                         val lastSoldDate = (doc["lastSoldDate"] as? Number)?.toLong() ?: 0L
                         val totalSoldQuantity = (doc["totalSoldQuantity"] as? Number)?.toInt() ?: 0
-                        val imageUri = doc["imageUri"] as? String
+                        val remoteImageUri = doc["imageUri"] as? String
+                        var hydratedImageUri = remoteImageUri
+                        var repairedRemoteImageUri: String? = null
+                        if (InventoryImageSync.isLocalUri(remoteImageUri)) {
+                            val localImageUri = localItem?.imageUri?.takeIf { InventoryImageSync.isLocalUri(it) }
+                            if (localItem != null && !localImageUri.isNullOrBlank()) {
+                                val repairResult = imageStorage.uploadLocalImage(
+                                    localUri = localImageUri,
+                                    branchId = branchId,
+                                    globalId = canonicalGlobalId
+                                )
+                                repairResult.fold(
+                                    onSuccess = { remoteUrl ->
+                                        hydratedImageUri = remoteUrl
+                                        repairedRemoteImageUri = remoteUrl
+                                    },
+                                    onFailure = { error ->
+                                        android.util.Log.w(
+                                            "CloudSyncWorker",
+                                            "Inventory image repair deferred for globalId=$canonicalGlobalId",
+                                            error
+                                        )
+                                        hydratedImageUri = localImageUri
+                                    }
+                                )
+                            } else {
+                                hydratedImageUri = null
+                            }
+                        }
                         val brand = doc["brand"] as? String ?: ""
                         val salesStrategy = doc["salesStrategy"] as? String ?: ""
                         val lastUpdated = (doc["lastUpdated"] as? Number)?.toLong() ?: syncTime
@@ -1525,7 +1550,7 @@ class CloudSyncWorker(
                             unitForm = unitForm,
                             lastSoldDate = lastSoldDate,
                             totalSoldQuantity = totalSoldQuantity,
-                            imageUri = imageUri,
+                            imageUri = hydratedImageUri,
                             brand = brand,
                             salesStrategy = salesStrategy,
                             lastUpdated = lastUpdated,
