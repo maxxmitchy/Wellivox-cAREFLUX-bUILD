@@ -87,7 +87,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.DocumentGenerator
 import com.example.data.Customer
@@ -371,7 +370,7 @@ fun DispenseScreen(
         } else {
             item {
                 Text(
-                    text = "ACTIVE SALE CART (${cartItems.sumOf { it.quantity }} items)",
+                    text = "ACTIVE SALE CART (${cartItems.sumOf { it.quantity }} ${if (cartItems.sumOf { it.quantity } == 1) "item" else "items"})",
                     style = CarefluxTheme.typography.sectionTitle,
                     fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurfaceVariant,
@@ -904,7 +903,7 @@ private fun DispenseSearchSection(
                     ) {
                         Text(
                             text = if (filteredResults.isEmpty()) "No matching medicines" else "Matching Medicines (${filteredResults.size})",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = CarefluxTheme.typography.metadata,
                             fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurfaceVariant
                         )
@@ -1114,10 +1113,14 @@ internal fun DispenseCartItemRow(
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                ) {
                     Text(
                         text = item.inventoryItem.name,
                         style = MaterialTheme.typography.bodyMedium,
@@ -1136,107 +1139,113 @@ internal fun DispenseCartItemRow(
                         )
                     }
                     Text(
-                        text = "₦${"%,.2f".format(item.inventoryItem.price)} each",
+                        text = "₦" + "%,.2f".format(item.inventoryItem.price) + " each",
                         style = MaterialTheme.typography.labelSmall,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
-
-                // Quantity Controls (Min 48dp Touch Targets)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier
+                        .size(CarefluxTheme.spacing.minTouchTarget)
+                        .testTag("remove_item_${item.inventoryItem.id}")
                 ) {
-                    IconButton(
-                        onClick = onDecreaseQuantity,
-                        modifier = Modifier
-                            .size(CarefluxTheme.spacing.minTouchTarget)
-                            .testTag("qty_decrease_${item.inventoryItem.id}")
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = CarefluxTheme.colors.secondaryContainer,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.Remove,
-                                    contentDescription = "Decrease quantity for ${item.inventoryItem.name}",
-                                    tint = CarefluxTheme.colors.onSecondaryContainer,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = "${item.quantity}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = CarefluxTheme.colors.onSurface,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 32.dp)
-                            .testTag("qty_value_${item.inventoryItem.id}"),
-                        textAlign = TextAlign.Center
+                    Icon(
+                        imageVector = Icons.Filled.DeleteOutline,
+                        contentDescription = "Remove ${item.inventoryItem.name} from cart",
+                        tint = CarefluxTheme.colors.error,
+                        modifier = Modifier.size(20.dp)
                     )
+                }
+            }
 
-                    IconButton(
-                        onClick = onIncreaseQuantity,
-                        enabled = !isAtMaxStock,
-                        modifier = Modifier
-                            .size(CarefluxTheme.spacing.minTouchTarget)
-                            .testTag("qty_increase_${item.inventoryItem.id}")
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Quantity",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CarefluxTheme.colors.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+                IconButton(
+                    onClick = onDecreaseQuantity,
+                    modifier = Modifier
+                        .size(CarefluxTheme.spacing.minTouchTarget)
+                        .testTag("qty_decrease_${item.inventoryItem.id}")
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = CarefluxTheme.colors.secondaryContainer,
+                        modifier = Modifier.size(32.dp)
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (!isAtMaxStock) CarefluxTheme.colors.primary else CarefluxTheme.colors.secondaryContainer.copy(alpha = 0.5f),
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.Add,
-                                    contentDescription = "Increase quantity for ${item.inventoryItem.name}",
-                                    tint = if (!isAtMaxStock) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.4f),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Remove,
+                                contentDescription = "Decrease quantity for ${item.inventoryItem.name}",
+                                tint = CarefluxTheme.colors.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
-
-                    IconButton(
-                        onClick = onRemove,
-                        modifier = Modifier
-                            .size(CarefluxTheme.spacing.minTouchTarget)
-                            .testTag("remove_item_${item.inventoryItem.id}")
+                }
+                Text(
+                    text = "${item.quantity}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = CarefluxTheme.colors.onSurface,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 32.dp)
+                        .testTag("qty_value_${item.inventoryItem.id}"),
+                    textAlign = TextAlign.Center
+                )
+                IconButton(
+                    onClick = onIncreaseQuantity,
+                    enabled = !isAtMaxStock,
+                    modifier = Modifier
+                        .size(CarefluxTheme.spacing.minTouchTarget)
+                        .testTag("qty_increase_${item.inventoryItem.id}")
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (!isAtMaxStock) CarefluxTheme.colors.primary else CarefluxTheme.colors.secondaryContainer.copy(alpha = 0.5f),
+                        modifier = Modifier.size(32.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.DeleteOutline,
-                            contentDescription = "Remove ${item.inventoryItem.name} from cart",
-                            tint = CarefluxTheme.colors.error,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = "Increase quantity for ${item.inventoryItem.name}",
+                                tint = if (!isAtMaxStock) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant.copy(alpha = 0.4f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
 
-            // Line Total and Refill Checkbox
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 8.dp),
                 color = CarefluxTheme.colors.outlineVariant.copy(alpha = 0.5f)
             )
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onNeedRefillChange(!item.needsRefill) }
+                    .testTag("refill_toggle_${item.inventoryItem.id}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.testTag("refill_toggle_${item.inventoryItem.id}")
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = item.needsRefill,
-                        onCheckedChange = onNeedRefillChange,
+                        onCheckedChange = null,
                         modifier = Modifier.size(28.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -1246,9 +1255,8 @@ internal fun DispenseCartItemRow(
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
-
                 Text(
-                    text = "₦${"%,.2f".format(lineTotal)}",
+                    text = "₦" + "%,.2f".format(lineTotal),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.primary
@@ -1258,7 +1266,7 @@ internal fun DispenseCartItemRow(
             if (isAtMaxStock) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Maximum available shelf stock reached ($maxStock)",
+                    text = "Maximum available shelf stock reached (${maxStock})",
                     style = MaterialTheme.typography.labelSmall,
                     color = AppThemeManager.pendingOrange,
                     fontWeight = FontWeight.Medium
@@ -1301,7 +1309,7 @@ private fun DispenseCustomerSection(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "CUSTOMER / PATIENT",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = CarefluxTheme.typography.metadata,
                         fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
@@ -1312,7 +1320,10 @@ private fun DispenseCustomerSection(
                         onClick = onClearCustomerClick,
                         modifier = Modifier.testTag("customer_clear_button")
                     ) {
-                        Text("Switch to Walk-in", fontSize = 12.sp)
+                        Text(
+                            "Switch to Walk-in",
+                            style = CarefluxTheme.typography.metadata
+                        )
                     }
                 }
             }
@@ -1322,43 +1333,44 @@ private fun DispenseCustomerSection(
             if (selectedCustomer == null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Walk-in Customer",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "Standard OTC / Counter Patient",
                             style = MaterialTheme.typography.bodySmall,
                             color = CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
-
+                    Spacer(modifier = Modifier.width(12.dp))
                     CarefluxSecondaryButton(
                         text = "Select Customer",
                         onClick = onSelectCustomerClick,
                         icon = Icons.Filled.PersonAdd,
+                        modifier = Modifier.defaultMinSize(minWidth = 180.dp),
                         testTag = "customer_select_button"
                     )
                 }
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = selectedCustomer.name,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = CarefluxTheme.colors.onSurface
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = selectedCustomer.phoneNumber,
                             style = MaterialTheme.typography.bodySmall,
@@ -1373,7 +1385,7 @@ private fun DispenseCustomerSection(
                             )
                         }
                     }
-
+                    Spacer(modifier = Modifier.width(12.dp))
                     CarefluxSecondaryButton(
                         text = "Change",
                         onClick = onSelectCustomerClick,
@@ -1423,7 +1435,7 @@ private fun DispensePrescriptionSection(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "PRESCRIPTION & DISPENSING DETAILS",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = CarefluxTheme.typography.metadata,
                         fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
@@ -1520,7 +1532,7 @@ private fun DispenseDeliverySection(
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = "FULFILLMENT MODE",
-                style = MaterialTheme.typography.labelSmall,
+                style = CarefluxTheme.typography.metadata,
                 fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurfaceVariant
             )
@@ -1656,7 +1668,7 @@ private fun DispensePaymentSection(
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = "SETTLEMENT & PAYMENT METHOD",
-                style = MaterialTheme.typography.labelSmall,
+                style = CarefluxTheme.typography.metadata,
                 fontWeight = FontWeight.Medium,
                 color = CarefluxTheme.colors.onSurfaceVariant
             )
@@ -1674,7 +1686,7 @@ private fun DispensePaymentSection(
                         selected = isSelected,
                         onClick = { onMethodSelect(method) },
                         shape = RoundedCornerShape(10.dp),
-                        color = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.surface,
+                        color = if (isSelected) CarefluxTheme.colors.primary.copy(alpha = 0.15f) else CarefluxTheme.colors.surface,
                         border = BorderStroke(
                             1.dp,
                             if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.outlineVariant
@@ -1691,7 +1703,7 @@ private fun DispensePaymentSection(
                                 Icon(
                                     imageVector = Icons.Filled.Check,
                                     contentDescription = null,
-                                    tint = CarefluxTheme.colors.onPrimary,
+                                    tint = CarefluxTheme.colors.primary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -1700,7 +1712,7 @@ private fun DispensePaymentSection(
                                 text = method,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Medium,
-                                color = if (isSelected) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurface
+                                color = if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.onSurface
                             )
                         }
                     }
@@ -1734,7 +1746,7 @@ private fun DispensePaymentSection(
                         color = CarefluxTheme.colors.onSurface
                     )
                     Text(
-                        text = "Generate invoice for customer payment settlement later",
+                        text = "Generate invoice for later payment settlement",
                         style = MaterialTheme.typography.labelSmall,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
@@ -1770,7 +1782,7 @@ private fun DispenseSummarySection(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "TRANSACTION BREAKDOWN",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = CarefluxTheme.typography.metadata,
                     fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.onSurfaceVariant
                 )
