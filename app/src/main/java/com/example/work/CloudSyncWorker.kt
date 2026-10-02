@@ -980,7 +980,7 @@ class CloudSyncWorker(
 
                                         val imageNormalizationResult = if (canonicalGlobalId != null) {
                                             InventoryImageSync.normalizeInventoryPayloadImage(
-                                                inventoryPayload = inventoryPayload,
+                                                inventoryPayload,
                                                 branchId = inProgressRecord.branchId,
                                                 globalId = canonicalGlobalId,
                                                 storage = imageStorage
@@ -1371,7 +1371,8 @@ class CloudSyncWorker(
         dao: com.example.data.PharmacyDao,
         repository: PharmacyRepository,
         branchId: String,
-        syncTime: Long
+        syncTime: Long,
+        imageStorage: InventoryImageStorage
     ) {
                 // ==========================================
                 // 3.75 Customer Alert Sync (Remote Ingestion)
@@ -1512,7 +1513,10 @@ class CloudSyncWorker(
                                 )
                                 repairResult.fold(
                                     onSuccess = { remoteUrl ->
-                                        hydratedImageUri = remoteUrl
+                                        // Keep the local source until the repaired URL has
+                                        // also been published to Firestore. If publication
+                                        // fails, the next sync can retry from the local file.
+                                        hydratedImageUri = localImageUri
                                         repairedRemoteImageUri = remoteUrl
                                     },
                                     onFailure = { error ->
@@ -1532,6 +1536,41 @@ class CloudSyncWorker(
                         val salesStrategy = doc["salesStrategy"] as? String ?: ""
                         val lastUpdated = (doc["lastUpdated"] as? Number)?.toLong() ?: syncTime
                         val originatingUserUid = doc["originatingUserUid"] as? String ?: ""
+
+                        // A successful legacy image repair must be published back to the
+                        // SAME Firestore document. Keep the original lastUpdated timestamp:
+                        // this is a repair of representation, not a domain mutation.
+                        if (!repairedRemoteImageUri.isNullOrBlank()) {
+                            val remoteDocumentId = (doc["firestoreDocumentId"] as? String)
+                                ?.takeIf { it.isNotBlank() }
+                                ?: (doc["id"] as? String)?.takeIf { it.isNotBlank() }
+                            if (!remoteDocumentId.isNullOrBlank()) {
+                                val repairPayload = doc.toMutableMap().apply {
+                                    this["imageUri"] = repairedRemoteImageUri
+                                    this["firestoreDocumentId"] = remoteDocumentId
+                                }
+                                val repairResult = repository.upsertInventoryWithTimestampCheck(
+                                    "branch_inventory",
+                                    remoteDocumentId,
+                                    repairPayload,
+                                    lastUpdated
+                                )
+                                if (repairResult.isSuccess) {
+                                    hydratedImageUri = repairedRemoteImageUri
+                                } else {
+                                    android.util.Log.w(
+                                        "CloudSyncWorker",
+                                        "Inventory image repair uploaded but Firestore publication deferred for globalId=$canonicalGlobalId",
+                                        repairResult.exceptionOrNull()
+                                    )
+                                }
+                            } else {
+                                android.util.Log.w(
+                                    "CloudSyncWorker",
+                                    "Inventory image repair uploaded but remote document identity was unavailable for globalId=$canonicalGlobalId"
+                                )
+                            }
+                        }
 
                         val incomingItem = com.example.data.InventoryItem(
                             // A remote legacy numeric id is only compatibility metadata.

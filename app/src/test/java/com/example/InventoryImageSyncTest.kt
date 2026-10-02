@@ -10,7 +10,7 @@ import org.junit.Test
 
 class InventoryImageSyncTest {
     private class FakeStorage(
-        private val remoteUrl: String = "https://firebasestorage.googleapis.com/v0/b/test/o/inventory-images%2Fbranch-1%2Fglobal-1"
+        val remoteUrl: String = "https://firebasestorage.googleapis.com/v0/b/test/o/inventory-images%2Fbranch-1%2Fglobal-1"
     ) : InventoryImageStorage {
         var uploadedUri: String? = null
         var uploadedBranch: String? = null
