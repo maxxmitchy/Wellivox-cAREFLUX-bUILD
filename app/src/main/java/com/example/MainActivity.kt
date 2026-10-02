@@ -459,14 +459,18 @@ fun PharmacyRootScreen(
         initialTab == "engagement" || initialTab == "customer_engagement" -> "customer_engagement"
         initialTab == "content_engine" || initialTab == "ai_content_engine" -> "ai_content_engine"
         initialTab == "communication_workspace" -> "communication_workspace"
-        initialTab == "professional_inbox" -> "professional_inbox"
+        initialTab == "professional_inbox" -> "home"
         initialTab == "procurement" -> "procurement"
         initialTab == "rescue_marketplace" -> "rescue_marketplace"
         initialTab in listOf("volumes", "analytics", "receipts") -> "analytics"
         initialTab == "admin_dashboard" -> if (isSystemAdmin) "admin_dashboard" else "home"
         else -> "home"
     }
-    var activeTab by remember { mutableStateOf(mappedInitialTab) } // home, inventory, cart, customers, operations, branch_team, etc.
+    // Professional Inbox is intentionally outside the pharmacy workspace.
+    // Pharmacy-affiliated users must not be able to enter it through the UI or
+    // through an OPEN_TAB=professional_inbox notification/deep link.
+    val pharmacyWorkspaceTab = if (mappedInitialTab == "professional_inbox") "home" else mappedInitialTab
+    var activeTab by remember { mutableStateOf(pharmacyWorkspaceTab) } // home, inventory, cart, customers, operations, branch_team, etc.
     var activeSubTab by remember { mutableStateOf<String?>(initialSubTab) }
     var highlightTaskId by remember { mutableStateOf<Long?>(initialTaskId) }
     var targetCustomerQuery by remember { mutableStateOf<String?>(initialCustomerQuery) }
@@ -474,6 +478,7 @@ fun PharmacyRootScreen(
     LaunchedEffect(initialTab, initialSubTab, initialTaskId, initialCustomerQuery) {
         if (!initialTab.isNullOrBlank()) {
             activeTab = when {
+                initialTab == "professional_inbox" -> "home"
                 initialTab == "operations" || initialTab == "ai_tasks" -> "operations"
                 initialTab == "branch_team" && (initialSubTab == "1" || initialSubTab == "ops_task_board" || (initialTaskId != null && initialTaskId > 0L)) -> "operations"
                 initialTab == "branch_team" -> "branch_team"
@@ -687,16 +692,6 @@ fun PharmacyRootScreen(
                     icon = { Icon(Icons.Filled.Insights, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                 )
-                    androidx.compose.material3.NavigationDrawerItem(
-                        label = { Text("Professional Inbox", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
-                        selected = activeTab == "professional_inbox",
-                        onClick = {
-                            activeTab = "professional_inbox"
-                            scope.launch { drawerState.close() }
-                        },
-                        icon = { Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
-                    )
                 if (isMessagingEnabled) {
                     androidx.compose.material3.NavigationDrawerItem(
                         label = { Text("Communication Workspace", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
@@ -1357,9 +1352,22 @@ fun PharmacyRootScreen(
                         isUserAdmin = isUserAdmin
                     )
                     "analytics" -> com.example.ui.AnalyticsTab(viewModel = viewModel, isUserAdmin = isUserAdmin)
-                    "professional_inbox" -> ProfessionalInboxScreen(
-                        pharmacyRepository = viewModel.repository,
-                        localInventory = inventory
+                    "professional_inbox" -> PharmacyHomeScreen(
+                        viewModel = viewModel,
+                        connectivityStateOverride = connectivityState,
+                        onNavigateToTab = { tab, subTab ->
+                            activeTab = tab
+                            if (!subTab.isNullOrBlank()) {
+                                activeSubTab = subTab
+                            }
+                        },
+                        onNewSaleClick = { activeTab = "cart" },
+                        onSearchCatalogClick = { activeTab = "inventory" },
+                        onLogTempClick = {
+                            activeTab = "operations"
+                            activeSubTab = "audits"
+                        },
+                        onAddPatientClick = { showAddCustomerDialog = true }
                     )
                     "communication_workspace" -> com.example.ui.communication.CommunicationWorkspaceScreen(
                         viewModel = viewModel,
