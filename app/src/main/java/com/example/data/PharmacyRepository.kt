@@ -69,6 +69,13 @@ class PharmacyRepository(
     suspend fun getRemoteDocumentsWhereEquals(collection: String, field: String, value: Any): Result<List<Map<String, Any>>> =
         remoteDataSource.getDocumentsWhereEquals(collection, field, value)
 
+    suspend fun getRemoteDocumentsWhereEqualsPreservingPayloadId(
+        collection: String,
+        field: String,
+        value: Any
+    ): Result<List<Map<String, Any>>> =
+        remoteDataSource.getDocumentsWhereEqualsPreservingPayloadId(collection, field, value)
+
     suspend fun getAllRemoteDocuments(collection: String): Result<List<Map<String, Any>>> =
         remoteDataSource.getAllDocuments(collection)
 

@@ -1156,9 +1156,7 @@ class CloudSyncWorker(
                             android.util.Log.w("CloudSyncWorker", "Skipping customer doc ingestion: branchId mismatch ($docBranchId vs $branchId)")
                             continue
                         }
-                        val id = (doc["id"] as? Number)?.toInt()
-                            ?: (doc["id"] as? String)?.toIntOrNull()
-                            ?: continue
+                        val id = resolveRemoteOperationTaskId(doc) ?: continue
                         val name = doc["name"] as? String ?: ""
                         val phoneNumber = doc["phoneNumber"] as? String ?: ""
                         val email = doc["email"] as? String ?: ""
@@ -1398,30 +1396,17 @@ class CloudSyncWorker(
                     .apply()
 
                 try {
-                    val remoteInvDocs = repository.getRemoteDocumentsWhereEquals(
+                    val remoteInvDocs = repository.getRemoteDocumentsWhereEqualsPreservingPayloadId(
                         "branch_inventory",
                         "branchId",
                         branchId
                     ).getOrThrow()
 
-                    val productDocs = remoteInvDocs.filter { doc ->
-                        val entityType = doc["entityType"] as? String
-                        val legacyInventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt()
-                        val hasLegacyBatchShape =
-                            legacyInventoryItemId != null &&
-                                legacyInventoryItemId != 0 &&
-                                doc["batchNumber"] != null
-                        val isBatchDocument = entityType == "INVENTORY_BATCH" || hasLegacyBatchShape
-                        !isBatchDocument
-                    }
                     val batchDocs = remoteInvDocs.filter { doc ->
-                        val entityType = doc["entityType"] as? String
-                        val legacyInventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt()
-                        val hasLegacyBatchShape =
-                            legacyInventoryItemId != null &&
-                                legacyInventoryItemId != 0 &&
-                                doc["batchNumber"] != null
-                        entityType == "INVENTORY_BATCH" || hasLegacyBatchShape
+                        isRemoteInventoryBatchDocument(doc, branchId)
+                    }
+                    val productDocs = remoteInvDocs.filterNot { doc ->
+                        isRemoteInventoryBatchDocument(doc, branchId)
                     }
 
                     // Phase 1: products first. A remote Firestore document id is a
@@ -1537,7 +1522,7 @@ class CloudSyncWorker(
                         // canonical identity into the SAME Firestore document instead
                         // of creating a second product document.
                         if (remoteGlobalId.isBlank()) {
-                            val remoteDocId = (doc["id"] as? String).orEmpty()
+                            val remoteDocId = (doc["firestoreDocumentId"] as? String).orEmpty()
                             if (remoteDocId.isNotBlank()) {
                                 val backfillPayload = doc.toMutableMap()
                                 backfillPayload["id"] = legacyId
@@ -1646,7 +1631,11 @@ class CloudSyncWorker(
                 // 5. Bi-directional Operation Task Sync (Remote Ingestion)
                 // ==========================================
                 try {
-                    val remoteTaskDocs = repository.getRemoteDocumentsWhereEquals("branch_operation_tasks", "branchId", branchId).getOrDefault(emptyList())
+                    val remoteTaskDocs = repository.getRemoteDocumentsWhereEqualsPreservingPayloadId(
+                        "branch_operation_tasks",
+                        "branchId",
+                        branchId
+                    ).getOrDefault(emptyList())
                     for (doc in remoteTaskDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
@@ -2131,3 +2120,46 @@ class CloudSyncWorker(
     }
 
 }
+
+/**
+ * Returns true only when the remote inventory document is explicitly a batch or
+ * carries a legacy batch identity that cannot be confused with an InventoryItem.
+ *
+ * A product-level InventoryItem may legitimately carry a batchNumber, so
+ * batchNumber alone is never a discriminator.
+ */
+internal fun isRemoteInventoryBatchDocument(
+    doc: Map<String, Any?>,
+    branchId: String
+): Boolean {
+    if ((doc["entityType"] as? String) == "INVENTORY_BATCH") return true
+
+    val legacyInventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt()
+    if (legacyInventoryItemId == null || legacyInventoryItemId <= 0) return false
+
+    val parentGlobalId = (doc["inventoryItemGlobalId"] as? String)
+        ?.takeIf { it.isNotBlank() }
+    val firestoreDocumentId = (doc["firestoreDocumentId"] as? String)
+        ?.takeIf { it.isNotBlank() }
+
+    return parentGlobalId != null ||
+        firestoreDocumentId?.startsWith("${branchId}_batch_") == true
+}
+
+/**
+ * Resolves the domain task id from a remote payload without ever using the
+ * Firestore document id as a substitute for that domain identity.
+ */
+internal fun resolveRemoteOperationTaskId(doc: Map<String, Any?>): Int? {
+    val rawId = doc["id"]
+    return when (rawId) {
+        is Number -> rawId.toInt()
+        is String -> rawId.toIntOrNull()
+        else -> null
+    } ?: when (val legacyId = doc["taskId"]) {
+        is Number -> legacyId.toInt()
+        is String -> legacyId.toIntOrNull()
+        else -> null
+    }
+}
+

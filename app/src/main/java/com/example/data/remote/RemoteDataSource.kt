@@ -38,6 +38,11 @@ interface RemoteDataSource {
     // Explicit Document Operations
     suspend fun getDocument(collection: String, documentId: String): Result<Map<String, Any>?>
     suspend fun getDocumentsWhereEquals(collection: String, field: String, value: Any): Result<List<Map<String, Any>>>
+    /**
+     * Fetches documents while preserving a domain-level `id` field and exposing
+     * the Firestore document id separately as `firestoreDocumentId`.
+     */
+    suspend fun getDocumentsWhereEqualsPreservingPayloadId(collection: String, field: String, value: Any): Result<List<Map<String, Any>>>
     suspend fun getAllDocuments(collection: String): Result<List<Map<String, Any>>>
     suspend fun upsertDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit>
     suspend fun upsertBatchWithVersionCheck(collection: String, documentId: String, data: Map<String, Any?>, localVersion: Long): Result<Unit>
