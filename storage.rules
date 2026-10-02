@@ -1,0 +1,76 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAuth() { return request.auth != null; }
+
+    function profileExists() {
+      return isAuth() && firestore.exists(
+        /databases/(default)/documents/registered_pharmacists/$(request.auth.uid)
+      );
+    }
+
+    function profile() {
+      return firestore.get(
+        /databases/(default)/documents/registered_pharmacists/$(request.auth.uid)
+      ).data;
+    }
+
+    function isApprovedStaff() {
+      return profileExists() &&
+        (!('isApproved' in profile()) || profile().isApproved == true) &&
+        (!('isSuspended' in profile()) || profile().isSuspended == false);
+    }
+
+    function rootBranchId() {
+      return isApprovedStaff() && ('branchId' in profile()) &&
+        profile().branchId != null && profile().branchId != ''
+        ? profile().branchId : null;
+    }
+
+    function isSystemAdmin() {
+      return isApprovedStaff() && ('isSystemAdmin' in profile()) &&
+        profile().isSystemAdmin == true;
+    }
+
+    function isAuthorizedForBranch(targetBranchId) {
+      return isApprovedStaff() && targetBranchId != null && targetBranchId != '' &&
+        (
+          isSystemAdmin() ||
+          rootBranchId() == targetBranchId ||
+          (
+            firestore.exists(
+              /databases/(default)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(targetBranchId)
+            ) &&
+            firestore.get(
+              /databases/(default)/documents/registered_pharmacists/$(request.auth.uid)/branch_access/$(targetBranchId)
+            ).data.isApproved == true
+          ) ||
+          (
+            firestore.exists(/databases/(default)/documents/branches/$(targetBranchId)) &&
+            firestore.get(/databases/(default)/documents/branches/$(targetBranchId)).data.managerId == request.auth.uid
+          ) ||
+          (
+            firestore.exists(/databases/(default)/documents/branches/$(targetBranchId)) &&
+            firestore.get(/databases/(default)/documents/branches/$(targetBranchId)).data.createdBy == request.auth.uid
+          )
+        );
+    }
+
+    match /inventory-images/{branchId}/{globalId} {
+      allow read: if isAuthorizedForBranch(branchId);
+      allow write: if isAuthorizedForBranch(branchId) &&
+        (
+          request.resource == null ||
+          (
+            request.resource.size < 10 * 1024 * 1024 &&
+            request.resource.contentType.matches('image/.*')
+          )
+        );
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

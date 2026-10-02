@@ -20,6 +20,7 @@ class CloudSyncWorker(
             val database = PharmacyDatabase.getDatabase(applicationContext)
             val dao = database.pharmacyDao()
             val repository = PharmacyRepository(dao)
+            val imageStorage = FirebaseInventoryImageStorage(applicationContext)
             val deviceRepository = com.example.data.device.DeviceRepository(applicationContext)
             
             // Flush any pending device registration
@@ -101,7 +102,8 @@ class CloudSyncWorker(
                 currentUserUid = currentUserUid,
                 isSystemAdmin = isSystemAdmin,
                 isPinned = isPinned,
-                pinnedBranch = pinnedBranch
+                pinnedBranch = pinnedBranch,
+                imageStorage = imageStorage
             )
 
             // A worker run is only successful when the durable queue has drained.
@@ -129,7 +131,7 @@ class CloudSyncWorker(
             if (!branchId.isNullOrBlank() && currentUserUid != null && isUserAuthorized && isTerminalBranchValid) {
                 syncBranchCustomersAndClinical(dao, repository, branchId, syncTime)
                 syncBranchEngagements(dao, branchId, syncTime)
-                syncBranchInventoryAndTasks(dao, repository, branchId, syncTime)
+                syncBranchInventoryAndTasks(dao, repository, branchId, syncTime, imageStorage)
                 syncBranchSalesAndReceipts(dao, repository, branchId, syncTime)
                 syncBranchProcurement(dao, repository, branchId, syncTime)
             }
@@ -342,7 +344,8 @@ class CloudSyncWorker(
         currentUserUid: String?,
         isSystemAdmin: Boolean,
         isPinned: Boolean,
-        pinnedBranch: String?
+        pinnedBranch: String?,
+        imageStorage: InventoryImageStorage
     ) {
             // ==========================================
             // 0. Drain Durable Outbox
@@ -591,7 +594,8 @@ class CloudSyncWorker(
                             repository = repository,
                             dao = dao,
                             deviceId = deviceId,
-                            deviceModel = deviceModel
+                            deviceModel = deviceModel,
+                            imageStorage = imageStorage
                         )
                         uploadResult.fold(
                             onSuccess = {
@@ -705,7 +709,8 @@ class CloudSyncWorker(
         repository: PharmacyRepository,
         dao: com.example.data.PharmacyDao,
         deviceId: String,
-        deviceModel: String
+        deviceModel: String,
+        imageStorage: InventoryImageStorage
     ): kotlin.Result<Unit> {
         var uploadResult: kotlin.Result<Unit> = kotlin.Result.failure(Exception("Unknown entityType"))
                         if (inProgressRecord.operationType == "DELETE") {
@@ -949,6 +954,7 @@ class CloudSyncWorker(
                                 "INVENTORY" -> {
                                     if (payloadMap.isNotEmpty()) {
                                         val inventoryPayload = payloadMap.toMutableMap()
+                                        var localInventoryItem: com.example.data.InventoryItem? = null
                                         val legacyId = (inventoryPayload["inventoryItemId"] as? Number)?.toInt()
                                             ?: (inventoryPayload["id"] as? Number)?.toInt()
                                             ?: inProgressRecord.entityId.toIntOrNull()
@@ -959,6 +965,7 @@ class CloudSyncWorker(
                                         if (legacyId != null && legacyId > 0) {
                                             val localItem = dao.getInventoryItemById(legacyId)
                                             if (localItem != null && localItem.branchId == inProgressRecord.branchId) {
+                                                localInventoryItem = localItem
                                                 inventoryPayload["id"] = localItem.id
                                                 inventoryPayload["inventoryItemId"] = localItem.id
                                                 inventoryPayload["globalId"] = localItem.globalId
@@ -968,8 +975,37 @@ class CloudSyncWorker(
                                             }
                                         }
 
-                                        val canonicalGlobalId = (inventoryPayload["globalId"] as? String)
-                                            ?.takeIf { it.isNotBlank() }
+                                        val imageNormalizationResult = if (canonicalGlobalId != null) {
+                                            InventoryImageSync.normalizeInventoryPayloadImage(
+                                                inventoryPayload = inventoryPayload,
+                                                branchId = inProgressRecord.branchId,
+                                                globalId = canonicalGlobalId,
+                                                storage = imageStorage
+                                            )
+                                        } else if (InventoryImageSync.isLocalUri(inventoryPayload["imageUri"] as? String)) {
+                                            kotlin.Result.failure(
+                                                IllegalStateException("Inventory image requires a canonical globalId before upload")
+                                            )
+                                        } else {
+                                            kotlin.Result.success(Unit)
+                                        }
+
+                                        if (imageNormalizationResult.isFailure) {
+                                            uploadResult = kotlin.Result.failure(
+                                                imageNormalizationResult.exceptionOrNull()
+                                                    ?: IllegalStateException("Inventory image normalization failed")
+                                            )
+                                        } else {
+                                            val uploadedImageUri = inventoryPayload["imageUri"] as? String
+                                            if (
+                                                localInventoryItem != null &&
+                                                uploadedImageUri != null &&
+                                                uploadedImageUri.isNotBlank() &&
+                                                uploadedImageUri != localInventoryItem.imageUri
+                                            ) {
+                                                dao.updateInventoryItem(localInventoryItem.copy(imageUri = uploadedImageUri))
+                                            }
+                                        }
 
                                         // Device-local Room ids must never cause a second remote
                                         // product document when the canonical product already exists.
