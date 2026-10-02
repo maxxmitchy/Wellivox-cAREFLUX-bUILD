@@ -980,7 +980,7 @@ class CloudSyncWorker(
 
                                         val imageNormalizationResult = if (canonicalGlobalId != null) {
                                             InventoryImageSync.normalizeInventoryPayloadImage(
-                                                payload,
+                                                inventoryPayload,
                                                 branchId = inProgressRecord.branchId,
                                                 globalId = canonicalGlobalId,
                                                 storage = imageStorage
