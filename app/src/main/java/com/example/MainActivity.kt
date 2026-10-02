@@ -1357,7 +1357,11 @@ fun PharmacyRootScreen(
                             activeTab = "operations"
                             activeSubTab = "audits"
                         },
-                        onAddPatientClick = { showAddCustomerDialog = true }
+                        onAddPatientClick = { showAddCustomerDialog = true },
+                        onViewAllOperationsClick = {
+                            activeTab = "operations"
+                            activeSubTab = "task_queue"
+                        }
                     )
                     "communication_workspace" -> com.example.ui.communication.CommunicationWorkspaceScreen(
                         viewModel = viewModel,
