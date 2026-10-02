@@ -489,7 +489,7 @@ fun PharmacyRootScreen(
                 initialTab == "engagement" || initialTab == "customer_engagement" -> "customer_engagement"
                 initialTab == "content_engine" || initialTab == "ai_content_engine" -> "ai_content_engine"
                 initialTab == "communication_workspace" -> "communication_workspace"
-                initialTab == "professional_inbox" -> "professional_inbox"
+                initialTab == "professional_inbox" -> "home"
                 initialTab == "procurement" -> "procurement"
                 initialTab == "rescue_marketplace" -> "rescue_marketplace"
                 initialTab in listOf("volumes", "analytics", "receipts") -> "analytics"
@@ -648,16 +648,6 @@ fun PharmacyRootScreen(
                         scope.launch { drawerState.close() }
                     },
                     icon = { Icon(Icons.Filled.Home, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
-                )
-                androidx.compose.material3.NavigationDrawerItem(
-                    label = { Text("Operations Workspace", fontSize = 12.sp, fontWeight = FontWeight.Medium) },
-                    selected = activeTab == "operations",
-                    onClick = {
-                        activeTab = "operations"
-                        scope.launch { drawerState.close() }
-                    },
-                    icon = { Icon(Icons.Filled.Assignment, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.padding(androidx.compose.material3.NavigationDrawerItemDefaults.ItemPadding)
                 )
                 androidx.compose.material3.NavigationDrawerItem(

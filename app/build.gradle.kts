@@ -225,6 +225,7 @@ dependencies {
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.messaging)
   implementation(libs.firebase.auth)
+  implementation(libs.firebase.storage)
   implementation(libs.play.services.auth)
   implementation(libs.work.runtime.ktx)
   implementation(libs.androidx.activity.compose)
