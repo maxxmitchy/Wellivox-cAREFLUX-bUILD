@@ -1512,7 +1512,10 @@ class CloudSyncWorker(
                                 )
                                 repairResult.fold(
                                     onSuccess = { remoteUrl ->
-                                        hydratedImageUri = remoteUrl
+                                        // Keep the local source until the repaired URL has
+                                        // also been published to Firestore. If publication
+                                        // fails, the next sync can retry from the local file.
+                                        hydratedImageUri = localImageUri
                                         repairedRemoteImageUri = remoteUrl
                                     },
                                     onFailure = { error ->
@@ -1551,7 +1554,9 @@ class CloudSyncWorker(
                                     repairPayload,
                                     lastUpdated
                                 )
-                                if (repairResult.isFailure) {
+                                if (repairResult.isSuccess) {
+                                    hydratedImageUri = repairedRemoteImageUri
+                                } else {
                                     android.util.Log.w(
                                         "CloudSyncWorker",
                                         "Inventory image repair uploaded but Firestore publication deferred for globalId=$canonicalGlobalId",
