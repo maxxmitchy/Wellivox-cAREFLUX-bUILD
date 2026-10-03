@@ -99,6 +99,42 @@ fun OperationsComplianceDialog(
         lowStockVariance != null &&
         lowStockVariance != 0
 
+    val expiryItem = remember(task.inventoryItemId, inventoryItems) {
+        task.inventoryItemId?.let { id -> inventoryItems.firstOrNull { it.id == id } }
+    }
+    val expiryActiveBatches = remember(task.inventoryItemId, task.branchId, inventoryBatches) {
+        inventoryBatches.filter {
+            it.inventoryItemId == task.inventoryItemId &&
+                it.branchId == task.branchId &&
+                it.status == com.example.data.BatchStatus.ACTIVE
+        }
+    }
+    val expiryTargetBatch = remember(task.inventoryBatchId, task.inventoryBatchGlobalId, expiryActiveBatches) {
+        when {
+            task.inventoryBatchId != null && task.inventoryBatchId > 0 ->
+                expiryActiveBatches.firstOrNull { it.id == task.inventoryBatchId }
+            !task.inventoryBatchGlobalId.isNullOrBlank() ->
+                expiryActiveBatches.firstOrNull { it.globalId == task.inventoryBatchGlobalId }
+            expiryActiveBatches.size == 1 ->
+                expiryActiveBatches.first()
+            else -> null
+        }
+    }
+    val expiryUsesBatchQuantity = isExpiryTask && expiryTargetBatch != null
+    val expirySystemQuantity = expiryTargetBatch?.stockQuantity ?: expiryItem?.stockQuantity
+    val expiryDate = expiryTargetBatch?.expiryDate ?: expiryItem?.expiryDate ?: 0L
+    val expiryDaysRemaining = if (expiryDate > 0L) {
+        ((expiryDate - System.currentTimeMillis()) / (1000L * 60 * 60 * 24)).toInt()
+    } else null
+    val expiryVariance = auditCountedQuantityString.toIntOrNull()?.let { counted ->
+        expirySystemQuantity?.let { counted - it }
+    }
+    val expiryNeedsBatchSpecificTask = isExpiryTask &&
+        expiryTargetBatch == null &&
+        expiryActiveBatches.size > 1 &&
+        expiryVariance != null &&
+        expiryVariance != 0
+
     val cycleCountItem = remember(task.inventoryItemId, inventoryItems) {
         task.inventoryItemId?.let { id -> inventoryItems.firstOrNull { it.id == id } }
     }
@@ -199,7 +235,127 @@ fun OperationsComplianceDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
-                if (isLowStockVerification) {
+                if (isExpiryTask) {
+                    val targetLabel = when {
+                        expiryTargetBatch != null -> "${expiryItem?.name ?: "Linked inventory item"} • Batch ${expiryTargetBatch.batchNumber}"
+                        expiryItem != null -> "${expiryItem.name}${if (expiryItem.dosage.isNotBlank()) " • ${expiryItem.dosage}" else ""}"
+                        else -> "Linked inventory item"
+                    }
+                    val expiryStatus = when {
+                        expiryDate <= 0L -> "Expiry date unavailable"
+                        (expiryDaysRemaining ?: 0) < 0 -> "EXPIRED ${kotlin.math.abs(expiryDaysRemaining ?: 0)} day(s) ago"
+                        expiryDaysRemaining == 0 -> "EXPIRES TODAY"
+                        else -> "Expires in ${expiryDaysRemaining} day(s)"
+                    }
+                    val expiryDateLabel = if (expiryDate > 0L) {
+                        java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault()).format(java.util.Date(expiryDate))
+                    } else "Not recorded"
+                    val quantityLabel = if (expiryUsesBatchQuantity) "Verified Batch Quantity (Units) *" else "Verified Physical Quantity (Units) *"
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 2.dp)) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = AppThemeManager.secondary.copy(alpha = 0.16f)),
+                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.22f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("EXPIRY / SHELF AUDIT", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
+                                Text(targetLabel, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Expiry: ${expiryDateLabel}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                    color = if ((expiryDaysRemaining ?: 1) <= 0) AppThemeManager.warningRed else AppThemeManager.pendingOrange)
+                                Text(expiryStatus, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                                    color = if ((expiryDaysRemaining ?: 1) < 0) AppThemeManager.warningRed else AppThemeManager.pendingOrange)
+                                Text(
+                                    text = when {
+                                        expirySystemQuantity == null -> "System quantity unavailable"
+                                        expiryUsesBatchQuantity -> "System batch quantity: ${expirySystemQuantity} units"
+                                        else -> "System stock: ${expirySystemQuantity} units"
+                                    },
+                                    fontSize = 11.sp, color = AppThemeManager.slateTextMedium
+                                )
+                                if (expiryActiveBatches.size > 1 && expiryTargetBatch == null) {
+                                    Text("${expiryActiveBatches.size} active batches linked to this item", fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold, color = AppThemeManager.pendingOrange)
+                                }
+                            }
+                        }
+                        Text(
+                            text = if (expiryUsesBatchQuantity) {
+                                "Inspect the assigned batch physically, verify the expiry date and shelf quantity, and record the actual units present. Any stock adjustment remains subject to the existing authoritative reconciliation."
+                            } else {
+                                "Inspect the shelf and verify the expiry condition and physical quantity. Careflux will not guess which batch changed when multiple active lots are present."
+                            },
+                            fontSize = 11.sp, color = AppThemeManager.slateTextMedium
+                        )
+                        OutlinedTextField(
+                            value = auditCountedQuantityString,
+                            onValueChange = { auditCountedQuantityString = it.filter { c -> c.isDigit() } },
+                            label = { Text(quantityLabel, fontSize = 12.sp) },
+                            placeholder = { Text("Enter verified physical quantity") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = TealPrimary, focusedLabelColor = TealPrimary,
+                                unfocusedBorderColor = if (auditCountedQuantityString.isBlank()) AppThemeManager.warningRed else AppThemeManager.unfocusedTextFieldBorder
+                            ),
+                            modifier = Modifier.fillMaxWidth().testTag("expiry_audit_qty_input")
+                        )
+                        expiryVariance?.let { variance ->
+                            val varianceLabel = when {
+                                variance > 0 -> "+${variance} units"
+                                variance < 0 -> "${variance} units"
+                                else -> "No variance"
+                            }
+                            Text("Variance: ${varianceLabel}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                color = if (variance == 0) AppThemeManager.okGreen else AppThemeManager.pendingOrange)
+                        }
+                        if (expiryNeedsBatchSpecificTask) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = AppThemeManager.warningRed.copy(alpha = 0.08f)),
+                                border = BorderStroke(1.dp, AppThemeManager.warningRed.copy(alpha = 0.3f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "This item has multiple active batches. A quantity discrepancy cannot be assigned safely without a batch-specific expiry audit task. The audit is blocked rather than guessing which lot changed.",
+                                    modifier = Modifier.padding(10.dp), fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                                    color = AppThemeManager.warningRed
+                                )
+                            }
+                        }
+                        Column {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Audit Note", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
+                                TextButton(onClick = { showCustomNoteInput = !showCustomNoteInput }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
+                                    Icon(Icons.Default.EditNote, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(if (showCustomNoteInput) "Hide" else "Edit", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
+                                }
+                            }
+                            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                presetVerificationNotes.take(3).forEach { preset ->
+                                    val isSelected = complianceNotes == preset
+                                    FilterChip(
+                                        selected = isSelected, onClick = { complianceNotes = preset },
+                                        label = { Text(preset, fontSize = 10.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = TealPrimary.copy(alpha = 0.2f), selectedLabelColor = TealPrimary,
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), labelColor = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    )
+                                }
+                            }
+                            if (showCustomNoteInput || complianceNotes.isBlank()) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(
+                                    value = complianceNotes, onValueChange = { complianceNotes = it },
+                                    label = { Text("Expiry / Shelf Audit Notes", fontSize = 12.sp) },
+                                    placeholder = { Text("Record expiry condition, FEFO action, shelf location, or disposition observation") },
+                                    minLines = 2, maxLines = 3,
+                                    modifier = Modifier.fillMaxWidth().testTag("expiry_audit_notes_input")
+                                )
+                            }
+                        }
+                    }
+                } else if (isLowStockVerification) {
                     val targetLabel = when {
                         lowStockTargetBatch != null -> "${lowStockItem?.name ?: "Linked inventory item"} • Batch ${lowStockTargetBatch.batchNumber}"
                         lowStockItem != null -> "${lowStockItem.name}${if (lowStockItem.dosage.isNotBlank()) " • ${lowStockItem.dosage}" else ""}"
@@ -1075,7 +1231,7 @@ fun OperationsComplianceDialog(
                                 Toast.makeText(context, "Failed to verify transfer: $msg", Toast.LENGTH_LONG).show()
                             }
                         }
-                    } else if (isInventoryWorkflow || isLowStockVerification) {
+                    } else if (isInventoryWorkflow || isLowStockVerification || isExpiryTask) {
                         if (isQuarantineTask) {
                             if (cleanNotes.length < 5) {
                                 Toast.makeText(context, "Resolution notes must be at least 5 characters long", Toast.LENGTH_SHORT).show()
@@ -1106,6 +1262,14 @@ fun OperationsComplianceDialog(
                             }
                             if (lowStockNeedsBatchSpecificTask) {
                                 Toast.makeText(context, "This discrepancy requires a batch-specific low-stock verification task.", Toast.LENGTH_LONG).show()
+                                return@Button
+                            }
+                            if (isExpiryTask && expiryItem == null) {
+                                Toast.makeText(context, "This expiry audit is missing its authoritative inventory item. Failing closed.", Toast.LENGTH_LONG).show()
+                                return@Button
+                            }
+                            if (expiryNeedsBatchSpecificTask) {
+                                Toast.makeText(context, "This discrepancy requires a batch-specific expiry audit task.", Toast.LENGTH_LONG).show()
                                 return@Button
                             }
                             if (cleanNotes.length < 5) {
@@ -1178,7 +1342,7 @@ fun OperationsComplianceDialog(
                 },
                 enabled = !isSavingCompliance && (
                     (isStockTransfer && complianceNotes.trim().length >= 5) ||
-                    ((isExpiryTask || isInventoryTask) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask && !lowStockNeedsBatchSpecificTask) ||
+                    ((isExpiryTask || isInventoryTask) && ((isExpiryTask && expiryItem != null) || isInventoryTask) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask && !lowStockNeedsBatchSpecificTask && !expiryNeedsBatchSpecificTask) ||
                     (isLowStockVerification && lowStockItem != null && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !lowStockNeedsBatchSpecificTask) ||
                     (isPatientTask && linkedCustomerName.trim().isNotEmpty() && complianceNotes.trim().length >= 8) ||
                     (!isStockTransfer && !isExpiryTask && !isInventoryTask && !isLowStockVerification && !isPatientTask && complianceNotes.trim().length >= 5)
