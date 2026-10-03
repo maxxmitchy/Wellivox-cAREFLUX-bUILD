@@ -48,4 +48,16 @@ class EngagementLifecycleContractTest {
         assertFalse(isValidEngagementOutcome("RESOLVED", "REFILL_DECLINED"))
         assertFalse(isValidEngagementOutcome("CONTACTED", "CUSTOMER_RESPONDED"))
     }
+
+    @Test
+    fun uiOutcomeActionsOnlyEnableWhenTheDomainTransitionIsLegal() {
+        assertTrue(isValidEngagementTransition("STAGED", "RESPONDED"))
+        assertTrue(isValidEngagementTransition("CONTACTED", "RESOLVED"))
+        assertTrue(isValidEngagementTransition("DELIVERED", "RESCHEDULED"))
+        assertTrue(isValidEngagementTransition("IDENTIFIED", "DISMISSED"))
+
+        assertFalse(isValidEngagementTransition("IDENTIFIED", "RESPONDED"))
+        assertFalse(isValidEngagementTransition("RESOLVED", "RESPONDED"))
+        assertFalse(isValidEngagementTransition("DISMISSED", "RESOLVED"))
+    }
 }
