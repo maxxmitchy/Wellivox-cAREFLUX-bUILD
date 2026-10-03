@@ -11,6 +11,7 @@ import androidx.room.Index
         Index(value = ["branchId"]),
         Index(value = ["customerId"]),
         Index(value = ["opportunityId"]),
+        Index(value = ["occurrenceKey"]),
         Index(value = ["updatedAt"])
     ]
 )
@@ -19,6 +20,8 @@ data class EngagementRecord(
     val globalId: String,
     val clientTransactionId: String,
     val opportunityId: String,
+    /** Stable identity for one trigger occurrence; changes when the underlying opportunity cycle changes. */
+    val occurrenceKey: String = opportunityId,
     val opportunityType: String,
     val title: String,
     val triggerReason: String,
