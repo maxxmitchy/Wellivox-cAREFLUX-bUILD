@@ -893,7 +893,7 @@ class Phase27_12CommerceIdentityHardeningTest {
                 saleTransaction = saleTx,
                 saleLinesWithAllocations = listOf(Pair(line, listOf(alloc))),
                 updatedBatches = listOf(
-                    batch1.copy(stockQuantity = 49, version = 2L)
+                    batch.copy(stockQuantity = 49, version = 2L)
                 ),
                 ledgerEntries = listOf(ledger),
                 outboxRecords = emptyList()
@@ -1024,7 +1024,7 @@ class Phase27_12CommerceIdentityHardeningTest {
                 saleTransaction = saleTx,
                 saleLinesWithAllocations = listOf(Pair(line, listOf(alloc))),
                 updatedBatches = listOf(
-                    batch.copy(stockQuantity = 49, version = 2L)
+                    batch1.copy(stockQuantity = 49, version = 2L)
                 ),
                 ledgerEntries = listOf(ledger),
                 outboxRecords = emptyList()
