@@ -61,7 +61,7 @@ class CommunicationWorkspaceUxTest {
     @Test
     fun approvalApiCallsAuthoritativeBackendInsteadOfDefaultMock() {
         val source = File("app/src/main/java/com/example/data/CarefluxBackendApiService.kt").readText()
-        assertTrue(source.contains('@POST("messaging/approve")'))
+        assertTrue(source.contains("@POST(\"messaging/approve\")"))
         assertTrue(source.contains("suspend fun approveMessage("))
         assertFalse(source.contains("Not implemented in default mock"))
     }
