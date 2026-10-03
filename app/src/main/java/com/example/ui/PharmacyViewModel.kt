@@ -6339,6 +6339,22 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
+        // Client-side preflight mirrors the UI consent gate. The authoritative approval
+        // endpoint remains the final security/consent enforcement boundary.
+        val customer = customers.value.firstOrNull { it.id == draft.customerId }
+            ?: customers.value.firstOrNull {
+                draft.phoneNumber.isNotBlank() && it.phoneNumber == draft.phoneNumber
+            }
+        val channelHasConsent = when (draft.channel) {
+            "SMS" -> customer?.consentSmsRefills == true
+            "WhatsApp" -> customer?.consentWhatsApp == true
+            else -> false
+        }
+        if (!channelHasConsent) {
+            onResult(false, "Cannot submit message: no recorded consent for the selected communication channel. Update the patient's consent in the Patient profile.")
+            return
+        }
+
         val updatedDraft = draft.copy(
             status = com.example.data.communication.CommunicationStatus.AWAITING_APPROVAL,
             updatedAt = System.currentTimeMillis()

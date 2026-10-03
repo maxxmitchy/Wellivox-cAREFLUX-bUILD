@@ -1,0 +1,76 @@
+package com.example
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CommunicationWorkspaceUxTest {
+
+    private fun sourceFile(): File {
+        val relative = "src/main/java/com/example/ui/communication/CommunicationWorkspaceScreen.kt"
+        val candidates = listOf(
+            File(relative),
+            File("app/$relative"),
+            File("../$relative"),
+            File("../../$relative")
+        )
+        return candidates.firstOrNull { it.exists() }
+            ?: error("CommunicationWorkspaceScreen.kt not found from ${File(".").absolutePath}")
+    }
+
+    @Test
+    fun communicationWorkspaceExplainsConsentBeforeComposition() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("COMMUNICATION CONSENT"))
+        assertTrue(source.contains("Update the patient's consent in the Patient profile"))
+        assertTrue(source.contains("Proceed to compose"))
+        assertTrue(source.contains("enabled = hasChannelConsent"))
+    }
+
+    private fun vmSourceFile(): File {
+        val relative = "src/main/java/com/example/ui/PharmacyViewModel.kt"
+        val candidates = listOf(
+            File(relative),
+            File("app/$relative"),
+            File("../$relative"),
+            File("../../$relative")
+        )
+        return candidates.firstOrNull { it.exists() }
+            ?: error("PharmacyViewModel.kt not found from ${File(".").absolutePath}")
+    }
+
+    @Test
+    fun submissionRetainsClientConsentPreflight() {
+        val source = vmSourceFile().readText()
+        assertTrue(source.contains("channelHasConsent"))
+        assertTrue(source.contains("no recorded consent for the selected communication channel"))
+    }
+
+    @Test
+    fun compositionDoesNotExposeProviderPricingAndInputHasVisibleTextColors() {
+        val source = sourceFile().readText()
+        assertFalse(source.contains("Estimated Provider Cost"))
+        assertFalse(source.contains("Carrier Standard Rate"))
+        assertTrue(source.contains("comm_message_body_input"))
+        assertTrue(source.contains("focusedTextColor = CarefluxTheme.colors.onSurface"))
+        assertTrue(source.contains("unfocusedTextColor = CarefluxTheme.colors.onSurface"))
+    }
+
+    @Test
+    fun approvalShowsAuthoritativeClinicianAndVisibleApprovalAction() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("Reviewing clinician"))
+        assertTrue(source.contains("Approve for dispatch"))
+        assertTrue(source.contains("approval_notes_input"))
+    }
+
+    @Test
+    fun queueCardsExposeOperationalContextBeforeActions() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("draft.customerName.ifBlank"))
+        assertTrue(source.contains("draft.messageContent.ifBlank"))
+        assertTrue(source.contains("Review & sign-off"))
+        assertTrue(source.contains("delete_draft_btn_"))
+    }
+}
