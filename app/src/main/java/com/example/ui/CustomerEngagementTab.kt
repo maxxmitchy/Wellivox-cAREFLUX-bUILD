@@ -174,7 +174,7 @@ fun CustomerEngagementTab(
         val delivered = engagementRecords.count { it.status == "DELIVERED" }
         val resolved = engagementRecords.count { it.status == "RESOLVED" }
         val refills = engagementRecords.count { it.outcome == "REFILL_COMPLETED" }
-        listOf("Active" to active, "Pending" to pending, "Delivered" to delivered, "Resolved" to resolved, "Refills" to refills)
+        listOf("Active" to active, "Delivered" to delivered, "Resolved" to resolved, "Refills" to refills)
     }
 
     // Inventory opportunities are operational work, not patient communication.
@@ -342,19 +342,19 @@ fun CustomerEngagementTab(
                     CarefluxCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), testTag = "engagement_stat_action") {
                         Column {
                             Text("${opportunities.count { it.category == OpportunityCategory.PATIENT }}", style = CarefluxTheme.typography.kpiNumber, fontWeight = FontWeight.Medium)
-                            Text("PATIENT ACTIONS", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                            Text("OPPORTUNITIES", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         }
                     }
                     CarefluxCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), testTag = "engagement_stat_staged") {
                         Column {
                             Text("${stagedDrafts.size}", style = CarefluxTheme.typography.kpiNumber, fontWeight = FontWeight.Medium)
-                            Text("STAGED", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                            Text("DRAFTS", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         }
                     }
                     CarefluxCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), testTag = "engagement_stat_history") {
                         Column {
                             Text("${smsLogs.size}", style = CarefluxTheme.typography.kpiNumber, fontWeight = FontWeight.Medium)
-                            Text("CONTACTS", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                            Text("MESSAGES", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -784,17 +784,17 @@ fun CustomerEngagementTab(
                                 CarefluxGhostButton(
                                     text = "Responded",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESPONDED", "CUSTOMER_RESPONDED") },
-                                    enabled = engagement.status !in setOf("RESOLVED", "DISMISSED")
+                                    enabled = isValidEngagementTransition(engagement.status, "RESPONDED") && isValidEngagementOutcome("RESPONDED", "CUSTOMER_RESPONDED")
                                 )
                                 CarefluxGhostButton(
                                     text = "Visited",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESPONDED", "CUSTOMER_VISITED") },
-                                    enabled = engagement.status !in setOf("RESOLVED", "DISMISSED")
+                                    enabled = isValidEngagementTransition(engagement.status, "RESPONDED") && isValidEngagementOutcome("RESPONDED", "CUSTOMER_VISITED")
                                 )
                                 CarefluxGhostButton(
                                     text = "Resolve",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESOLVED", "REFILL_COMPLETED") },
-                                    enabled = engagement.status != "RESOLVED"
+                                    enabled = isValidEngagementTransition(engagement.status, "RESOLVED") && isValidEngagementOutcome("RESOLVED", "REFILL_COMPLETED")
                                 )
                             }
                             Row(
@@ -806,27 +806,27 @@ fun CustomerEngagementTab(
                                 CarefluxGhostButton(
                                     text = "Declined",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESPONDED", "REFILL_DECLINED") },
-                                    enabled = engagement.status !in setOf("RESOLVED", "DISMISSED")
+                                    enabled = isValidEngagementTransition(engagement.status, "RESPONDED") && isValidEngagementOutcome("RESPONDED", "REFILL_DECLINED")
                                 )
                                 CarefluxGhostButton(
                                     text = "Collected",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESOLVED", "MEDICATION_COLLECTED") },
-                                    enabled = engagement.status != "RESOLVED"
+                                    enabled = isValidEngagementTransition(engagement.status, "RESOLVED") && isValidEngagementOutcome("RESOLVED", "MEDICATION_COLLECTED")
                                 )
                                 CarefluxGhostButton(
                                     text = "Stock Resolved",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESOLVED", "STOCK_RESOLVED") },
-                                    enabled = engagement.status != "RESOLVED"
+                                    enabled = isValidEngagementTransition(engagement.status, "RESOLVED") && isValidEngagementOutcome("RESOLVED", "STOCK_RESOLVED")
                                 )
                                 CarefluxSecondaryButton(
                                     text = "Reschedule",
                                     onClick = { rescheduleEngagementId = engagement.id },
-                                    enabled = engagement.status !in setOf("RESOLVED", "DISMISSED")
+                                    enabled = isValidEngagementTransition(engagement.status, "RESCHEDULED") && isValidEngagementOutcome("RESCHEDULED", "RESCHEDULED")
                                 )
                                 CarefluxDestructiveButton(
                                     text = "Dismiss",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "DISMISSED", "OPPORTUNITY_DISMISSED") },
-                                    enabled = engagement.status != "DISMISSED"
+                                    enabled = isValidEngagementTransition(engagement.status, "DISMISSED") && isValidEngagementOutcome("DISMISSED", "OPPORTUNITY_DISMISSED")
                                 )
                             }
                         }
