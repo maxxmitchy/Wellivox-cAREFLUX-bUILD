@@ -4687,7 +4687,7 @@ interface PharmacyDao {
         return access.any { it.branchId == branchId }
     }
 
-    private fun appNotificationActionMatches(
+    private suspend fun appNotificationActionMatches(
         payloadJson: String,
         action: String,
         notificationId: Int,
