@@ -991,9 +991,10 @@ fun ReviewClinicalContextView(
         Spacer(modifier = Modifier.height(12.dp))
 
         CarefluxButton(
-            text = "Proceed to compose",
+            text = if (hasChannelConsent) "Proceed to compose" else "Update consent to continue",
             onClick = onProceedToCompose,
-            icon = Icons.AutoMirrored.Filled.ArrowForward,
+            enabled = hasChannelConsent,
+            icon = if (hasChannelConsent) Icons.AutoMirrored.Filled.ArrowForward else Icons.Default.Policy,
             modifier = Modifier.fillMaxWidth(),
             testTag = "proceed_to_compose_btn"
         )
