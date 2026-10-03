@@ -57,6 +57,15 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("unfocusedTextColor = CarefluxTheme.colors.onSurface"))
     }
 
+
+    @Test
+    fun approvalApiCallsAuthoritativeBackendInsteadOfDefaultMock() {
+        val source = File("app/src/main/java/com/example/data/CarefluxBackendApiService.kt").readText()
+        assertTrue(source.contains('@POST("messaging/approve")'))
+        assertTrue(source.contains("suspend fun approveMessage("))
+        assertFalse(source.contains("Not implemented in default mock"))
+    }
+
     @Test
     fun approvalShowsAuthoritativeClinicianAndVisibleApprovalAction() {
         val source = sourceFile().readText()
