@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -789,46 +791,45 @@ fun ReviewClinicalContextView(
     }
 
     val customerMeds = remember(draft.customerId, medications) {
-        if (draft.customerId != null) {
-            medications.filter { it.customerId == draft.customerId }
-        } else {
-            emptyList()
-        }
+        draft.customerId?.let { id -> medications.filter { it.customerId == id } } ?: emptyList()
     }
-
-    // Fatigue guard checks
+    val customer = viewModel.customers.value.firstOrNull { it.id == draft.customerId }
+        ?: viewModel.customers.value.firstOrNull {
+            draft.phoneNumber.isNotBlank() && it.phoneNumber == draft.phoneNumber
+        }
+    val smsConsent = customer?.consentSmsRefills == true
+    val whatsappConsent = customer?.consentWhatsApp == true
+    val hasChannelConsent = smsConsent || whatsappConsent
     val isQuietHours = remember { CarefluxMessagingManager.isQuietHours() }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Text(
-            text = "Step 2 of 6: Clinical & Safety Review",
+            text = "Clinical & Safety Review",
             style = CarefluxTheme.typography.sectionTitle,
             fontWeight = FontWeight.Medium
         )
         Text(
-            text = "Verify patient context, medication history, and communication frequency safeguard rules.",
+            text = "Confirm the patient, communication consent, and clinical context before composing.",
             style = CarefluxTheme.typography.bodySecondary,
             color = CarefluxTheme.colors.onSurfaceVariant
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Recipient Summary Card
-        CarefluxCard(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(10.dp)) {
+        CarefluxCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "TARGET RECIPIENT",
+                        text = "RECIPIENT",
                         style = CarefluxTheme.typography.metadata,
                         fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.primary
@@ -841,85 +842,102 @@ fun ReviewClinicalContextView(
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = draft.phoneNumber,
+                    text = draft.phoneNumber.ifBlank { "No phone number recorded" },
                     style = CarefluxTheme.typography.bodySecondary,
                     fontFamily = FontFamily.Monospace
                 )
+
+                HorizontalDivider()
+
                 Text(
-                    text = "Originating Branch: ${draft.branchId.ifBlank { "Branch Default" }}",
+                    text = "COMMUNICATION CONSENT",
+                    style = CarefluxTheme.typography.metadata,
+                    fontWeight = FontWeight.Medium,
+                    color = CarefluxTheme.colors.primary
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AssistChip(
+                        onClick = {},
+                        enabled = false,
+                        label = { Text(if (smsConsent) "SMS consent recorded" else "SMS consent required") },
+                        leadingIcon = {
+                            Icon(
+                                if (smsConsent) Icons.Default.CheckCircle else Icons.Default.Block,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    )
+                    AssistChip(
+                        onClick = {},
+                        enabled = false,
+                        label = { Text(if (whatsappConsent) "WhatsApp consent recorded" else "WhatsApp consent required") },
+                        leadingIcon = {
+                            Icon(
+                                if (whatsappConsent) Icons.Default.CheckCircle else Icons.Default.Block,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    )
+                }
+                if (!hasChannelConsent) {
+                    Surface(
+                        color = CarefluxTheme.colors.errorContainer.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Policy,
+                                contentDescription = null,
+                                tint = CarefluxTheme.colors.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "No approved communication channel is recorded for this patient. Update the patient's consent in the Patient profile before submitting an external message.",
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurface
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Only channels with recorded patient consent can be submitted.",
+                        style = CarefluxTheme.typography.metadata,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                }
+
+                HorizontalDivider()
+
+                Text(
+                    text = "DELIVERY SAFEGUARDS",
+                    style = CarefluxTheme.typography.metadata,
+                    fontWeight = FontWeight.Medium,
+                    color = CarefluxTheme.colors.primary
+                )
+                Text(
+                    text = if (isQuietHours) {
+                        "Quiet hours are active (9:00 PM–8:00 AM). Non-critical messages will hold until the delivery window."
+                    } else {
+                        "Delivery window is open. Frequency guard: maximum 2 automated messages per day per recipient."
+                    },
                     style = CarefluxTheme.typography.bodySecondary,
                     color = CarefluxTheme.colors.onSurfaceVariant
                 )
-                }
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Communication Guardrails & Fatigue Shield
-        CarefluxCard(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Surface(
-                color = if (isQuietHours) CarefluxTheme.colors.secondaryContainer else CarefluxTheme.colors.primaryContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        if (isQuietHours) Icons.Default.Bedtime else Icons.Default.Shield,
-                        contentDescription = null,
-                        tint = if (isQuietHours) CarefluxTheme.colors.secondary else CarefluxTheme.colors.primary
-                    )
-                    Text(
-                        text = "Anti-Fatigue & Delivery Policy Guardrails",
-                        style = CarefluxTheme.typography.sectionTitle,
-                        fontWeight = FontWeight.Medium,
-                        color = if (isQuietHours) CarefluxTheme.colors.onSurface else CarefluxTheme.colors.primary
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.Schedule,
-                        contentDescription = null,
-                        tint = CarefluxTheme.colors.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isQuietHours) "Currently in Quiet Hours (9:00 PM – 8:00 AM). Non-critical messages will hold until morning window."
-                               else "Delivery Window: Open (Outside Quiet Hours).",
-                        style = CarefluxTheme.typography.bodySecondary
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.VerifiedUser,
-                        contentDescription = null,
-                        tint = CarefluxTheme.colors.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Frequency Guard: Max 2 automated messages / day per recipient.",
-                        style = CarefluxTheme.typography.bodySecondary
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Active Medications for Context
         Text(
             text = "Active Prescribed Regimens (${customerMeds.size})",
             style = CarefluxTheme.typography.sectionTitle,
@@ -935,56 +953,52 @@ fun ReviewClinicalContextView(
                 color = CarefluxTheme.colors.onSurfaceVariant
             )
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 200.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                items(customerMeds) { med ->
-                    Surface(
-                        color = CarefluxTheme.colors.surface,
-                        shape = RoundedCornerShape(8.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
+            customerMeds.forEach { med ->
+                Surface(
+                    color = CarefluxTheme.colors.surface,
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    text = med.medicationName,
-                                    style = CarefluxTheme.typography.bodySecondary,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = "${med.customDosage} • ${med.cycleDays} days supply",
-                                    style = CarefluxTheme.typography.bodySecondary,
-                                    color = CarefluxTheme.colors.onSurfaceVariant
-                                )
-                            }
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Cycle: ${med.cycleDays}d",
-                                style = CarefluxTheme.typography.metadata,
+                                text = med.medicationName,
+                                style = CarefluxTheme.typography.bodySecondary,
                                 fontWeight = FontWeight.Medium
                             )
+                            Text(
+                                text = "${med.customDosage} • ${med.cycleDays} days supply",
+                                style = CarefluxTheme.typography.bodySecondary,
+                                color = CarefluxTheme.colors.onSurfaceVariant
+                            )
                         }
+                        Text(
+                            text = "Cycle: ${med.cycleDays}d",
+                            style = CarefluxTheme.typography.metadata,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 }
+                Spacer(modifier = Modifier.height(4.dp))
             }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
         CarefluxButton(
-            text = "Proceed to compose message",
+            text = "Proceed to compose",
             onClick = onProceedToCompose,
             icon = Icons.AutoMirrored.Filled.ArrowForward,
             modifier = Modifier.fillMaxWidth(),
             testTag = "proceed_to_compose_btn"
         )
+
+        Spacer(modifier = Modifier.height(12.dp))
     }
 }
 
@@ -1026,7 +1040,6 @@ fun ComposeMessageView(
 
     val charCount = messageText.length
     val smsSegments = if (charCount == 0) 1 else ((charCount - 1) / 160) + 1
-    val costEstimate = if (selectedChannel == "WhatsApp") "Standard WhatsApp Rate" else "$smsSegments SMS Segment${if (smsSegments > 1) "s" else ""} (Carrier Standard Rate)"
 
     Column(
         modifier = Modifier
@@ -1159,21 +1172,23 @@ fun ComposeMessageView(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Telephony Metrics (Character Count, Segments, Cost)
+        // Message length indicator. Provider pricing is intentionally not exposed in the clinical composition workflow.
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "$charCount chars • $smsSegments segment(s)",
+                text = "$charCount chars",
                 style = CarefluxTheme.typography.metadata,
                 color = CarefluxTheme.colors.onSurfaceVariant
             )
             Text(
-                text = "Estimated Provider Cost: $costEstimate",
+                text = "$smsSegments segment${if (smsSegments == 1) "" else "s"}",
                 style = CarefluxTheme.typography.metadata,
-                fontWeight = FontWeight.Medium,
-                color = CarefluxTheme.colors.primary
+                color = CarefluxTheme.colors.onSurfaceVariant
             )
         }
 
@@ -1191,7 +1206,6 @@ fun ComposeMessageView(
                         messageContent = messageText,
                         channel = selectedChannel,
                         messageType = selectedCategory,
-                        costEstimate = costEstimate,
                         status = CommunicationStatus.DRAFT
                     )
                     viewModel.saveCommunicationDraft(updated)
@@ -1210,7 +1224,6 @@ fun ComposeMessageView(
                         messageContent = messageText,
                         channel = selectedChannel,
                         messageType = selectedCategory,
-                        costEstimate = costEstimate
                     )
                     viewModel.saveCommunicationDraft(updated)
                     viewModel.submitDraftForApproval(draft.id) { success, msg ->
@@ -1254,90 +1267,96 @@ fun ApproveMessageView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Text(
-            text = "Step 4 of 6: Clinical Verification & Approval",
+            text = "Clinical Verification & Approval",
             style = CarefluxTheme.typography.sectionTitle,
             fontWeight = FontWeight.Medium
         )
         Text(
-            text = "Pharmacist clinical sign-off is required before any message can be queued or dispatched.",
+            text = "Review the exact outbound message, confirm your clinical sign-off, then approve it for dispatch.",
             style = CarefluxTheme.typography.bodySecondary,
             color = CarefluxTheme.colors.onSurfaceVariant
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Message Preview Screen
-        CarefluxCard(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(10.dp)) {
+        CarefluxCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "OUTBOUND PREVIEW (${draft.channel})",
+                        text = "OUTBOUND PREVIEW",
                         style = CarefluxTheme.typography.metadata,
                         fontWeight = FontWeight.Medium,
                         color = CarefluxTheme.colors.primary
                     )
-                    AssistChip(
-                        onClick = {},
-                        label = { Text(draft.status.displayName, fontSize = 11.sp) }
-                    )
+                    AssistChip(onClick = {}, label = { Text(draft.status.displayName, fontSize = 11.sp) })
                 }
-
-                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "To: ${draft.customerName} (${draft.phoneNumber})",
+                    text = "To: ${draft.customerName.ifBlank { "Patient" }}",
                     style = CarefluxTheme.typography.bodySecondary,
                     fontWeight = FontWeight.Medium
                 )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
+                Text(
+                    text = "${draft.channel} • ${draft.phoneNumber}",
+                    style = CarefluxTheme.typography.metadata,
+                    color = CarefluxTheme.colors.onSurfaceVariant
+                )
                 Surface(
                     color = CarefluxTheme.colors.surface,
                     shape = RoundedCornerShape(8.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = draft.messageContent,
                         style = CarefluxTheme.typography.bodySecondary,
+                        color = CarefluxTheme.colors.onSurface,
                         modifier = Modifier.padding(12.dp)
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Pharmacist Sign-Off Card
-        CarefluxCard(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(10.dp)) {
+        CarefluxCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Pharmacist Clinical Sign-Off",
-                    style = CarefluxTheme.typography.sectionTitle,
+                    text = "PHARMACIST CLINICAL SIGN-OFF",
+                    style = CarefluxTheme.typography.metadata,
                     fontWeight = FontWeight.Medium,
                     color = CarefluxTheme.colors.primary
                 )
-                Text(
-                    text = "Reviewing Clinician: $pharmacistName",
-                    style = CarefluxTheme.typography.bodySecondary,
-                    color = CarefluxTheme.colors.primary
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    color = CarefluxTheme.colors.surface,
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = "Reviewing clinician",
+                            style = CarefluxTheme.typography.metadata,
+                            color = CarefluxTheme.colors.onSurfaceVariant
+                        )
+                        Text(
+                            text = pharmacistName.ifBlank { "Staff Pharmacist" },
+                            style = CarefluxTheme.typography.bodySecondary,
+                            color = CarefluxTheme.colors.onSurface,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
 
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Top,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Checkbox(
@@ -1353,29 +1372,38 @@ fun ApproveMessageView(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
                 OutlinedTextField(
                     value = approvalNotes,
                     onValueChange = { approvalNotes = it },
-                    label = { Text("Clinical Approval Notes (Optional)") },
-                    placeholder = { Text("e.g. Refill overdue by 4 days, hypertension maintenance") },
-                    singleLine = true,
+                    label = { Text("Clinical approval notes (optional)") },
+                    placeholder = { Text("Add a concise clinical rationale if needed") },
+                    minLines = 2,
+                    maxLines = 4,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("approval_notes_input")
+                        .testTag("approval_notes_input"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = CarefluxTheme.colors.onSurface,
+                        unfocusedTextColor = CarefluxTheme.colors.onSurface,
+                        cursorColor = CarefluxTheme.colors.primary,
+                        focusedLabelColor = CarefluxTheme.colors.primary,
+                        unfocusedLabelColor = CarefluxTheme.colors.onSurfaceVariant
+                    )
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            CarefluxSecondaryButton(text = "Edit content", onClick = onReturnToCompose, modifier = Modifier.weight(1f))
-
+            CarefluxSecondaryButton(
+                text = "Edit content",
+                onClick = onReturnToCompose,
+                modifier = Modifier.weight(1f)
+            )
             CarefluxButton(
                 text = "Approve for dispatch",
                 onClick = {
@@ -1391,6 +1419,8 @@ fun ApproveMessageView(
                 testTag = "approve_communication_btn"
             )
         }
+
+        Spacer(modifier = Modifier.height(12.dp))
     }
 }
 
@@ -1914,13 +1944,44 @@ fun QueueItemCard(
             .fillMaxWidth()
             .testTag("queue_card_${draft.id}")
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
             ) {
-                CarefluxButton(
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = draft.customerName.ifBlank { "Unregistered recipient" },
+                        style = CarefluxTheme.typography.sectionTitle,
+                        fontWeight = FontWeight.Medium,
+                        color = CarefluxTheme.colors.onSurface
+                    )
+                    Text(
+                        text = "${draft.channel} • ${draft.phoneNumber.ifBlank { "No phone" }}",
+                        style = CarefluxTheme.typography.metadata,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                }
+                StatusSemanticBadge(status = draft.status)
+            }
+
+            Text(
+                text = draft.messageContent.ifBlank { "No message content yet." },
+                style = CarefluxTheme.typography.bodySecondary,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                color = CarefluxTheme.colors.onSurface
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CarefluxSecondaryButton(
                     text = "Inspect",
                     onClick = onViewDetails,
                     modifier = Modifier.weight(1f)
@@ -1932,17 +1993,25 @@ fun QueueItemCard(
                         modifier = Modifier.weight(1f)
                     )
                     CommunicationStatus.AWAITING_APPROVAL -> CarefluxButton(
-                        text = "Sign-off",
+                        text = "Review & sign-off",
                         onClick = { onOpen(CommunicationLifecycleStep.APPROVE) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1.25f)
                     )
                     CommunicationStatus.APPROVED -> CarefluxButton(
-                        text = if (!draft.approvalId.isNullOrBlank()) "Dispatch" else "Sign-off",
-                        onClick = { onOpen(if (!draft.approvalId.isNullOrBlank()) CommunicationLifecycleStep.SEND else CommunicationLifecycleStep.APPROVE) },
-                        modifier = Modifier.weight(1f)
+                        text = if (!draft.approvalId.isNullOrBlank()) "Dispatch" else "Review & sign-off",
+                        onClick = {
+                            onOpen(
+                                if (!draft.approvalId.isNullOrBlank()) {
+                                    CommunicationLifecycleStep.SEND
+                                } else {
+                                    CommunicationLifecycleStep.APPROVE
+                                }
+                            )
+                        },
+                        modifier = Modifier.weight(1.25f)
                     )
                     CommunicationStatus.OFFLINE_PENDING, CommunicationStatus.QUEUED -> CarefluxButton(
-                        text = "View status",
+                        text = if (isOnline) "View status" else "View queued",
                         onClick = { onOpen(CommunicationLifecycleStep.VERIFY) },
                         modifier = Modifier.weight(1f)
                     )
@@ -1952,18 +2021,12 @@ fun QueueItemCard(
                         modifier = Modifier.weight(1f)
                     )
                 }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
                 CarefluxIconButton(
                     onClick = onDelete,
                     icon = Icons.Default.DeleteOutline,
                     contentDescription = "Delete draft",
                     tint = CarefluxTheme.colors.error,
-                    testTag = "delete_draft_btn_" + draft.id
+                    testTag = "delete_draft_btn_${draft.id}"
                 )
             }
         }
