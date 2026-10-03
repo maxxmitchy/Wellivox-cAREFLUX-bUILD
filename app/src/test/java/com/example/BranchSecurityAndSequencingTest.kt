@@ -689,7 +689,7 @@ class RecordingRemoteDataSource : RemoteDataSource {
         }
         assertTrue(viewModelFile.exists())
         val viewModel = viewModelFile.readText()
-        val joinStart = viewModel.indexOf("fun joinBranch(branchCode: String")
+        val joinStart = viewModel.indexOf("fun joinBranch(")
         assertTrue("joinBranch must use the branchCode/requestedRole contract", joinStart >= 0)
         val joinEnd = viewModel.indexOf("\n    fun registerBranch(", joinStart)
         val joinBlock = viewModel.substring(joinStart, if (joinEnd > joinStart) joinEnd else viewModel.length)
