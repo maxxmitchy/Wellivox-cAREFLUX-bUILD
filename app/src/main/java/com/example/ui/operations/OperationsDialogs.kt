@@ -56,6 +56,11 @@ fun OperationsComplianceDialog(
     var isSavingCompliance by remember { mutableStateOf(false) }
     var auditCountedQuantityString by remember { mutableStateOf("") }
     var transferReceivedQuantityString by remember { mutableStateOf("") }
+    val transferRequestedQuantity = remember(task.description) {
+        com.example.util.StockTransferPayload.decodeFromDescription(task.description)?.quantity ?: 0
+    }
+    val enteredTransferQuantity = transferReceivedQuantityString.toIntOrNull()
+    val transferQuantityMatches = enteredTransferQuantity == transferRequestedQuantity && transferRequestedQuantity > 0
     var showCustomNoteInput by remember { mutableStateOf(false) }
     val inventoryItems by viewModel.inventoryItems.collectAsState()
     val inventoryBatches by viewModel.inventoryBatches.collectAsState()
@@ -514,9 +519,7 @@ fun OperationsComplianceDialog(
                     val itemUnitForm = rawDesc.substringAfter("Form: ", "").substringBefore(" |").takeIf { !it.contains("from branch") } ?: ""
                     val itemBatch = rawDesc.substringAfter("Batch: ", "").substringBefore(" |").takeIf { !it.contains("from branch") } ?: ""
 
-                    val requestedTransferQuantity = itemQty.toIntOrNull() ?: 0
-                    val enteredTransferQuantity = transferReceivedQuantityString.toIntOrNull()
-                    val transferQuantityMatches = enteredTransferQuantity == requestedTransferQuantity && requestedTransferQuantity > 0
+                    val requestedTransferQuantity = transferRequestedQuantity
 
                     Column(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -560,7 +563,7 @@ fun OperationsComplianceDialog(
                             value = transferReceivedQuantityString,
                             onValueChange = { transferReceivedQuantityString = it.filter { c -> c.isDigit() } },
                             label = { Text("Physical Quantity Received (Units) *", fontSize = 12.sp) },
-                            placeholder = { Text("Expected: $requestedTransferQuantity") },
+                            placeholder = { Text("Expected: $transferRequestedQuantity") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             isError = transferReceivedQuantityString.isNotBlank() && !transferQuantityMatches,
@@ -577,7 +580,7 @@ fun OperationsComplianceDialog(
                                 text = if (transferQuantityMatches) {
                                     "Quantity matches transfer request."
                                 } else {
-                                    "Expected exactly $requestedTransferQuantity units before this receipt can be completed."
+                                    "Expected exactly $transferRequestedQuantity units before this receipt can be completed."
                                 },
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
