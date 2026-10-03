@@ -146,7 +146,7 @@ fun OperationsComplianceDialog(
                     isLowStockVerification -> "Low-stock item physically counted; available shelf quantity verified."
                     else -> "Physical count completed, verified balance match against system record."
                 },
-                "Cycle count executed across shelf bay, stock discrepancies reconciled.",
+                if (isLowStockVerification) "Low-stock shelf quantity verified and discrepancy reconciled through the inventory workflow." else "Cycle count executed across shelf bay, stock discrepancies reconciled.",
                 "Count confirmed. Minor adjustment made based on counted physical stock.",
                 "Shelf audit complete. Bin labels inspected and updated."
             )
@@ -1075,7 +1075,7 @@ fun OperationsComplianceDialog(
                                 Toast.makeText(context, "Failed to verify transfer: $msg", Toast.LENGTH_LONG).show()
                             }
                         }
-                    } else if (isInventoryWorkflow) {
+                    } else if (isInventoryWorkflow || isLowStockVerification) {
                         if (isQuarantineTask) {
                             if (cleanNotes.length < 5) {
                                 Toast.makeText(context, "Resolution notes must be at least 5 characters long", Toast.LENGTH_SHORT).show()
@@ -1179,8 +1179,9 @@ fun OperationsComplianceDialog(
                 enabled = !isSavingCompliance && (
                     (isStockTransfer && complianceNotes.trim().length >= 5) ||
                     ((isExpiryTask || isInventoryTask) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask && !lowStockNeedsBatchSpecificTask) ||
+                    (isLowStockVerification && lowStockItem != null && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !lowStockNeedsBatchSpecificTask) ||
                     (isPatientTask && linkedCustomerName.trim().isNotEmpty() && complianceNotes.trim().length >= 8) ||
-                    (!isStockTransfer && !isExpiryTask && !isInventoryTask && !isPatientTask && complianceNotes.trim().length >= 5)
+                    (!isStockTransfer && !isExpiryTask && !isInventoryTask && !isLowStockVerification && !isPatientTask && complianceNotes.trim().length >= 5)
                 ),
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
             ) {
