@@ -9204,43 +9204,190 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun verifyAndReceiveStockTransfer(
-        transfer: Any,
-        verificationNotes: String = "",
-        branchId: String = "",
-        userUid: String = "",
-        onResult: (Boolean, String) -> Unit = { _, _ -> }
+        task: OperationTask,
+        notes: String,
+        receivedQuantity: Int? = null,
+        onFinished: (Boolean, String) -> Unit
     ) {
-        viewModelScope.launch(Dispatchers.IO) {
+        val updaterName = _currentPharmacistName.value ?: "Staff Pharmacist"
+        val currentBranch = getActiveBranchId()
+        val actorUid = getCurrentUserUid()
+
+        if (currentBranch.isBlank() || task.branchId.isBlank() || !task.branchId.equals(currentBranch, ignoreCase = true)) {
+            onFinished(false, "Cannot receive stock: cross-branch or missing branch lineage. Failing closed.")
+            return
+        }
+        if (task.isCompleted) {
+            onFinished(true, "Stock receipt task is already completed.")
+            return
+        }
+
+        val payload = com.example.util.StockTransferPayload.decodeFromDescription(task.description)
+        if (payload == null || payload.quantity <= 0 || payload.name.isBlank() || payload.batchNumber.isBlank() || payload.expiryDate <= 0L) {
+            onFinished(false, "Invalid stock receipt payload: item, quantity, batch, and expiry identity are required.")
+            return
+        }
+        if (receivedQuantity == null || receivedQuantity <= 0) {
+            onFinished(false, "A positive received quantity is required.")
+            return
+        }
+        if (receivedQuantity != payload.quantity) {
+            onFinished(false, "Received quantity ($receivedQuantity) does not match the transfer quantity (${payload.quantity}). Partial or over-receipt is not supported by this task.")
+            return
+        }
+
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                val activeBranch = branchId.ifBlank { _currentPharmacistBranchId.value ?: "" }
-                val actorUid = userUid.ifBlank { getCurrentUserUid() }
-                val actorName = _currentPharmacistName.value ?: "Pharmacist"
-                if (transfer is OperationTask) {
-                    val success = repository.executeQuarantineTaskAuthoritativeTransaction(
-                        taskId = transfer.id,
-                        targetItemId = transfer.inventoryItemId ?: 0,
-                        branchId = activeBranch,
-                        actorName = actorName,
-                        actorUid = actorUid,
-                        targetBatchId = transfer.inventoryBatchId,
-                        targetBatchGlobalId = transfer.inventoryBatchGlobalId,
-                        verificationNotes = verificationNotes
+                val branchItems = repository.allInventoryItems.first().filter {
+                    it.branchId.equals(currentBranch, ignoreCase = true)
+                }
+                val sameNameAndDosage = branchItems.filter {
+                    it.name.trim().equals(payload.name.trim(), ignoreCase = true) &&
+                        it.dosage.trim().equals(payload.dosage.trim(), ignoreCase = true)
+                }
+                val matchedItem = com.example.util.StockTransferPayload.resolveMatchingInventoryItem(branchItems, payload)
+
+                if (matchedItem == null) {
+                    val reason = if (sameNameAndDosage.isEmpty()) {
+                        "No authoritative destination inventory item matches the transfer identity."
+                    } else {
+                        "Destination inventory identity is ambiguous or conflicts with the authoritative source identity."
+                    }
+                    withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        onFinished(false, "Stock receipt blocked: $reason")
+                    }
+                    return@launch
+                }
+                if (matchedItem.globalId.isBlank()) {
+                    withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        onFinished(false, "Stock receipt blocked: destination inventory item has no stable global identity.")
+                    }
+                    return@launch
+                }
+
+                val batches = repository.getBatchesForItem(matchedItem.id).firstOrNull()
+                    ?.filter { it.branchId.equals(currentBranch, ignoreCase = true) }
+                    ?: emptyList()
+                val existingBatch = batches.firstOrNull {
+                    it.batchNumber.trim().equals(payload.batchNumber.trim(), ignoreCase = true)
+                }
+
+                if (existingBatch != null && existingBatch.expiryDate > 0L &&
+                    kotlin.math.abs(existingBatch.expiryDate - payload.expiryDate) > (24L * 60L * 60L * 1000L)
+                ) {
+                    withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        onFinished(false, "Stock receipt blocked: batch '${payload.batchNumber}' has conflicting expiry metadata.")
+                    }
+                    return@launch
+                }
+
+                val receiptRef = "TRANSFER_RECEIPT_TASK_${task.id}"
+                val now = System.currentTimeMillis()
+                val unitPrice = if (payload.price > 0.0) payload.price else matchedItem.price
+                val targetBatch = if (existingBatch != null) {
+                    existingBatch.copy(
+                        stockQuantity = existingBatch.stockQuantity + payload.quantity,
+                        expiryDate = payload.expiryDate,
+                        price = unitPrice,
+                        updatedAt = now
                     )
-                    withContext(Dispatchers.Main) {
-                        if (success) {
-                            onResult(true, "Stock transfer verified and received.")
-                        } else {
-                            onResult(false, "Failed to verify stock transfer task.")
-                        }
-                    }
                 } else {
-                    withContext(Dispatchers.Main) {
-                        onResult(true, "Stock transfer processed.")
-                    }
+                    com.example.data.InventoryBatch(
+                        id = 0,
+                        inventoryItemId = matchedItem.id,
+                        inventoryItemGlobalId = matchedItem.globalId,
+                        batchNumber = payload.batchNumber,
+                        stockQuantity = payload.quantity,
+                        expiryDate = payload.expiryDate,
+                        price = unitPrice,
+                        supplier = payload.fromBranch,
+                        receivedAt = now,
+                        dateReceived = now,
+                        status = com.example.data.BatchStatus.ACTIVE,
+                        branchId = currentBranch,
+                        originatingUserUid = actorUid,
+                        globalId = ""
+                    )
+                }
+
+                val updatedTask = task.copy(
+                    isCompleted = true,
+                    isApproved = true,
+                    verifiedBy = updaterName,
+                    verifiedAt = now,
+                    verificationNotes = notes.trim(),
+                    verificationChannel = "TRANSFER_RECEIPT",
+                    verificationCustomerName = "Source: ${payload.fromBranch}",
+                    approvedBy = updaterName,
+                    approvedAt = now,
+                    approvalNotes = "Confirmed receipt of ${payload.quantity} units of ${payload.name} (${payload.dosage}), Batch ${payload.batchNumber}."
+                )
+                val taskMap = mapOf(
+                    "id" to updatedTask.id, "title" to updatedTask.title, "description" to updatedTask.description,
+                    "urgency" to updatedTask.urgency, "category" to updatedTask.category,
+                    "isCompleted" to updatedTask.isCompleted, "createdAt" to updatedTask.createdAt,
+                    "branchId" to currentBranch, "assignedToName" to (updatedTask.assignedToName ?: ""),
+                    "assignedToUid" to (updatedTask.assignedToUid ?: ""), "verifiedBy" to (updatedTask.verifiedBy ?: ""),
+                    "verificationNotes" to (updatedTask.verificationNotes ?: ""),
+                    "verificationChannel" to (updatedTask.verificationChannel ?: ""),
+                    "verificationCustomerName" to (updatedTask.verificationCustomerName ?: ""),
+                    "verifiedAt" to (updatedTask.verifiedAt ?: 0L), "isApproved" to updatedTask.isApproved,
+                    "approvedBy" to (updatedTask.approvedBy ?: ""), "approvedAt" to (updatedTask.approvedAt ?: 0L),
+                    "approvalNotes" to (updatedTask.approvalNotes ?: ""), "inventoryItemId" to (updatedTask.inventoryItemId ?: 0),
+                    "taskType" to (updatedTask.taskType ?: ""), "dueTimestamp" to (updatedTask.dueTimestamp ?: 0L),
+                    "inventoryBatchId" to (updatedTask.inventoryBatchId ?: 0), "inventoryBatchGlobalId" to (updatedTask.inventoryBatchGlobalId ?: "")
+                )
+                val taskOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = currentBranch, entityType = "TASK", entityId = updatedTask.id.toString(),
+                    operationType = "UPSERT", payloadJson = org.json.JSONObject(taskMap).toString(),
+                    clientTransactionId = receiptRef, originatingUserUid = actorUid
+                )
+                val inventoryMap = mapOf(
+                    "id" to matchedItem.id, "globalId" to matchedItem.globalId,
+                    "name" to matchedItem.name, "dosage" to matchedItem.dosage,
+                    "stockQuantity" to (matchedItem.stockQuantity + payload.quantity),
+                    "minRequiredStock" to matchedItem.minRequiredStock, "category" to matchedItem.category,
+                    "price" to matchedItem.price, "expiryDate" to matchedItem.expiryDate,
+                    "batchNumber" to matchedItem.batchNumber, "supplier" to matchedItem.supplier,
+                    "unitForm" to matchedItem.unitForm, "brand" to matchedItem.brand,
+                    "lastUpdated" to now, "branchId" to currentBranch,
+                    "originatingUserUid" to actorUid, "imageUri" to (matchedItem.imageUri ?: "")
+                )
+                val inventoryOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = currentBranch, entityType = "INVENTORY", entityId = matchedItem.id.toString(),
+                    operationType = "UPSERT", payloadJson = org.json.JSONObject(inventoryMap).toString(),
+                    clientTransactionId = receiptRef, originatingUserUid = actorUid
+                )
+                val ledger = com.example.data.InventoryLedgerEntry(
+                    inventoryItemId = matchedItem.id, itemName = matchedItem.name,
+                    batchNumber = payload.batchNumber, transactionType = "TRANSFER_RECEIPT",
+                    debitAccount = "BRANCH:$currentBranch",
+                    creditAccount = "BRANCH:${payload.fromBranch.ifBlank { "SOURCE_BRANCH" }}",
+                    quantity = payload.quantity, unitPrice = unitPrice, totalValue = payload.quantity * unitPrice,
+                    referenceId = receiptRef, actorName = updaterName,
+                    notes = "Stock transfer receipt from ${payload.fromBranch}. ${notes.trim()}",
+                    timestamp = now, branchId = currentBranch
+                )
+
+                repository.executeInventoryBatchMutationTransaction(
+                    updatedItem = matchedItem.copy(
+                        lastUpdated = now,
+                        originatingUserUid = if (matchedItem.originatingUserUid.isBlank()) actorUid else matchedItem.originatingUserUid
+                    ),
+                    updatedBatches = listOf(targetBatch),
+                    ledgerEntry = ledger,
+                    outboxRecord = inventoryOutbox,
+                    taskToUpdate = updatedTask,
+                    taskOutboxRecord = taskOutbox
+                )
+
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    onFinished(true, "Stock received, inventory reconciled, and transfer task completed.")
                 }
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    onResult(false, e.localizedMessage ?: "Failed to verify stock transfer.")
+                android.util.Log.e("PharmacyViewModel", "verifyAndReceiveStockTransfer failed closed: ${e.message}", e)
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    onFinished(false, e.message ?: "Stock receipt transaction failed.")
                 }
             }
         }
