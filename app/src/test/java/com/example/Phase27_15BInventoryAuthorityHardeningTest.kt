@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.*
+import com.example.data.auth.AuthRepository
 import com.example.data.sync.SyncOutboxRecord
 import com.example.receiver.NotificationActionReceiver
 import kotlinx.coroutines.flow.first
@@ -38,6 +39,15 @@ class Phase27_15BInventoryAuthorityHardeningTest {
             .putString("cached_uid", "user-uid-001")
             .commit()
 
+        AuthRepository.setTestCurrentUser(
+            com.example.data.auth.AuthUser(
+                uid = "user-uid-001",
+                email = "pharmacist@test.careflux",
+                displayName = "Dr. Test",
+                isEmailVerified = true
+            )
+        )
+
         database = PharmacyDatabase.getDatabase(context as Application)
         runBlocking {
             val dao = database.pharmacyDao()
@@ -54,6 +64,7 @@ class Phase27_15BInventoryAuthorityHardeningTest {
             dao.clearAllData()
             dao.clearSyncOutbox()
         }
+        AuthRepository.clearTestOverrides()
     }
 
     private suspend fun waitUntil(timeoutMs: Long = 2000, condition: suspend () -> Boolean): Boolean {
@@ -1797,7 +1808,7 @@ class Phase27_15BInventoryAuthorityHardeningTest {
             val ledgersAfterFirst = repository.allInventoryLedgerEntries.first().filter { it.inventoryItemId == 980 }
             assertEquals(1, ledgersAfterFirst.size)
 
-            // Second invocation (idempotent duplicate action)
+            // Second invocation (idempotent duplicate action) succeeds without mutation.
             val secondRun = repository.executeQuarantineTaskAuthoritativeTransaction(
                 taskId = 9801,
                 targetItemId = 980,
@@ -1807,7 +1818,7 @@ class Phase27_15BInventoryAuthorityHardeningTest {
                 targetBatchId = 98001,
                 targetBatchGlobalId = "g-ome-001"
             )
-            assertFalse("Second invocation on completed task must return false without modification", secondRun)
+            assertTrue("Second invocation on completed task must be idempotent and succeed without modification", secondRun)
 
             // Ledgers must still be exactly 1
             val ledgersAfterSecond = repository.allInventoryLedgerEntries.first().filter { it.inventoryItemId == 980 }

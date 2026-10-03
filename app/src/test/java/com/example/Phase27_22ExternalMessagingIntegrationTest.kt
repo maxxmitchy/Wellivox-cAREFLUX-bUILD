@@ -89,7 +89,8 @@ class Phase27_22ExternalMessagingIntegrationTest {
                     id = 10,
                     name = "Authorized Customer Branch A",
                     phoneNumber = validPhoneA,
-                    branchId = branchA
+                    branchId = branchA,
+                    consentWhatsApp = true
                 )
             )
             dao.insertCustomerBranch(

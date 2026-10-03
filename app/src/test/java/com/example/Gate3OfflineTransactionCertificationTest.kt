@@ -288,7 +288,7 @@ class Gate3OfflineTransactionCertificationTest {
     @Test
     fun test01_offlineMultiItemCheckout_atomicCommitAndOutbox_preservedAcrossRestart() = runBlocking {
         seedInventoryItem(id = 1, name = "Amoxicillin 500mg", stock = 100)
-        seedBatch(id = 101, itemId = 1, stock = 100)
+        val batch = seedBatch(id = 101, itemId = 1, stock = 100)
 
         val clientTxId = "SALE_TX_OFFLINE_001"
         val saleTx = SaleTransaction(
@@ -354,7 +354,9 @@ class Gate3OfflineTransactionCertificationTest {
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(
+                batch.copy(stockQuantity = 98, version = 2L)
+            ),
             ledgerEntries = listOf(ledgerEntry),
             outboxRecords = listOf(outbox)
         )
@@ -377,9 +379,10 @@ class Gate3OfflineTransactionCertificationTest {
         assertEquals(2, persistedLedger!!.quantity)
 
         val pendingOutbox = dao.getPendingOutboxRecords(0L)
-        assertEquals("Exactly one outbox record must be pending", 1, pendingOutbox.size)
-        assertEquals(clientTxId, pendingOutbox[0].clientTransactionId)
-        assertEquals("PENDING", pendingOutbox[0].status)
+        assertEquals("Sale + batch sync must produce exactly two pending outbox records", 2, pendingOutbox.size)
+        assertEquals(setOf("SALE_TRANSACTION", "INVENTORY_BATCH"), pendingOutbox.map { it.entityType }.toSet())
+        assertTrue(pendingOutbox.all { it.clientTransactionId == clientTxId })
+        assertTrue(pendingOutbox.all { it.status == "PENDING" })
     }
 
     /**
@@ -390,7 +393,7 @@ class Gate3OfflineTransactionCertificationTest {
     @Test
     fun test02_transactionFailure_rollsBackEntirely_zeroPartialCommitAndNoOutbox() = runBlocking {
         seedInventoryItem(id = 2, name = "Paracetamol 500mg", stock = 5)
-        seedBatch(id = 201, itemId = 2, stock = 5)
+        val batch = seedBatch(id = 201, itemId = 2, stock = 5)
 
         val clientTxId = "SALE_TX_FAIL_001"
         val saleTx = SaleTransaction(
@@ -452,7 +455,9 @@ class Gate3OfflineTransactionCertificationTest {
             dao.executeMultiItemCheckoutTransaction(
                 saleTransaction = saleTx,
                 saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-                updatedBatches = emptyList(),
+                updatedBatches = listOf(
+                    batch.copy(stockQuantity = -5, version = 2L)
+                ),
                 ledgerEntries = listOf(ledgerEntry),
                 outboxRecords = listOf(outbox)
             )
@@ -477,7 +482,7 @@ class Gate3OfflineTransactionCertificationTest {
     @Test
     fun test03_idempotency_duplicateCheckoutRejectedWithoutDoubleDeduction() = runBlocking {
         seedInventoryItem(id = 3, name = "Ciprofloxacin 500mg", stock = 50)
-        seedBatch(id = 301, itemId = 3, globalId = "GLOBAL-BATCH-CIPRO-01", stock = 50)
+        val batch = seedBatch(id = 301, itemId = 3, globalId = "GLOBAL-BATCH-CIPRO-01", stock = 50)
 
         val clientTxId = "SALE_TX_IDEMPOTENT_001"
         val saleTx = SaleTransaction(
@@ -532,7 +537,9 @@ class Gate3OfflineTransactionCertificationTest {
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(
+                batch.copy(stockQuantity = 45, version = 2L)
+            ),
             ledgerEntries = listOf(ledger),
             outboxRecords = listOf(outbox)
         )
@@ -543,7 +550,9 @@ class Gate3OfflineTransactionCertificationTest {
             dao.executeMultiItemCheckoutTransaction(
                 saleTransaction = saleTx,
                 saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-                updatedBatches = emptyList(),
+                updatedBatches = listOf(
+                    batch.copy(stockQuantity = 45, version = 2L)
+                ),
                 ledgerEntries = listOf(ledger),
                 outboxRecords = listOf(outbox)
             )
@@ -552,9 +561,11 @@ class Gate3OfflineTransactionCertificationTest {
             assertTrue(e.message?.contains("already exists") == true)
         }
 
-        // Invariant: Stock must STILL be 45 (not double-decremented to 40)
+        // Invariant: Stock must STILL be 45 (not double-decremented to 40).
         assertEquals("Stock must NOT be double-decremented", 45, dao.getBatchByIdAndBranchDirect(301, branchA)!!.stockQuantity)
-        assertEquals("Outbox must still contain exactly one record", 1, dao.getPendingOutboxRecords(0L).size)
+        val pendingOutbox = dao.getPendingOutboxRecords(0L)
+        assertEquals("Original sale + batch sync must remain exactly two pending records", 2, pendingOutbox.size)
+        assertEquals(setOf("SALE_TRANSACTION", "INVENTORY_BATCH"), pendingOutbox.map { it.entityType }.toSet())
     }
 
     /**
@@ -848,7 +859,7 @@ class Gate3OfflineTransactionCertificationTest {
     @Test
     fun test09_posCashReconciliation_paymentSequencesAndRefund() = runBlocking {
         seedInventoryItem(id = 9, name = "Artemether 80mg", stock = 40)
-        seedBatch(id = 901, itemId = 9, globalId = "GLOBAL-BATCH-ART-01", stock = 40)
+        val batch = seedBatch(id = 901, itemId = 9, globalId = "GLOBAL-BATCH-ART-01", stock = 40)
 
         val clientTxId = "SALE_POS_RECON_001"
         val saleTx = SaleTransaction(
@@ -903,7 +914,9 @@ class Gate3OfflineTransactionCertificationTest {
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(
+                batch.copy(stockQuantity = 38, version = 2L)
+            ),
             ledgerEntries = listOf(ledger),
             outboxRecords = emptyList(),
             initialPayment = payment
@@ -1070,15 +1083,15 @@ class Gate3OfflineTransactionCertificationTest {
     }
 
     /**
-     * TEST 12: DATABASE UNIQUE CONSTRAINT INTEGRITY ON OUTBOX KEY
-     * Confirms that Room SQLite schema and OnConflictStrategy.IGNORE prevent duplicate outbox records
-     * for the same (clientTransactionId, entityType). Duplicate insertions return -1L (ignored)
-     * and the table retains only the original record.
+     * TEST 12: OUTBOX SUPPORTS MULTIPLE ENTITY TYPES PER CLIENT TRANSACTION
+     * A single checkout can legitimately enqueue both a SALE_TRANSACTION and one or more
+     * INVENTORY_BATCH records under the same clientTransactionId. The outbox schema must
+     * therefore not enforce a clientTransactionId-only uniqueness constraint.
      */
     @Test
-    fun test12_outboxDatabaseUniqueConstraint_preventsDuplicateOutboxRecords() = runBlocking {
+    fun test12_outboxAllowsMultipleEntityTypesPerClientTransaction() = runBlocking {
         val clientTxId = "UNIQUE_OUTBOX_TX_001"
-        val outbox1 = SyncOutboxRecord(
+        val saleOutbox = SyncOutboxRecord(
             branchId = branchA,
             entityType = "SALE_TRANSACTION",
             entityId = clientTxId,
@@ -1088,25 +1101,19 @@ class Gate3OfflineTransactionCertificationTest {
             clientTransactionId = clientTxId,
             status = "PENDING"
         )
-        val id1 = dao.insertOutboxRecord(outbox1)
-        assertTrue("First insert must succeed", id1 > 0)
-
-        val outbox2 = SyncOutboxRecord(
-            branchId = branchA,
-            entityType = "SALE_TRANSACTION",
-            entityId = clientTxId,
-            operationType = "UPSERT",
-            payloadJson = "{\"clientTransactionId\":\"$clientTxId\"}",
-            originatingUserUid = userUid,
-            clientTransactionId = clientTxId,
-            status = "PENDING"
+        val batchOutbox = saleOutbox.copy(
+            entityType = "INVENTORY_BATCH",
+            entityId = "GLOBAL-BATCH-UNIQUE-001"
         )
 
-        val id2 = dao.insertOutboxRecord(outbox2)
-        assertEquals("Duplicate insert with same clientTransactionId and entityType must be ignored (-1)", -1L, id2)
+        val id1 = dao.insertOutboxRecord(saleOutbox)
+        val id2 = dao.insertOutboxRecord(batchOutbox)
+        assertTrue("Sale outbox insert must succeed", id1 > 0)
+        assertTrue("Batch outbox insert must also succeed", id2 > 0)
 
         val allRecords = dao.getOutboxRecordsForBranch(branchA).first()
-        assertEquals("Table must contain only 1 record, duplicate was safely ignored", 1, allRecords.size)
-        assertEquals(clientTxId, allRecords[0].clientTransactionId)
+        assertEquals("Both entity types must be retained for the same client transaction", 2, allRecords.size)
+        assertEquals(setOf("SALE_TRANSACTION", "INVENTORY_BATCH"), allRecords.map { it.entityType }.toSet())
+        assertTrue(allRecords.all { it.clientTransactionId == clientTxId })
     }
 }

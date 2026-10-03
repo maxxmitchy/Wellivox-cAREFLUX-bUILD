@@ -272,6 +272,9 @@ interface PharmacyDao {
     @Update
     suspend fun updateCustomer(customer: Customer)
 
+    @Query("DELETE FROM customer_branches WHERE customerId = :customerId AND branchId = :branchId")
+    suspend fun deleteCustomerBranchLink(customerId: Int, branchId: String): Int
+
     @Delete
     suspend fun deleteCustomerInternal(customer: Customer)
 
@@ -4096,6 +4099,51 @@ interface PharmacyDao {
         return access != null
     }
 
+    private fun outboundMessageStatusRank(status: String): Int = when (status.uppercase()) {
+        "QUEUED" -> 0
+        "TRANSIENT_FAILED" -> 1
+        "SENT" -> 2
+        "FAILED" -> 3
+        "DELIVERED" -> 4
+        else -> -1
+    }
+
+    private fun outboundMessageLogicalIdentityMatches(
+        existing: OutboundSmsLog,
+        incoming: OutboundSmsLog
+    ): Boolean {
+        return existing.globalId == incoming.globalId &&
+            existing.clientTransactionId == incoming.clientTransactionId &&
+            existing.branchId == incoming.branchId &&
+            existing.originatingUserUid == incoming.originatingUserUid &&
+            existing.recipientPhone == incoming.recipientPhone &&
+            existing.messageContent == incoming.messageContent &&
+            existing.channel.equals(incoming.channel, ignoreCase = true) &&
+            existing.messageType == incoming.messageType &&
+            existing.templateReference == incoming.templateReference &&
+            existing.templateVariablesJson == incoming.templateVariablesJson
+    }
+
+    private fun outboundMessageStatusPayloadMatches(
+        payloadJson: String,
+        log: OutboundSmsLog,
+        newStatus: String,
+        branchId: String,
+        userUid: String
+    ): Boolean {
+        return try {
+            val payload = org.json.JSONObject(payloadJson)
+            payload.optString("action") == "STATUS_UPDATE" &&
+                payload.optString("globalId") == log.globalId &&
+                payload.optInt("id", -1) == log.id &&
+                payload.optString("branchId") == branchId &&
+                payload.optString("userUid") == userUid &&
+                payload.optString("status") == newStatus
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     @Transaction
     suspend fun executeOutboundMessageInitiateTransaction(
         messageLog: OutboundSmsLog,
@@ -4104,11 +4152,66 @@ interface PharmacyDao {
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long {
+        require(messageLog.globalId.isNotBlank()) { "Outbound message globalId is required" }
+        require(clientTransactionId.isNotBlank()) { "Outbound message clientTransactionId is required" }
+        require(branchId.isNotBlank()) { "Outbound message branchId is required" }
+        require(userUid.isNotBlank()) { "Outbound message originating userUid is required" }
+        require(messageLog.branchId == branchId) { "Outbound message branch mismatch" }
+        require(messageLog.originatingUserUid == userUid) { "Outbound message actor mismatch" }
+        require(messageLog.clientTransactionId == clientTransactionId) { "Outbound message transaction identity mismatch" }
+        require(outboxRecord.entityType == "OUTBOUND_MESSAGE") { "Outbound message outbox entityType mismatch" }
+        require(outboxRecord.branchId == branchId) { "Outbound message outbox branch mismatch" }
+        require(outboxRecord.originatingUserUid == userUid) { "Outbound message outbox actor mismatch" }
+        require(outboxRecord.clientTransactionId == clientTransactionId) { "Outbound message outbox transaction mismatch" }
+
         if (!isMessagingActorAuthorizedForBranch(userUid, branchId)) {
             throw SecurityException("Actor $userUid is not authorized for branch $branchId")
         }
+
+        val existingByGlobalId = getSmsLogByGlobalId(messageLog.globalId)
+        val existingByClientTx = getSmsLogByClientTransactionId(clientTransactionId)
+
+        if (existingByGlobalId != null) {
+            if (!outboundMessageLogicalIdentityMatches(existingByGlobalId, messageLog)) {
+                throw IllegalStateException(
+                    "Outbound message globalId is already bound to conflicting data"
+                )
+            }
+            if (existingByClientTx != null && existingByClientTx.id != existingByGlobalId.id) {
+                throw IllegalStateException(
+                    "Outbound message clientTransactionId is already bound to another message"
+                )
+            }
+            return existingByGlobalId.id.toLong()
+        }
+
+        if (existingByClientTx != null && existingByClientTx.globalId != messageLog.globalId) {
+            throw IllegalStateException(
+                "Outbound message clientTransactionId is already bound to another globalId"
+            )
+        }
+
+        val normalizedPayload = try {
+            org.json.JSONObject(outboxRecord.payloadJson)
+                .put("id", messageLog.id)
+                .put("globalId", messageLog.globalId)
+                .put("branchId", branchId)
+                .put("originatingUserUid", userUid)
+                .put("clientTransactionId", clientTransactionId)
+                .put("version", messageLog.version)
+                .toString()
+        } catch (_: Exception) {
+            outboxRecord.payloadJson
+        }
+
         val id = insertSmsLog(messageLog)
-        insertOutboxRecord(outboxRecord)
+        insertOutboxRecord(
+            outboxRecord.copy(
+                entityId = messageLog.globalId,
+                clientTransactionId = clientTransactionId,
+                payloadJson = normalizedPayload
+            )
+        )
         return id
     }
 
@@ -4124,21 +4227,91 @@ interface PharmacyDao {
         userUid: String = "",
         outboxRecord: com.example.data.sync.SyncOutboxRecord? = null
     ): Boolean {
-        val currentLog = getSmsLogById(id)
-        if (currentLog != null) {
-            val updated = currentLog.copy(
-                deliveryStatus = newStatus,
-                providerMessageId = providerMessageId ?: currentLog.providerMessageId,
-                errorMessage = errorMessage ?: currentLog.errorMessage,
-                retryCount = if (isRetryAttempt) currentLog.retryCount + 1 else currentLog.retryCount,
-                lastAttemptAt = System.currentTimeMillis()
-            )
-            updateSmsLog(updated)
-            if (outboxRecord != null) insertOutboxRecord(outboxRecord)
+        require(newStatus.isNotBlank()) { "Outbound message status is required" }
+        require(clientTransactionId.isNotBlank()) { "Outbound message status clientTransactionId is required" }
+        require(branchId.isNotBlank()) { "Outbound message status branchId is required" }
+        require(userUid.isNotBlank()) { "Outbound message status userUid is required" }
+
+        val currentLog = getSmsLogById(id) ?: return false
+
+        if (currentLog.branchId != branchId) {
+            throw SecurityException("Outbound message branch mismatch")
+        }
+        if (!isMessagingActorAuthorizedForBranch(userUid, branchId)) {
+            throw SecurityException("Actor $userUid is not authorized for branch $branchId")
+        }
+
+        val existingTx = getOutboxRecordByClientTxId(clientTransactionId)
+        if (existingTx != null) {
+            if (!outboundMessageStatusPayloadMatches(
+                    existingTx.payloadJson,
+                    currentLog,
+                    newStatus,
+                    branchId,
+                    userUid
+                )
+            ) {
+                throw IllegalStateException(
+                    "Outbound message status clientTransactionId was reused for a different mutation"
+                )
+            }
             return true
         }
-        if (outboxRecord != null) insertOutboxRecord(outboxRecord)
-        return false
+
+        val currentRank = outboundMessageStatusRank(currentLog.deliveryStatus)
+        val requestedRank = outboundMessageStatusRank(newStatus)
+        require(requestedRank >= 0) { "Unsupported outbound message status: $newStatus" }
+
+        // Terminal and already-advanced states cannot regress. Treat a stale
+        // transport callback as a successful no-op so retries remain harmless.
+        if (requestedRank < currentRank) {
+            return true
+        }
+
+        val updated = currentLog.copy(
+            deliveryStatus = newStatus,
+            providerMessageId = providerMessageId ?: currentLog.providerMessageId,
+            errorMessage = errorMessage ?: currentLog.errorMessage,
+            retryCount = if (isRetryAttempt) currentLog.retryCount + 1 else currentLog.retryCount,
+            lastAttemptAt = System.currentTimeMillis(),
+            version = currentLog.version + 1L
+        )
+        updateSmsLog(updated)
+
+        val payload = org.json.JSONObject()
+            .put("id", updated.id)
+            .put("globalId", updated.globalId)
+            .put("branchId", branchId)
+            .put("userUid", userUid)
+            .put("clientTransactionId", clientTransactionId)
+            .put("status", newStatus)
+            .put("providerMessageId", updated.providerMessageId)
+            .put("errorMessage", updated.errorMessage)
+            .put("retryCount", updated.retryCount)
+            .put("version", updated.version)
+            .put("action", "STATUS_UPDATE")
+
+        val normalizedOutbox = (outboxRecord ?: com.example.data.sync.SyncOutboxRecord(
+            entityId = updated.globalId,
+            entityType = "OUTBOUND_MESSAGE",
+            operationType = "UPDATE",
+            payloadJson = payload.toString(),
+            branchId = branchId,
+            originatingUserUid = userUid,
+            clientTransactionId = clientTransactionId,
+            status = "PENDING"
+        )).copy(
+            entityId = updated.globalId,
+            entityType = "OUTBOUND_MESSAGE",
+            operationType = "UPDATE",
+            branchId = branchId,
+            originatingUserUid = userUid,
+            clientTransactionId = clientTransactionId,
+            payloadJson = payload.toString()
+        )
+
+        insertOutboxRecord(normalizedOutbox)
+        return true
     }
 
     @Transaction
@@ -4163,9 +4336,43 @@ interface PharmacyDao {
         expectedVersion: Long? = null,
         notes: String? = null
     ) {
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+        if (newStatus !in PurchaseOrder.VALID_STATUSES) throw IllegalArgumentException("Invalid target PO status: $newStatus")
+
         val po = getPurchaseOrderById(poId)
-        if (po != null) {
-            updatePurchaseOrder(po.copy(status = newStatus, updatedAt = System.currentTimeMillis()))
+            ?: throw IllegalArgumentException("PurchaseOrder $poId does not exist")
+        if (po.branchId != branchId) {
+            throw IllegalArgumentException("Branch mismatch: PO branch '${po.branchId}' vs requested '$branchId'")
+        }
+        val targetVersion = expectedVersion ?: po.version
+        if (po.version != targetVersion) {
+            throw IllegalStateException("Stale PO state: expected version $targetVersion, found current version ${po.version}")
+        }
+        if (!PurchaseOrder.canTransition(po.status, newStatus)) {
+            throw IllegalStateException("Illegal PO status transition: '${po.status}' -> '$newStatus'")
+        }
+
+        val now = System.currentTimeMillis()
+        val finalNotes = notes ?: po.notes
+
+        val updatedRows = compareAndSwapPurchaseOrderStatus(
+            poId = poId,
+            branchId = branchId,
+            expectedVersion = targetVersion,
+            newStatus = newStatus,
+            updatedAt = now,
+            now = now,
+            userUid = userUid,
+            notes = finalNotes
+        )
+
+        if (updatedRows != 1) {
+            throw IllegalStateException("Stale PO state: atomic update failed for PO $poId (expected version $targetVersion)")
+        }
+
+        if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage mismatch")
         }
         insertOutboxRecord(outboxRecord)
     }
@@ -4187,103 +4394,349 @@ interface PharmacyDao {
         expectedPoVersion: Long? = null,
         expectedLineVersion: Long? = null
     ): Long {
-        val po = getPurchaseOrderById(poId) ?: throw IllegalArgumentException("PurchaseOrder $poId not found")
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+        if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
+        if (receiptGlobalId.isBlank()) throw IllegalArgumentException("receiptGlobalId cannot be blank")
+        if (quantityReceived <= 0) throw IllegalArgumentException("quantityReceived must be > 0: $quantityReceived")
+        if (unitCost <= 0.0) throw IllegalArgumentException("unitCost must be > 0: $unitCost")
+        if (batchNumber.isBlank()) throw IllegalArgumentException("batchNumber cannot be blank")
+        if (batchNumber.startsWith("MIGRATED-LEGACY-") || batchNumber.startsWith("LOT-") ||
+            batchNumber.equals("N/A", ignoreCase = true) || batchNumber.equals("None", ignoreCase = true)
+        ) {
+            throw IllegalArgumentException("Synthetic or placeholder batch number rejected: $batchNumber")
+        }
+        val now = System.currentTimeMillis()
+        if (expiryDate <= now) {
+            throw IllegalArgumentException("expiryDate must be in the future (expiryDate=$expiryDate, now=$now)")
+        }
+
+        // 1. Critical Idempotency Check BEFORE any physical inventory mutation
+        val existingReceipt = getPurchaseReceiptByClientTransactionId(clientTransactionId)
+        if (existingReceipt != null) {
+            val line = getPurchaseOrderLineById(poLineId)
+            val isIdentical = existingReceipt.receiptGlobalId == receiptGlobalId &&
+                    existingReceipt.poId == poId &&
+                    existingReceipt.poLineId == poLineId &&
+                    existingReceipt.branchId == branchId &&
+                    (line == null || existingReceipt.inventoryItemId == line.inventoryItemId) &&
+                    existingReceipt.quantityReceived == quantityReceived &&
+                    existingReceipt.batchNumber == batchNumber &&
+                    existingReceipt.expiryDate == expiryDate &&
+                    Math.abs(existingReceipt.unitCost - unitCost) < 0.0001 &&
+                    existingReceipt.supplierInvoiceNumber == supplierInvoiceNumber
+            if (isIdentical) {
+                // Idempotent replay: Return existing receipt with ZERO additional physical inventory mutations, ledger entries, or PO updates
+                return existingReceipt.id
+            } else {
+                // Conflicting replay: Fail closed
+                throw IllegalStateException("Conflicting purchase receipt with clientTransactionId $clientTransactionId already exists")
+            }
+        }
+
+        // 2. Validate Procurement Lineage & Entities
+        val po = getPurchaseOrderById(poId)
+            ?: throw IllegalArgumentException("PurchaseOrder $poId does not exist")
+        if (po.branchId != branchId) {
+            throw IllegalArgumentException("Branch mismatch: PO branch '${po.branchId}' vs requested '$branchId'")
+        }
+        if (po.status != PurchaseOrder.STATUS_ORDERED && po.status != PurchaseOrder.STATUS_PARTIALLY_RECEIVED) {
+            throw IllegalStateException("Cannot receive goods for PO in state: ${po.status}")
+        }
         if (expectedPoVersion != null && po.version != expectedPoVersion) {
-            throw IllegalStateException("Stale PO state: expected $expectedPoVersion but found ${po.version}")
+            throw IllegalStateException("Concurrent modification detected: Stale PO version (expected: $expectedPoVersion, current: ${po.version})")
         }
-        val poLine = getPurchaseOrderLineById(poLineId) ?: throw IllegalArgumentException("PurchaseOrderLine $poLineId not found")
-        if (expectedLineVersion != null && poLine.version != expectedLineVersion) {
-            throw IllegalStateException("Stale PO line state: expected $expectedLineVersion but found ${poLine.version}")
-        }
-        val item = getInventoryItemById(poLine.inventoryItemId.toInt()) ?: throw IllegalArgumentException("InventoryItem ${poLine.inventoryItemId} not found")
+        val targetPoVersion = expectedPoVersion ?: po.version
 
-        val existingBatch = getBatchByBranchItemAndBatchNumber(branchId, item.id, batchNumber)
-        val (batchId, batchGlobalId) = if (existingBatch != null) {
-            val updatedBatch = existingBatch.copy(
-                stockQuantity = existingBatch.stockQuantity + quantityReceived,
-                updatedAt = System.currentTimeMillis(),
-                version = existingBatch.version + 1
-            )
-            updateInventoryBatch(updatedBatch)
-            Pair(updatedBatch.id.toLong(), updatedBatch.globalId)
-        } else {
-            val newGlobalId = "batch_recv_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(6)}"
-            val newBatch = InventoryBatch(
-                inventoryItemId = item.id,
-                branchId = branchId,
-                batchNumber = batchNumber,
-                expiryDate = expiryDate,
-                stockQuantity = quantityReceived,
-                costPrice = unitCost,
-                globalId = newGlobalId,
-                originatingUserUid = userUid
-            )
-            val newId = insertInventoryBatch(newBatch)
-            Pair(newId, newGlobalId)
+        val line = getPurchaseOrderLineById(poLineId)
+            ?: throw IllegalArgumentException("PurchaseOrderLine $poLineId does not exist")
+        if (line.poId != poId || line.branchId != branchId) {
+            throw IllegalArgumentException("Line $poLineId does not belong to PO $poId in branch $branchId")
+        }
+        if (expectedLineVersion != null && line.version != expectedLineVersion) {
+            throw IllegalStateException("Concurrent modification detected: Stale PO line version (expected: $expectedLineVersion, current: ${line.version})")
+        }
+        val targetLineVersion = expectedLineVersion ?: line.version
+
+        val outstanding = line.quantityOrdered - line.quantityReceived
+        if (outstanding <= 0 || line.status == PurchaseOrderLine.STATUS_RECEIVED) {
+            throw IllegalStateException("Cannot receive against line $poLineId: line is already fully received (ordered: ${line.quantityOrdered}, received: ${line.quantityReceived})")
+        }
+        if (quantityReceived > outstanding) {
+            throw IllegalArgumentException("Over-receipt rejected: requested ($quantityReceived) > outstanding ($outstanding), current received (${line.quantityReceived}) of ordered (${line.quantityOrdered})")
         }
 
-        val updatedItem = item.copy(
-            stockQuantity = item.stockQuantity + quantityReceived,
-            lastUpdated = System.currentTimeMillis()
-        )
-        updateInventoryItem(updatedItem)
-
-        val ledgerEntry = InventoryLedgerEntry(
-            inventoryItemId = item.id,
-            itemName = item.name,
+        // 3. Delegate Physical Inventory Intake to Authoritative Inventory Layer
+        val intakeResult = executeAuthoritativeInventoryIntake(
+            inventoryItemId = line.inventoryItemId.toInt(),
+            branchId = branchId,
             batchNumber = batchNumber,
-            transactionType = "GOODS_RECEIPT",
-            debitAccount = "STORE_INVENTORY",
-            creditAccount = "ACCOUNTS_PAYABLE",
-            quantity = quantityReceived,
-            unitPrice = unitCost,
-            totalValue = quantityReceived * unitCost,
+            expiryDate = expiryDate,
+            quantityReceived = quantityReceived,
+            unitCost = unitCost,
+            supplierName = po.supplierNameSnapshot,
+            originatingUserUid = userUid,
             referenceId = clientTransactionId,
-            actorName = userUid,
-            timestamp = System.currentTimeMillis()
+            ledgerNotes = "PO #${po.poNumber} Line #${line.id} Goods Receipt (Receipt: $receiptGlobalId)",
+            creditAccount = if (po.supplierNameSnapshot.isNotBlank()) "SUPPLIER:${po.supplierNameSnapshot}" else null
         )
-        insertInventoryLedgerEntry(ledgerEntry)
 
-        val newQtyReceived = poLine.quantityReceived + quantityReceived
-        val lineStatus = if (newQtyReceived >= poLine.quantityOrdered) PurchaseOrderLine.STATUS_RECEIVED else PurchaseOrderLine.STATUS_PARTIALLY_RECEIVED
-        val updatedLine = poLine.copy(
-            quantityReceived = newQtyReceived,
-            status = lineStatus,
-            updatedAt = System.currentTimeMillis(),
-            version = poLine.version + 1
-        )
-        updatePurchaseOrderLine(updatedLine)
-
-        val allLines = getPurchaseOrderLinesByPoId(poId)
-        val updatedAllLines = allLines.map { if (it.id == poLineId) updatedLine else it }
-        val poStatus = if (updatedAllLines.all { it.quantityReceived >= it.quantityOrdered }) PurchaseOrder.STATUS_RECEIVED else PurchaseOrder.STATUS_PARTIALLY_RECEIVED
-        val updatedPo = po.copy(
-            status = poStatus,
-            updatedAt = System.currentTimeMillis(),
-            version = po.version + 1
-        )
-        updatePurchaseOrder(updatedPo)
-
-        val receipt = PurchaseReceiptRecord(
+        // 4. Persist Procurement-Owned PurchaseReceiptRecord
+        val receiptRecord = PurchaseReceiptRecord(
             receiptGlobalId = receiptGlobalId,
             clientTransactionId = clientTransactionId,
             poId = poId,
             poLineId = poLineId,
             branchId = branchId,
-            inventoryItemId = item.id.toLong(),
-            inventoryBatchId = batchId,
-            inventoryBatchGlobalId = batchGlobalId,
+            inventoryItemId = line.inventoryItemId,
+            inventoryBatchId = intakeResult.batchId,
+            inventoryBatchGlobalId = intakeResult.batchGlobalId,
             batchNumber = batchNumber,
             expiryDate = expiryDate,
             quantityReceived = quantityReceived,
             unitCost = unitCost,
-            totalCost = quantityReceived * unitCost,
+            totalCost = unitCost * quantityReceived,
             supplierInvoiceNumber = supplierInvoiceNumber,
-            receivedAt = System.currentTimeMillis(),
+            receivedAt = now,
+            originatingUserUid = userUid,
+            version = 1L
+        )
+        val receiptId = insertPurchaseReceiptRecord(receiptRecord)
+
+        // 5. Update Procurement PurchaseOrderLine via CAS
+        val newReceivedOnLine = line.quantityReceived + quantityReceived
+        val updatedLineStatus = if (newReceivedOnLine >= line.quantityOrdered) {
+            PurchaseOrderLine.STATUS_RECEIVED
+        } else {
+            PurchaseOrderLine.STATUS_PARTIALLY_RECEIVED
+        }
+        val lineCasRows = compareAndSwapPurchaseOrderLineReceiving(
+            lineId = poLineId,
+            branchId = branchId,
+            expectedVersion = targetLineVersion,
+            newQuantityReceived = newReceivedOnLine,
+            newStatus = updatedLineStatus,
+            updatedAt = now
+        )
+        if (lineCasRows != 1) {
+            throw IllegalStateException("Concurrent modification detected: Failed to update PO line $poLineId via CAS (expected version $targetLineVersion)")
+        }
+
+        // 6. Update Parent PurchaseOrder Status via CAS
+        val allPoLines = getPurchaseOrderLinesByPoId(poId)
+        val allLinesReceived = allPoLines.all {
+            if (it.id == poLineId) updatedLineStatus == PurchaseOrderLine.STATUS_RECEIVED
+            else it.quantityReceived >= it.quantityOrdered
+        }
+        val newPoStatus = if (allLinesReceived) {
+            PurchaseOrder.STATUS_RECEIVED
+        } else {
+            PurchaseOrder.STATUS_PARTIALLY_RECEIVED
+        }
+        val poCasRows = compareAndSwapPurchaseOrderReceivingStatus(
+            poId = poId,
+            branchId = branchId,
+            expectedVersion = targetPoVersion,
+            newStatus = newPoStatus,
+            updatedAt = now
+        )
+        if (poCasRows != 1) {
+            throw IllegalStateException("Concurrent modification detected: Failed to update PO $poId via CAS (expected version $targetPoVersion)")
+        }
+
+        // 7. Validate any caller-provided Outbox Records
+        for (outbox in outboxRecords) {
+            if (outbox.branchId.isBlank() || outbox.branchId != branchId) {
+                throw IllegalArgumentException("Outbox branchId (${outbox.branchId}) does not match receipt branchId ($branchId)")
+            }
+            if (outbox.originatingUserUid.isBlank()) {
+                throw IllegalArgumentException("Outbox originatingUserUid cannot be blank")
+            }
+            if (outbox.payloadJson.isBlank()) {
+                throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+            }
+            org.json.JSONObject(outbox.payloadJson)
+        }
+
+        // 8. Build and Persist Authoritative Post-Transaction Outbox Records
+        val updatedPo = po.copy(
+            status = newPoStatus,
+            updatedAt = now,
+            version = targetPoVersion + 1L
+        )
+        val updatedLine = line.copy(
+            quantityReceived = newReceivedOnLine,
+            status = updatedLineStatus,
+            updatedAt = now,
+            version = targetLineVersion + 1L
+        )
+        val updatedInventoryItem = getInventoryItemById(line.inventoryItemId.toInt())
+            ?: throw IllegalStateException("Inventory item ${line.inventoryItemId} not found after intake")
+        val createdBatch = getBatchById(intakeResult.batchId.toInt())
+
+        // 8.1 PURCHASE_RECEIPT
+        val receiptPayload = mapOf(
+            "receiptGlobalId" to receiptRecord.receiptGlobalId,
+            "clientTransactionId" to receiptRecord.clientTransactionId,
+            "poId" to receiptRecord.poId,
+            "poLineId" to receiptRecord.poLineId,
+            "branchId" to receiptRecord.branchId,
+            "inventoryItemId" to receiptRecord.inventoryItemId,
+            "inventoryBatchId" to receiptRecord.inventoryBatchId,
+            "inventoryBatchGlobalId" to receiptRecord.inventoryBatchGlobalId,
+            "batchNumber" to receiptRecord.batchNumber,
+            "expiryDate" to receiptRecord.expiryDate,
+            "quantityReceived" to receiptRecord.quantityReceived,
+            "unitCost" to receiptRecord.unitCost,
+            "totalCost" to receiptRecord.totalCost,
+            "supplierInvoiceNumber" to receiptRecord.supplierInvoiceNumber,
+            "receivedAt" to receiptRecord.receivedAt,
+            "originatingUserUid" to receiptRecord.originatingUserUid,
+            "version" to receiptRecord.version
+        )
+        val receiptOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "PURCHASE_RECEIPT",
+            entityId = receiptGlobalId,
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(receiptPayload).toString(),
+            clientTransactionId = clientTransactionId,
             originatingUserUid = userUid
         )
-        val receiptId = insertPurchaseReceiptRecord(receipt)
-        outboxRecords.forEach { insertOutboxRecord(it) }
+
+        // 8.2 PURCHASE_ORDER_LINE
+        val linePayload = mapOf(
+            "id" to updatedLine.id,
+            "lineGlobalId" to updatedLine.lineGlobalId,
+            "poId" to updatedLine.poId,
+            "branchId" to updatedLine.branchId,
+            "inventoryItemId" to updatedLine.inventoryItemId,
+            "productNameSnapshot" to updatedLine.productNameSnapshot,
+            "dosageSnapshot" to updatedLine.dosageSnapshot,
+            "quantityOrdered" to updatedLine.quantityOrdered,
+            "quantityReceived" to updatedLine.quantityReceived,
+            "unitCost" to updatedLine.unitCost,
+            "totalCost" to updatedLine.totalCost,
+            "status" to updatedLine.status,
+            "updatedAt" to updatedLine.updatedAt,
+            "version" to updatedLine.version,
+            "originatingUserUid" to userUid,
+            "clientTransactionId" to clientTransactionId,
+            "receiptGlobalId" to receiptGlobalId
+        )
+        val lineOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "PURCHASE_ORDER_LINE",
+            entityId = updatedLine.lineGlobalId,
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(linePayload).toString(),
+            clientTransactionId = clientTransactionId,
+            originatingUserUid = userUid
+        )
+
+        // 8.3 PURCHASE_ORDER
+        val poPayload = mapOf(
+            "id" to updatedPo.id,
+            "poGlobalId" to updatedPo.poGlobalId,
+            "poNumber" to updatedPo.poNumber,
+            "supplierId" to updatedPo.supplierId,
+            "supplierNameSnapshot" to updatedPo.supplierNameSnapshot,
+            "branchId" to updatedPo.branchId,
+            "status" to updatedPo.status,
+            "orderDate" to updatedPo.orderDate,
+            "expectedDeliveryDate" to updatedPo.expectedDeliveryDate,
+            "totalCost" to updatedPo.totalCost,
+            "notes" to updatedPo.notes,
+            "createdAt" to updatedPo.createdAt,
+            "updatedAt" to updatedPo.updatedAt,
+            "approvedAt" to (updatedPo.approvedAt ?: 0L),
+            "approvedByUserUid" to (updatedPo.approvedByUserUid ?: ""),
+            "version" to updatedPo.version,
+            "originatingUserUid" to userUid,
+            "clientTransactionId" to clientTransactionId,
+            "receiptGlobalId" to receiptGlobalId
+        )
+        val poOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "PURCHASE_ORDER",
+            entityId = updatedPo.poGlobalId,
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(poPayload).toString(),
+            clientTransactionId = clientTransactionId,
+            originatingUserUid = userUid
+        )
+
+        // 8.4 INVENTORY_BATCH
+        val batchPayload = mapOf(
+            "id" to intakeResult.batchId,
+            "inventoryItemId" to line.inventoryItemId,
+            "batchNumber" to batchNumber,
+            "stockQuantity" to quantityReceived,
+            "expiryDate" to expiryDate,
+            "price" to (createdBatch?.price ?: (unitCost * 1.3)),
+            "costPrice" to unitCost,
+            "receivedAt" to now,
+            "branchId" to branchId,
+            "version" to (createdBatch?.version ?: 1L),
+            "updatedAt" to now,
+            "originatingUserUid" to userUid,
+            "globalId" to intakeResult.batchGlobalId,
+            "status" to BatchStatus.ACTIVE,
+            "supplier" to (createdBatch?.supplier ?: po.supplierNameSnapshot),
+            "clientTransactionId" to clientTransactionId,
+            "receiptGlobalId" to receiptGlobalId
+        )
+        val batchOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "INVENTORY_BATCH",
+            entityId = intakeResult.batchGlobalId,
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(batchPayload).toString(),
+            clientTransactionId = clientTransactionId,
+            originatingUserUid = userUid
+        )
+
+        // 8.5 INVENTORY
+        val invPayload = mapOf(
+            "id" to updatedInventoryItem.id,
+            "name" to updatedInventoryItem.name,
+            "category" to updatedInventoryItem.category,
+            "dosage" to updatedInventoryItem.dosage,
+            "stockQuantity" to updatedInventoryItem.stockQuantity,
+            "unitForm" to updatedInventoryItem.unitForm,
+            "price" to updatedInventoryItem.price,
+            "expiryDate" to updatedInventoryItem.expiryDate,
+            "minRequiredStock" to updatedInventoryItem.minRequiredStock,
+            "supplier" to updatedInventoryItem.supplier,
+            "totalSoldQuantity" to updatedInventoryItem.totalSoldQuantity,
+            "brand" to updatedInventoryItem.brand,
+            "salesStrategy" to updatedInventoryItem.salesStrategy,
+            "lastUpdated" to updatedInventoryItem.lastUpdated,
+            "branchId" to branchId,
+            "originatingUserUid" to userUid,
+            "clientTransactionId" to clientTransactionId,
+            "receiptGlobalId" to receiptGlobalId
+        )
+        val inventoryOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "INVENTORY",
+            entityId = updatedInventoryItem.id.toString(),
+            operationType = "UPSERT",
+            payloadJson = org.json.JSONObject(invPayload).toString(),
+            clientTransactionId = clientTransactionId,
+            originatingUserUid = userUid
+        )
+
+        val authoritativeOutbox = listOf(receiptOutbox, lineOutbox, poOutbox, batchOutbox, inventoryOutbox)
+        for (record in authoritativeOutbox) {
+            insertOutboxRecord(record)
+        }
+        for (custom in outboxRecords) {
+            if (custom.entityType !in setOf("PURCHASE_RECEIPT", "PURCHASE_ORDER_LINE", "PURCHASE_ORDER", "INVENTORY_BATCH", "INVENTORY")) {
+                insertOutboxRecord(custom)
+            }
+        }
+
         return receiptId
     }
 
@@ -4298,50 +4751,37 @@ interface PharmacyDao {
         userUid: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ) {
-        val batch = getBatchById(batchId.toInt()) ?: throw IllegalArgumentException("Batch $batchId not found")
-        if (batch.stockQuantity < returnQuantity) {
-            throw IllegalStateException("Insufficient batch stock for supplier return")
-        }
-        val updatedBatch = batch.copy(
-            stockQuantity = batch.stockQuantity - returnQuantity,
-            updatedAt = System.currentTimeMillis(),
-            version = batch.version + 1
-        )
-        updateInventoryBatch(updatedBatch)
+        if (branchId.isBlank()) throw IllegalArgumentException("branchId cannot be blank")
+        if (userUid.isBlank()) throw IllegalArgumentException("userUid cannot be blank")
+        if (clientTransactionId.isBlank()) throw IllegalArgumentException("clientTransactionId cannot be blank")
+        if (returnQuantity <= 0) throw IllegalArgumentException("returnQuantity must be > 0: $returnQuantity")
 
-        val item = getInventoryItemById(batch.inventoryItemId) ?: throw IllegalArgumentException("Item ${batch.inventoryItemId} not found")
-        val updatedItem = item.copy(
-            stockQuantity = (item.stockQuantity - returnQuantity).coerceAtLeast(0),
-            lastUpdated = System.currentTimeMillis()
-        )
-        updateInventoryItem(updatedItem)
-
-        val ledgerEntry = InventoryLedgerEntry(
-            inventoryItemId = item.id,
-            itemName = item.name,
-            batchNumber = batch.batchNumber,
-            transactionType = "SUPPLIER_RETURN",
-            debitAccount = "ACCOUNTS_PAYABLE",
-            creditAccount = "STORE_INVENTORY",
-            quantity = returnQuantity,
-            unitPrice = batch.costPrice,
-            totalValue = returnQuantity * batch.costPrice,
+        // Delegate physical stock deduction to authoritative inventory layer
+        executeAuthoritativeInventorySupplierReturn(
+            batchId = batchId,
+            branchId = branchId,
+            returnQuantity = returnQuantity,
+            supplierName = supplierName,
+            reason = reason,
             referenceId = clientTransactionId,
-            actorName = userUid,
-            notes = "$supplierName - $reason",
-            timestamp = System.currentTimeMillis()
+            userUid = userUid
         )
-        insertInventoryLedgerEntry(ledgerEntry)
+
+        // Validate and write Outbox record
+        if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage mismatch")
+        }
+        if (outboxRecord.payloadJson.isBlank()) {
+            throw IllegalArgumentException("Outbox payloadJson cannot be blank")
+        }
+        org.json.JSONObject(outboxRecord.payloadJson)
         insertOutboxRecord(outboxRecord)
     }
 
-    /**
-     * Authoritative customer creation/update transaction.
-     *
-     * A customer is only visible in a branch through customer_branches. Keep
-     * the customer row and branch care relationship in the same transaction,
-     * and normalize the outbox identity from the authoritative local record.
-     */
+    // ==========================================
+    // PHASE 27.17: CUSTOMER & CLINICAL CONTINUITY TRANSACTIONS
+    // ==========================================
+
     @Transaction
     suspend fun executeCustomerUpsertTransaction(
         customer: Customer,
@@ -4465,8 +4905,53 @@ interface PharmacyDao {
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long {
+        require(branchId.isNotBlank()) { "Customer medication branchId cannot be blank" }
+        require(userUid.isNotBlank()) { "Customer medication originatingUserUid cannot be blank" }
+        require(clientTransactionId.isNotBlank()) { "Customer medication clientTransactionId cannot be blank" }
+        require(medication.branchId == branchId) { "Customer medication branchId mismatch" }
+        require(medication.originatingUserUid == userUid) { "Customer medication actor mismatch" }
+        require(medication.clientTransactionId == clientTransactionId) { "Customer medication transaction identity mismatch" }
+        require(outboxRecord.entityType == "CUSTOMER_MEDICATION") { "Customer medication requires CUSTOMER_MEDICATION outbox entityType" }
+        require(outboxRecord.operationType == "UPSERT") { "Customer medication requires UPSERT outbox operation" }
+        require(outboxRecord.branchId == branchId) { "Customer medication outbox branch mismatch" }
+        require(outboxRecord.originatingUserUid == userUid) { "Customer medication outbox actor mismatch" }
+        require(outboxRecord.clientTransactionId == clientTransactionId) { "Customer medication outbox transaction mismatch" }
+
+        getCustomerById(medication.customerId)
+            ?: throw IllegalArgumentException("Customer " + medication.customerId + " does not exist")
+        getCustomerBranchDirect(medication.customerId, branchId)
+            ?: throw IllegalArgumentException("Customer " + medication.customerId + " has no active care relationship with branch " + branchId)
+
+        val existingByTx = getCustomerMedicationByClientTxId(clientTransactionId)
+        val existingByGlobal = getCustomerMedicationByGlobalId(medication.globalId)
+        if (existingByTx != null && existingByGlobal != null && existingByTx.id != existingByGlobal.id) {
+            throw IllegalStateException("Customer medication transaction and global identities resolve to different records")
+        }
+        val existing = existingByTx ?: existingByGlobal
+        if (existing != null) {
+            val identical = existing.globalId == medication.globalId &&
+                existing.customerId == medication.customerId &&
+                existing.branchId == branchId &&
+                existing.originatingUserUid == userUid &&
+                existing.medicationName == medication.medicationName &&
+                existing.customDosage == medication.customDosage &&
+                Math.abs(existing.cost - medication.cost) < 0.0001 &&
+                existing.cycleDays == medication.cycleDays &&
+                existing.nextRefillDate == medication.nextRefillDate
+            if (!identical) throw IllegalStateException("Conflicting customer medication replay")
+            return existing.id.toLong()
+        }
+
         val id = insertCustomerMedication(medication)
-        insertOutboxRecord(outboxRecord)
+        val payload = org.json.JSONObject(outboxRecord.payloadJson)
+            .put("id", id)
+            .put("globalId", medication.globalId)
+            .put("customerId", medication.customerId)
+            .put("branchId", branchId)
+            .put("originatingUserUid", userUid)
+            .put("clientTransactionId", clientTransactionId)
+            .put("version", medication.version)
+        insertOutboxRecord(outboxRecord.copy(entityId = medication.globalId, payloadJson = payload.toString()))
         return id
     }
 
@@ -4478,8 +4963,54 @@ interface PharmacyDao {
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long {
+        require(branchId.isNotBlank()) { "Clinical intervention branchId cannot be blank" }
+        require(userUid.isNotBlank()) { "Clinical intervention originatingUserUid cannot be blank" }
+        require(clientTransactionId.isNotBlank()) { "Clinical intervention clientTransactionId cannot be blank" }
+        require(intervention.branchId == branchId) { "Clinical intervention branchId mismatch" }
+        require(intervention.originatingUserUid == userUid) { "Clinical intervention actor mismatch" }
+        require(intervention.clientTransactionId == clientTransactionId) { "Clinical intervention transaction identity mismatch" }
+        require(outboxRecord.entityType == "CLINICAL_INTERVENTION") { "Clinical intervention requires CLINICAL_INTERVENTION outbox entityType" }
+        require(outboxRecord.operationType == "UPSERT") { "Clinical intervention requires UPSERT outbox operation" }
+        require(outboxRecord.branchId == branchId) { "Clinical intervention outbox branch mismatch" }
+        require(outboxRecord.originatingUserUid == userUid) { "Clinical intervention outbox actor mismatch" }
+        require(outboxRecord.clientTransactionId == clientTransactionId) { "Clinical intervention outbox transaction mismatch" }
+
+        getCustomerById(intervention.customerId)
+            ?: throw IllegalArgumentException("Customer " + intervention.customerId + " does not exist")
+        getCustomerBranchDirect(intervention.customerId, branchId)
+            ?: throw IllegalArgumentException("Customer " + intervention.customerId + " has no active care relationship with branch " + branchId)
+
+        val existingByTx = getClinicalInterventionByClientTxId(clientTransactionId)
+        val existingByGlobal = getClinicalInterventionByGlobalId(intervention.globalId)
+        if (existingByTx != null && existingByGlobal != null && existingByTx.id != existingByGlobal.id) {
+            throw IllegalStateException("Clinical intervention transaction and global identities resolve to different records")
+        }
+        val existing = existingByTx ?: existingByGlobal
+        if (existing != null) {
+            val identical = existing.globalId == intervention.globalId &&
+                existing.customerId == intervention.customerId &&
+                existing.branchId == branchId &&
+                existing.originatingUserUid == userUid &&
+                existing.presentation == intervention.presentation &&
+                existing.testResults == intervention.testResults &&
+                existing.recommendation == intervention.recommendation &&
+                existing.interventionType == intervention.interventionType &&
+                existing.actionTaken == intervention.actionTaken &&
+                existing.outcome == intervention.outcome
+            if (!identical) throw IllegalStateException("Conflicting clinical intervention replay")
+            return existing.id.toLong()
+        }
+
         val id = insertClinicalIntervention(intervention)
-        insertOutboxRecord(outboxRecord)
+        val payload = org.json.JSONObject(outboxRecord.payloadJson)
+            .put("id", id)
+            .put("globalId", intervention.globalId)
+            .put("customerId", intervention.customerId)
+            .put("branchId", branchId)
+            .put("originatingUserUid", userUid)
+            .put("clientTransactionId", clientTransactionId)
+            .put("version", intervention.version)
+        insertOutboxRecord(outboxRecord.copy(entityId = intervention.globalId, payloadJson = payload.toString()))
         return id
     }
     @Transaction
@@ -4490,8 +5021,47 @@ interface PharmacyDao {
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long {
+        require(branchId.isNotBlank()) { "Customer alert branchId cannot be blank" }
+        require(userUid.isNotBlank()) { "Customer alert originatingUserUid cannot be blank" }
+        require(clientTransactionId.isNotBlank()) { "Customer alert clientTransactionId cannot be blank" }
+        require(alert.branchId == branchId) { "Customer alert branchId mismatch" }
+        require(alert.originatingUserUid == userUid) { "Customer alert actor mismatch" }
+        require(alert.clientTransactionId == clientTransactionId) { "Customer alert transaction identity mismatch" }
+        require(outboxRecord.entityType == "CUSTOMER_ALERT") { "Customer alert requires CUSTOMER_ALERT outbox entityType" }
+        require(outboxRecord.operationType == "UPSERT") { "Customer alert requires UPSERT outbox operation" }
+        require(outboxRecord.branchId == branchId) { "Customer alert outbox branch mismatch" }
+        require(outboxRecord.originatingUserUid == userUid) { "Customer alert outbox actor mismatch" }
+        require(outboxRecord.clientTransactionId == clientTransactionId) { "Customer alert outbox transaction mismatch" }
+
+        val existingByTx = getCustomerAlertByClientTxId(clientTransactionId)
+        val existingByGlobal = getCustomerAlertByGlobalId(alert.globalId)
+        if (existingByTx != null && existingByGlobal != null && existingByTx.id != existingByGlobal.id) {
+            throw IllegalStateException("Customer alert transaction and global identities resolve to different records")
+        }
+        val existing = existingByTx ?: existingByGlobal
+        if (existing != null) {
+            val identical = existing.globalId == alert.globalId &&
+                existing.branchId == branchId &&
+                existing.originatingUserUid == userUid &&
+                existing.customerName == alert.customerName &&
+                existing.phoneNumber == alert.phoneNumber &&
+                existing.medicationName == alert.medicationName &&
+                existing.alertType == alert.alertType &&
+                existing.status == alert.status &&
+                existing.scheduledTime == alert.scheduledTime
+            if (!identical) throw IllegalStateException("Conflicting customer alert replay")
+            return existing.id.toLong()
+        }
+
         val id = insertCustomerAlert(alert)
-        insertOutboxRecord(outboxRecord)
+        val payload = org.json.JSONObject(outboxRecord.payloadJson)
+            .put("id", id)
+            .put("globalId", alert.globalId)
+            .put("branchId", branchId)
+            .put("originatingUserUid", userUid)
+            .put("clientTransactionId", clientTransactionId)
+            .put("version", alert.version)
+        insertOutboxRecord(outboxRecord.copy(entityId = alert.globalId, payloadJson = payload.toString()))
         return id
     }
 
@@ -4503,11 +5073,45 @@ interface PharmacyDao {
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ) {
-        val customer = getCustomerById(customerId)
-        if (customer != null) {
-            deleteCustomer(customer)
+        require(customerId > 0) { "Customer ID must be positive" }
+        require(branchId.isNotBlank()) { "Customer deletion branchId cannot be blank" }
+        require(userUid.isNotBlank()) { "Customer deletion userUid cannot be blank" }
+        require(clientTransactionId.isNotBlank()) { "Customer deletion clientTransactionId cannot be blank" }
+        require(outboxRecord.entityType == "CUSTOMER_DELETE") { "Customer deletion requires CUSTOMER_DELETE outbox entityType" }
+        require(outboxRecord.operationType == "UPSERT" || outboxRecord.operationType == "DELETE") {
+            "Customer deletion requires UPSERT or DELETE outbox operation"
         }
-        insertOutboxRecord(outboxRecord)
+        require(outboxRecord.branchId == branchId) { "Customer deletion outbox branch mismatch" }
+        require(outboxRecord.originatingUserUid == userUid) { "Customer deletion outbox actor mismatch" }
+        require(outboxRecord.clientTransactionId == clientTransactionId) { "Customer deletion outbox transaction mismatch" }
+
+        val customer = getCustomerById(customerId) ?: return
+        getCustomerBranchDirect(customerId, branchId)
+            ?: throw IllegalArgumentException("Customer " + customerId + " has no active care relationship with branch " + branchId)
+
+        val existingOutbox = getOutboxRecordByClientTxId(clientTransactionId)
+        if (existingOutbox != null) {
+            require(existingOutbox.entityType == outboxRecord.entityType) { "Customer deletion transaction replay conflict" }
+            require(existingOutbox.branchId == branchId) { "Customer deletion replay branch conflict" }
+            require(existingOutbox.originatingUserUid == userUid) { "Customer deletion replay actor conflict" }
+            return
+        }
+
+        deleteCustomerBranchLink(customerId, branchId)
+        val remainingLinks = getCustomerBranchesDirect(customerId)
+        if (remainingLinks.isEmpty()) {
+            deleteMedicationsForCustomer(customerId)
+            deleteInterventionsForCustomer(customerId)
+            deleteCustomerInternal(customer)
+        }
+
+        val payload = org.json.JSONObject(outboxRecord.payloadJson)
+            .put("id", customerId)
+            .put("globalId", customer.globalId)
+            .put("branchId", branchId)
+            .put("originatingUserUid", userUid)
+            .put("clientTransactionId", clientTransactionId)
+        insertOutboxRecord(outboxRecord.copy(entityId = customer.globalId, payloadJson = payload.toString()))
     }
 
     @Transaction
@@ -4597,6 +5201,159 @@ interface PharmacyDao {
         return true
     }
 
+    private fun requireValidAppNotificationMutation(
+        notification: AppNotification,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) {
+        require(notification.globalId.isNotBlank()) { "AppNotification globalId is required" }
+        require(clientTransactionId.isNotBlank()) { "AppNotification clientTransactionId is required" }
+        require(branchId.isNotBlank()) { "AppNotification branchId is required" }
+        require(userUid.isNotBlank()) { "AppNotification originating userUid is required" }
+        require(notification.branchId == branchId) { "AppNotification branchId mismatch" }
+        require(notification.originatingUserUid == userUid) { "AppNotification actor mismatch" }
+        require(notification.clientTransactionId == clientTransactionId) { "AppNotification transaction identity mismatch" }
+        require(outboxRecord.entityType == "APP_NOTIFICATION") { "AppNotification outbox entityType mismatch" }
+        require(outboxRecord.branchId == branchId) { "AppNotification outbox branch mismatch" }
+        require(outboxRecord.originatingUserUid == userUid) { "AppNotification outbox actor mismatch" }
+        require(outboxRecord.clientTransactionId == clientTransactionId) { "AppNotification outbox transaction mismatch" }
+
+        when (notification.recipientScope) {
+            "USER" -> require(notification.recipientUid?.isNotBlank() == true) {
+                "USER notification requires recipientUid"
+            }
+            "ROLE" -> require(notification.recipientRole?.isNotBlank() == true) {
+                "ROLE notification requires recipientRole"
+            }
+            "BRANCH" -> Unit
+            else -> throw IllegalArgumentException("Unsupported AppNotification recipientScope")
+        }
+    }
+
+    private fun appNotificationLogicalIdentityMatches(
+        existing: AppNotification,
+        incoming: AppNotification
+    ): Boolean {
+        return existing.globalId == incoming.globalId &&
+                existing.branchId == incoming.branchId &&
+                existing.originatingUserUid == incoming.originatingUserUid &&
+                existing.recipientScope == incoming.recipientScope &&
+                existing.recipientUid == incoming.recipientUid &&
+                existing.recipientRole == incoming.recipientRole &&
+                existing.title == incoming.title &&
+                existing.content == incoming.content
+    }
+
+    private suspend fun isAuthorizedAppNotificationActor(
+        notification: AppNotification,
+        branchId: String,
+        userUid: String
+    ): Boolean {
+        if (notification.branchId != branchId || userUid.isBlank()) return false
+        val user = getUserByGlobalId(userUid) ?: return false
+        val persistedRole = user.role.trim()
+        if (persistedRole == "Admin" || persistedRole == "SuperAdmin") return true
+        val access = getUserBranchAccessByGlobalIdDirect(userUid)
+        return access.any { it.branchId == branchId }
+    }
+
+    private suspend fun appNotificationActionMatches(
+        payloadJson: String,
+        action: String,
+        notificationId: Int,
+        branchId: String,
+        userUid: String
+    ): Boolean {
+        return try {
+            val payload = org.json.JSONObject(payloadJson)
+            payload.optString("action") == action &&
+                    payload.optString("globalId") == getAppNotificationById(notificationId)?.globalId &&
+                    payload.optString("branchId") == branchId &&
+                    payload.optString("userUid") == userUid
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private suspend fun executeAppNotificationStateMutation(
+        id: Int,
+        branchId: String,
+        userUid: String,
+        userRole: String,
+        clientTransactionId: String,
+        action: String
+    ): Boolean {
+        require(clientTransactionId.isNotBlank()) { "AppNotification clientTransactionId is required" }
+
+        val notif = getAppNotificationById(id) ?: return false
+        if (notif.branchId != branchId) return false
+        if (!isAuthorizedAppNotificationActor(notif, branchId, userUid)) return false
+
+        when (notif.recipientScope) {
+            "USER" -> if (notif.recipientUid != userUid) return false
+            "ROLE" -> {
+                val persistedUser = getUserByGlobalId(userUid) ?: return false
+                if (persistedUser.role.trim() != notif.recipientRole?.trim()) return false
+            }
+            "BRANCH" -> Unit
+            else -> return false
+        }
+
+        val existingTx = getOutboxRecordByClientTxId(clientTransactionId)
+        if (existingTx != null) {
+            if (existingTx.entityType != "APP_NOTIFICATION" ||
+                !appNotificationActionMatches(existingTx.payloadJson, action, id, branchId, userUid)
+            ) {
+                throw IllegalStateException(
+                    "AppNotification clientTransactionId was reused for a different mutation"
+                )
+            }
+            return true
+        }
+
+        val updated = when (action) {
+            "MARK_READ" -> notif.copy(
+                isRead = true,
+                version = notif.version + 1L
+            )
+            "ACKNOWLEDGE" -> notif.copy(
+                isRead = true,
+                isAcknowledged = true,
+                version = notif.version + 1L
+            )
+            else -> throw IllegalArgumentException("Unsupported AppNotification action")
+        }
+
+        updateAppNotification(updated)
+
+        val payload = org.json.JSONObject()
+            .put("id", updated.id)
+            .put("globalId", updated.globalId)
+            .put("branchId", branchId)
+            .put("userUid", userUid)
+            .put("clientTransactionId", clientTransactionId)
+            .put("isRead", updated.isRead)
+            .put("isAcknowledged", updated.isAcknowledged)
+            .put("version", updated.version)
+            .put("action", action)
+
+        insertOutboxRecord(
+            com.example.data.sync.SyncOutboxRecord(
+                entityId = updated.globalId,
+                entityType = "APP_NOTIFICATION",
+                operationType = "UPDATE",
+                payloadJson = payload.toString(),
+                branchId = branchId,
+                originatingUserUid = userUid,
+                clientTransactionId = clientTransactionId,
+                status = "PENDING"
+            )
+        )
+        return true
+    }
+
     @Transaction
     suspend fun executeAppNotificationUpsertTransaction(
         notification: AppNotification,
@@ -4605,8 +5362,51 @@ interface PharmacyDao {
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long {
+        requireValidAppNotificationMutation(
+            notification, branchId, userUid, clientTransactionId, outboxRecord
+        )
+
+        val existingByGlobal = getAppNotificationByGlobalId(notification.globalId)
+        val existingByTx = getAppNotificationByClientTransactionId(clientTransactionId)
+
+        if (existingByGlobal != null) {
+            if (!appNotificationLogicalIdentityMatches(existingByGlobal, notification)) {
+                throw IllegalStateException("AppNotification globalId is already bound to conflicting data")
+            }
+            if (existingByTx != null && existingByTx.id != existingByGlobal.id) {
+                throw IllegalStateException("AppNotification clientTransactionId is already bound to another notification")
+            }
+            return existingByGlobal.id.toLong()
+        }
+
+        if (existingByTx != null && existingByTx.globalId != notification.globalId) {
+            throw IllegalStateException("AppNotification clientTransactionId is already bound to another globalId")
+        }
+
         val id = insertAppNotification(notification)
-        insertOutboxRecord(outboxRecord)
+        val payload = org.json.JSONObject(outboxRecord.payloadJson)
+            .put("id", id)
+            .put("globalId", notification.globalId)
+            .put("branchId", branchId)
+            .put("originatingUserUid", userUid)
+            .put("clientTransactionId", clientTransactionId)
+            .put("version", notification.version)
+
+        val normalizedOutbox = outboxRecord.copy(
+            entityId = notification.globalId,
+            payloadJson = payload.toString()
+        )
+        val existingOutbox = getOutboxRecordByClientTxId(clientTransactionId)
+        if (existingOutbox == null) {
+            insertOutboxRecord(normalizedOutbox)
+        } else if (
+            existingOutbox.entityType != normalizedOutbox.entityType ||
+            existingOutbox.entityId != normalizedOutbox.entityId ||
+            existingOutbox.branchId != normalizedOutbox.branchId ||
+            existingOutbox.originatingUserUid != normalizedOutbox.originatingUserUid
+        ) {
+            throw IllegalStateException("AppNotification outbox transaction identity conflict")
+        }
         return id
     }
 
@@ -4617,13 +5417,9 @@ interface PharmacyDao {
         userUid: String,
         userRole: String = "",
         clientTransactionId: String
-    ): Boolean {
-        val notif = getAppNotificationById(id)
-        if (notif != null) {
-            insertAppNotification(notif.copy(isRead = true))
-        }
-        return true
-    }
+    ): Boolean = executeAppNotificationStateMutation(
+        id, branchId, userUid, userRole, clientTransactionId, "MARK_READ"
+    )
 
     @Transaction
     suspend fun executeAppNotificationMarkAcknowledgedTransaction(
@@ -4632,19 +5428,23 @@ interface PharmacyDao {
         userUid: String,
         userRole: String = "",
         clientTransactionId: String
-    ): Boolean {
-        val notif = getAppNotificationById(id)
-        if (notif != null) {
-            insertAppNotification(notif.copy(isRead = true))
-        }
-        return true
-    }
+    ): Boolean = executeAppNotificationStateMutation(
+        id, branchId, userUid, userRole, clientTransactionId, "ACKNOWLEDGE"
+    )
 
     @Transaction
     suspend fun executeRemoteAppNotificationIngestionTransaction(
         incomingNotification: AppNotification,
         syncTime: Long = System.currentTimeMillis()
     ): Boolean {
+        require(incomingNotification.globalId.isNotBlank()) { "Remote AppNotification globalId is required" }
+        val existing = getAppNotificationByGlobalId(incomingNotification.globalId)
+        if (existing != null) {
+            if (incomingNotification.version <= existing.version) return false
+            if (incomingNotification.branchId != existing.branchId) return false
+            updateAppNotification(incomingNotification.copy(id = existing.id))
+            return true
+        }
         insertAppNotification(incomingNotification)
         return true
     }
