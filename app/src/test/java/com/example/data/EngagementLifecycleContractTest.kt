@@ -17,6 +17,7 @@ class EngagementLifecycleContractTest {
         assertTrue(isValidEngagementTransition("DELIVERED", "RESPONDED"))
         assertTrue(isValidEngagementTransition("RESPONDED", "RESOLVED"))
         assertTrue(isValidEngagementTransition("DELIVERY_FAILED", "QUEUED"))
+        assertTrue(isValidEngagementTransition("DELIVERY_FAILED", "DELIVERED"))
         assertTrue(isValidEngagementTransition("RESCHEDULED", "STAGED"))
     }
 
