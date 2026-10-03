@@ -896,7 +896,7 @@ fun CarefluxTaskCard(
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
-                                        .clip(CarefluxTheme.shapes.chipPill)
+                                        .clip(CarefluxTheme.shapes.button)
                                         .background(
                                             if (canClaim) CarefluxTheme.colors.primary
                                             else CarefluxTheme.colors.surfaceVariant
@@ -956,7 +956,7 @@ fun CarefluxTaskCard(
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
-                                        .clip(CarefluxTheme.shapes.chipPill)
+                                        .clip(CarefluxTheme.shapes.button)
                                         .background(
                                             if (canReassign) CarefluxTheme.colors.secondaryContainer
                                             else CarefluxTheme.colors.surfaceVariant
@@ -1001,7 +1001,7 @@ fun CarefluxTaskCard(
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
-                                        .clip(CarefluxTheme.shapes.chipPill)
+                                        .clip(CarefluxTheme.shapes.button)
                                         .background(
                                             if (canEscalate) CarefluxTheme.colors.warningContainer
                                             else CarefluxTheme.colors.surfaceVariant
@@ -1055,7 +1055,7 @@ fun CarefluxTaskCard(
                                     horizontalArrangement = Arrangement.Center,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(CarefluxTheme.shapes.chipPill)
+                                        .clip(CarefluxTheme.shapes.button)
                                         .background(
                                             if (canComplete) CarefluxTheme.colors.success
                                             else CarefluxTheme.colors.surfaceVariant
@@ -1160,7 +1160,7 @@ fun TaskVerificationDialog(
                         Box(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                                .clip(CarefluxTheme.shapes.chipPill)
+                                .clip(CarefluxTheme.shapes.button)
                                 .background(if (isSelected) CarefluxTheme.colors.primary else CarefluxTheme.colors.secondaryContainer)
                                 .clickable { channel = ch }
                                 .padding(horizontal = 12.dp, vertical = 10.dp)
