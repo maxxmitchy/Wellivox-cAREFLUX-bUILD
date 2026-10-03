@@ -4343,21 +4343,34 @@ interface PharmacyDao {
         require(outboxRecord.clientTransactionId == clientTransactionId) {
             "Customer outbox clientTransactionId does not match transaction clientTransactionId"
         }
+        require(outboxRecord.entityType == "CUSTOMER") { "Customer transaction requires CUSTOMER outbox entityType" }
+        require(outboxRecord.operationType == "UPSERT") { "Customer transaction requires UPSERT outbox operation" }
 
         val existingByTransaction = getCustomerByClientTransactionId(clientTransactionId)
         val existingByGlobalId = getCustomerByGlobalId(customer.globalId)
-        val existing = when {
-            existingByTransaction != null && existingByGlobalId != null &&
-                existingByTransaction.id != existingByGlobalId.id ->
-                throw IllegalStateException("Customer transaction and global identities resolve to different records")
-            else -> existingByTransaction ?: existingByGlobalId
+        if (existingByTransaction != null && existingByGlobalId != null &&
+            existingByTransaction.id != existingByGlobalId.id
+        ) {
+            throw IllegalStateException("Customer transaction and global identities resolve to different records")
         }
 
+        val existing = existingByTransaction ?: existingByGlobalId
+        val isReplay = existingByTransaction != null
         val customerId = if (existing == null) {
             insertCustomer(customer)
         } else {
             require(existing.globalId == customer.globalId) {
                 "Customer clientTransactionId was reused for a different customer"
+            }
+            if (!isReplay) {
+                val nextVersion = maxOf(existing.version + 1L, customer.version.coerceAtLeast(1L))
+                updateCustomer(
+                    customer.copy(
+                        id = existing.id,
+                        version = nextVersion,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
             }
             existing.id.toLong()
         }
@@ -4372,14 +4385,27 @@ interface PharmacyDao {
                     originatingUserUid = userUid
                 )
             )
+        } else if (!isReplay && branchLink.clientTransactionId != clientTransactionId) {
+            updateCustomerBranch(
+                branchLink.copy(
+                    clientTransactionId = clientTransactionId,
+                    lastInteractionAt = System.currentTimeMillis(),
+                    originatingUserUid = userUid,
+                    version = branchLink.version + 1L
+                )
+            )
         }
+
+        val persistedCustomer = getCustomerById(customerId.toInt())
+            ?: throw IllegalStateException("Customer $customerId disappeared during authoritative transaction")
 
         val payload = org.json.JSONObject(outboxRecord.payloadJson).apply {
             put("id", customerId)
-            put("globalId", customer.globalId)
+            put("globalId", persistedCustomer.globalId)
             put("clientTransactionId", clientTransactionId)
             put("branchId", branchId)
             put("originatingUserUid", userUid)
+            put("version", persistedCustomer.version)
         }
 
         val normalizedOutbox = outboxRecord.copy(
