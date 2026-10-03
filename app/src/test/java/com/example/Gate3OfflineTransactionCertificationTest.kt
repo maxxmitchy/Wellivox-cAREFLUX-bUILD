@@ -288,7 +288,7 @@ class Gate3OfflineTransactionCertificationTest {
     @Test
     fun test01_offlineMultiItemCheckout_atomicCommitAndOutbox_preservedAcrossRestart() = runBlocking {
         seedInventoryItem(id = 1, name = "Amoxicillin 500mg", stock = 100)
-        seedBatch(id = 101, itemId = 1, stock = 100)
+        val batch = seedBatch(id = 101, itemId = 1, stock = 100)
 
         val clientTxId = "SALE_TX_OFFLINE_001"
         val saleTx = SaleTransaction(
@@ -354,7 +354,7 @@ class Gate3OfflineTransactionCertificationTest {
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(\n                batch.copy(stockQuantity = 98, version = 2L)\n            ),
             ledgerEntries = listOf(ledgerEntry),
             outboxRecords = listOf(outbox)
         )
@@ -390,7 +390,7 @@ class Gate3OfflineTransactionCertificationTest {
     @Test
     fun test02_transactionFailure_rollsBackEntirely_zeroPartialCommitAndNoOutbox() = runBlocking {
         seedInventoryItem(id = 2, name = "Paracetamol 500mg", stock = 5)
-        seedBatch(id = 201, itemId = 2, stock = 5)
+        val batch = seedBatch(id = 201, itemId = 2, stock = 5)
 
         val clientTxId = "SALE_TX_FAIL_001"
         val saleTx = SaleTransaction(
@@ -452,7 +452,7 @@ class Gate3OfflineTransactionCertificationTest {
             dao.executeMultiItemCheckoutTransaction(
                 saleTransaction = saleTx,
                 saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-                updatedBatches = emptyList(),
+                updatedBatches = listOf(\n                    batch.copy(stockQuantity = -5, version = 2L)\n                ),
                 ledgerEntries = listOf(ledgerEntry),
                 outboxRecords = listOf(outbox)
             )
@@ -477,7 +477,7 @@ class Gate3OfflineTransactionCertificationTest {
     @Test
     fun test03_idempotency_duplicateCheckoutRejectedWithoutDoubleDeduction() = runBlocking {
         seedInventoryItem(id = 3, name = "Ciprofloxacin 500mg", stock = 50)
-        seedBatch(id = 301, itemId = 3, globalId = "GLOBAL-BATCH-CIPRO-01", stock = 50)
+        val batch = seedBatch(id = 301, itemId = 3, globalId = "GLOBAL-BATCH-CIPRO-01", stock = 50)
 
         val clientTxId = "SALE_TX_IDEMPOTENT_001"
         val saleTx = SaleTransaction(
@@ -532,7 +532,7 @@ class Gate3OfflineTransactionCertificationTest {
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(\n                batch.copy(stockQuantity = 45, version = 2L)\n            ),
             ledgerEntries = listOf(ledger),
             outboxRecords = listOf(outbox)
         )
@@ -543,7 +543,7 @@ class Gate3OfflineTransactionCertificationTest {
             dao.executeMultiItemCheckoutTransaction(
                 saleTransaction = saleTx,
                 saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-                updatedBatches = emptyList(),
+                updatedBatches = listOf(\n                    batch.copy(stockQuantity = 45, version = 2L)\n                ),
                 ledgerEntries = listOf(ledger),
                 outboxRecords = listOf(outbox)
             )
@@ -848,7 +848,7 @@ class Gate3OfflineTransactionCertificationTest {
     @Test
     fun test09_posCashReconciliation_paymentSequencesAndRefund() = runBlocking {
         seedInventoryItem(id = 9, name = "Artemether 80mg", stock = 40)
-        seedBatch(id = 901, itemId = 9, globalId = "GLOBAL-BATCH-ART-01", stock = 40)
+        val batch = seedBatch(id = 901, itemId = 9, globalId = "GLOBAL-BATCH-ART-01", stock = 40)
 
         val clientTxId = "SALE_POS_RECON_001"
         val saleTx = SaleTransaction(
@@ -903,7 +903,7 @@ class Gate3OfflineTransactionCertificationTest {
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(\n                batch.copy(stockQuantity = 38, version = 2L)\n            ),
             ledgerEntries = listOf(ledger),
             outboxRecords = emptyList(),
             initialPayment = payment

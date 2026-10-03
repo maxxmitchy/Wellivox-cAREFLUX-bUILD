@@ -569,7 +569,7 @@ class Phase27_12CommerceIdentityHardeningTest {
             dao.executeMultiItemCheckoutTransaction(
                 saleTransaction = saleTx,
                 saleLinesWithAllocations = listOf(Pair(line, listOf(alloc))),
-                updatedBatches = emptyList(),
+                updatedBatches = listOf(\n                    batch.copy(stockQuantity = -5, version = 2L)\n                ),
                 ledgerEntries = emptyList(),
                 outboxRecords = emptyList()
             )
@@ -890,7 +890,7 @@ class Phase27_12CommerceIdentityHardeningTest {
             dao.executeMultiItemCheckoutTransaction(
                 saleTransaction = saleTx,
                 saleLinesWithAllocations = listOf(Pair(line, listOf(alloc))),
-                updatedBatches = emptyList(),
+                updatedBatches = listOf(\n                    batch.copy(stockQuantity = 49, version = 2L)\n                ),
                 ledgerEntries = listOf(ledger),
                 outboxRecords = emptyList()
             )
@@ -953,7 +953,7 @@ class Phase27_12CommerceIdentityHardeningTest {
             dao.executeMultiItemCheckoutTransaction(
                 saleTransaction = saleTx,
                 saleLinesWithAllocations = listOf(Pair(line, listOf(alloc))),
-                updatedBatches = emptyList(),
+                updatedBatches = listOf(\n                    batch.copy(stockQuantity = 49, version = 2L)\n                ),
                 ledgerEntries = listOf(ledger),
                 outboxRecords = emptyList()
             )
@@ -1017,7 +1017,7 @@ class Phase27_12CommerceIdentityHardeningTest {
             dao.executeMultiItemCheckoutTransaction(
                 saleTransaction = saleTx,
                 saleLinesWithAllocations = listOf(Pair(line, listOf(alloc))),
-                updatedBatches = emptyList(),
+                updatedBatches = listOf(\n                    batch.copy(stockQuantity = 49, version = 2L)\n                ),
                 ledgerEntries = listOf(ledger),
                 outboxRecords = emptyList()
             )
@@ -1078,7 +1078,7 @@ class Phase27_12CommerceIdentityHardeningTest {
             dao.executeMultiItemCheckoutTransaction(
                 saleTransaction = saleTx,
                 saleLinesWithAllocations = listOf(Pair(line, listOf(alloc))),
-                updatedBatches = emptyList(),
+                updatedBatches = listOf(\n                    batch.copy(stockQuantity = 49, version = 2L)\n                ),
                 ledgerEntries = emptyList(),
                 outboxRecords = listOf(outbox)
             )
@@ -1139,7 +1139,7 @@ class Phase27_12CommerceIdentityHardeningTest {
             dao.executeMultiItemCheckoutTransaction(
                 saleTransaction = saleTx,
                 saleLinesWithAllocations = listOf(Pair(line, listOf(alloc))),
-                updatedBatches = emptyList(),
+                updatedBatches = listOf(\n                    batch.copy(stockQuantity = 49, version = 2L)\n                ),
                 ledgerEntries = emptyList(),
                 outboxRecords = listOf(outbox)
             )
@@ -1200,7 +1200,7 @@ class Phase27_12CommerceIdentityHardeningTest {
             dao.executeMultiItemCheckoutTransaction(
                 saleTransaction = saleTx,
                 saleLinesWithAllocations = listOf(Pair(line, listOf(alloc))),
-                updatedBatches = emptyList(),
+                updatedBatches = listOf(\n                    batch.copy(stockQuantity = 49, version = 2L)\n                ),
                 ledgerEntries = emptyList(),
                 outboxRecords = listOf(outbox)
             )
@@ -1307,7 +1307,7 @@ class Phase27_12CommerceIdentityHardeningTest {
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(line1, listOf(alloc1)), Pair(line2, listOf(alloc2))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(\n                batch1.copy(stockQuantity = 47, version = 2L),\n                batch2.copy(stockQuantity = 28, version = 2L)\n            ),
             ledgerEntries = listOf(ledger1, ledger2),
             outboxRecords = listOf(outbox)
         )
@@ -1440,7 +1440,7 @@ class Phase27_12CommerceIdentityHardeningTest {
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(line, listOf(alloc))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(\n                batch1.copy(stockQuantity = 49, version = 2L)\n            ),
             ledgerEntries = emptyList(),
             outboxRecords = emptyList()
         )
@@ -1503,7 +1503,7 @@ class Phase27_12CommerceIdentityHardeningTest {
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(line, listOf(alloc))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(\n                batch.copy(stockQuantity = 49, version = 2L)\n            ),
             ledgerEntries = emptyList(),
             outboxRecords = emptyList()
         )
@@ -1685,7 +1685,7 @@ class Phase27_12CommerceIdentityHardeningTest {
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(line, listOf(alloc))),
-            updatedBatches = emptyList(),
+            updatedBatches = listOf(\n                validBatch.copy(stockQuantity = 35, version = 2L)\n            ),
             ledgerEntries = emptyList(),
             outboxRecords = emptyList()
         )
