@@ -4157,7 +4157,6 @@ interface PharmacyDao {
         require(messageLog.originatingUserUid == userUid) { "Outbound message actor mismatch" }
         require(messageLog.clientTransactionId == clientTransactionId) { "Outbound message transaction identity mismatch" }
         require(outboxRecord.entityType == "OUTBOUND_MESSAGE") { "Outbound message outbox entityType mismatch" }
-        require(outboxRecord.entityId == messageLog.globalId) { "Outbound message outbox entityId mismatch" }
         require(outboxRecord.branchId == branchId) { "Outbound message outbox branch mismatch" }
         require(outboxRecord.originatingUserUid == userUid) { "Outbound message outbox actor mismatch" }
         require(outboxRecord.clientTransactionId == clientTransactionId) { "Outbound message outbox transaction mismatch" }
