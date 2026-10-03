@@ -1509,9 +1509,15 @@ fun PharmacyRootScreen(
                     consentSmsRefills = consentSms,
                     consentWhatsApp = consentWhatsApp,
                     consentCloudSync = consentCloud,
-                    consentChannel = consentChan
+                    consentChannel = consentChan,
+                    onComplete = { success, message ->
+                        if (success) {
+                            showAddCustomerDialog = false
+                        } else {
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                    }
                 )
-                showAddCustomerDialog = false
             }
         )
     }
@@ -5026,6 +5032,7 @@ fun importCustomersFromCsv(context: android.content.Context, uri: android.net.Ur
                             dateAddedStr.toLongOrNull() ?: System.currentTimeMillis()
                         }
                         
+                        val clientTransactionId = "CUSTOMER_IMPORT_" + java.util.UUID.randomUUID().toString()
                         val customerToSave = com.example.data.Customer(
                             id = idVal,
                             name = nameStr.trim(),
@@ -5036,7 +5043,8 @@ fun importCustomersFromCsv(context: android.content.Context, uri: android.net.Ur
                             refillStreak = refill,
                             dateAdded = dateAddedL,
                             branchId = viewModel.getActiveBranchId(),
-                            originatingUserUid = viewModel.getCurrentUserUid()
+                            originatingUserUid = viewModel.getCurrentUserUid(),
+                            clientTransactionId = clientTransactionId
                         )
                         val phoneNorm = phoneStr.trim().replace(Regex("[^+\\d]"), "")
                         val isDuplicate = if (phoneNorm.isNotEmpty()) {
@@ -5065,7 +5073,9 @@ fun importCustomersFromCsv(context: android.content.Context, uri: android.net.Ur
                                 "consentChannel" to customerToSave.consentChannel,
                                 "consentLastUpdated" to customerToSave.consentLastUpdated,
                                 "branchId" to customerToSave.branchId,
-                                "originatingUserUid" to customerToSave.originatingUserUid
+                                "originatingUserUid" to customerToSave.originatingUserUid,
+                                "globalId" to customerToSave.globalId,
+                                "clientTransactionId" to customerToSave.clientTransactionId
                             )
                             val outboxRecord = com.example.data.sync.SyncOutboxRecord(
                                 branchId = customerToSave.branchId,
@@ -5073,6 +5083,7 @@ fun importCustomersFromCsv(context: android.content.Context, uri: android.net.Ur
                                 entityId = if (customerToSave.id != 0) customerToSave.id.toString() else "0",
                                 operationType = "UPSERT",
                                 payloadJson = org.json.JSONObject(custMap).toString(),
+                                clientTransactionId = customerToSave.clientTransactionId,
                                 originatingUserUid = customerToSave.originatingUserUid
                             )
                             viewModel.repository.insertCustomerAndOutbox(customerToSave, outboxRecord)

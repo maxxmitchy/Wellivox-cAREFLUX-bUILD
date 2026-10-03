@@ -5236,6 +5236,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
             try {
+                val clientTransactionId = "CUSTOMER_${java.util.UUID.randomUUID()}"
                 val newCust = Customer(
                     name = name.trim(),
                     phoneNumber = phone.trim(),
@@ -5253,7 +5254,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     consentChannel = consentChannel,
                     consentLastUpdated = System.currentTimeMillis(),
                     branchId = activeBranch,
-                    originatingUserUid = userUid
+                    originatingUserUid = userUid,
+                    clientTransactionId = clientTransactionId
                 )
                 val custMap = mapOf(
                     "name" to newCust.name,
@@ -5272,7 +5274,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "consentChannel" to newCust.consentChannel,
                     "consentLastUpdated" to newCust.consentLastUpdated,
                     "branchId" to newCust.branchId,
-                    "originatingUserUid" to newCust.originatingUserUid
+                    "originatingUserUid" to newCust.originatingUserUid,
+                    "clientTransactionId" to clientTransactionId
                 )
                 val outboxRecord = com.example.data.sync.SyncOutboxRecord(
                     branchId = newCust.branchId,
@@ -5280,15 +5283,21 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     entityId = "0",
                     operationType = "UPSERT",
                     payloadJson = org.json.JSONObject(custMap).toString(),
+                    clientTransactionId = clientTransactionId,
                     originatingUserUid = newCust.originatingUserUid
                 )
-                val insertedId = repository.insertCustomerAndOutbox(newCust, outboxRecord)
+                val insertedId = repository.executeCustomerUpsertTransaction(
+                    customer = newCust,
+                    branchId = activeBranch,
+                    userUid = userUid,
+                    clientTransactionId = clientTransactionId,
+                    outboxRecord = outboxRecord
+                )
                 val finalCust = newCust.copy(id = insertedId.toInt())
                 _patientMutationState.value = PatientMutationState.Success("Patient registered successfully.")
                 onComplete?.invoke(true, "Patient registered successfully.")
 
                 parseCustomerNotesForAlerts(finalCust)
-                syncCustomerToBranch(finalCust)
                 triggerImmediateSync()
             } catch (e: Exception) {
                 val err = "Failed to register patient: ${e.message ?: "Unknown error"}"
@@ -5362,7 +5371,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 onComplete?.invoke(true, "Patient updated successfully.")
 
                 parseCustomerNotesForAlerts(customer)
-                syncCustomerToBranch(customer)
                 triggerImmediateSync()
             } catch (e: Exception) {
                 val err = "Failed to update patient: ${e.message ?: "Unknown error"}"
@@ -8646,12 +8654,34 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val targetBranch = branchId.ifBlank { _currentPharmacistBranchId.value ?: customer.branchId }
             val userUid = getCurrentUserUid()
             val clientTxId = java.util.UUID.randomUUID().toString()
+            val payload = mapOf(
+                "id" to customer.id,
+                "globalId" to customer.globalId,
+                "name" to customer.name,
+                "phoneNumber" to customer.phoneNumber,
+                "email" to customer.email,
+                "notes" to customer.notes,
+                "age" to customer.age,
+                "gender" to customer.gender,
+                "state" to customer.state,
+                "lga" to customer.lga,
+                "city" to customer.city,
+                "consentPrescriptionTracking" to customer.consentPrescriptionTracking,
+                "consentSmsRefills" to customer.consentSmsRefills,
+                "consentWhatsApp" to customer.consentWhatsApp,
+                "consentCloudSync" to customer.consentCloudSync,
+                "consentChannel" to customer.consentChannel,
+                "consentLastUpdated" to customer.consentLastUpdated,
+                "branchId" to targetBranch,
+                "originatingUserUid" to userUid,
+                "clientTransactionId" to clientTxId
+            )
             val outboxRecord = com.example.data.sync.SyncOutboxRecord(
                 branchId = targetBranch,
                 entityType = "CUSTOMER",
-                entityId = customer.globalId,
+                entityId = customer.id.toString(),
                 operationType = "UPSERT",
-                payloadJson = "{}",
+                payloadJson = org.json.JSONObject(payload).toString(),
                 clientTransactionId = clientTxId,
                 originatingUserUid = userUid
             )

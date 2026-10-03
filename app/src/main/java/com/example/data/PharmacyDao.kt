@@ -1754,16 +1754,17 @@ interface PharmacyDao {
 
     @Transaction
     suspend fun insertCustomerAndOutbox(customer: Customer, outbox: com.example.data.sync.SyncOutboxRecord): Long {
-        if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
-        val jsonObj = org.json.JSONObject(outbox.payloadJson)
-        val id = insertCustomer(customer)
-        jsonObj.put("id", id)
-        val updatedOutbox = outbox.copy(
-            entityId = if (outbox.entityId.isBlank() || outbox.entityId == "0") id.toString() else outbox.entityId,
-            payloadJson = jsonObj.toString()
+        val clientTransactionId = customer.clientTransactionId.ifBlank { outbox.clientTransactionId }
+        require(clientTransactionId.isNotBlank()) { "Customer clientTransactionId cannot be blank" }
+        val canonicalCustomer = if (customer.clientTransactionId == clientTransactionId) customer else customer.copy(clientTransactionId = clientTransactionId)
+        val canonicalOutbox = outbox.copy(clientTransactionId = clientTransactionId)
+        return executeCustomerUpsertTransaction(
+            customer = canonicalCustomer,
+            branchId = canonicalCustomer.branchId,
+            userUid = canonicalCustomer.originatingUserUid,
+            clientTransactionId = clientTransactionId,
+            outboxRecord = canonicalOutbox
         )
-        insertOutboxRecord(updatedOutbox)
-        return id
     }
 
     @Transaction
@@ -4310,6 +4311,13 @@ interface PharmacyDao {
         insertOutboxRecord(outboxRecord)
     }
 
+    /**
+     * Authoritative customer creation/update transaction.
+     *
+     * A customer is only visible in a branch through customer_branches. Keep
+     * the customer row and branch care relationship in the same transaction,
+     * and normalize the outbox identity from the authoritative local record.
+     */
     @Transaction
     suspend fun executeCustomerUpsertTransaction(
         customer: Customer,
@@ -4318,9 +4326,111 @@ interface PharmacyDao {
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long {
-        val id = insertCustomer(customer)
-        insertOutboxRecord(outboxRecord)
-        return id
+        require(branchId.isNotBlank()) { "Customer branchId cannot be blank" }
+        require(userUid.isNotBlank()) { "Customer originatingUserUid cannot be blank" }
+        require(clientTransactionId.isNotBlank()) { "Customer clientTransactionId cannot be blank" }
+        require(customer.name.isNotBlank()) { "Customer name cannot be blank" }
+        require(customer.phoneNumber.isNotBlank()) { "Customer phoneNumber cannot be blank" }
+        require(customer.branchId == branchId) { "Customer branchId does not match transaction branchId" }
+        require(customer.originatingUserUid == userUid) { "Customer originatingUserUid does not match transaction userUid" }
+        require(customer.clientTransactionId == clientTransactionId) {
+            "Customer clientTransactionId does not match transaction clientTransactionId"
+        }
+        require(outboxRecord.branchId == branchId) { "Customer outbox branchId does not match transaction branchId" }
+        require(outboxRecord.originatingUserUid == userUid) {
+            "Customer outbox originatingUserUid does not match transaction userUid"
+        }
+        require(outboxRecord.clientTransactionId == clientTransactionId) {
+            "Customer outbox clientTransactionId does not match transaction clientTransactionId"
+        }
+        require(outboxRecord.entityType == "CUSTOMER") { "Customer transaction requires CUSTOMER outbox entityType" }
+        require(outboxRecord.operationType == "UPSERT") { "Customer transaction requires UPSERT outbox operation" }
+
+        val existingByTransaction = getCustomerByClientTransactionId(clientTransactionId)
+        val existingByGlobalId = getCustomerByGlobalId(customer.globalId)
+        if (existingByTransaction != null && existingByGlobalId != null &&
+            existingByTransaction.id != existingByGlobalId.id
+        ) {
+            throw IllegalStateException("Customer transaction and global identities resolve to different records")
+        }
+
+        val existing = existingByTransaction ?: existingByGlobalId
+        val isReplay = existingByTransaction != null
+        val customerId = if (existing == null) {
+            insertCustomer(customer)
+        } else {
+            if (existing.globalId != customer.globalId) {
+                throw IllegalStateException("Customer clientTransactionId was reused for a different customer")
+            }
+            if (!isReplay) {
+                val nextVersion = maxOf(existing.version + 1L, customer.version.coerceAtLeast(1L))
+                updateCustomer(
+                    customer.copy(
+                        id = existing.id,
+                        version = nextVersion,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+            existing.id.toLong()
+        }
+
+        val branchLink = getCustomerBranchDirect(customerId.toInt(), branchId)
+        if (branchLink == null) {
+            insertCustomerBranch(
+                CustomerBranch(
+                    customerId = customerId.toInt(),
+                    branchId = branchId,
+                    clientTransactionId = clientTransactionId,
+                    originatingUserUid = userUid
+                )
+            )
+        } else if (!isReplay && branchLink.clientTransactionId != clientTransactionId) {
+            updateCustomerBranch(
+                branchLink.copy(
+                    clientTransactionId = clientTransactionId,
+                    lastInteractionAt = System.currentTimeMillis(),
+                    originatingUserUid = userUid,
+                    version = branchLink.version + 1L
+                )
+            )
+        }
+
+        val persistedCustomer = getCustomerById(customerId.toInt())
+            ?: throw IllegalStateException("Customer $customerId disappeared during authoritative transaction")
+
+        val payload = org.json.JSONObject(outboxRecord.payloadJson).apply {
+            put("id", customerId)
+            put("globalId", persistedCustomer.globalId)
+            put("clientTransactionId", clientTransactionId)
+            put("branchId", branchId)
+            put("originatingUserUid", userUid)
+            put("version", persistedCustomer.version)
+        }
+
+        val normalizedOutbox = outboxRecord.copy(
+            entityId = customerId.toString(),
+            clientTransactionId = clientTransactionId,
+            payloadJson = payload.toString()
+        )
+        val existingOutbox = getOutboxRecordByClientTxId(clientTransactionId)
+        if (existingOutbox == null) {
+            insertOutboxRecord(normalizedOutbox)
+        } else {
+            require(existingOutbox.entityType == normalizedOutbox.entityType) {
+                "Customer clientTransactionId was reused for a different outbox entity type"
+            }
+            require(existingOutbox.branchId == normalizedOutbox.branchId) {
+                "Customer clientTransactionId was reused across branches"
+            }
+            require(existingOutbox.originatingUserUid == normalizedOutbox.originatingUserUid) {
+                "Customer clientTransactionId was reused by a different actor"
+            }
+            require(existingOutbox.entityId == normalizedOutbox.entityId) {
+                "Customer clientTransactionId was reused for a different customer"
+            }
+        }
+        return customerId
     }
 
     @Transaction
@@ -4381,7 +4491,58 @@ interface PharmacyDao {
         incomingCustomer: Customer,
         syncTime: Long = System.currentTimeMillis()
     ): Boolean {
-        insertCustomer(incomingCustomer)
+        require(incomingCustomer.globalId.isNotBlank()) {
+            "Remote customer globalId cannot be blank"
+        }
+        require(incomingCustomer.branchId.isNotBlank()) {
+            "Remote customer branchId cannot be blank"
+        }
+
+        val existing = getCustomerByGlobalId(incomingCustomer.globalId)
+        val customerId = if (existing == null) {
+            insertCustomer(incomingCustomer)
+        } else {
+            if (incomingCustomer.version > existing.version) {
+                updateCustomer(
+                    incomingCustomer.copy(
+                        id = existing.id,
+                        updatedAt = maxOf(incomingCustomer.updatedAt, syncTime)
+                    )
+                )
+            }
+            existing.id.toLong()
+        }
+
+        val branchId = incomingCustomer.branchId
+        val branchLink = getCustomerBranchDirect(customerId.toInt(), branchId)
+        if (branchLink == null) {
+            val branchIdentity = incomingCustomer.clientTransactionId
+                .takeIf { it.isNotBlank() }
+                ?: "REMOTE_CUSTOMER_" + incomingCustomer.globalId + "_" + branchId
+            insertCustomerBranch(
+                CustomerBranch(
+                    globalId = java.util.UUID.nameUUIDFromBytes(
+                        (incomingCustomer.globalId + ":" + branchId).toByteArray()
+                    ).toString(),
+                    clientTransactionId = branchIdentity,
+                    customerId = customerId.toInt(),
+                    branchId = branchId,
+                    firstSeenAt = syncTime,
+                    lastInteractionAt = syncTime,
+                    originatingUserUid = incomingCustomer.originatingUserUid,
+                    version = incomingCustomer.version.coerceAtLeast(1L)
+                )
+            )
+        } else if (incomingCustomer.version > branchLink.version) {
+            updateCustomerBranch(
+                branchLink.copy(
+                    lastInteractionAt = syncTime,
+                    originatingUserUid = incomingCustomer.originatingUserUid,
+                    version = incomingCustomer.version
+                )
+            )
+        }
+
         return true
     }
 
