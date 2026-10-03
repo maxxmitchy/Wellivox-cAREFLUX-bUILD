@@ -147,8 +147,43 @@ fun OperationsExceptionsView(
                     whatHappened = "Near-expiry shelf audit pending: '${task.title}'.",
                     whatShouldIDo = "Perform physical batch inspection, count stock, and apply FEFO protocols.",
                     affectedItem = task.title,
-                    severity = "MEDIUM",
+                    severity = if (task.urgency.equals("CRITICAL", true)) "CRITICAL" else "MEDIUM",
                     primaryActionLabel = "Execute Audit"
+                ) to { onVerifyComplianceTask(task) }
+            )
+        }
+
+        // 6. Low-stock verification tasks
+        val lowStockTasks = openTasks.filter { it.taskType == "LOW_STOCK_VERIFICATION" || it.title.contains("Low Stock", ignoreCase = true) }
+        lowStockTasks.forEach { task ->
+            list.add(
+                OperationalExceptionData(
+                    type = OperationalExceptionType.LOW_STOCK,
+                    whatHappened = "Low-stock verification is pending: '${task.title}'.",
+                    whatShouldIDo = "Confirm physical quantity against the authoritative stock balance and reconcile any variance.",
+                    affectedItem = task.title,
+                    severity = if (task.urgency.equals("CRITICAL", true)) "CRITICAL" else "HIGH",
+                    primaryActionLabel = "Verify Stock"
+                ) to { onVerifyComplianceTask(task) }
+            )
+        }
+
+        // 7. Inventory reconciliation / cycle-count tasks
+        val reconciliationTasks = openTasks.filter {
+            it.taskType == "CYCLE_COUNT" ||
+                it.taskType == "INVENTORY_RECONCILE" ||
+                it.title.contains("Cycle Count", ignoreCase = true) ||
+                it.title.contains("Reconciliation", ignoreCase = true)
+        }
+        reconciliationTasks.forEach { task ->
+            list.add(
+                OperationalExceptionData(
+                    type = OperationalExceptionType.RECONCILIATION_GAP,
+                    whatHappened = "Physical inventory reconciliation is pending: '${task.title}'.",
+                    whatShouldIDo = "Perform the physical count, review the variance, and submit the authoritative reconciliation.",
+                    affectedItem = task.title,
+                    severity = if (task.urgency.equals("CRITICAL", true)) "CRITICAL" else "HIGH",
+                    primaryActionLabel = "Reconcile Stock"
                 ) to { onVerifyComplianceTask(task) }
             )
         }
