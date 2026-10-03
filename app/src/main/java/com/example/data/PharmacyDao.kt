@@ -4381,13 +4381,28 @@ interface PharmacyDao {
             put("originatingUserUid", userUid)
         }
 
-        insertOutboxRecord(
-            outboxRecord.copy(
-                entityId = customerId.toString(),
-                clientTransactionId = clientTransactionId,
-                payloadJson = payload.toString()
-            )
+        val normalizedOutbox = outboxRecord.copy(
+            entityId = customerId.toString(),
+            clientTransactionId = clientTransactionId,
+            payloadJson = payload.toString()
         )
+        val existingOutbox = getOutboxRecordByClientTxId(clientTransactionId)
+        if (existingOutbox == null) {
+            insertOutboxRecord(normalizedOutbox)
+        } else {
+            require(existingOutbox.entityType == normalizedOutbox.entityType) {
+                "Customer clientTransactionId was reused for a different outbox entity type"
+            }
+            require(existingOutbox.branchId == normalizedOutbox.branchId) {
+                "Customer clientTransactionId was reused across branches"
+            }
+            require(existingOutbox.originatingUserUid == normalizedOutbox.originatingUserUid) {
+                "Customer clientTransactionId was reused by a different actor"
+            }
+            require(existingOutbox.entityId == normalizedOutbox.entityId) {
+                "Customer clientTransactionId was reused for a different customer"
+            }
+        }
         return customerId
     }
 
