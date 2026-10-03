@@ -1488,11 +1488,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             initialValue = emptyList()
         )
 
-        smsLogs = repository.allSmsLogs.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+        smsLogs = _currentPharmacistBranchId
+            .flatMapLatest { branchId ->
+                if (branchId.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList())
+                else repository.getSmsLogsForBranch(branchId)
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = emptyList()
+            )
 
         expiryAlertClaims = repository.allExpiryAlertClaims.stateIn(
             scope = viewModelScope,
@@ -6072,7 +6077,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun createOrStageEngagement(
         customer: com.example.data.Customer, opportunityId: String, opportunityTitle: String, opportunityType: String,
-        triggerReason: String, recommendedAction: String, communicationDraftId: Int? = null, communicationDraftKey: String? = null
+        triggerReason: String, recommendedAction: String, communicationDraftId: Int? = null,
+        communicationDraftKey: String? = null, occurrenceKey: String = opportunityId
     ) {
         viewModelScope.launch {
             val branchId = _currentPharmacistBranchId.value?.takeIf { it.isNotBlank() } ?: return@launch
@@ -6081,7 +6087,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 ?: return@launch
             val now = System.currentTimeMillis()
             val existing = repository.pharmacyDao.getEngagementsForBranchDirect(branchId).firstOrNull {
-                it.opportunityId == opportunityId && it.customerId == customerBranch.id &&
+                it.opportunityId == opportunityId &&
+                    it.customerId == customerBranch.id &&
+                    it.occurrenceKey == occurrenceKey &&
                     it.status !in setOf("RESOLVED", "DISMISSED", "EXPIRED")
             }
             val record = existing?.copy(
@@ -6091,8 +6099,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 lastEventAt = now, updatedAt = now, version = existing.version + 1
             ) ?: EngagementRecord(
                 globalId = java.util.UUID.randomUUID().toString(),
-                clientTransactionId = "ENGAGE_" + opportunityId + "_" + customerBranch.id + "_" + branchId,
-                opportunityId = opportunityId, opportunityType = opportunityType, title = opportunityTitle,
+                // A terminal engagement is immutable. A later occurrence therefore receives
+                // a fresh client transaction identity instead of colliding with the old record.
+                clientTransactionId = "ENGAGE_" + java.util.UUID.randomUUID().toString(),
+                opportunityId = opportunityId, occurrenceKey = occurrenceKey,
+                opportunityType = opportunityType, title = opportunityTitle,
                 triggerReason = triggerReason, recommendedAction = recommendedAction,
                 customerId = customerBranch.id, customerName = customerBranch.name,
                 branchId = branchId, originatingUserUid = userUid, status = "STAGED",
@@ -6159,7 +6170,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             put("id", record.id); put("globalId", record.globalId); put("clientTransactionId", record.clientTransactionId); put("opportunityId", record.opportunityId)
             put("opportunityType", record.opportunityType); put("title", record.title); put("triggerReason", record.triggerReason); put("recommendedAction", record.recommendedAction)
             put("customerId", record.customerId); put("customerName", record.customerName); put("branchId", record.branchId); put("originatingUserUid", record.originatingUserUid)
-            put("status", record.status); put("outcome", record.outcome); put("communicationDraftId", record.communicationDraftId ?: 0); put("communicationDraftKey", record.communicationDraftKey ?: ""); put("outboundSmsLogId", record.outboundSmsLogId ?: 0)
+            put("status", record.status); put("outcome", record.outcome); put("communicationDraftId", record.communicationDraftId ?: 0); put("communicationDraftKey", record.communicationDraftKey ?: ""); put("outboundSmsLogId", record.outboundSmsLogId ?: 0); put("occurrenceKey", record.occurrenceKey)
             put("scheduledFor", record.scheduledFor ?: 0L); put("notes", record.notes); put("createdAt", record.createdAt); put("lastEventAt", record.lastEventAt); put("updatedAt", record.updatedAt); put("version", record.version)
         }.toString()
         repository.pharmacyDao.upsertEngagementAndOutbox(record, com.example.data.sync.SyncOutboxRecord(entityType = "ENGAGEMENT", entityId = record.globalId, operationType = "UPSERT", payloadJson = payload, branchId = record.branchId, clientTransactionId = record.clientTransactionId, originatingUserUid = record.originatingUserUid))
@@ -6185,7 +6196,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             customer = customer, template = template, onIdentityError = onIdentityError
         )
         if (!started) _activeCommunicationContext.value = null else createOrStageEngagement(
-            customer, opportunityId, opportunityTitle, opportunityType, triggerReason, recommendedAction, communicationDraftKey = _activeCommunicationDraft.value?.id
+            customer, opportunityId, opportunityTitle, opportunityType, triggerReason, recommendedAction,
+            communicationDraftKey = _activeCommunicationDraft.value?.id
         )
         return started
     }
@@ -7867,7 +7879,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun clearAllSmsLogs() {
         viewModelScope.launch {
-            repository.clearSmsLogs()
+            val branchId = getActiveBranchId()
+            if (branchId.isNotBlank()) {
+                repository.clearSmsLogsForBranch(branchId)
+            }
         }
     }
 
