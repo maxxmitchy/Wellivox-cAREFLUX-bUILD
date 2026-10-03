@@ -55,6 +55,7 @@ fun OperationsComplianceDialog(
     var linkedCustomerName by remember { mutableStateOf("") }
     var isSavingCompliance by remember { mutableStateOf(false) }
     var auditCountedQuantityString by remember { mutableStateOf("") }
+    var selectedFollowUpOutcome by remember { mutableStateOf("Follow-up completed") }
     var transferReceivedQuantityString by remember { mutableStateOf("") }
     val transferRequestedQuantity = remember(task.description) {
         com.example.util.StockTransferPayload.decodeFromDescription(task.description)?.quantity ?: 0
@@ -830,10 +831,54 @@ fun OperationsComplianceDialog(
                         }
 
                         Text(
-                            text = "Document patient outreach evidence and outcome before archiving this clinical care task.",
+                            text = "Record who was contacted, how contact was made, and the outcome. A follow-up that could not reach the patient remains open for another attempt.",
                             fontSize = 11.sp,
                             color = AppThemeManager.slateTextMedium
                         )
+
+                        Text(
+                            text = "FOLLOW-UP OUTCOME",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AppThemeManager.slateTextMedium
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                "Follow-up completed",
+                                "Refill / pickup arranged",
+                                "Counselling completed",
+                                "Unable to reach patient"
+                            ).forEach { outcome ->
+                                val selected = selectedFollowUpOutcome == outcome
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (selected) TealPrimary.copy(alpha = 0.10f) else Color.Transparent)
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (selected) TealPrimary else AppThemeManager.unfocusedTextFieldBorder.copy(alpha = 0.4f),
+                                            shape = RoundedCornerShape(6.dp)
+                                        )
+                                        .clickable { selectedFollowUpOutcome = outcome }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
+                                        selected = selected,
+                                        onClick = { selectedFollowUpOutcome = outcome },
+                                        colors = RadioButtonDefaults.colors(selectedColor = TealPrimary)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = outcome,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
 
                         OutlinedTextField(
                             value = linkedCustomerName,
@@ -951,9 +996,17 @@ fun OperationsComplianceDialog(
                         }
 
                         Text(
-                            text = "Note: Patient Name & minimum 8 characters notes required.",
+                            text = if (selectedFollowUpOutcome == "Unable to reach patient") {
+                                "This outcome is not a completion. Keep the task open and attempt follow-up again."
+                            } else {
+                                "Patient Name & minimum 8 characters notes are required to complete this follow-up."
+                            },
                             fontSize = 10.sp,
-                            color = if (linkedCustomerName.trim().isNotEmpty() && complianceNotes.trim().length >= 8) AppThemeManager.okGreen else AppThemeManager.warningRed
+                            color = if (
+                                selectedFollowUpOutcome != "Unable to reach patient" &&
+                                linkedCustomerName.trim().isNotEmpty() &&
+                                complianceNotes.trim().length >= 8
+                            ) AppThemeManager.okGreen else AppThemeManager.warningRed
                         )
                     }
                 } else {
@@ -1172,6 +1225,10 @@ fun OperationsComplianceDialog(
                             Toast.makeText(context, "Patient Name is required for follow-up audit", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
+                        if (selectedFollowUpOutcome == "Unable to reach patient") {
+                            Toast.makeText(context, "Patient could not be reached. Keep this task open for another follow-up attempt.", Toast.LENGTH_LONG).show()
+                            return@Button
+                        }
                         if (cleanNotes.length < 8) {
                             Toast.makeText(context, "Outreach notes must be at least 8 characters long to satisfy policy", Toast.LENGTH_SHORT).show()
                             return@Button
@@ -1217,7 +1274,7 @@ fun OperationsComplianceDialog(
                     (isStockTransfer && transferReceivedQuantityString.trim().toIntOrNull() == transferRequestedQuantity && transferRequestedQuantity > 0 && complianceNotes.trim().length >= 5) ||
                     ((isExpiryTask || isInventoryTask) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask && !lowStockNeedsBatchSpecificTask) ||
                     (isLowStockVerification && lowStockItem != null && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !lowStockNeedsBatchSpecificTask) ||
-                    (isPatientTask && linkedCustomerName.trim().isNotEmpty() && complianceNotes.trim().length >= 8) ||
+                    (isPatientTask && selectedFollowUpOutcome != "Unable to reach patient" && linkedCustomerName.trim().isNotEmpty() && complianceNotes.trim().length >= 8) ||
                     (!isStockTransfer && !isExpiryTask && !isInventoryTask && !isLowStockVerification && !isPatientTask && complianceNotes.trim().length >= 5)
                 ),
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
