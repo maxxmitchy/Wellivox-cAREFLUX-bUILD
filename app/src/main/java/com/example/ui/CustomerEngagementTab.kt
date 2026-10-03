@@ -261,28 +261,36 @@ fun CustomerEngagementTab(
             customers = customers,
             customerMeds = customerMeds
         ).mapNotNull { opportunity ->
-            val terminalForOccurrence = engagementRecords.any {
-                it.opportunityId == opportunity.id &&
-                    it.customerId in opportunity.customerIds &&
-                    it.occurrenceKey == opportunity.occurrenceKey &&
-                    it.status in setOf("RESOLVED", "DISMISSED", "EXPIRED")
+            val activeCustomers = opportunity.affectedCustomers.filter { customer ->
+                !engagementRecords.any {
+                    it.opportunityId == opportunity.id &&
+                        it.customerId == customer.id &&
+                        it.occurrenceKey == opportunity.occurrenceKey &&
+                        it.status in setOf("RESOLVED", "DISMISSED", "EXPIRED")
+                }
             }
-            if (terminalForOccurrence) {
+            if (opportunity.affectedCustomers.isNotEmpty() && activeCustomers.isEmpty()) {
                 null
             } else {
                 val linked = engagementRecords.firstOrNull {
                     it.opportunityId == opportunity.id &&
-                        it.customerId in opportunity.customerIds &&
+                        it.customerId in activeCustomers.map { customer -> customer.id } &&
                         it.occurrenceKey == opportunity.occurrenceKey &&
                         it.status !in setOf("RESOLVED", "DISMISSED", "EXPIRED")
                 }
                 linked?.let {
                     opportunity.copy(
+                        affectedCustomers = activeCustomers,
+                        customerIds = activeCustomers.map { customer -> customer.id },
                         engagementStatus = runCatching { EngagementStatus.valueOf(it.status) }.getOrDefault(EngagementStatus.IDENTIFIED),
                         engagementOutcome = runCatching { EngagementOutcome.valueOf(it.outcome) }.getOrDefault(EngagementOutcome.NONE)
                     )
-                } ?: opportunity
+                } ?: opportunity.copy(
+                    affectedCustomers = activeCustomers,
+                    customerIds = activeCustomers.map { customer -> customer.id }
+                )
             }
+        }
         }
     }
 
