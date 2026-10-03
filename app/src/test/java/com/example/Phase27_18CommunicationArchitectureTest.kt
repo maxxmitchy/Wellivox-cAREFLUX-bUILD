@@ -115,6 +115,7 @@ class Phase27_18CommunicationArchitectureTest {
 
     @After
     fun tearDown() {
+        com.example.data.auth.AuthRepository.clearTestOverrides()
         PharmacyDatabase.setTestInstance(null)
         runBlocking {
             dao.clearAllData()
