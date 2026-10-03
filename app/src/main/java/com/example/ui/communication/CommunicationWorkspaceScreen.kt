@@ -46,10 +46,6 @@ import com.example.ui.components.controls.CarefluxButton
 import com.example.ui.components.controls.CarefluxGhostButton
 import com.example.ui.components.controls.CarefluxIconButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
-import com.example.ui.components.status.ConnectivityBanner
-import com.example.ui.components.status.ConnectivityMode
-import com.example.ui.components.status.ConnectivityState
-import com.example.ui.components.status.resolveConnectivityMode
 import com.example.ui.theme.CarefluxTheme
 import com.example.util.CarefluxMessagingManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,40 +70,7 @@ fun CommunicationWorkspaceScreen(
     val customers by viewModel.customers.collectAsState()
     val alerts by viewModel.customerAlerts.collectAsState()
     val medications by viewModel.customerMedications.collectAsState()
-    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
-    val lastSyncedTime by viewModel.lastSyncedTime.collectAsStateWithLifecycle()
-    val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
     val engagementContext by viewModel.activeCommunicationContext.collectAsStateWithLifecycle()
-
-
-    val pendingCommOutboxCount = remember(outboxRecords) {
-        outboxRecords.count { record ->
-            (record.status == "PENDING" || record.status == "IN_PROGRESS") &&
-            record.entityType == "OUTBOUND_MESSAGE"
-        }
-    }
-    val failedCommOutboxCount = remember(outboxRecords) {
-        outboxRecords.count { record ->
-            record.status == "FAILED" &&
-            record.entityType == "OUTBOUND_MESSAGE"
-        }
-    }
-
-    val connectivityState = remember(isOnline, syncState, pendingCommOutboxCount, failedCommOutboxCount, lastSyncedTime) {
-        ConnectivityState(
-            mode = resolveConnectivityMode(
-                isOnline = isOnline,
-                isSyncing = syncState is PharmacyViewModel.SyncState.Syncing,
-                hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
-                pendingCount = pendingCommOutboxCount,
-                failedCount = failedCommOutboxCount
-            ),
-            pendingCount = pendingCommOutboxCount,
-            failedCount = failedCommOutboxCount,
-            lastSyncedTime = lastSyncedTime,
-            errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null
-        )
-    }
 
     var activeTabMode by remember { mutableIntStateOf(0) } // 0 = Stepped Workflow, 1 = Approvals & Queue, 2 = Audit Log
     val snackbarHostState = remember { SnackbarHostState() }
@@ -189,16 +152,6 @@ fun CommunicationWorkspaceScreen(
                         )
                     }
                 }
-            }
-
-            // Contextual Truthful Sync / Connectivity Banner
-            if (connectivityState.mode != ConnectivityMode.SYNCED) {
-                ConnectivityBanner(
-                    state = connectivityState,
-                    onRetryClick = { viewModel.triggerImmediateSync() },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-                    testTag = "communication_connectivity_banner"
-                )
             }
 
             // Mode Selector: Stepped Workflow, Approval Hub, Full Audit Log
