@@ -658,6 +658,7 @@ fun OperationsTaskQueueView(
                     )
                 }
             }
+            }
         }
 
         // --- 3. Task List Content ---
