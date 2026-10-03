@@ -9010,7 +9010,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun joinBranch(branchId: String, branchName: String = "", onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+    fun joinBranch(
+        branchCode: String,
+        requestedRole: String = "Pharmacist",
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             val uid = getCurrentUserUid()
             val email = getCurrentUserEmail() ?: ""
@@ -9018,21 +9022,38 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val phone = _currentPharmacistPhone.value ?: ""
             val currentDeviceId = deviceId
             val deviceModel = getDeviceModel()
-            val result = repository.joinBranch(uid, email, name, phone, branchId, currentDeviceId, deviceModel)
+            val cleanBranchCode = branchCode.trim().uppercase()
+            val cleanRequestedRole = requestedRole.trim().ifBlank { "Pharmacist" }
+            val result = repository.joinBranch(
+                uid = uid,
+                email = email,
+                displayName = name,
+                phoneNumber = phone,
+                branchCode = cleanBranchCode,
+                deviceId = currentDeviceId,
+                deviceModel = deviceModel,
+                requestedRole = cleanRequestedRole
+            )
             withContext(Dispatchers.Main) {
                 result.fold(
                     onSuccess = { outcome ->
-                        if (outcome.status == com.example.data.remote.BranchJoinStatus.ALREADY_MEMBER) {
-                            _currentPharmacistBranchId.value = branchId
-                            viewModelScope.launch(Dispatchers.IO) {
-                                syncActiveBranchDisplayMetadata(
-                                    branchId = branchId,
-                                    fallbackName = outcome.branchName.ifBlank { branchName }
-                                )
+                        when (outcome.status) {
+                            com.example.data.remote.BranchJoinStatus.ALREADY_MEMBER -> {
+                                _currentPharmacistBranchId.value = cleanBranchCode
+                                viewModelScope.launch(Dispatchers.IO) {
+                                    syncActiveBranchDisplayMetadata(
+                                        branchId = cleanBranchCode,
+                                        fallbackName = outcome.branchName
+                                    )
+                                }
+                                onResult(true, "Joined branch " + outcome.branchName + " successfully.")
                             }
-                            onResult(true, "Joined branch ${outcome.branchName} successfully.")
-                        } else {
-                            onResult(true, "Join request submitted for branch ${outcome.branchName}. Pending approval.")
+                            com.example.data.remote.BranchJoinStatus.REQUEST_ALREADY_PENDING -> {
+                                onResult(true, "A join request for " + outcome.branchName + " is already pending approval.")
+                            }
+                            com.example.data.remote.BranchJoinStatus.REQUEST_SUBMITTED -> {
+                                onResult(true, "Join request submitted for branch " + outcome.branchName + ". Pending approval.")
+                            }
                         }
                     },
                     onFailure = { onResult(false, it.localizedMessage ?: "Failed to join branch.") }
