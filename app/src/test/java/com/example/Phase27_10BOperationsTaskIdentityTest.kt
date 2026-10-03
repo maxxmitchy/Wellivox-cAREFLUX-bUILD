@@ -37,6 +37,18 @@ class Phase27_10BOperationsTaskIdentityTest {
             val dao = database.pharmacyDao()
             dao.getAllOperationTasks().first().forEach { dao.deleteOperationTask(it) }
             dao.getAllInventoryItems().first().forEach { dao.deleteInventoryItem(it) }
+
+            val user = PharmacyRepository(dao).getOrCreateLocalUser(
+                globalId = "TEST_USER_UID",
+                fullName = "Test Pharmacist",
+                phoneNumber = "+2348000000000",
+                role = "Pharmacist"
+            )
+            PharmacyRepository(dao).ensureUserBranchAccess(
+                userId = user.id,
+                branchId = "MAIN_BRANCH",
+                isPrimary = true
+            )
         }
         viewModel = PharmacyViewModel(application)
     }
