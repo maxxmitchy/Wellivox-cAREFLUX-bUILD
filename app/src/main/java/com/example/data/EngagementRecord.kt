@@ -42,3 +42,37 @@ data class EngagementRecord(
     val updatedAt: Long = createdAt,
     val version: Long = 1L
 )
+
+private val terminalEngagementStatuses = setOf("RESOLVED", "DISMISSED", "EXPIRED")
+
+/**
+ * Durable closed-loop lifecycle contract. UI affordances are not sufficient protection because
+ * communication callbacks and offline replay can arrive after the original action.
+ */
+fun isValidEngagementTransition(from: String, to: String): Boolean {
+    if (from == to) return true
+    if (from in terminalEngagementStatuses) return false
+    return when (from) {
+        "IDENTIFIED" -> to in setOf("STAGED", "DISMISSED", "EXPIRED")
+        "STAGED" -> to in setOf("AWAITING_APPROVAL", "APPROVED", "QUEUED", "CONTACTED", "RESPONDED", "RESOLVED", "RESCHEDULED", "DISMISSED", "EXPIRED")
+        "AWAITING_APPROVAL" -> to in setOf("APPROVED", "DISMISSED", "EXPIRED")
+        "APPROVED" -> to in setOf("QUEUED", "CONTACTED", "DISMISSED", "EXPIRED")
+        "QUEUED" -> to in setOf("CONTACTED", "DELIVERY_FAILED", "DISMISSED", "EXPIRED")
+        "CONTACTED" -> to in setOf("DELIVERED", "DELIVERY_FAILED", "RESPONDED", "RESOLVED", "RESCHEDULED", "DISMISSED", "EXPIRED")
+        "DELIVERED" -> to in setOf("RESPONDED", "RESOLVED", "RESCHEDULED", "DISMISSED", "EXPIRED")
+        "DELIVERY_FAILED" -> to in setOf("QUEUED", "CONTACTED", "RESCHEDULED", "DISMISSED", "EXPIRED")
+        "RESPONDED" -> to in setOf("RESOLVED", "RESCHEDULED", "DISMISSED", "EXPIRED")
+        "RESCHEDULED" -> to in setOf("STAGED", "CONTACTED", "RESPONDED", "RESOLVED", "DISMISSED", "EXPIRED")
+        else -> false
+    }
+}
+
+fun isValidEngagementOutcome(status: String, outcome: String): Boolean {
+    return when (status) {
+        "RESPONDED" -> outcome in setOf("CUSTOMER_RESPONDED", "CUSTOMER_VISITED", "REFILL_DECLINED")
+        "RESOLVED" -> outcome in setOf("REFILL_COMPLETED", "MEDICATION_COLLECTED", "STOCK_RESOLVED")
+        "RESCHEDULED" -> outcome == "RESCHEDULED"
+        "DISMISSED" -> outcome == "OPPORTUNITY_DISMISSED"
+        else -> outcome == "NONE"
+    }
+}
