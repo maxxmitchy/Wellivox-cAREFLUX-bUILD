@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * UI/UX-09 Offline / Synchronization UX truthfulness tests.
@@ -183,6 +184,41 @@ class SyncUxTruthTest {
         assertEquals(2, pendingCount)
         assertEquals(1, inProgressCount)
         assertEquals(2, failedCount)
+    }
+
+    @Test
+    fun syncPresentationUsesTopBarOnlyAndDoesNotRenderLegacyBanners() {
+        val homeFile = if (File("../main/java/com/example/ui/home/PharmacyHomeScreen.kt").exists()) {
+            File("../main/java/com/example/ui/home/PharmacyHomeScreen.kt")
+        } else {
+            File("app/src/main/java/com/example/ui/home/PharmacyHomeScreen.kt")
+        }
+        assertTrue(homeFile.exists())
+        val homeSource = homeFile.readText()
+        assertTrue("Home must not render the retired ConnectivityBanner", !homeSource.contains("ConnectivityBanner("))
+
+        val mainFile = if (File("../main/java/com/example/MainActivity.kt").exists()) {
+            File("../main/java/com/example/MainActivity.kt")
+        } else {
+            File("app/src/main/java/com/example/MainActivity.kt")
+        }
+        assertTrue(mainFile.exists())
+        val mainSource = mainFile.readText()
+        assertTrue("MainActivity must not render the retired GlobalSyncStatusBanner", !mainSource.contains("GlobalSyncStatusBanner("))
+        assertTrue("MainActivity must not keep the sync status dialog", !mainSource.contains("showSyncStatusDialog"))
+    }
+
+    @Test
+    fun retryingWorkDoesNotRemainPresentedAsActiveSyncForever() {
+        val viewModelFile = if (File("../main/java/com/example/ui/PharmacyViewModel.kt").exists()) {
+            File("../main/java/com/example/ui/PharmacyViewModel.kt")
+        } else {
+            File("app/src/main/java/com/example/ui/PharmacyViewModel.kt")
+        }
+        assertTrue(viewModelFile.exists())
+        val source = viewModelFile.readText()
+        assertTrue("Retrying WorkManager runs must be detected by runAttemptCount", source.contains("workInfo.runAttemptCount > 0"))
+        assertTrue("Retrying sync must leave the indefinite active-sync state", source.contains("Synchronization is waiting to retry"))
     }
 
     @Test

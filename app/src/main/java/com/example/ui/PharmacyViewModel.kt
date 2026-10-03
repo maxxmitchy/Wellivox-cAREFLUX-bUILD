@@ -4960,9 +4960,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 )
                                 break
                             }
+                            androidx.work.WorkInfo.State.RUNNING -> {
+                                _syncState.value = SyncState.Syncing
+                                kotlinx.coroutines.delay(250L)
+                            }
                             androidx.work.WorkInfo.State.ENQUEUED,
-                            androidx.work.WorkInfo.State.RUNNING,
-                            androidx.work.WorkInfo.State.BLOCKED,
+                            androidx.work.WorkInfo.State.BLOCKED -> {
+                                if (workInfo.runAttemptCount > 0) {
+                                    _syncState.value = SyncState.Error(
+                                        "Synchronization is waiting to retry. Local changes remain queued and will retry automatically."
+                                    )
+                                    break
+                                }
+                                kotlinx.coroutines.delay(250L)
+                            }
                             null -> {
                                 kotlinx.coroutines.delay(250L)
                             }
