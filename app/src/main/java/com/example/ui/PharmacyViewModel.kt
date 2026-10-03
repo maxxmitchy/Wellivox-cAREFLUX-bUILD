@@ -6323,48 +6323,63 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun submitDraftForApproval(draftId: String, onResult: (Boolean, String) -> Unit) {
-        val currentList = _communicationDrafts.value.toMutableList()
-        val index = currentList.indexOfFirst { it.id == draftId }
-        if (index < 0) {
-            onResult(false, "Draft not found.")
-            return
-        }
-        val draft = currentList[index]
-        if (draft.messageContent.isBlank()) {
-            onResult(false, "Cannot submit empty message for approval.")
-            return
-        }
-        if (draft.phoneNumber.isBlank()) {
-            onResult(false, "Cannot submit message without recipient phone number.")
-            return
-        }
-
-        // Client-side preflight mirrors the UI consent gate. The authoritative approval
-        // endpoint remains the final security/consent enforcement boundary.
-        val customer = customers.value.firstOrNull { it.id == draft.customerId }
-            ?: customers.value.firstOrNull {
-                draft.phoneNumber.isNotBlank() && it.phoneNumber == draft.phoneNumber
+        viewModelScope.launch {
+            val currentList = _communicationDrafts.value.toMutableList()
+            val index = currentList.indexOfFirst { it.id == draftId }
+            if (index < 0) {
+                onResult(false, "Draft not found.")
+                return@launch
             }
-        val channelHasConsent = when (draft.channel) {
-            "SMS" -> customer?.consentSmsRefills == true
-            "WhatsApp" -> customer?.consentWhatsApp == true
-            else -> false
-        }
-        if (!channelHasConsent) {
-            onResult(false, "Cannot submit message: no recorded consent for the selected communication channel. Update the patient's consent in the Patient profile.")
-            return
-        }
+            val draft = currentList[index]
+            if (draft.messageContent.isBlank()) {
+                onResult(false, "Cannot submit empty message for approval.")
+                return@launch
+            }
+            if (draft.phoneNumber.isBlank()) {
+                onResult(false, "Cannot submit message without recipient phone number.")
+                return@launch
+            }
 
-        val updatedDraft = draft.copy(
-            status = com.example.data.communication.CommunicationStatus.AWAITING_APPROVAL,
-            updatedAt = System.currentTimeMillis()
-        )
-        currentList[index] = updatedDraft
-        saveCommunicationDrafts(currentList)
-        _activeCommunicationDraft.value = updatedDraft
-        _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.APPROVE
-        updateEngagementForCommunication(draft.id, "AWAITING_APPROVAL")
-        onResult(true, "Draft submitted for clinical approval.")
+            // Client-side preflight must read authoritative Room state directly rather than
+            // the lazily-started customers StateFlow. The UI may not currently be collecting
+            // that flow, so customers.value can legitimately still be empty even when the
+            // patient and consent record exist in Room.
+            //
+            // Scope the lookup to the draft's branch to preserve tenant isolation. The
+            // authoritative approval endpoint remains the final security/consent boundary.
+            val branchId = draft.branchId
+            val customer = if (branchId.isNotBlank()) {
+                repository.pharmacyDao.getCustomersForBranchDirect(branchId)
+                    .firstOrNull { it.id == draft.customerId }
+                    ?: repository.pharmacyDao.getCustomersForBranchDirect(branchId)
+                        .firstOrNull {
+                            draft.phoneNumber.isNotBlank() && it.phoneNumber == draft.phoneNumber
+                        }
+            } else {
+                null
+            }
+
+            val channelHasConsent = when (draft.channel) {
+                "SMS" -> customer?.consentSmsRefills == true
+                "WhatsApp" -> customer?.consentWhatsApp == true
+                else -> false
+            }
+            if (!channelHasConsent) {
+                onResult(false, "Cannot submit message: no recorded consent for the selected communication channel. Update the patient's consent in the Patient profile.")
+                return@launch
+            }
+
+            val updatedDraft = draft.copy(
+                status = com.example.data.communication.CommunicationStatus.AWAITING_APPROVAL,
+                updatedAt = System.currentTimeMillis()
+            )
+            currentList[index] = updatedDraft
+            saveCommunicationDrafts(currentList)
+            _activeCommunicationDraft.value = updatedDraft
+            _communicationWorkspaceStep.value = com.example.data.communication.CommunicationLifecycleStep.APPROVE
+            updateEngagementForCommunication(draft.id, "AWAITING_APPROVAL")
+            onResult(true, "Draft submitted for clinical approval.")
+        }
     }
 
     fun approveCommunication(
