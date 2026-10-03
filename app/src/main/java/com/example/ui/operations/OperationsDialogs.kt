@@ -55,6 +55,12 @@ fun OperationsComplianceDialog(
     var linkedCustomerName by remember { mutableStateOf("") }
     var isSavingCompliance by remember { mutableStateOf(false) }
     var auditCountedQuantityString by remember { mutableStateOf("") }
+    var transferReceivedQuantityString by remember { mutableStateOf("") }
+    val transferRequestedQuantity = remember(task.description) {
+        com.example.util.StockTransferPayload.decodeFromDescription(task.description)?.quantity ?: 0
+    }
+    val enteredTransferQuantity = transferReceivedQuantityString.toIntOrNull()
+    val transferQuantityMatches = enteredTransferQuantity == transferRequestedQuantity && transferRequestedQuantity > 0
     var showCustomNoteInput by remember { mutableStateOf(false) }
     val inventoryItems by viewModel.inventoryItems.collectAsState()
     val inventoryBatches by viewModel.inventoryBatches.collectAsState()
@@ -513,6 +519,8 @@ fun OperationsComplianceDialog(
                     val itemUnitForm = rawDesc.substringAfter("Form: ", "").substringBefore(" |").takeIf { !it.contains("from branch") } ?: ""
                     val itemBatch = rawDesc.substringAfter("Batch: ", "").substringBefore(" |").takeIf { !it.contains("from branch") } ?: ""
 
+                    val requestedTransferQuantity = transferRequestedQuantity
+
                     Column(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.padding(top = 4.dp)
@@ -546,10 +554,39 @@ fun OperationsComplianceDialog(
                         }
 
                         Text(
-                            text = "Please verify that the physical stock received matches the transfer request. Confirming this receipt will automatically adjust your local branch inventory.",
+                            text = "Verify the physical quantity received against the transfer request. Receipt is blocked unless the physical quantity exactly matches the requested quantity.",
                             fontSize = 11.sp,
                             color = AppThemeManager.slateTextMedium
                         )
+
+                        OutlinedTextField(
+                            value = transferReceivedQuantityString,
+                            onValueChange = { transferReceivedQuantityString = it.filter { c -> c.isDigit() } },
+                            label = { Text("Physical Quantity Received (Units) *", fontSize = 12.sp) },
+                            placeholder = { Text("Expected: $transferRequestedQuantity") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = transferReceivedQuantityString.isNotBlank() && !transferQuantityMatches,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = TealPrimary,
+                                focusedLabelColor = TealPrimary,
+                                unfocusedBorderColor = if (transferQuantityMatches) AppThemeManager.okGreen else AppThemeManager.unfocusedTextFieldBorder
+                            ),
+                            modifier = Modifier.fillMaxWidth().testTag("stock_receipt_qty_input")
+                        )
+
+                        if (transferReceivedQuantityString.isNotBlank()) {
+                            Text(
+                                text = if (transferQuantityMatches) {
+                                    "Quantity matches transfer request."
+                                } else {
+                                    "Expected exactly $transferRequestedQuantity units before this receipt can be completed."
+                                },
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (transferQuantityMatches) AppThemeManager.okGreen else AppThemeManager.warningRed
+                            )
+                        }
 
                         Column {
                             Row(
@@ -1066,7 +1103,7 @@ fun OperationsComplianceDialog(
                             return@Button
                         }
                         isSavingCompliance = true
-                        viewModel.verifyAndReceiveStockTransfer(task, cleanNotes) { success, msg ->
+                        viewModel.verifyAndReceiveStockTransfer(task, cleanNotes, transferReceivedQuantityString.trim().toIntOrNull()) { success, msg ->
                             isSavingCompliance = false
                             if (success) {
                                 Toast.makeText(context, "Stock transfer verified and received.", Toast.LENGTH_SHORT).show()
@@ -1177,7 +1214,7 @@ fun OperationsComplianceDialog(
                     }
                 },
                 enabled = !isSavingCompliance && (
-                    (isStockTransfer && complianceNotes.trim().length >= 5) ||
+                    (isStockTransfer && transferReceivedQuantityString.trim().toIntOrNull() == transferRequestedQuantity && transferRequestedQuantity > 0 && complianceNotes.trim().length >= 5) ||
                     ((isExpiryTask || isInventoryTask) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask && !lowStockNeedsBatchSpecificTask) ||
                     (isLowStockVerification && lowStockItem != null && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !lowStockNeedsBatchSpecificTask) ||
                     (isPatientTask && linkedCustomerName.trim().isNotEmpty() && complianceNotes.trim().length >= 8) ||
