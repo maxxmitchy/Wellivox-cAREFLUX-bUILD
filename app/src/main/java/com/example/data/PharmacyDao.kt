@@ -4096,6 +4096,51 @@ interface PharmacyDao {
         return access != null
     }
 
+    private fun outboundMessageStatusRank(status: String): Int = when (status.uppercase()) {
+        "QUEUED" -> 0
+        "TRANSIENT_FAILED" -> 1
+        "SENT" -> 2
+        "FAILED" -> 3
+        "DELIVERED" -> 4
+        else -> -1
+    }
+
+    private fun outboundMessageLogicalIdentityMatches(
+        existing: OutboundSmsLog,
+        incoming: OutboundSmsLog
+    ): Boolean {
+        return existing.globalId == incoming.globalId &&
+            existing.clientTransactionId == incoming.clientTransactionId &&
+            existing.branchId == incoming.branchId &&
+            existing.originatingUserUid == incoming.originatingUserUid &&
+            existing.recipientPhone == incoming.recipientPhone &&
+            existing.messageContent == incoming.messageContent &&
+            existing.channel.equals(incoming.channel, ignoreCase = true) &&
+            existing.messageType == incoming.messageType &&
+            existing.templateReference == incoming.templateReference &&
+            existing.templateVariablesJson == incoming.templateVariablesJson
+    }
+
+    private fun outboundMessageStatusPayloadMatches(
+        payloadJson: String,
+        log: OutboundSmsLog,
+        newStatus: String,
+        branchId: String,
+        userUid: String
+    ): Boolean {
+        return try {
+            val payload = org.json.JSONObject(payloadJson)
+            payload.optString("action") == "STATUS_UPDATE" &&
+                payload.optString("globalId") == log.globalId &&
+                payload.optInt("id", -1) == log.id &&
+                payload.optString("branchId") == branchId &&
+                payload.optString("userUid") == userUid &&
+                payload.optString("status") == newStatus
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     @Transaction
     suspend fun executeOutboundMessageInitiateTransaction(
         messageLog: OutboundSmsLog,
@@ -4104,11 +4149,67 @@ interface PharmacyDao {
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long {
+        require(messageLog.globalId.isNotBlank()) { "Outbound message globalId is required" }
+        require(clientTransactionId.isNotBlank()) { "Outbound message clientTransactionId is required" }
+        require(branchId.isNotBlank()) { "Outbound message branchId is required" }
+        require(userUid.isNotBlank()) { "Outbound message originating userUid is required" }
+        require(messageLog.branchId == branchId) { "Outbound message branch mismatch" }
+        require(messageLog.originatingUserUid == userUid) { "Outbound message actor mismatch" }
+        require(messageLog.clientTransactionId == clientTransactionId) { "Outbound message transaction identity mismatch" }
+        require(outboxRecord.entityType == "OUTBOUND_MESSAGE") { "Outbound message outbox entityType mismatch" }
+        require(outboxRecord.entityId == messageLog.globalId) { "Outbound message outbox entityId mismatch" }
+        require(outboxRecord.branchId == branchId) { "Outbound message outbox branch mismatch" }
+        require(outboxRecord.originatingUserUid == userUid) { "Outbound message outbox actor mismatch" }
+        require(outboxRecord.clientTransactionId == clientTransactionId) { "Outbound message outbox transaction mismatch" }
+
         if (!isMessagingActorAuthorizedForBranch(userUid, branchId)) {
             throw SecurityException("Actor $userUid is not authorized for branch $branchId")
         }
+
+        val existingByGlobalId = getSmsLogByGlobalId(messageLog.globalId)
+        val existingByClientTx = getSmsLogByClientTransactionId(clientTransactionId)
+
+        if (existingByGlobalId != null) {
+            if (!outboundMessageLogicalIdentityMatches(existingByGlobalId, messageLog)) {
+                throw IllegalStateException(
+                    "Outbound message globalId is already bound to conflicting data"
+                )
+            }
+            if (existingByClientTx != null && existingByClientTx.id != existingByGlobalId.id) {
+                throw IllegalStateException(
+                    "Outbound message clientTransactionId is already bound to another message"
+                )
+            }
+            return existingByGlobalId.id.toLong()
+        }
+
+        if (existingByClientTx != null && existingByClientTx.globalId != messageLog.globalId) {
+            throw IllegalStateException(
+                "Outbound message clientTransactionId is already bound to another globalId"
+            )
+        }
+
+        val normalizedPayload = try {
+            org.json.JSONObject(outboxRecord.payloadJson)
+                .put("id", messageLog.id)
+                .put("globalId", messageLog.globalId)
+                .put("branchId", branchId)
+                .put("originatingUserUid", userUid)
+                .put("clientTransactionId", clientTransactionId)
+                .put("version", messageLog.version)
+                .toString()
+        } catch (_: Exception) {
+            outboxRecord.payloadJson
+        }
+
         val id = insertSmsLog(messageLog)
-        insertOutboxRecord(outboxRecord)
+        insertOutboxRecord(
+            outboxRecord.copy(
+                entityId = messageLog.globalId,
+                clientTransactionId = clientTransactionId,
+                payloadJson = normalizedPayload
+            )
+        )
         return id
     }
 
@@ -4124,21 +4225,91 @@ interface PharmacyDao {
         userUid: String = "",
         outboxRecord: com.example.data.sync.SyncOutboxRecord? = null
     ): Boolean {
-        val currentLog = getSmsLogById(id)
-        if (currentLog != null) {
-            val updated = currentLog.copy(
-                deliveryStatus = newStatus,
-                providerMessageId = providerMessageId ?: currentLog.providerMessageId,
-                errorMessage = errorMessage ?: currentLog.errorMessage,
-                retryCount = if (isRetryAttempt) currentLog.retryCount + 1 else currentLog.retryCount,
-                lastAttemptAt = System.currentTimeMillis()
-            )
-            updateSmsLog(updated)
-            if (outboxRecord != null) insertOutboxRecord(outboxRecord)
+        require(newStatus.isNotBlank()) { "Outbound message status is required" }
+        require(clientTransactionId.isNotBlank()) { "Outbound message status clientTransactionId is required" }
+        require(branchId.isNotBlank()) { "Outbound message status branchId is required" }
+        require(userUid.isNotBlank()) { "Outbound message status userUid is required" }
+
+        val currentLog = getSmsLogById(id) ?: return false
+
+        if (currentLog.branchId != branchId) {
+            throw SecurityException("Outbound message branch mismatch")
+        }
+        if (!isMessagingActorAuthorizedForBranch(userUid, branchId)) {
+            throw SecurityException("Actor $userUid is not authorized for branch $branchId")
+        }
+
+        val existingTx = getOutboxRecordByClientTxId(clientTransactionId)
+        if (existingTx != null) {
+            if (!outboundMessageStatusPayloadMatches(
+                    existingTx.payloadJson,
+                    currentLog,
+                    newStatus,
+                    branchId,
+                    userUid
+                )
+            ) {
+                throw IllegalStateException(
+                    "Outbound message status clientTransactionId was reused for a different mutation"
+                )
+            }
             return true
         }
-        if (outboxRecord != null) insertOutboxRecord(outboxRecord)
-        return false
+
+        val currentRank = outboundMessageStatusRank(currentLog.deliveryStatus)
+        val requestedRank = outboundMessageStatusRank(newStatus)
+        require(requestedRank >= 0) { "Unsupported outbound message status: $newStatus" }
+
+        // Terminal and already-advanced states cannot regress. Treat a stale
+        // transport callback as a successful no-op so retries remain harmless.
+        if (requestedRank < currentRank) {
+            return true
+        }
+
+        val updated = currentLog.copy(
+            deliveryStatus = newStatus,
+            providerMessageId = providerMessageId ?: currentLog.providerMessageId,
+            errorMessage = errorMessage ?: currentLog.errorMessage,
+            retryCount = if (isRetryAttempt) currentLog.retryCount + 1 else currentLog.retryCount,
+            lastAttemptAt = System.currentTimeMillis(),
+            version = currentLog.version + 1L
+        )
+        updateSmsLog(updated)
+
+        val payload = org.json.JSONObject()
+            .put("id", updated.id)
+            .put("globalId", updated.globalId)
+            .put("branchId", branchId)
+            .put("userUid", userUid)
+            .put("clientTransactionId", clientTransactionId)
+            .put("status", newStatus)
+            .put("providerMessageId", updated.providerMessageId)
+            .put("errorMessage", updated.errorMessage)
+            .put("retryCount", updated.retryCount)
+            .put("version", updated.version)
+            .put("action", "STATUS_UPDATE")
+
+        val normalizedOutbox = (outboxRecord ?: com.example.data.sync.SyncOutboxRecord(
+            entityId = updated.globalId,
+            entityType = "OUTBOUND_MESSAGE",
+            operationType = "UPDATE",
+            payloadJson = payload.toString(),
+            branchId = branchId,
+            originatingUserUid = userUid,
+            clientTransactionId = clientTransactionId,
+            status = "PENDING"
+        )).copy(
+            entityId = updated.globalId,
+            entityType = "OUTBOUND_MESSAGE",
+            operationType = "UPDATE",
+            branchId = branchId,
+            originatingUserUid = userUid,
+            clientTransactionId = clientTransactionId,
+            payloadJson = payload.toString()
+        )
+
+        insertOutboxRecord(normalizedOutbox)
+        return true
     }
 
     @Transaction
