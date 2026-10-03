@@ -6093,7 +6093,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     it.status !in setOf("RESOLVED", "DISMISSED", "EXPIRED")
             }
             val record = existing?.copy(
-                status = if (existing.status == "IDENTIFIED") "STAGED" else existing.status,
+                status = if (existing.status in setOf("IDENTIFIED", "RESCHEDULED")) "STAGED" else existing.status,
                 communicationDraftId = communicationDraftId ?: existing.communicationDraftId,
                 communicationDraftKey = communicationDraftKey ?: existing.communicationDraftKey,
                 lastEventAt = now, updatedAt = now, version = existing.version + 1
