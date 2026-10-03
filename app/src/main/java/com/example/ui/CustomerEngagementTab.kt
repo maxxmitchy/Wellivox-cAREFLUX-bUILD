@@ -168,9 +168,6 @@ fun CustomerEngagementTab(
                 "APPROVED", "QUEUED", "CONTACTED"
             )
         }
-        val pending = engagementRecords.count {
-            it.status in setOf("STAGED", "AWAITING_APPROVAL", "APPROVED", "QUEUED", "CONTACTED")
-        }
         val delivered = engagementRecords.count { it.status == "DELIVERED" }
         val resolved = engagementRecords.count { it.status == "RESOLVED" }
         val refills = engagementRecords.count { it.outcome == "REFILL_COMPLETED" }
