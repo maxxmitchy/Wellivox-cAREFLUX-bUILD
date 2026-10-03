@@ -67,7 +67,6 @@ import com.example.ui.components.operations.CarefluxTaskCard
 import com.example.ui.components.operations.OperationalExceptionCard
 import com.example.ui.components.operations.OperationalExceptionData
 import com.example.ui.components.operations.OperationalExceptionType
-import com.example.ui.components.status.ConnectivityBanner
 import com.example.ui.components.status.ConnectivityMode
 import com.example.ui.components.status.ConnectivityState
 import com.example.ui.components.status.resolveConnectivityMode
@@ -316,17 +315,6 @@ fun PharmacyHomeContent(
         ),
         verticalArrangement = Arrangement.spacedBy(CarefluxTheme.spacing.lg)
     ) {
-        // Section 1: Conditional Offline / Sync Status
-        if (connectivityState.mode != ConnectivityMode.SYNCED && connectivityState.failedCount == 0) {
-            item(key = "offline_sync_banner") {
-                ConnectivityBanner(
-                    state = connectivityState,
-                    onRetryClick = onSyncRetryClick,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
         // Section 2: Needs Attention (sync failures are represented only by the top-bar pill)
         if (displayExceptions.isNotEmpty() || !hasSyncIssue) {
             item(key = "needs_attention_header") {
