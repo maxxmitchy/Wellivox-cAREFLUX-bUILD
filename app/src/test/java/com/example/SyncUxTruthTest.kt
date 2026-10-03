@@ -206,6 +206,21 @@ class SyncUxTruthTest {
         val mainSource = mainFile.readText()
         assertTrue("MainActivity must not render the retired GlobalSyncStatusBanner", !mainSource.contains("GlobalSyncStatusBanner("))
         assertTrue("MainActivity must not keep the sync status dialog", !mainSource.contains("showSyncStatusDialog"))
+
+        val workspacePaths = listOf(
+            "app/src/main/java/com/example/ui/PatientWorkspaceScreen.kt",
+            "app/src/main/java/com/example/ui/communication/CommunicationWorkspaceScreen.kt",
+            "app/src/main/java/com/example/ui/inventory/InventoryWorkspace.kt",
+            "app/src/main/java/com/example/ui/procurement/ProcurementWorkspace.kt"
+        )
+        workspacePaths.forEach { path ->
+            val workspaceFile = File(path)
+            assertTrue("Workspace source must exist: $path", workspaceFile.exists())
+            assertTrue(
+                "Workspace must not reference the retired ConnectivityBanner: $path",
+                !workspaceFile.readText().contains("ConnectivityBanner")
+            )
+        }
     }
 
     @Test
