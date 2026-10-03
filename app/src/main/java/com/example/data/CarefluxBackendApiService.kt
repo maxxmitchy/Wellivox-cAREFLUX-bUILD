@@ -468,11 +468,7 @@ interface CarefluxBackendApiService {
     suspend fun approveMessage(
         @Header("Authorization") authHeader: String,
         @Body request: BackendApprovalApiRequest
-    ): BackendApprovalApiResponse = BackendApprovalApiResponse(
-        success = false,
-        error = "Not implemented in default mock",
-        errorCode = "UNIMPLEMENTED"
-    )
+    ): BackendApprovalApiResponse
 }
 
 object CarefluxBackendRetrofitClient {

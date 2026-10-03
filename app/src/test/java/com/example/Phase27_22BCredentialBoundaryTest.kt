@@ -2,6 +2,8 @@ package com.example
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.BackendApprovalApiRequest
+import com.example.data.BackendApprovalApiResponse
 import com.example.data.BackendDeliveryStatusApiResponse
 import com.example.data.BackendSendMessageApiRequest
 import com.example.data.BackendSendMessageApiResponse
@@ -92,6 +94,15 @@ class Phase27_22BCredentialBoundaryTest {
                 )
             }
         }
+
+        override suspend fun approveMessage(
+            authHeader: String,
+            request: BackendApprovalApiRequest
+        ): BackendApprovalApiResponse = BackendApprovalApiResponse(
+            success = false,
+            errorCode = "TEST_DOUBLE_UNIMPLEMENTED",
+            error = "Approval is not exercised by this messaging transport test double"
+        )
 
         override suspend fun getMessageStatus(
             authHeader: String,
