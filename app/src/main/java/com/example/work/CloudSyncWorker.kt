@@ -1337,6 +1337,7 @@ class CloudSyncWorker(
                     globalId = globalId,
                     clientTransactionId = doc["clientTransactionId"] as? String ?: "",
                     opportunityId = doc["opportunityId"] as? String ?: "",
+                    occurrenceKey = doc["occurrenceKey"] as? String ?: (doc["opportunityId"] as? String ?: ""),
                     opportunityType = doc["opportunityType"] as? String ?: "",
                     title = doc["title"] as? String ?: "",
                     triggerReason = doc["triggerReason"] as? String ?: "",
@@ -1358,7 +1359,7 @@ class CloudSyncWorker(
                     version = (doc["version"] as? Number)?.toLong() ?: 1L
                 )
                 val local = dao.getEngagementByGlobalId(globalId)
-                if (local == null || incoming.version > local.version || incoming.updatedAt > local.updatedAt) {
+                if (local == null || incoming.version > local.version || (incoming.version == local.version && incoming.updatedAt > local.updatedAt)) {
                     dao.insertEngagementRecord(if (local == null) incoming else incoming.copy(id = local.id))
                 }
             }

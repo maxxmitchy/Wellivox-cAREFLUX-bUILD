@@ -202,12 +202,32 @@ interface PharmacyDao {
 
     @Transaction
     suspend fun upsertEngagementAndOutbox(record: EngagementRecord, outbox: com.example.data.sync.SyncOutboxRecord) {
+        require(record.globalId.isNotBlank()) { "Engagement globalId cannot be blank" }
+        require(record.clientTransactionId.isNotBlank()) { "Engagement clientTransactionId cannot be blank" }
+        require(record.branchId.isNotBlank()) { "Engagement branchId cannot be blank" }
+        require(record.originatingUserUid.isNotBlank()) { "Engagement originatingUserUid cannot be blank" }
         require(outbox.branchId.isNotBlank() && outbox.originatingUserUid.isNotBlank()) { "Engagement outbox lineage missing" }
-        val existing = getEngagementByGlobalId(record.globalId)
+        require(outbox.entityType == "ENGAGEMENT") { "Engagement outbox entityType must be ENGAGEMENT" }
+        require(outbox.entityId == record.globalId) { "Engagement outbox entityId does not match record globalId" }
+        require(outbox.branchId == record.branchId) { "Engagement outbox branchId does not match record branchId" }
+        require(outbox.originatingUserUid == record.originatingUserUid) { "Engagement outbox actor does not match record actor" }
+        require(outbox.clientTransactionId == record.clientTransactionId) { "Engagement outbox transaction identity does not match record" }
+
+        val existingByGlobal = getEngagementByGlobalId(record.globalId)
+        val existingByClientTx = getEngagementByClientTransactionId(record.clientTransactionId)
+        if (existingByGlobal != null && existingByGlobal.clientTransactionId != record.clientTransactionId) {
+            throw IllegalStateException("Engagement globalId is already bound to another client transaction")
+        }
+        if (existingByClientTx != null && existingByClientTx.globalId != record.globalId) {
+            throw IllegalStateException("Engagement clientTransactionId is already bound to another globalId")
+        }
+
+        val existing = existingByGlobal ?: existingByClientTx
         if (existing == null) insertEngagementRecord(record) else updateEngagementRecord(record.copy(id = existing.id))
+
         val existingOutbox = getOutboxRecordByClientTxId(record.clientTransactionId)
         if (existingOutbox == null) {
-            insertOutboxRecord(outbox.copy(entityId = record.globalId))
+            insertOutboxRecord(outbox)
         } else {
             updateOutboxRecord(
                 existingOutbox.copy(
@@ -216,6 +236,7 @@ interface PharmacyDao {
                     operationType = outbox.operationType,
                     payloadJson = outbox.payloadJson,
                     branchId = outbox.branchId,
+                    originatingUserUid = outbox.originatingUserUid,
                     status = "PENDING",
                     retryCount = 0,
                     lastAttemptAt = 0L,
@@ -646,6 +667,9 @@ interface PharmacyDao {
 
     @Update
     suspend fun updateSmsLog(log: OutboundSmsLog)
+
+    @Query("DELETE FROM outbound_sms_logs WHERE branchId = :branchId")
+    suspend fun clearSmsLogsForBranch(branchId: String)
 
     @Query("DELETE FROM outbound_sms_logs")
     suspend fun clearSmsLogs()

@@ -123,7 +123,9 @@ data class PharmacyOpportunity(
     val engagementStatus: EngagementStatus = EngagementStatus.IDENTIFIED,
     val engagementOutcome: EngagementOutcome = EngagementOutcome.NONE,
     val customerIds: List<Int> = affectedCustomers.map { it.id },
-    val branchId: String = affectedItem.branchId
+    val branchId: String = affectedItem.branchId,
+    /** Stable identity for one underlying trigger occurrence. */
+    val occurrenceKey: String = id
 )
 
 @Composable
@@ -166,13 +168,10 @@ fun CustomerEngagementTab(
                 "APPROVED", "QUEUED", "CONTACTED"
             )
         }
-        val pending = engagementRecords.count {
-            it.status in setOf("STAGED", "AWAITING_APPROVAL", "APPROVED", "QUEUED", "CONTACTED")
-        }
         val delivered = engagementRecords.count { it.status == "DELIVERED" }
         val resolved = engagementRecords.count { it.status == "RESOLVED" }
         val refills = engagementRecords.count { it.outcome == "REFILL_COMPLETED" }
-        listOf("Active" to active, "Pending" to pending, "Delivered" to delivered, "Resolved" to resolved, "Refills" to refills)
+        listOf("Active" to active, "Delivered" to delivered, "Resolved" to resolved, "Refills" to refills)
     }
 
     // Inventory opportunities are operational work, not patient communication.
@@ -258,18 +257,36 @@ fun CustomerEngagementTab(
             batches = batches,
             customers = customers,
             customerMeds = customerMeds
-        ).map { opportunity ->
-            val linked = engagementRecords.firstOrNull {
-                it.opportunityId == opportunity.id &&
-                    it.customerId in opportunity.customerIds &&
-                    it.status !in setOf("RESOLVED", "DISMISSED", "EXPIRED")
+        ).mapNotNull { opportunity ->
+            val activeCustomers = opportunity.affectedCustomers.filter { customer ->
+                !engagementRecords.any {
+                    it.opportunityId == opportunity.id &&
+                        it.customerId == customer.id &&
+                        it.occurrenceKey == opportunity.occurrenceKey &&
+                        it.status in setOf("RESOLVED", "DISMISSED", "EXPIRED")
+                }
             }
-            linked?.let {
-                opportunity.copy(
-                    engagementStatus = runCatching { EngagementStatus.valueOf(it.status) }.getOrDefault(EngagementStatus.IDENTIFIED),
-                    engagementOutcome = runCatching { EngagementOutcome.valueOf(it.outcome) }.getOrDefault(EngagementOutcome.NONE)
+            if (opportunity.affectedCustomers.isNotEmpty() && activeCustomers.isEmpty()) {
+                null
+            } else {
+                val linked = engagementRecords.firstOrNull {
+                    it.opportunityId == opportunity.id &&
+                        it.customerId in activeCustomers.map { customer -> customer.id } &&
+                        it.occurrenceKey == opportunity.occurrenceKey &&
+                        it.status !in setOf("RESOLVED", "DISMISSED", "EXPIRED")
+                }
+                linked?.let {
+                    opportunity.copy(
+                        affectedCustomers = activeCustomers,
+                        customerIds = activeCustomers.map { customer -> customer.id },
+                        engagementStatus = runCatching { EngagementStatus.valueOf(it.status) }.getOrDefault(EngagementStatus.IDENTIFIED),
+                        engagementOutcome = runCatching { EngagementOutcome.valueOf(it.outcome) }.getOrDefault(EngagementOutcome.NONE)
+                    )
+                } ?: opportunity.copy(
+                    affectedCustomers = activeCustomers,
+                    customerIds = activeCustomers.map { customer -> customer.id }
                 )
-            } ?: opportunity
+            }
         }
     }
 
@@ -322,19 +339,19 @@ fun CustomerEngagementTab(
                     CarefluxCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), testTag = "engagement_stat_action") {
                         Column {
                             Text("${opportunities.count { it.category == OpportunityCategory.PATIENT }}", style = CarefluxTheme.typography.kpiNumber, fontWeight = FontWeight.Medium)
-                            Text("PATIENT ACTIONS", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                            Text("OPPORTUNITIES", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         }
                     }
                     CarefluxCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), testTag = "engagement_stat_staged") {
                         Column {
                             Text("${stagedDrafts.size}", style = CarefluxTheme.typography.kpiNumber, fontWeight = FontWeight.Medium)
-                            Text("STAGED", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                            Text("DRAFTS", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         }
                     }
                     CarefluxCard(modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), testTag = "engagement_stat_history") {
                         Column {
                             Text("${smsLogs.size}", style = CarefluxTheme.typography.kpiNumber, fontWeight = FontWeight.Medium)
-                            Text("CONTACTS", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
+                            Text("MESSAGES", style = CarefluxTheme.typography.metadata, color = CarefluxTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -516,7 +533,8 @@ fun CustomerEngagementTab(
                                         opportunityTitle = opp.title,
                                         opportunityType = opp.type.displayName,
                                         triggerReason = opp.triggerReason,
-                                        recommendedAction = opp.recommendedAction
+                                        recommendedAction = opp.recommendedAction,
+                                        occurrenceKey = opp.occurrenceKey
                                     )
                                     onNavigateToWorkspace?.invoke()
                                 } else {
@@ -763,17 +781,17 @@ fun CustomerEngagementTab(
                                 CarefluxGhostButton(
                                     text = "Responded",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESPONDED", "CUSTOMER_RESPONDED") },
-                                    enabled = engagement.status !in setOf("RESOLVED", "DISMISSED")
+                                    enabled = isValidEngagementTransition(engagement.status, "RESPONDED") && isValidEngagementOutcome("RESPONDED", "CUSTOMER_RESPONDED")
                                 )
                                 CarefluxGhostButton(
                                     text = "Visited",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESPONDED", "CUSTOMER_VISITED") },
-                                    enabled = engagement.status !in setOf("RESOLVED", "DISMISSED")
+                                    enabled = isValidEngagementTransition(engagement.status, "RESPONDED") && isValidEngagementOutcome("RESPONDED", "CUSTOMER_VISITED")
                                 )
                                 CarefluxGhostButton(
                                     text = "Resolve",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESOLVED", "REFILL_COMPLETED") },
-                                    enabled = engagement.status != "RESOLVED"
+                                    enabled = isValidEngagementTransition(engagement.status, "RESOLVED") && isValidEngagementOutcome("RESOLVED", "REFILL_COMPLETED")
                                 )
                             }
                             Row(
@@ -785,27 +803,27 @@ fun CustomerEngagementTab(
                                 CarefluxGhostButton(
                                     text = "Declined",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESPONDED", "REFILL_DECLINED") },
-                                    enabled = engagement.status !in setOf("RESOLVED", "DISMISSED")
+                                    enabled = isValidEngagementTransition(engagement.status, "RESPONDED") && isValidEngagementOutcome("RESPONDED", "REFILL_DECLINED")
                                 )
                                 CarefluxGhostButton(
                                     text = "Collected",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESOLVED", "MEDICATION_COLLECTED") },
-                                    enabled = engagement.status != "RESOLVED"
+                                    enabled = isValidEngagementTransition(engagement.status, "RESOLVED") && isValidEngagementOutcome("RESOLVED", "MEDICATION_COLLECTED")
                                 )
                                 CarefluxGhostButton(
                                     text = "Stock Resolved",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "RESOLVED", "STOCK_RESOLVED") },
-                                    enabled = engagement.status != "RESOLVED"
+                                    enabled = isValidEngagementTransition(engagement.status, "RESOLVED") && isValidEngagementOutcome("RESOLVED", "STOCK_RESOLVED")
                                 )
                                 CarefluxSecondaryButton(
                                     text = "Reschedule",
                                     onClick = { rescheduleEngagementId = engagement.id },
-                                    enabled = engagement.status !in setOf("RESOLVED", "DISMISSED")
+                                    enabled = isValidEngagementTransition(engagement.status, "RESCHEDULED") && isValidEngagementOutcome("RESCHEDULED", "RESCHEDULED")
                                 )
                                 CarefluxDestructiveButton(
                                     text = "Dismiss",
                                     onClick = { viewModel.recordEngagementOutcome(engagement.id, "DISMISSED", "OPPORTUNITY_DISMISSED") },
-                                    enabled = engagement.status != "DISMISSED"
+                                    enabled = isValidEngagementTransition(engagement.status, "DISMISSED") && isValidEngagementOutcome("DISMISSED", "OPPORTUNITY_DISMISSED")
                                 )
                             }
                         }
@@ -1335,7 +1353,8 @@ fun CustomerEngagementTab(
                                                 opportunityType = opp.type.displayName,
                                                 triggerReason = opp.triggerReason,
                                                 recommendedAction = opp.recommendedAction,
-                                                communicationDraftKey = draft.id
+                                                communicationDraftKey = draft.id,
+                                                 occurrenceKey = opp.occurrenceKey
                                             )
                                         }
                                     }
@@ -1950,6 +1969,7 @@ fun generatePharmacyOpportunities(
                 list.add(
                     PharmacyOpportunity(
                         id = "refill_${matchedItem.id}_${repMed.id}",
+                        occurrenceKey = "refill_${matchedItem.id}_${repMed.id}_${earliestDate / oneDayMs}",
                         title = title,
                         category = OpportunityCategory.PATIENT,
                         type = type,
@@ -2009,6 +2029,7 @@ fun generatePharmacyOpportunities(
             list.add(
                 PharmacyOpportunity(
                     id = "restock_${item.id}",
+                    occurrenceKey = "restock_${item.id}_${activeBatches.filter { b -> b.inventoryItemId == item.id }.maxOfOrNull { maxOf(it.receivedAt, it.dateReceived) } ?: 0L}",
                     title = "Restock Availability: ${item.name}",
                     category = OpportunityCategory.PATIENT,
                     type = OpportunityType.MEDICATION_RESTOCKED,
@@ -2061,6 +2082,7 @@ fun generatePharmacyOpportunities(
                 list.add(
                     PharmacyOpportunity(
                         id = "expiry_${item.id}",
+                        occurrenceKey = "expiry_${item.id}_${earliestExpiry / oneDayMs}",
                         title = "Near Expiry: ${item.name} ${item.dosage}",
                         category = OpportunityCategory.INVENTORY,
                         type = OpportunityType.NEAR_EXPIRY,
@@ -2104,6 +2126,7 @@ fun generatePharmacyOpportunities(
             list.add(
                 PharmacyOpportunity(
                     id = "expiry_${item.id}",
+                    occurrenceKey = "expiry_${item.id}_${item.expiryDate / oneDayMs}",
                     title = "Near Expiry: ${item.name} ${item.dosage}",
                     category = OpportunityCategory.INVENTORY,
                     type = OpportunityType.NEAR_EXPIRY,
@@ -2156,6 +2179,7 @@ fun generatePharmacyOpportunities(
         list.add(
             PharmacyOpportunity(
                 id = "lowstock_${item.id}",
+                occurrenceKey = "lowstock_${item.id}_${if (item.stockQuantity == 0) "ZERO" else "LOW"}_${item.lastReconciledAt}",
                 title = "Stockout Risk: ${item.name}",
                 category = OpportunityCategory.INVENTORY,
                 type = OpportunityType.STOCKOUT_RISK,
