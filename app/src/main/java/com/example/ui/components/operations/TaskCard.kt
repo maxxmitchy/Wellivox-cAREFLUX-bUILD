@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Rule
@@ -51,6 +52,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -862,7 +865,8 @@ fun CarefluxTaskCard(
                     }
                 }
 
-                // Contextual Operational Actions (when not completed and not awaiting approval)
+                // Frontline action hierarchy: one primary action, with management/escalation
+                // controls deliberately kept behind a compact overflow menu.
                 val canShowOperationalActions = !task.isCompleted &&
                         effectiveState != OperationTaskState.COMPLETED_PENDING_APPROVAL &&
                         effectiveState != OperationTaskState.RESOLVED &&
@@ -870,219 +874,95 @@ fun CarefluxTaskCard(
 
                 if (canShowOperationalActions) {
                     Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
-                    FlowRow(
+                    var showMoreActions by remember { mutableStateOf(false) }
+                    val hasSecondaryActions =
+                        (effectiveState == OperationTaskState.ASSIGNED && onReassignClick != null) ||
+                        (onEscalateClick != null && !task.urgency.equals("CRITICAL", ignoreCase = true)) ||
+                        (isUserSupervisor && onDeleteClick != null)
+
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 1. Claim Task Button (Only when UNASSIGNED)
                         if (effectiveState == OperationTaskState.UNASSIGNED && onClaimClick != null) {
                             val canClaim = isBranchValid && !isTaskBeingClaimed
-                            Box(
-                                modifier = Modifier
-                                    .sizeIn(
-                                        minWidth = CarefluxTheme.spacing.minTouchTarget,
-                                        minHeight = CarefluxTheme.spacing.minTouchTarget
-                                    )
-                                    .clickable(
-                                        enabled = canClaim,
-                                        onClick = { onClaimClick(task) },
-                                        role = Role.Button,
-                                        onClickLabel = "Claim Task"
-                                    )
-                                    .testTag("${testTag}_claim_btn"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .clip(CarefluxTheme.shapes.button)
-                                        .background(
-                                            if (canClaim) CarefluxTheme.colors.primary
-                                            else CarefluxTheme.colors.surfaceVariant
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                                ) {
-                                    if (isTaskBeingClaimed) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(13.dp),
-                                            color = CarefluxTheme.colors.onPrimary,
-                                            strokeWidth = 1.5.dp
-                                        )
-                                        Spacer(modifier = Modifier.width(5.dp))
-                                        Text(
-                                            text = "Claiming...",
-                                            style = CarefluxTheme.typography.taskStatus,
-                                            color = CarefluxTheme.colors.onPrimary,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Filled.Handshake,
-                                            contentDescription = null,
-                                            tint = if (canClaim) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(5.dp))
-                                        Text(
-                                            text = if (isBranchValid) "Claim Task" else "Claim (Locked)",
-                                            style = CarefluxTheme.typography.taskStatus,
-                                            color = if (canClaim) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-                                }
-                            }
+                            CarefluxSecondaryButton(
+                                text = if (isTaskBeingClaimed) "Claiming..." else "Claim Task",
+                                onClick = { onClaimClick(task) },
+                                icon = Icons.Filled.Handshake,
+                                enabled = canClaim,
+                                modifier = Modifier.testTag("${testTag}_claim_btn")
+                            )
                         }
 
-                        // 2. Reassign Button (Only when ASSIGNED)
-                        if (effectiveState == OperationTaskState.ASSIGNED && onReassignClick != null) {
-                            val canReassign = isBranchValid
-                            Box(
-                                modifier = Modifier
-                                    .sizeIn(
-                                        minWidth = CarefluxTheme.spacing.minTouchTarget,
-                                        minHeight = CarefluxTheme.spacing.minTouchTarget
-                                    )
-                                    .clickable(
-                                        enabled = canReassign,
-                                        onClick = { onReassignClick(task) },
-                                        role = Role.Button,
-                                        onClickLabel = "Reassign Task"
-                                    )
-                                    .testTag("${testTag}_reassign_btn"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .clip(CarefluxTheme.shapes.button)
-                                        .background(
-                                            if (canReassign) CarefluxTheme.colors.secondaryContainer
-                                            else CarefluxTheme.colors.surfaceVariant
-                                        )
-                                        .padding(horizontal = 10.dp, vertical = 7.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.SwapHoriz,
-                                        contentDescription = "Reassign",
-                                        tint = if (canReassign) CarefluxTheme.colors.onSecondaryContainer else CarefluxTheme.colors.onSurfaceVariant,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Reassign",
-                                        style = CarefluxTheme.typography.taskStatus,
-                                        color = if (canReassign) CarefluxTheme.colors.onSecondaryContainer else CarefluxTheme.colors.onSurfaceVariant,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            }
-                        }
-
-                        // 3. Escalate Button (When not already Critical)
-                        if (onEscalateClick != null && !task.urgency.equals("CRITICAL", ignoreCase = true)) {
-                            val canEscalate = isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED
-                            Box(
-                                modifier = Modifier
-                                    .sizeIn(
-                                        minWidth = CarefluxTheme.spacing.minTouchTarget,
-                                        minHeight = CarefluxTheme.spacing.minTouchTarget
-                                    )
-                                    .clickable(
-                                        enabled = canEscalate,
-                                        onClick = { onEscalateClick(task) },
-                                        role = Role.Button,
-                                        onClickLabel = "Escalate Urgency"
-                                    )
-                                    .testTag("${testTag}_escalate_btn"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .clip(CarefluxTheme.shapes.button)
-                                        .background(
-                                            if (canEscalate) CarefluxTheme.colors.warningContainer
-                                            else CarefluxTheme.colors.surfaceVariant
-                                        )
-                                        .padding(horizontal = 10.dp, vertical = 7.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.TrendingUp,
-                                        contentDescription = "Escalate",
-                                        tint = if (canEscalate) CarefluxTheme.colors.warning else CarefluxTheme.colors.onSurfaceVariant,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "Escalate",
-                                        style = CarefluxTheme.typography.taskStatus,
-                                        color = if (canEscalate) CarefluxTheme.colors.warning else CarefluxTheme.colors.onSurfaceVariant,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            }
-                        }
-
-                        // 4. Complete / Verify Compliance Button
                         val handleVerify = onVerifyComplianceClick != null || onVerifyClick != null || onCompleteClick != null || onActionClick != null
                         if (handleVerify) {
                             val canComplete = isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .widthIn(min = 180.dp)
-                                    .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                                    .clickable(
-                                        enabled = canComplete,
-                                        onClick = {
-                                            when {
-                                                onVerifyComplianceClick != null -> onVerifyComplianceClick(task)
-                                                onVerifyClick != null -> showVerificationSheet = true
-                                                onCompleteClick != null -> onCompleteClick(task)
-                                                onActionClick != null -> onActionClick(task)
-                                            }
-                                        },
-                                        role = Role.Button,
-                                        onClickLabel = "Complete Task"
-                                    )
-                                    .testTag("${testTag}_complete_btn"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(CarefluxTheme.shapes.button)
-                                        .background(
-                                            if (canComplete) CarefluxTheme.colors.success
-                                            else CarefluxTheme.colors.surfaceVariant
-                                        )
-                                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.CheckCircle,
-                                        contentDescription = null,
-                                        tint = if (canComplete) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    val actionLabel = when {
-                                        task.isInventoryWorkflowTask -> "Verify & Reconcile"
-                                        onVerifyComplianceClick != null || onVerifyClick != null -> "Complete with Compliance"
-                                        else -> "Complete Task"
+                            CarefluxButton(
+                                text = when {
+                                    task.isInventoryWorkflowTask -> "Verify & Reconcile"
+                                    onVerifyComplianceClick != null || onVerifyClick != null -> "Complete with Compliance"
+                                    else -> "Complete Task"
+                                },
+                                onClick = {
+                                    when {
+                                        onVerifyComplianceClick != null -> onVerifyComplianceClick(task)
+                                        onVerifyClick != null -> showVerificationSheet = true
+                                        onCompleteClick != null -> onCompleteClick(task)
+                                        onActionClick != null -> onActionClick(task)
                                     }
-                                    Text(
-                                        text = actionLabel,
-                                        style = CarefluxTheme.typography.buttonLabel,
-                                        color = if (canComplete) CarefluxTheme.colors.onPrimary else CarefluxTheme.colors.onSurfaceVariant,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Clip
-                                    )
+                                },
+                                icon = Icons.Filled.CheckCircle,
+                                enabled = canComplete,
+                                modifier = Modifier.weight(1f).testTag("${testTag}_complete_btn")
+                            )
+                        }
+
+                        if (hasSecondaryActions) {
+                            Box {
+                                androidx.compose.material3.IconButton(
+                                    onClick = { showMoreActions = true },
+                                    modifier = Modifier
+                                        .size(CarefluxTheme.spacing.minTouchTarget)
+                                        .testTag("${testTag}_more_actions_btn")
+                                ) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "More task actions")
+                                }
+                                DropdownMenu(
+                                    expanded = showMoreActions,
+                                    onDismissRequest = { showMoreActions = false }
+                                ) {
+                                    if (effectiveState == OperationTaskState.ASSIGNED && onReassignClick != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Reassign") },
+                                            leadingIcon = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
+                                            onClick = {
+                                                showMoreActions = false
+                                                if (isBranchValid) onReassignClick(task)
+                                            }
+                                        )
+                                    }
+                                    if (onEscalateClick != null && !task.urgency.equals("CRITICAL", ignoreCase = true)) {
+                                        DropdownMenuItem(
+                                            text = { Text("Escalate") },
+                                            leadingIcon = { Icon(Icons.Filled.TrendingUp, contentDescription = null) },
+                                            onClick = {
+                                                showMoreActions = false
+                                                if (isBranchValid && effectiveState != OperationTaskState.LEGACY_UNRESOLVED) onEscalateClick(task)
+                                            }
+                                        )
+                                    }
+                                    if (isUserSupervisor && onDeleteClick != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Revoke task") },
+                                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                                            onClick = {
+                                                showMoreActions = false
+                                                if (isBranchValid && effectiveState != OperationTaskState.RESOLVED) onDeleteClick(task)
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
