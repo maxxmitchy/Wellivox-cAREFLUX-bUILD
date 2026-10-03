@@ -564,7 +564,8 @@ fun OperationsTaskQueueView(
         }
 
         // --- 3. Manager Control Center ---
-        if (isManager) {
+        item {
+            if (isManager) {
             val openTasks = tasks.filter { !it.isCompleted }
             val managerUnassignedCount = openTasks.count {
                 it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff" || it.assignedToUid.isNullOrEmpty()
