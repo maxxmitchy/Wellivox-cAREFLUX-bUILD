@@ -118,6 +118,7 @@ fun OperationsComplianceDialog(
                 Text(
                     text = when {
                         isStockTransfer -> "Verify & Receive Transfer"
+                        isCycleCount -> "Complete Cycle Count"
                         isExpiryTask || isInventoryTask -> "Shelf Audit Verification"
                         isPatientTask -> "Clinical Outreach Verification"
                         else -> "Verify Operational Task"
@@ -732,6 +733,10 @@ fun OperationsComplianceDialog(
                                 Toast.makeText(context, "Please enter the counted physical stock quantity to resolve this audit task", Toast.LENGTH_SHORT).show()
                                 return@Button
                             }
+                            if (cycleCountNeedsBatchSpecificTask) {
+                                Toast.makeText(context, "This discrepancy requires a batch-specific cycle count task.", Toast.LENGTH_LONG).show()
+                                return@Button
+                            }
                             if (cleanNotes.length < 5) {
                                 Toast.makeText(context, "Resolution notes must be at least 5 characters long", Toast.LENGTH_SHORT).show()
                                 return@Button
@@ -802,7 +807,7 @@ fun OperationsComplianceDialog(
                 },
                 enabled = !isSavingCompliance && (
                     (isStockTransfer && complianceNotes.trim().length >= 5) ||
-                    ((isExpiryTask || isInventoryTask) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5) ||
+                    ((isExpiryTask || isInventoryTask) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask) ||
                     (isPatientTask && linkedCustomerName.trim().isNotEmpty() && complianceNotes.trim().length >= 8) ||
                     (!isStockTransfer && !isExpiryTask && !isInventoryTask && !isPatientTask && complianceNotes.trim().length >= 5)
                 ),
@@ -811,6 +816,7 @@ fun OperationsComplianceDialog(
                 val confirmText = when {
                     isSavingCompliance -> "Reconciling..."
                     isStockTransfer -> "Verify & Receive"
+                    isCycleCount -> if (cycleCountVariance == 0) "Confirm Count" else "Confirm & Reconcile"
                     isExpiryTask || isInventoryTask -> "Confirm & Resolve Audit"
                     isPatientTask -> "Archive Clinical Log"
                     else -> "Complete Operational Task"
