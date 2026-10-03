@@ -563,6 +563,104 @@ fun OperationsTaskQueueView(
             }
         }
 
+        // --- 3. Manager Control Center ---
+        item {
+            if (isManager) {
+            val openTasks = tasks.filter { !it.isCompleted }
+            val managerUnassignedCount = openTasks.count {
+                it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff" || it.assignedToUid.isNullOrEmpty()
+            }
+            val managerOverdueCount = openTasks.count { it.isOverdue(now) }
+            val managerApprovalCount = openTasks.count { it.requiresApproval && !it.isApproved }
+            val managerAttentionCount = openTasks.count {
+                it.isOverdue(now) ||
+                    (it.requiresApproval && !it.isApproved) ||
+                    it.requiresVerification
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                modifier = Modifier.fillMaxWidth().testTag("manager_control_center")
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "MANAGER CONTROLS",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = TealPrimary,
+                                letterSpacing = 1.sp
+                            )
+                            Text(
+                                text = "Direct the branch workload",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = CarefluxTheme.colors.onSurface
+                            )
+                        }
+                        Text(
+                            text = "$managerAttentionCount needs attention",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (managerAttentionCount > 0) CarefluxTheme.colors.error else AppThemeManager.okGreen
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ManagerControlMetric(
+                            label = "Unassigned",
+                            count = managerUnassignedCount,
+                            modifier = Modifier.weight(1f),
+                            onClick = { selectedFilterKey = "unassigned" },
+                            testTag = "manager_control_unassigned"
+                        )
+                        ManagerControlMetric(
+                            label = "Overdue",
+                            count = managerOverdueCount,
+                            modifier = Modifier.weight(1f),
+                            onClick = { selectedFilterKey = "overdue" },
+                            testTag = "manager_control_overdue"
+                        )
+                        ManagerControlMetric(
+                            label = "Approvals",
+                            count = managerApprovalCount,
+                            modifier = Modifier.weight(1f),
+                            onClick = { selectedFilterKey = "needs_attention" },
+                            testTag = "manager_control_approvals"
+                        )
+                        ManagerControlMetric(
+                            label = "Attention",
+                            count = managerAttentionCount,
+                            modifier = Modifier.weight(1f),
+                            onClick = { selectedFilterKey = "needs_attention" },
+                            testTag = "manager_control_attention"
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = "Use the queue below to claim, assign, verify, approve, escalate, or remove operational work. Existing authorization and task-state rules remain authoritative.",
+                        fontSize = 10.sp,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                }
+            }
+            }
+        }
+
         // --- 3. Task List Content ---
         if (sortedTasks.isEmpty()) {
             item {
@@ -629,5 +727,41 @@ fun OperationsTaskQueueView(
             Spacer(modifier = Modifier.height(88.dp))
         }
 
+    }
+}
+
+@Composable
+private fun ManagerControlMetric(
+    label: String,
+    count: Int,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(7.dp),
+        color = if (count > 0) CarefluxTheme.colors.error.copy(alpha = 0.07f) else CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.35f),
+        border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+        modifier = modifier.testTag(testTag)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = count.toString(),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (count > 0) CarefluxTheme.colors.error else CarefluxTheme.colors.onSurfaceVariant
+            )
+            Text(
+                text = label,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Medium,
+                color = CarefluxTheme.colors.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
     }
 }
