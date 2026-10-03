@@ -63,10 +63,6 @@ import com.example.ui.PharmacyViewModel
 import com.example.ui.ReorderTabContent
 import com.example.ui.TransferLedgerContent
 import com.example.ui.UniversalCatalogTabContent
-import com.example.ui.components.status.ConnectivityBanner
-import com.example.ui.components.status.ConnectivityMode
-import com.example.ui.components.status.ConnectivityState
-import com.example.ui.components.status.resolveConnectivityMode
 import com.example.ui.theme.CarefluxTheme
 import kotlinx.coroutines.launch
 
@@ -104,48 +100,6 @@ fun ProcurementWorkspace(
     val ledgerEntries by viewModel.inventoryLedgerEntries.collectAsStateWithLifecycle()
     val currentRole by viewModel.currentPharmacistRole.collectAsStateWithLifecycle()
     val canonicalCatalog by viewModel.canonicalProductCatalog.collectAsStateWithLifecycle()
-
-    // Connectivity & Outbox Tracking for Procurement
-    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
-    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
-    val lastSyncedTime by viewModel.lastSyncedTime.collectAsStateWithLifecycle()
-    val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
-
-    val pendingProcurementCount = remember(outboxRecords) {
-        outboxRecords.count { record ->
-            (record.status == "PENDING" || record.status == "IN_PROGRESS") &&
-                (record.entityType == "PURCHASE_ORDER" ||
-                 record.entityType == "PURCHASE_ORDER_LINE" ||
-                 record.entityType == "SUPPLIER" ||
-                 record.entityType == "PURCHASE_RECEIPT")
-        }
-    }
-
-    val failedProcurementCount = remember(outboxRecords) {
-        outboxRecords.count { record ->
-            record.status == "FAILED" &&
-                (record.entityType == "PURCHASE_ORDER" ||
-                 record.entityType == "PURCHASE_ORDER_LINE" ||
-                 record.entityType == "SUPPLIER" ||
-                 record.entityType == "PURCHASE_RECEIPT")
-        }
-    }
-
-    val connectivityState = remember(isOnline, syncState, pendingProcurementCount, failedProcurementCount, lastSyncedTime) {
-        ConnectivityState(
-            mode = resolveConnectivityMode(
-                isOnline = isOnline,
-                isSyncing = syncState is PharmacyViewModel.SyncState.Syncing,
-                hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
-                pendingCount = pendingProcurementCount,
-                failedCount = failedProcurementCount
-            ),
-            pendingCount = pendingProcurementCount,
-            failedCount = failedProcurementCount,
-            lastSyncedTime = lastSyncedTime,
-            errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null
-        )
-    }
 
     // Active sub-navigation tab
     var activeSubTab by rememberSaveable { mutableStateOf(ProcurementSubTab.PURCHASE_ORDERS) }
@@ -247,16 +201,6 @@ fun ProcurementWorkspace(
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
-            }
-
-            // LAYER 2: Contextual Truthful Sync / Connectivity Banner
-            if (connectivityState.mode != ConnectivityMode.SYNCED) {
-                ConnectivityBanner(
-                    state = connectivityState,
-                    onRetryClick = { viewModel.triggerImmediateSync() },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    testTag = "procurement_connectivity_banner"
-                )
             }
 
             // LAYER 3: Primary Navigation Tabs
