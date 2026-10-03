@@ -2083,6 +2083,9 @@ fun OperationsColdChainDialog(
                     val fullNotes = "Logged ${String.format("%.1f", tempVal)}°C for $selectedUnit. Door Seal: ${if (doorSealChecked) "OK" else "Issue"}, Power: ${if (powerChecked) "OK" else "Alert"}. $userNotes"
 
                     if (coldChainTask != null) {
+                        // Keep the exception surface open until the authoritative task
+                        // completion callback succeeds. A local temperature log is not
+                        // equivalent to operational task completion.
                         viewModel.verifiablyCompleteOperationTask(
                             task = coldChainTask,
                             notes = fullNotes,
@@ -2094,11 +2097,15 @@ fun OperationsColdChainDialog(
                                 if (success) onDismiss()
                             }
                         )
+                    } else {
+                        Toast.makeText(
+                            context,
+                            "Cold-Chain Logged: ${String.format("%.1f", tempVal)}°C saved for $selectedUnit.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        isSubmitting = false
+                        onDismiss()
                     }
-
-                    Toast.makeText(context, "✅ Cold-Chain Logged: ${String.format("%.1f", tempVal)}°C saved for $selectedUnit!", Toast.LENGTH_SHORT).show()
-                    onDismiss()
-                    isSubmitting = false
                 },
                 enabled = !isSubmitting && canCompleteTask,
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
