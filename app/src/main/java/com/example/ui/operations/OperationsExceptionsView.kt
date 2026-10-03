@@ -6,11 +6,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -48,6 +54,7 @@ fun OperationsExceptionsView(
 ) {
     val now = remember { System.currentTimeMillis() }
     val openTasks = remember(tasks) { tasks.filter { !it.isCompleted } }
+    var selectedSeverity by remember { mutableStateOf("ALL") }
 
     // Build real exceptions from current operational state
     val exceptionItems = remember(openTasks, lastColdChainTemp, lastColdChainUnit, now) {
@@ -146,8 +153,17 @@ fun OperationsExceptionsView(
             )
         }
 
-        list
+        list.distinctBy { "\${it.first.type}:\${it.first.affectedItem}:\${it.first.whatHappened}" }
     }
+
+    val visibleExceptions = remember(exceptionItems, selectedSeverity) {
+        if (selectedSeverity == "ALL") exceptionItems
+        else exceptionItems.filter { it.first.severity.equals(selectedSeverity, ignoreCase = true) }
+    }
+
+    val criticalCount = exceptionItems.count { it.first.severity.equals("CRITICAL", ignoreCase = true) }
+    val highCount = exceptionItems.count { it.first.severity.equals("HIGH", ignoreCase = true) }
+    val mediumCount = exceptionItems.count { it.first.severity.equals("MEDIUM", ignoreCase = true) }
 
     LazyColumn(
         modifier = modifier
@@ -175,7 +191,7 @@ fun OperationsExceptionsView(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "Operational Exceptions (${exceptionItems.size})",
+                            text = "Operational Exceptions (${visibleExceptions.size})",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = CarefluxTheme.colors.onSurface
@@ -183,10 +199,33 @@ fun OperationsExceptionsView(
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Real-time exception detector highlighting SLA breaches, temperature excursions, unassigned critical items, and pending compliance authorizations.",
+                        text = "Action-first exception queue for SLA breaches, safety excursions, unassigned work, and pending approvals.",
                         fontSize = 11.sp,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "ALL" to "All \${exceptionItems.size}",
+                            "CRITICAL" to "Critical \${criticalCount}",
+                            "HIGH" to "High \${highCount}",
+                            "MEDIUM" to "Medium \${mediumCount}"
+                        ).forEach { (key, label) ->
+                            FilterChip(
+                                selected = selectedSeverity == key,
+                                onClick = { selectedSeverity = key },
+                                label = { Text(label, fontSize = 10.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = if (key == "CRITICAL") CarefluxTheme.colors.error else CarefluxTheme.colors.primary,
+                                    selectedLabelColor = Color.White
+                                ),
+                                modifier = Modifier.testTag("exceptions_severity_\${key}")
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -225,7 +264,7 @@ fun OperationsExceptionsView(
                     }
                 }
             }
-        } else if (exceptionItems.isEmpty()) {
+        } else if (visibleExceptions.isEmpty()) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.3f)),
@@ -260,8 +299,8 @@ fun OperationsExceptionsView(
                 }
             }
         } else {
-            items(exceptionItems.size) { index ->
-                val (exception, action) = exceptionItems[index]
+            items(visibleExceptions.size) { index ->
+                val (exception, action) = visibleExceptions[index]
                 OperationalExceptionCard(
                     exception = exception,
                     onPrimaryAction = action,
