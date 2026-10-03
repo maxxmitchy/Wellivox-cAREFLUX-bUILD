@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.*
+import com.example.data.auth.AuthRepository
 import com.example.data.sync.SyncOutboxRecord
 import com.example.receiver.NotificationActionReceiver
 import kotlinx.coroutines.flow.first
