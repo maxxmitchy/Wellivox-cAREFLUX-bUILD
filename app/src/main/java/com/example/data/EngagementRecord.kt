@@ -20,8 +20,6 @@ data class EngagementRecord(
     val globalId: String,
     val clientTransactionId: String,
     val opportunityId: String,
-    /** Stable identity for one trigger occurrence; changes when the underlying opportunity cycle changes. */
-    val occurrenceKey: String = opportunityId,
     val opportunityType: String,
     val title: String,
     val triggerReason: String,
@@ -40,7 +38,9 @@ data class EngagementRecord(
     val createdAt: Long = System.currentTimeMillis(),
     val lastEventAt: Long = createdAt,
     val updatedAt: Long = createdAt,
-    val version: Long = 1L
+    val version: Long = 1L,
+    /** Stable identity for one trigger occurrence; changes when the underlying opportunity cycle changes. */
+    val occurrenceKey: String = opportunityId
 )
 
 private val terminalEngagementStatuses = setOf("RESOLVED", "DISMISSED", "EXPIRED")
