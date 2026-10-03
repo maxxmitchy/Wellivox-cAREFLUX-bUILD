@@ -198,6 +198,8 @@ fun PatientWorkspaceScreen(
             PatientFilterChip("Follow-ups $followUpCount", filter == PatientFilter.FOLLOW_UP, { filter = PatientFilter.FOLLOW_UP }, "patient_filter_followups")
         }
 
+        Spacer(Modifier.height(10.dp))
+
         PatientMutationLifecycleBanner(state = mutationState, onDismiss = { viewModel.clearPatientMutationState() })
         ExternalLookupStatusBanner(status = externalLookupState, onDismiss = { viewModel.resetExternalLookupState() })
 
