@@ -61,6 +61,7 @@ fun OperationsComplianceDialog(
 
     val isStockTransfer = task.taskType == "STOCK_TRANSFER_RECEIPT" || task.title.contains("Stock Transfer Receipt", ignoreCase = true)
     val isCycleCount = task.taskType == "CYCLE_COUNT"
+    val isLowStockVerification = task.taskType == "LOW_STOCK_VERIFICATION"
     val isInventoryWorkflow = task.isInventoryWorkflowTask
     val isQuarantineTask = task.taskType == "QUARANTINE_ACTION"
     val isExpiryTask = task.taskType == "EXPIRY_AUDIT" || (isInventoryWorkflow && task.title.contains("Expiry", ignoreCase = true))
@@ -69,6 +70,35 @@ fun OperationsComplianceDialog(
 
     val channels = listOf("Phone Call", "WhatsApp", "SMS", "In-Person Consultation")
     val auditActionChannel = if (isExpiryTask) "Expiry Physical Shelf Audit" else "Inventory Reconciliation Physical Count"
+    val lowStockItem = remember(task.inventoryItemId, inventoryItems) {
+        task.inventoryItemId?.let { id -> inventoryItems.firstOrNull { it.id == id } }
+    }
+    val lowStockActiveBatches = remember(task.inventoryItemId, task.branchId, inventoryBatches) {
+        inventoryBatches.filter {
+            it.inventoryItemId == task.inventoryItemId &&
+                it.branchId == task.branchId &&
+                it.status == com.example.data.BatchStatus.ACTIVE
+        }
+    }
+    val lowStockTargetBatch = remember(task.inventoryBatchId, task.inventoryBatchGlobalId, lowStockActiveBatches) {
+        when {
+            task.inventoryBatchId != null && task.inventoryBatchId > 0 -> lowStockActiveBatches.firstOrNull { it.id == task.inventoryBatchId }
+            !task.inventoryBatchGlobalId.isNullOrBlank() -> lowStockActiveBatches.firstOrNull { it.globalId == task.inventoryBatchGlobalId }
+            else -> null
+        }
+    }
+    val lowStockUsesBatchQuantity = isLowStockVerification && lowStockTargetBatch != null
+    val lowStockSystemQuantity = lowStockTargetBatch?.stockQuantity ?: lowStockItem?.stockQuantity
+    val lowStockThreshold = lowStockItem?.minRequiredStock
+    val lowStockVariance = auditCountedQuantityString.toIntOrNull()?.let { counted ->
+        lowStockSystemQuantity?.let { counted - it }
+    }
+    val lowStockNeedsBatchSpecificTask = isLowStockVerification &&
+        !lowStockUsesBatchQuantity &&
+        lowStockActiveBatches.size > 1 &&
+        lowStockVariance != null &&
+        lowStockVariance != 0
+
     val cycleCountItem = remember(task.inventoryItemId, inventoryItems) {
         task.inventoryItemId?.let { id -> inventoryItems.firstOrNull { it.id == id } }
     }
@@ -96,7 +126,7 @@ fun OperationsComplianceDialog(
         cycleCountVariance != null &&
         cycleCountVariance != 0
 
-    val presetVerificationNotes = remember(isStockTransfer, isExpiryTask, isInventoryTask, isPatientTask, isCycleCount) {
+    val presetVerificationNotes = remember(isStockTransfer, isExpiryTask, isInventoryTask, isPatientTask, isCycleCount, isLowStockVerification) {
         when {
             isStockTransfer -> listOf(
                 "Physical stock inspected, sealed packaging verified, quantity matches transfer invoice.",
@@ -111,8 +141,12 @@ fun OperationsComplianceDialog(
                 "Defective/expired stock segregated for vendor return or safe disposal."
             )
             isInventoryTask -> listOf(
-                if (isCycleCount) "Physical cycle count completed; shelf quantity verified." else "Physical count completed, verified balance match against system record.",
-                "Cycle count executed across shelf bay, stock discrepancies reconciled.",
+                when {
+                    isCycleCount -> "Physical cycle count completed; shelf quantity verified."
+                    isLowStockVerification -> "Low-stock item physically counted; available shelf quantity verified."
+                    else -> "Physical count completed, verified balance match against system record."
+                },
+                if (isLowStockVerification) "Low-stock shelf quantity verified and discrepancy reconciled through the inventory workflow." else "Cycle count executed across shelf bay, stock discrepancies reconciled.",
                 "Count confirmed. Minor adjustment made based on counted physical stock.",
                 "Shelf audit complete. Bin labels inspected and updated."
             )
@@ -148,6 +182,7 @@ fun OperationsComplianceDialog(
                     text = when {
                         isStockTransfer -> "Verify & Receive Transfer"
                         isCycleCount -> "Complete Cycle Count"
+                        isLowStockVerification -> "Verify Low Stock"
                         isExpiryTask || isInventoryTask -> "Shelf Audit Verification"
                         isPatientTask -> "Clinical Outreach Verification"
                         else -> "Verify Operational Task"
@@ -164,7 +199,159 @@ fun OperationsComplianceDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
-                if (isCycleCount) {
+                if (isLowStockVerification) {
+                    val targetLabel = when {
+                        lowStockTargetBatch != null -> "${lowStockItem?.name ?: "Linked inventory item"} • Batch ${lowStockTargetBatch.batchNumber}"
+                        lowStockItem != null -> "${lowStockItem.name}${if (lowStockItem.dosage.isNotBlank()) " • ${lowStockItem.dosage}" else ""}"
+                        else -> "Linked inventory item"
+                    }
+                    val quantityLabel = if (lowStockUsesBatchQuantity) "Verified Batch Quantity (Units) *" else "Verified Physical Quantity (Units) *"
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(top = 2.dp)
+                    ) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = AppThemeManager.secondary.copy(alpha = 0.16f)),
+                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.22f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("LOW STOCK VERIFICATION", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
+                                Text(targetLabel, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    text = when {
+                                        lowStockSystemQuantity == null -> "System quantity unavailable"
+                                        else -> "System stock: $lowStockSystemQuantity units"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = AppThemeManager.slateTextMedium
+                                )
+                                lowStockThreshold?.let { threshold ->
+                                    Text(
+                                        text = "Reorder threshold: $threshold units",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = AppThemeManager.pendingOrange
+                                    )
+                                }
+                                if (lowStockActiveBatches.size > 1 && !lowStockUsesBatchQuantity) {
+                                    Text(
+                                        text = "${lowStockActiveBatches.size} active batches linked to this item",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = AppThemeManager.pendingOrange
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Physically verify the available stock for this low-stock item. Enter what is actually present; Careflux will reconcile a discrepancy only through the existing verified inventory workflow.",
+                            fontSize = 11.sp,
+                            color = AppThemeManager.slateTextMedium
+                        )
+
+                        OutlinedTextField(
+                            value = auditCountedQuantityString,
+                            onValueChange = { auditCountedQuantityString = it.filter { c -> c.isDigit() } },
+                            label = { Text(quantityLabel, fontSize = 12.sp) },
+                            placeholder = { Text("Enter verified stock quantity") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = TealPrimary,
+                                focusedLabelColor = TealPrimary,
+                                unfocusedBorderColor = if (auditCountedQuantityString.isBlank()) AppThemeManager.warningRed else AppThemeManager.unfocusedTextFieldBorder
+                            ),
+                            modifier = Modifier.fillMaxWidth().testTag("low_stock_qty_input")
+                        )
+
+                        lowStockVariance?.let { variance ->
+                            val varianceLabel = when {
+                                variance > 0 -> "+$variance units"
+                                variance < 0 -> "$variance units"
+                                else -> "No variance"
+                            }
+                            Text(
+                                text = "Variance: $varianceLabel",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (variance == 0) AppThemeManager.okGreen else AppThemeManager.pendingOrange
+                            )
+                        }
+
+                        if (lowStockNeedsBatchSpecificTask) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = AppThemeManager.warningRed.copy(alpha = 0.08f)),
+                                border = BorderStroke(1.dp, AppThemeManager.warningRed.copy(alpha = 0.3f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "This item has multiple active batches. A discrepancy cannot be assigned safely without a batch-specific low-stock verification task. The verification is blocked rather than guessing which lot changed.",
+                                    modifier = Modifier.padding(10.dp),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = AppThemeManager.warningRed
+                                )
+                            }
+                        }
+
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Verification Note", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
+                                TextButton(
+                                    onClick = { showCustomNoteInput = !showCustomNoteInput },
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                                ) {
+                                    Icon(Icons.Default.EditNote, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(if (showCustomNoteInput) "Hide" else "Edit", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                presetVerificationNotes.take(2).forEach { preset ->
+                                    val isSelected = complianceNotes == preset
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = { complianceNotes = preset },
+                                        label = { Text(preset, fontSize = 10.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = TealPrimary.copy(alpha = 0.2f),
+                                            selectedLabelColor = TealPrimary,
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                            labelColor = MaterialTheme.colorScheme.onSurface
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = isSelected,
+                                            borderColor = AppThemeManager.unfocusedTextFieldBorder.copy(alpha = 0.4f),
+                                            selectedBorderColor = TealPrimary
+                                        )
+                                    )
+                                }
+                            }
+                            if (showCustomNoteInput || complianceNotes.isBlank()) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(
+                                    value = complianceNotes,
+                                    onValueChange = { complianceNotes = it },
+                                    label = { Text("Low-Stock Verification Notes", fontSize = 12.sp) },
+                                    placeholder = { Text("Record shelf quantity, location, or replenishment observation") },
+                                    minLines = 2,
+                                    maxLines = 3,
+                                    modifier = Modifier.fillMaxWidth().testTag("low_stock_notes_input")
+                                )
+                            }
+                        }
+                    }
+                } else if (isCycleCount) {
                     val systemQuantity = cycleCountTargetBatch?.stockQuantity ?: cycleCountItem?.stockQuantity
                     val targetLabel = when {
                         cycleCountTargetBatch != null -> "Batch ${cycleCountTargetBatch.batchNumber}"
@@ -888,7 +1075,7 @@ fun OperationsComplianceDialog(
                                 Toast.makeText(context, "Failed to verify transfer: $msg", Toast.LENGTH_LONG).show()
                             }
                         }
-                    } else if (isInventoryWorkflow) {
+                    } else if (isInventoryWorkflow || isLowStockVerification) {
                         if (isQuarantineTask) {
                             if (cleanNotes.length < 5) {
                                 Toast.makeText(context, "Resolution notes must be at least 5 characters long", Toast.LENGTH_SHORT).show()
@@ -915,6 +1102,10 @@ fun OperationsComplianceDialog(
                             }
                             if (cycleCountNeedsBatchSpecificTask) {
                                 Toast.makeText(context, "This discrepancy requires a batch-specific cycle count task.", Toast.LENGTH_LONG).show()
+                                return@Button
+                            }
+                            if (lowStockNeedsBatchSpecificTask) {
+                                Toast.makeText(context, "This discrepancy requires a batch-specific low-stock verification task.", Toast.LENGTH_LONG).show()
                                 return@Button
                             }
                             if (cleanNotes.length < 5) {
@@ -987,9 +1178,10 @@ fun OperationsComplianceDialog(
                 },
                 enabled = !isSavingCompliance && (
                     (isStockTransfer && complianceNotes.trim().length >= 5) ||
-                    ((isExpiryTask || isInventoryTask) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask) ||
+                    ((isExpiryTask || isInventoryTask) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask && !lowStockNeedsBatchSpecificTask) ||
+                    (isLowStockVerification && lowStockItem != null && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !lowStockNeedsBatchSpecificTask) ||
                     (isPatientTask && linkedCustomerName.trim().isNotEmpty() && complianceNotes.trim().length >= 8) ||
-                    (!isStockTransfer && !isExpiryTask && !isInventoryTask && !isPatientTask && complianceNotes.trim().length >= 5)
+                    (!isStockTransfer && !isExpiryTask && !isInventoryTask && !isLowStockVerification && !isPatientTask && complianceNotes.trim().length >= 5)
                 ),
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
             ) {
@@ -997,6 +1189,7 @@ fun OperationsComplianceDialog(
                     isSavingCompliance -> "Reconciling..."
                     isStockTransfer -> "Verify & Receive"
                     isCycleCount -> if (cycleCountVariance == 0) "Confirm Count" else "Confirm & Reconcile"
+                    isLowStockVerification -> if (lowStockVariance == 0) "Verify Stock" else "Verify & Reconcile"
                     isExpiryTask || isInventoryTask -> "Confirm & Resolve Audit"
                     isPatientTask -> "Archive Clinical Log"
                     else -> "Complete Operational Task"
