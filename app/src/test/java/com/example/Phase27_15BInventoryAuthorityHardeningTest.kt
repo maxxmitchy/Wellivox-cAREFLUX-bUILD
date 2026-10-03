@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.*
-import com.example.data.auth.AuthRepository
 import com.example.data.sync.SyncOutboxRecord
 import com.example.receiver.NotificationActionReceiver
 import kotlinx.coroutines.flow.first
@@ -40,7 +39,7 @@ class Phase27_15BInventoryAuthorityHardeningTest {
             .commit()
 
         AuthRepository.setTestCurrentUser(
-            AuthRepository.AuthUser(
+            com.example.data.auth.AuthUser(
                 uid = "user-uid-001",
                 email = "pharmacist@test.careflux",
                 displayName = "Dr. Test",
