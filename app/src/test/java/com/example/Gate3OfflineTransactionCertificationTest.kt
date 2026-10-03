@@ -354,7 +354,9 @@ class Gate3OfflineTransactionCertificationTest {
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-            updatedBatches = listOf(\n                batch.copy(stockQuantity = 98, version = 2L)\n            ),
+            updatedBatches = listOf(
+                batch.copy(stockQuantity = 98, version = 2L)
+            ),
             ledgerEntries = listOf(ledgerEntry),
             outboxRecords = listOf(outbox)
         )
@@ -452,7 +454,9 @@ class Gate3OfflineTransactionCertificationTest {
             dao.executeMultiItemCheckoutTransaction(
                 saleTransaction = saleTx,
                 saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-                updatedBatches = listOf(\n                    batch.copy(stockQuantity = -5, version = 2L)\n                ),
+                updatedBatches = listOf(
+                    batch.copy(stockQuantity = -5, version = 2L)
+                ),
                 ledgerEntries = listOf(ledgerEntry),
                 outboxRecords = listOf(outbox)
             )
@@ -532,7 +536,9 @@ class Gate3OfflineTransactionCertificationTest {
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-            updatedBatches = listOf(\n                batch.copy(stockQuantity = 45, version = 2L)\n            ),
+            updatedBatches = listOf(
+                batch.copy(stockQuantity = 45, version = 2L)
+            ),
             ledgerEntries = listOf(ledger),
             outboxRecords = listOf(outbox)
         )
@@ -543,7 +549,9 @@ class Gate3OfflineTransactionCertificationTest {
             dao.executeMultiItemCheckoutTransaction(
                 saleTransaction = saleTx,
                 saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-                updatedBatches = listOf(\n                    batch.copy(stockQuantity = 45, version = 2L)\n                ),
+                updatedBatches = listOf(
+                    batch.copy(stockQuantity = 45, version = 2L)
+                ),
                 ledgerEntries = listOf(ledger),
                 outboxRecords = listOf(outbox)
             )
@@ -903,7 +911,9 @@ class Gate3OfflineTransactionCertificationTest {
         dao.executeMultiItemCheckoutTransaction(
             saleTransaction = saleTx,
             saleLinesWithAllocations = listOf(Pair(lineItem, listOf(allocation))),
-            updatedBatches = listOf(\n                batch.copy(stockQuantity = 38, version = 2L)\n            ),
+            updatedBatches = listOf(
+                batch.copy(stockQuantity = 38, version = 2L)
+            ),
             ledgerEntries = listOf(ledger),
             outboxRecords = emptyList(),
             initialPayment = payment
