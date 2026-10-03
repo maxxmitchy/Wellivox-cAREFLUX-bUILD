@@ -681,6 +681,32 @@ class RecordingRemoteDataSource : RemoteDataSource {
 
 
     @Test
+    fun testJoinBranchForwardsRequestedRoleExplicitly() {
+        val viewModelFile = if (File("../main/java/com/example/ui/PharmacyViewModel.kt").exists()) {
+            File("../main/java/com/example/ui/PharmacyViewModel.kt")
+        } else {
+            File("app/src/main/java/com/example/ui/PharmacyViewModel.kt")
+        }
+        assertTrue(viewModelFile.exists())
+        val viewModel = viewModelFile.readText()
+        val joinStart = viewModel.indexOf("fun joinBranch(")
+        assertTrue("joinBranch must use the branchCode/requestedRole contract", joinStart >= 0)
+        val joinEnd = viewModel.indexOf("\n    fun registerBranch(", joinStart)
+        val joinBlock = viewModel.substring(joinStart, if (joinEnd > joinStart) joinEnd else viewModel.length)
+
+        assertTrue("Join must forward the selected role to the repository", joinBlock.contains("requestedRole = cleanRequestedRole"))
+
+        val uiFile = if (File("../main/java/com/example/ui/BranchTeamTab.kt").exists()) {
+            File("../main/java/com/example/ui/BranchTeamTab.kt")
+        } else {
+            File("app/src/main/java/com/example/ui/BranchTeamTab.kt")
+        }
+        assertTrue(uiFile.exists())
+        val ui = uiFile.readText()
+        assertTrue("Join UI must pass the selected role as requestedRole", ui.contains("viewModel.joinBranch(inputBranchCode.trim(), requestedRole = selectedRole)"))
+    }
+
+    @Test
     fun testJoinBranchPreservesExistingApprovedOrPendingAccess() {
         val implFile = if (File("../main/java/com/example/data/remote/FirestoreRemoteDataSourceImpl.kt").exists()) {
             File("../main/java/com/example/data/remote/FirestoreRemoteDataSourceImpl.kt")

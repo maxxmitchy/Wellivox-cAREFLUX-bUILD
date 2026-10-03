@@ -265,7 +265,7 @@ fun BranchTeamTab(
                                         return@Button
                                     }
                                     isJoining = true
-                                    viewModel.joinBranch(inputBranchCode.trim(), selectedRole) { success: Boolean, msg: String ->
+                                    viewModel.joinBranch(inputBranchCode.trim(), requestedRole = selectedRole) { success: Boolean, msg: String ->
                                         isJoining = false
                                         Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                     }
