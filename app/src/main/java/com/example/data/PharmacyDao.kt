@@ -272,6 +272,9 @@ interface PharmacyDao {
     @Update
     suspend fun updateCustomer(customer: Customer)
 
+    @Query("DELETE FROM customer_branches WHERE customerId = :customerId AND branchId = :branchId")
+    suspend fun deleteCustomerBranchLink(customerId: Int, branchId: String): Int
+
     @Delete
     suspend fun deleteCustomerInternal(customer: Customer)
 
@@ -4902,8 +4905,53 @@ interface PharmacyDao {
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long {
+        require(branchId.isNotBlank()) { "Customer medication branchId cannot be blank" }
+        require(userUid.isNotBlank()) { "Customer medication originatingUserUid cannot be blank" }
+        require(clientTransactionId.isNotBlank()) { "Customer medication clientTransactionId cannot be blank" }
+        require(medication.branchId == branchId) { "Customer medication branchId mismatch" }
+        require(medication.originatingUserUid == userUid) { "Customer medication actor mismatch" }
+        require(medication.clientTransactionId == clientTransactionId) { "Customer medication transaction identity mismatch" }
+        require(outboxRecord.entityType == "CUSTOMER_MEDICATION") { "Customer medication requires CUSTOMER_MEDICATION outbox entityType" }
+        require(outboxRecord.operationType == "UPSERT") { "Customer medication requires UPSERT outbox operation" }
+        require(outboxRecord.branchId == branchId) { "Customer medication outbox branch mismatch" }
+        require(outboxRecord.originatingUserUid == userUid) { "Customer medication outbox actor mismatch" }
+        require(outboxRecord.clientTransactionId == clientTransactionId) { "Customer medication outbox transaction mismatch" }
+
+        getCustomerById(medication.customerId)
+            ?: throw IllegalArgumentException("Customer " + medication.customerId + " does not exist")
+        getCustomerBranchDirect(medication.customerId, branchId)
+            ?: throw IllegalArgumentException("Customer " + medication.customerId + " has no active care relationship with branch " + branchId)
+
+        val existingByTx = getCustomerMedicationByClientTxId(clientTransactionId)
+        val existingByGlobal = getCustomerMedicationByGlobalId(medication.globalId)
+        if (existingByTx != null && existingByGlobal != null && existingByTx.id != existingByGlobal.id) {
+            throw IllegalStateException("Customer medication transaction and global identities resolve to different records")
+        }
+        val existing = existingByTx ?: existingByGlobal
+        if (existing != null) {
+            val identical = existing.globalId == medication.globalId &&
+                existing.customerId == medication.customerId &&
+                existing.branchId == branchId &&
+                existing.originatingUserUid == userUid &&
+                existing.medicationName == medication.medicationName &&
+                existing.customDosage == medication.customDosage &&
+                Math.abs(existing.cost - medication.cost) < 0.0001 &&
+                existing.cycleDays == medication.cycleDays &&
+                existing.nextRefillDate == medication.nextRefillDate
+            if (!identical) throw IllegalStateException("Conflicting customer medication replay")
+            return existing.id.toLong()
+        }
+
         val id = insertCustomerMedication(medication)
-        insertOutboxRecord(outboxRecord)
+        val payload = org.json.JSONObject(outboxRecord.payloadJson)
+            .put("id", id)
+            .put("globalId", medication.globalId)
+            .put("customerId", medication.customerId)
+            .put("branchId", branchId)
+            .put("originatingUserUid", userUid)
+            .put("clientTransactionId", clientTransactionId)
+            .put("version", medication.version)
+        insertOutboxRecord(outboxRecord.copy(entityId = medication.globalId, payloadJson = payload.toString()))
         return id
     }
 
@@ -4915,8 +4963,54 @@ interface PharmacyDao {
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long {
+        require(branchId.isNotBlank()) { "Clinical intervention branchId cannot be blank" }
+        require(userUid.isNotBlank()) { "Clinical intervention originatingUserUid cannot be blank" }
+        require(clientTransactionId.isNotBlank()) { "Clinical intervention clientTransactionId cannot be blank" }
+        require(intervention.branchId == branchId) { "Clinical intervention branchId mismatch" }
+        require(intervention.originatingUserUid == userUid) { "Clinical intervention actor mismatch" }
+        require(intervention.clientTransactionId == clientTransactionId) { "Clinical intervention transaction identity mismatch" }
+        require(outboxRecord.entityType == "CLINICAL_INTERVENTION") { "Clinical intervention requires CLINICAL_INTERVENTION outbox entityType" }
+        require(outboxRecord.operationType == "UPSERT") { "Clinical intervention requires UPSERT outbox operation" }
+        require(outboxRecord.branchId == branchId) { "Clinical intervention outbox branch mismatch" }
+        require(outboxRecord.originatingUserUid == userUid) { "Clinical intervention outbox actor mismatch" }
+        require(outboxRecord.clientTransactionId == clientTransactionId) { "Clinical intervention outbox transaction mismatch" }
+
+        getCustomerById(intervention.customerId)
+            ?: throw IllegalArgumentException("Customer " + intervention.customerId + " does not exist")
+        getCustomerBranchDirect(intervention.customerId, branchId)
+            ?: throw IllegalArgumentException("Customer " + intervention.customerId + " has no active care relationship with branch " + branchId)
+
+        val existingByTx = getClinicalInterventionByClientTxId(clientTransactionId)
+        val existingByGlobal = getClinicalInterventionByGlobalId(intervention.globalId)
+        if (existingByTx != null && existingByGlobal != null && existingByTx.id != existingByGlobal.id) {
+            throw IllegalStateException("Clinical intervention transaction and global identities resolve to different records")
+        }
+        val existing = existingByTx ?: existingByGlobal
+        if (existing != null) {
+            val identical = existing.globalId == intervention.globalId &&
+                existing.customerId == intervention.customerId &&
+                existing.branchId == branchId &&
+                existing.originatingUserUid == userUid &&
+                existing.presentation == intervention.presentation &&
+                existing.testResults == intervention.testResults &&
+                existing.recommendation == intervention.recommendation &&
+                existing.interventionType == intervention.interventionType &&
+                existing.actionTaken == intervention.actionTaken &&
+                existing.outcome == intervention.outcome
+            if (!identical) throw IllegalStateException("Conflicting clinical intervention replay")
+            return existing.id.toLong()
+        }
+
         val id = insertClinicalIntervention(intervention)
-        insertOutboxRecord(outboxRecord)
+        val payload = org.json.JSONObject(outboxRecord.payloadJson)
+            .put("id", id)
+            .put("globalId", intervention.globalId)
+            .put("customerId", intervention.customerId)
+            .put("branchId", branchId)
+            .put("originatingUserUid", userUid)
+            .put("clientTransactionId", clientTransactionId)
+            .put("version", intervention.version)
+        insertOutboxRecord(outboxRecord.copy(entityId = intervention.globalId, payloadJson = payload.toString()))
         return id
     }
     @Transaction
@@ -4927,8 +5021,47 @@ interface PharmacyDao {
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long {
+        require(branchId.isNotBlank()) { "Customer alert branchId cannot be blank" }
+        require(userUid.isNotBlank()) { "Customer alert originatingUserUid cannot be blank" }
+        require(clientTransactionId.isNotBlank()) { "Customer alert clientTransactionId cannot be blank" }
+        require(alert.branchId == branchId) { "Customer alert branchId mismatch" }
+        require(alert.originatingUserUid == userUid) { "Customer alert actor mismatch" }
+        require(alert.clientTransactionId == clientTransactionId) { "Customer alert transaction identity mismatch" }
+        require(outboxRecord.entityType == "CUSTOMER_ALERT") { "Customer alert requires CUSTOMER_ALERT outbox entityType" }
+        require(outboxRecord.operationType == "UPSERT") { "Customer alert requires UPSERT outbox operation" }
+        require(outboxRecord.branchId == branchId) { "Customer alert outbox branch mismatch" }
+        require(outboxRecord.originatingUserUid == userUid) { "Customer alert outbox actor mismatch" }
+        require(outboxRecord.clientTransactionId == clientTransactionId) { "Customer alert outbox transaction mismatch" }
+
+        val existingByTx = getCustomerAlertByClientTxId(clientTransactionId)
+        val existingByGlobal = getCustomerAlertByGlobalId(alert.globalId)
+        if (existingByTx != null && existingByGlobal != null && existingByTx.id != existingByGlobal.id) {
+            throw IllegalStateException("Customer alert transaction and global identities resolve to different records")
+        }
+        val existing = existingByTx ?: existingByGlobal
+        if (existing != null) {
+            val identical = existing.globalId == alert.globalId &&
+                existing.branchId == branchId &&
+                existing.originatingUserUid == userUid &&
+                existing.customerName == alert.customerName &&
+                existing.phoneNumber == alert.phoneNumber &&
+                existing.medicationName == alert.medicationName &&
+                existing.alertType == alert.alertType &&
+                existing.status == alert.status &&
+                existing.scheduledTime == alert.scheduledTime
+            if (!identical) throw IllegalStateException("Conflicting customer alert replay")
+            return existing.id.toLong()
+        }
+
         val id = insertCustomerAlert(alert)
-        insertOutboxRecord(outboxRecord)
+        val payload = org.json.JSONObject(outboxRecord.payloadJson)
+            .put("id", id)
+            .put("globalId", alert.globalId)
+            .put("branchId", branchId)
+            .put("originatingUserUid", userUid)
+            .put("clientTransactionId", clientTransactionId)
+            .put("version", alert.version)
+        insertOutboxRecord(outboxRecord.copy(entityId = alert.globalId, payloadJson = payload.toString()))
         return id
     }
 
@@ -4940,11 +5073,45 @@ interface PharmacyDao {
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ) {
-        val customer = getCustomerById(customerId)
-        if (customer != null) {
-            deleteCustomer(customer)
+        require(customerId > 0) { "Customer ID must be positive" }
+        require(branchId.isNotBlank()) { "Customer deletion branchId cannot be blank" }
+        require(userUid.isNotBlank()) { "Customer deletion userUid cannot be blank" }
+        require(clientTransactionId.isNotBlank()) { "Customer deletion clientTransactionId cannot be blank" }
+        require(outboxRecord.entityType == "CUSTOMER_DELETE") { "Customer deletion requires CUSTOMER_DELETE outbox entityType" }
+        require(outboxRecord.operationType == "UPSERT" || outboxRecord.operationType == "DELETE") {
+            "Customer deletion requires UPSERT or DELETE outbox operation"
         }
-        insertOutboxRecord(outboxRecord)
+        require(outboxRecord.branchId == branchId) { "Customer deletion outbox branch mismatch" }
+        require(outboxRecord.originatingUserUid == userUid) { "Customer deletion outbox actor mismatch" }
+        require(outboxRecord.clientTransactionId == clientTransactionId) { "Customer deletion outbox transaction mismatch" }
+
+        val customer = getCustomerById(customerId) ?: return
+        getCustomerBranchDirect(customerId, branchId)
+            ?: throw IllegalArgumentException("Customer " + customerId + " has no active care relationship with branch " + branchId)
+
+        val existingOutbox = getOutboxRecordByClientTxId(clientTransactionId)
+        if (existingOutbox != null) {
+            require(existingOutbox.entityType == outboxRecord.entityType) { "Customer deletion transaction replay conflict" }
+            require(existingOutbox.branchId == branchId) { "Customer deletion replay branch conflict" }
+            require(existingOutbox.originatingUserUid == userUid) { "Customer deletion replay actor conflict" }
+            return
+        }
+
+        deleteCustomerBranchLink(customerId, branchId)
+        val remainingLinks = getCustomerBranchesDirect(customerId)
+        if (remainingLinks.isEmpty()) {
+            deleteMedicationsForCustomer(customerId)
+            deleteInterventionsForCustomer(customerId)
+            deleteCustomerInternal(customer)
+        }
+
+        val payload = org.json.JSONObject(outboxRecord.payloadJson)
+            .put("id", customerId)
+            .put("globalId", customer.globalId)
+            .put("branchId", branchId)
+            .put("originatingUserUid", userUid)
+            .put("clientTransactionId", clientTransactionId)
+        insertOutboxRecord(outboxRecord.copy(entityId = customer.globalId, payloadJson = payload.toString()))
     }
 
     @Transaction
