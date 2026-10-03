@@ -4629,6 +4629,159 @@ interface PharmacyDao {
         return true
     }
 
+    private fun requireValidAppNotificationMutation(
+        notification: AppNotification,
+        branchId: String,
+        userUid: String,
+        clientTransactionId: String,
+        outboxRecord: com.example.data.sync.SyncOutboxRecord
+    ) {
+        require(notification.globalId.isNotBlank()) { "AppNotification globalId is required" }
+        require(clientTransactionId.isNotBlank()) { "AppNotification clientTransactionId is required" }
+        require(branchId.isNotBlank()) { "AppNotification branchId is required" }
+        require(userUid.isNotBlank()) { "AppNotification originating userUid is required" }
+        require(notification.branchId == branchId) { "AppNotification branchId mismatch" }
+        require(notification.originatingUserUid == userUid) { "AppNotification actor mismatch" }
+        require(notification.clientTransactionId == clientTransactionId) { "AppNotification transaction identity mismatch" }
+        require(outboxRecord.entityType == "APP_NOTIFICATION") { "AppNotification outbox entityType mismatch" }
+        require(outboxRecord.branchId == branchId) { "AppNotification outbox branch mismatch" }
+        require(outboxRecord.originatingUserUid == userUid) { "AppNotification outbox actor mismatch" }
+        require(outboxRecord.clientTransactionId == clientTransactionId) { "AppNotification outbox transaction mismatch" }
+
+        when (notification.recipientScope) {
+            "USER" -> require(notification.recipientUid?.isNotBlank() == true) {
+                "USER notification requires recipientUid"
+            }
+            "ROLE" -> require(notification.recipientRole?.isNotBlank() == true) {
+                "ROLE notification requires recipientRole"
+            }
+            "BRANCH" -> Unit
+            else -> throw IllegalArgumentException("Unsupported AppNotification recipientScope")
+        }
+    }
+
+    private fun appNotificationLogicalIdentityMatches(
+        existing: AppNotification,
+        incoming: AppNotification
+    ): Boolean {
+        return existing.globalId == incoming.globalId &&
+                existing.branchId == incoming.branchId &&
+                existing.originatingUserUid == incoming.originatingUserUid &&
+                existing.recipientScope == incoming.recipientScope &&
+                existing.recipientUid == incoming.recipientUid &&
+                existing.recipientRole == incoming.recipientRole &&
+                existing.title == incoming.title &&
+                existing.content == incoming.content
+    }
+
+    private suspend fun isAuthorizedAppNotificationActor(
+        notification: AppNotification,
+        branchId: String,
+        userUid: String
+    ): Boolean {
+        if (notification.branchId != branchId || userUid.isBlank()) return false
+        val user = getUserByGlobalId(userUid) ?: return false
+        val persistedRole = user.role.trim()
+        if (persistedRole == "Admin" || persistedRole == "SuperAdmin") return true
+        val access = getUserBranchAccessByGlobalIdDirect(userUid)
+        return access.any { it.branchId == branchId }
+    }
+
+    private fun appNotificationActionMatches(
+        payloadJson: String,
+        action: String,
+        notificationId: Int,
+        branchId: String,
+        userUid: String
+    ): Boolean {
+        return try {
+            val payload = org.json.JSONObject(payloadJson)
+            payload.optString("action") == action &&
+                    payload.optString("globalId") == getAppNotificationById(notificationId)?.globalId &&
+                    payload.optString("branchId") == branchId &&
+                    payload.optString("userUid") == userUid
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private suspend fun executeAppNotificationStateMutation(
+        id: Int,
+        branchId: String,
+        userUid: String,
+        userRole: String,
+        clientTransactionId: String,
+        action: String
+    ): Boolean {
+        require(clientTransactionId.isNotBlank()) { "AppNotification clientTransactionId is required" }
+
+        val notif = getAppNotificationById(id) ?: return false
+        if (notif.branchId != branchId) return false
+        if (!isAuthorizedAppNotificationActor(notif, branchId, userUid)) return false
+
+        when (notif.recipientScope) {
+            "USER" -> if (notif.recipientUid != userUid) return false
+            "ROLE" -> {
+                val persistedUser = getUserByGlobalId(userUid) ?: return false
+                if (persistedUser.role.trim() != notif.recipientRole?.trim()) return false
+            }
+            "BRANCH" -> Unit
+            else -> return false
+        }
+
+        val existingTx = getOutboxRecordByClientTxId(clientTransactionId)
+        if (existingTx != null) {
+            if (existingTx.entityType != "APP_NOTIFICATION" ||
+                !appNotificationActionMatches(existingTx.payloadJson, action, id, branchId, userUid)
+            ) {
+                throw IllegalStateException(
+                    "AppNotification clientTransactionId was reused for a different mutation"
+                )
+            }
+            return true
+        }
+
+        val updated = when (action) {
+            "MARK_READ" -> notif.copy(
+                isRead = true,
+                version = notif.version + 1L
+            )
+            "ACKNOWLEDGE" -> notif.copy(
+                isRead = true,
+                isAcknowledged = true,
+                version = notif.version + 1L
+            )
+            else -> throw IllegalArgumentException("Unsupported AppNotification action")
+        }
+
+        updateAppNotification(updated)
+
+        val payload = org.json.JSONObject()
+            .put("id", updated.id)
+            .put("globalId", updated.globalId)
+            .put("branchId", branchId)
+            .put("userUid", userUid)
+            .put("clientTransactionId", clientTransactionId)
+            .put("isRead", updated.isRead)
+            .put("isAcknowledged", updated.isAcknowledged)
+            .put("version", updated.version)
+            .put("action", action)
+
+        insertOutboxRecord(
+            com.example.data.sync.SyncOutboxRecord(
+                entityId = updated.globalId,
+                entityType = "APP_NOTIFICATION",
+                operationType = "UPDATE",
+                payloadJson = payload.toString(),
+                branchId = branchId,
+                originatingUserUid = userUid,
+                clientTransactionId = clientTransactionId,
+                status = "PENDING"
+            )
+        )
+        return true
+    }
+
     @Transaction
     suspend fun executeAppNotificationUpsertTransaction(
         notification: AppNotification,
@@ -4637,8 +4790,51 @@ interface PharmacyDao {
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long {
+        requireValidAppNotificationMutation(
+            notification, branchId, userUid, clientTransactionId, outboxRecord
+        )
+
+        val existingByGlobal = getAppNotificationByGlobalId(notification.globalId)
+        val existingByTx = getAppNotificationByClientTransactionId(clientTransactionId)
+
+        if (existingByGlobal != null) {
+            if (!appNotificationLogicalIdentityMatches(existingByGlobal, notification)) {
+                throw IllegalStateException("AppNotification globalId is already bound to conflicting data")
+            }
+            if (existingByTx != null && existingByTx.id != existingByGlobal.id) {
+                throw IllegalStateException("AppNotification clientTransactionId is already bound to another notification")
+            }
+            return existingByGlobal.id.toLong()
+        }
+
+        if (existingByTx != null && existingByTx.globalId != notification.globalId) {
+            throw IllegalStateException("AppNotification clientTransactionId is already bound to another globalId")
+        }
+
         val id = insertAppNotification(notification)
-        insertOutboxRecord(outboxRecord)
+        val payload = org.json.JSONObject(outboxRecord.payloadJson)
+            .put("id", id)
+            .put("globalId", notification.globalId)
+            .put("branchId", branchId)
+            .put("originatingUserUid", userUid)
+            .put("clientTransactionId", clientTransactionId)
+            .put("version", notification.version)
+
+        val normalizedOutbox = outboxRecord.copy(
+            entityId = notification.globalId,
+            payloadJson = payload.toString()
+        )
+        val existingOutbox = getOutboxRecordByClientTxId(clientTransactionId)
+        if (existingOutbox == null) {
+            insertOutboxRecord(normalizedOutbox)
+        } else if (
+            existingOutbox.entityType != normalizedOutbox.entityType ||
+            existingOutbox.entityId != normalizedOutbox.entityId ||
+            existingOutbox.branchId != normalizedOutbox.branchId ||
+            existingOutbox.originatingUserUid != normalizedOutbox.originatingUserUid
+        ) {
+            throw IllegalStateException("AppNotification outbox transaction identity conflict")
+        }
         return id
     }
 
@@ -4649,13 +4845,9 @@ interface PharmacyDao {
         userUid: String,
         userRole: String = "",
         clientTransactionId: String
-    ): Boolean {
-        val notif = getAppNotificationById(id)
-        if (notif != null) {
-            insertAppNotification(notif.copy(isRead = true))
-        }
-        return true
-    }
+    ): Boolean = executeAppNotificationStateMutation(
+        id, branchId, userUid, userRole, clientTransactionId, "MARK_READ"
+    )
 
     @Transaction
     suspend fun executeAppNotificationMarkAcknowledgedTransaction(
@@ -4664,19 +4856,23 @@ interface PharmacyDao {
         userUid: String,
         userRole: String = "",
         clientTransactionId: String
-    ): Boolean {
-        val notif = getAppNotificationById(id)
-        if (notif != null) {
-            insertAppNotification(notif.copy(isRead = true))
-        }
-        return true
-    }
+    ): Boolean = executeAppNotificationStateMutation(
+        id, branchId, userUid, userRole, clientTransactionId, "ACKNOWLEDGE"
+    )
 
     @Transaction
     suspend fun executeRemoteAppNotificationIngestionTransaction(
         incomingNotification: AppNotification,
         syncTime: Long = System.currentTimeMillis()
     ): Boolean {
+        require(incomingNotification.globalId.isNotBlank()) { "Remote AppNotification globalId is required" }
+        val existing = getAppNotificationByGlobalId(incomingNotification.globalId)
+        if (existing != null) {
+            if (incomingNotification.version <= existing.version) return false
+            if (incomingNotification.branchId != existing.branchId) return false
+            updateAppNotification(incomingNotification.copy(id = existing.id))
+            return true
+        }
         insertAppNotification(incomingNotification)
         return true
     }
