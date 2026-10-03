@@ -43,7 +43,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AppNotification::class,
         EngagementRecord::class
     ],
-    version = 69,
+    version = 70,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -1160,6 +1160,15 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_69_70 = object : Migration(69, 70) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Engagement occurrence identity prevents a resolved/dismissed trigger from
+                // being confused with a later legitimate occurrence of the same opportunity.
+                database.execSQL("ALTER TABLE engagement_records ADD COLUMN occurrenceKey TEXT NOT NULL DEFAULT ''")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_engagement_records_occurrenceKey` ON `engagement_records` (`occurrenceKey`)")
+                database.execSQL("UPDATE engagement_records SET occurrenceKey = opportunityId WHERE occurrenceKey = ''")
+            }
+        }
         val MIGRATION_66_67 = object : Migration(66, 67) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // Device-independent inventory identity:
