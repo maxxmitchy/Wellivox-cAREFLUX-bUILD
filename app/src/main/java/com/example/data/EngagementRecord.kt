@@ -60,7 +60,7 @@ fun isValidEngagementTransition(from: String, to: String): Boolean {
         "QUEUED" -> to in setOf("CONTACTED", "DELIVERY_FAILED", "DISMISSED", "EXPIRED")
         "CONTACTED" -> to in setOf("DELIVERED", "DELIVERY_FAILED", "RESPONDED", "RESOLVED", "RESCHEDULED", "DISMISSED", "EXPIRED")
         "DELIVERED" -> to in setOf("RESPONDED", "RESOLVED", "RESCHEDULED", "DISMISSED", "EXPIRED")
-        "DELIVERY_FAILED" -> to in setOf("QUEUED", "CONTACTED", "RESCHEDULED", "DISMISSED", "EXPIRED")
+        "DELIVERY_FAILED" -> to in setOf("QUEUED", "CONTACTED", "DELIVERED", "RESCHEDULED", "DISMISSED", "EXPIRED")
         "RESPONDED" -> to in setOf("RESOLVED", "RESCHEDULED", "DISMISSED", "EXPIRED")
         "RESCHEDULED" -> to in setOf("STAGED", "CONTACTED", "RESPONDED", "RESOLVED", "DISMISSED", "EXPIRED")
         else -> false
