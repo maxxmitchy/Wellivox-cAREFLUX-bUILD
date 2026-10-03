@@ -123,7 +123,9 @@ data class PharmacyOpportunity(
     val engagementStatus: EngagementStatus = EngagementStatus.IDENTIFIED,
     val engagementOutcome: EngagementOutcome = EngagementOutcome.NONE,
     val customerIds: List<Int> = affectedCustomers.map { it.id },
-    val branchId: String = affectedItem.branchId
+    val branchId: String = affectedItem.branchId,
+    /** Stable identity for one underlying trigger occurrence. */
+    val occurrenceKey: String = id
 )
 
 @Composable
@@ -258,18 +260,29 @@ fun CustomerEngagementTab(
             batches = batches,
             customers = customers,
             customerMeds = customerMeds
-        ).map { opportunity ->
-            val linked = engagementRecords.firstOrNull {
+        ).mapNotNull { opportunity ->
+            val terminalForOccurrence = engagementRecords.any {
                 it.opportunityId == opportunity.id &&
                     it.customerId in opportunity.customerIds &&
-                    it.status !in setOf("RESOLVED", "DISMISSED", "EXPIRED")
+                    it.occurrenceKey == opportunity.occurrenceKey &&
+                    it.status in setOf("RESOLVED", "DISMISSED", "EXPIRED")
             }
-            linked?.let {
-                opportunity.copy(
-                    engagementStatus = runCatching { EngagementStatus.valueOf(it.status) }.getOrDefault(EngagementStatus.IDENTIFIED),
-                    engagementOutcome = runCatching { EngagementOutcome.valueOf(it.outcome) }.getOrDefault(EngagementOutcome.NONE)
-                )
-            } ?: opportunity
+            if (terminalForOccurrence) {
+                null
+            } else {
+                val linked = engagementRecords.firstOrNull {
+                    it.opportunityId == opportunity.id &&
+                        it.customerId in opportunity.customerIds &&
+                        it.occurrenceKey == opportunity.occurrenceKey &&
+                        it.status !in setOf("RESOLVED", "DISMISSED", "EXPIRED")
+                }
+                linked?.let {
+                    opportunity.copy(
+                        engagementStatus = runCatching { EngagementStatus.valueOf(it.status) }.getOrDefault(EngagementStatus.IDENTIFIED),
+                        engagementOutcome = runCatching { EngagementOutcome.valueOf(it.outcome) }.getOrDefault(EngagementOutcome.NONE)
+                    )
+                } ?: opportunity
+            }
         }
     }
 
@@ -516,7 +529,8 @@ fun CustomerEngagementTab(
                                         opportunityTitle = opp.title,
                                         opportunityType = opp.type.displayName,
                                         triggerReason = opp.triggerReason,
-                                        recommendedAction = opp.recommendedAction
+                                        recommendedAction = opp.recommendedAction,
+                                        occurrenceKey = opp.occurrenceKey
                                     )
                                     onNavigateToWorkspace?.invoke()
                                 } else {
@@ -1335,7 +1349,8 @@ fun CustomerEngagementTab(
                                                 opportunityType = opp.type.displayName,
                                                 triggerReason = opp.triggerReason,
                                                 recommendedAction = opp.recommendedAction,
-                                                communicationDraftKey = draft.id
+                                                communicationDraftKey = draft.id,
+                                                 occurrenceKey = opp.occurrenceKey
                                             )
                                         }
                                     }
@@ -1950,6 +1965,7 @@ fun generatePharmacyOpportunities(
                 list.add(
                     PharmacyOpportunity(
                         id = "refill_${matchedItem.id}_${repMed.id}",
+                        occurrenceKey = "refill_${matchedItem.id}_${repMed.id}_${earliestDate / oneDayMs}",
                         title = title,
                         category = OpportunityCategory.PATIENT,
                         type = type,
@@ -2009,6 +2025,7 @@ fun generatePharmacyOpportunities(
             list.add(
                 PharmacyOpportunity(
                     id = "restock_${item.id}",
+                    occurrenceKey = "restock_${item.id}_${activeBatches.filter { b -> b.inventoryItemId == item.id }.maxOfOrNull { maxOf(it.receivedAt, it.dateReceived) } ?: 0L}",
                     title = "Restock Availability: ${item.name}",
                     category = OpportunityCategory.PATIENT,
                     type = OpportunityType.MEDICATION_RESTOCKED,
@@ -2061,6 +2078,7 @@ fun generatePharmacyOpportunities(
                 list.add(
                     PharmacyOpportunity(
                         id = "expiry_${item.id}",
+                        occurrenceKey = "expiry_${item.id}_${earliestExpiry / oneDayMs}",
                         title = "Near Expiry: ${item.name} ${item.dosage}",
                         category = OpportunityCategory.INVENTORY,
                         type = OpportunityType.NEAR_EXPIRY,
@@ -2104,6 +2122,7 @@ fun generatePharmacyOpportunities(
             list.add(
                 PharmacyOpportunity(
                     id = "expiry_${item.id}",
+                    occurrenceKey = "expiry_${item.id}_${item.expiryDate / oneDayMs}",
                     title = "Near Expiry: ${item.name} ${item.dosage}",
                     category = OpportunityCategory.INVENTORY,
                     type = OpportunityType.NEAR_EXPIRY,
@@ -2156,6 +2175,7 @@ fun generatePharmacyOpportunities(
         list.add(
             PharmacyOpportunity(
                 id = "lowstock_${item.id}",
+                occurrenceKey = "lowstock_${item.id}_${if (item.stockQuantity == 0) "ZERO" else "LOW"}_${item.lastReconciledAt}",
                 title = "Stockout Risk: ${item.name}",
                 category = OpportunityCategory.INVENTORY,
                 type = OpportunityType.STOCKOUT_RISK,
