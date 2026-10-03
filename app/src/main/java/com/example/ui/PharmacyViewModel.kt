@@ -6123,6 +6123,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 it.communicationDraftKey == draftId || it.communicationDraftId == draftId.toIntOrNull()
             } ?: return@launch
             if (existing.branchId != branchId || existing.originatingUserUid.isBlank() || existing.originatingUserUid != actorUid) return@launch
+            if (!isValidEngagementTransition(existing.status, status) || !isValidEngagementOutcome(status, outcome)) return@launch
             val now = System.currentTimeMillis()
             persistEngagementUpdate(existing.copy(
                 status = status, outcome = outcome,
@@ -6142,6 +6143,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 it.outboundSmsLogId == logId
             } ?: return@launch
             if (existing.branchId != branchId || existing.originatingUserUid != actorUid) return@launch
+            if (!isValidEngagementTransition(existing.status, status) || !isValidEngagementOutcome(status, outcome)) return@launch
             val now = System.currentTimeMillis()
             persistEngagementUpdate(existing.copy(status = status, outcome = outcome, lastEventAt = now, updatedAt = now, version = existing.version + 1))
         }
@@ -6155,13 +6157,48 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val actorUid = authRepository.getCurrentUser()?.uid?.takeIf { it.isNotBlank() } ?: return@launch
             val existing = repository.pharmacyDao.getEngagementsForBranchDirect(branchId).firstOrNull { it.id == engagementId } ?: return@launch
             if (existing.branchId != branchId || existing.originatingUserUid.isBlank() || existing.originatingUserUid != actorUid) return@launch
-            if (existing.status in setOf("RESOLVED", "DISMISSED", "EXPIRED")) return@launch
+            if (existing.status in terminalEngagementStatuses) return@launch
+            if (!isValidEngagementTransition(existing.status, status) || !isValidEngagementOutcome(status, outcome)) return@launch
             val now = System.currentTimeMillis()
             persistEngagementUpdate(existing.copy(
                 status = status, outcome = outcome, notes = notes.ifBlank { existing.notes },
                 scheduledFor = scheduledFor ?: existing.scheduledFor,
                 lastEventAt = now, updatedAt = now, version = existing.version + 1
             ))
+        }
+    }
+
+    private val terminalEngagementStatuses = setOf("RESOLVED", "DISMISSED", "EXPIRED")
+
+    /**
+     * Closed-loop lifecycle contract. UI affordances are not sufficient protection because
+     * communication callbacks and offline replay can arrive after the original action.
+     */
+    private fun isValidEngagementTransition(from: String, to: String): Boolean {
+        if (from == to) return true
+        if (from in terminalEngagementStatuses) return false
+        return when (from) {
+            "IDENTIFIED" -> to in setOf("STAGED", "DISMISSED", "EXPIRED")
+            "STAGED" -> to in setOf("AWAITING_APPROVAL", "APPROVED", "QUEUED", "CONTACTED", "RESPONDED", "RESOLVED", "RESCHEDULED", "DISMISSED", "EXPIRED")
+            "AWAITING_APPROVAL" -> to in setOf("APPROVED", "DISMISSED", "EXPIRED")
+            "APPROVED" -> to in setOf("QUEUED", "CONTACTED", "DISMISSED", "EXPIRED")
+            "QUEUED" -> to in setOf("CONTACTED", "DELIVERY_FAILED", "DISMISSED", "EXPIRED")
+            "CONTACTED" -> to in setOf("DELIVERED", "DELIVERY_FAILED", "RESPONDED", "RESOLVED", "RESCHEDULED", "DISMISSED", "EXPIRED")
+            "DELIVERED" -> to in setOf("RESPONDED", "RESOLVED", "RESCHEDULED", "DISMISSED", "EXPIRED")
+            "DELIVERY_FAILED" -> to in setOf("QUEUED", "CONTACTED", "RESCHEDULED", "DISMISSED", "EXPIRED")
+            "RESPONDED" -> to in setOf("RESOLVED", "RESCHEDULED", "DISMISSED", "EXPIRED")
+            "RESCHEDULED" -> to in setOf("STAGED", "CONTACTED", "RESPONDED", "RESOLVED", "DISMISSED", "EXPIRED")
+            else -> false
+        }
+    }
+
+    private fun isValidEngagementOutcome(status: String, outcome: String): Boolean {
+        return when (status) {
+            "RESPONDED" -> outcome in setOf("CUSTOMER_RESPONDED", "CUSTOMER_VISITED", "REFILL_DECLINED")
+            "RESOLVED" -> outcome in setOf("REFILL_COMPLETED", "MEDICATION_COLLECTED", "STOCK_RESOLVED")
+            "RESCHEDULED" -> outcome == "RESCHEDULED"
+            "DISMISSED" -> outcome == "OPPORTUNITY_DISMISSED"
+            else -> outcome == "NONE"
         }
     }
 
@@ -6183,7 +6220,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         triggerReason: String,
         recommendedAction: String,
         template: com.example.data.communication.ClinicalTemplatePreset? = null,
-        onIdentityError: ((String) -> Unit)? = null
+        onIdentityError: ((String) -> Unit)? = null,
+        occurrenceKey: String = opportunityId
     ): Boolean {
         _activeCommunicationContext.value = CommunicationContext(
             opportunityId = opportunityId,
@@ -6197,7 +6235,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         )
         if (!started) _activeCommunicationContext.value = null else createOrStageEngagement(
             customer, opportunityId, opportunityTitle, opportunityType, triggerReason, recommendedAction,
-            communicationDraftKey = _activeCommunicationDraft.value?.id
+            communicationDraftKey = _activeCommunicationDraft.value?.id,
+            occurrenceKey = occurrenceKey
         )
         return started
     }
