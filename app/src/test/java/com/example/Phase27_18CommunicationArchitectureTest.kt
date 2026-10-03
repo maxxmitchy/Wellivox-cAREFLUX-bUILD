@@ -94,6 +94,15 @@ class Phase27_18CommunicationArchitectureTest {
         }
         repository = PharmacyRepository(dao)
 
+        com.example.data.auth.AuthRepository.setTestCurrentUser(
+            com.example.data.auth.AuthUser(
+                uid = testUserUid,
+                email = "lead.pharmacist@test.careflux",
+                displayName = "Lead Pharmacist",
+                isEmailVerified = true
+            )
+        )
+
         val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
         prefs.edit()
             .putBoolean("notifications_enabled", true)
