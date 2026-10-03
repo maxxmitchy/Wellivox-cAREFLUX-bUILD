@@ -165,22 +165,31 @@ fun OperationsWorkspace(
     }
     val exceptionsCount = remember(operationTasks, lastLoggedFridgeTemp, now) {
         val openTasks = operationTasks.filter { !it.isCompleted }
-        val overdueCount = openTasks.count { it.dueTimestamp != null && it.dueTimestamp < now }
-        val unassignedCount = openTasks.count {
+        val exceptionKeys = mutableSetOf<String>()
+
+        if (lastLoggedFridgeTemp != null && (lastLoggedFridgeTemp!! > 8.0f || lastLoggedFridgeTemp!! < 2.0f)) {
+            exceptionKeys += "COLD_CHAIN_EXCURSION"
+        }
+        openTasks.filter { it.dueTimestamp != null && it.dueTimestamp < now }
+            .forEach { exceptionKeys += "OVERDUE_TASK:" + it.title }
+        openTasks.filter {
             (it.urgency.equals("CRITICAL", ignoreCase = true) || it.urgency.equals("HIGH", ignoreCase = true)) &&
                 (it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff" || it.assignedToUid.isNullOrEmpty())
-        }
-        val approvalCount = openTasks.count { it.requiresApproval && !it.isApproved }
-        val expiryCount = openTasks.count { it.taskType == "EXPIRY_AUDIT" || it.title.contains("Expiry", ignoreCase = true) }
-        val lowStockCount = openTasks.count { it.taskType == "LOW_STOCK_VERIFICATION" || it.title.contains("Low Stock", ignoreCase = true) }
-        val reconciliationCount = openTasks.count {
+        }.forEach { exceptionKeys += "UNASSIGNED_TASK:" + it.title }
+        openTasks.filter { it.requiresApproval && !it.isApproved }
+            .forEach { exceptionKeys += "APPROVAL_REQUIRED:" + it.title }
+        openTasks.filter { it.taskType == "EXPIRY_AUDIT" || it.title.contains("Expiry", ignoreCase = true) }
+            .forEach { exceptionKeys += "EXPIRING_STOCK:" + it.title }
+        openTasks.filter { it.taskType == "LOW_STOCK_VERIFICATION" || it.title.contains("Low Stock", ignoreCase = true) }
+            .forEach { exceptionKeys += "LOW_STOCK:" + it.title }
+        openTasks.filter {
             it.taskType == "CYCLE_COUNT" ||
                 it.taskType == "INVENTORY_RECONCILE" ||
                 it.title.contains("Cycle Count", ignoreCase = true) ||
                 it.title.contains("Reconciliation", ignoreCase = true)
-        }
-        val coldChainCount = if (lastLoggedFridgeTemp != null && (lastLoggedFridgeTemp!! > 8.0f || lastLoggedFridgeTemp!! < 2.0f)) 1 else 0
-        coldChainCount + overdueCount + unassignedCount + approvalCount + expiryCount + lowStockCount + reconciliationCount
+        }.forEach { exceptionKeys += "RECONCILIATION_GAP:" + it.title }
+
+        exceptionKeys.size
     }
     val auditsCount = remember(operationTasks) {
         operationTasks.count { !it.isCompleted && (it.requiresVerification || it.taskType == "EXPIRY_AUDIT" || it.taskType == "INVENTORY_RECONCILE") }
