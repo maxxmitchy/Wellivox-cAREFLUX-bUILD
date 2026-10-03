@@ -4187,6 +4187,38 @@ interface PharmacyDao {
         expectedPoVersion: Long? = null,
         expectedLineVersion: Long? = null
     ): Long {
+        // Durable procurement idempotency: claim the receipt client transaction before
+        // mutating batches, inventory, ledger, PO lines, or the receipt table itself.
+        // An identical replay returns the original receipt ID; a conflicting replay
+        // fails closed without applying any business effect.
+        val existingByClientTransaction = getPurchaseReceiptByClientTransactionId(clientTransactionId)
+        if (existingByClientTransaction != null) {
+            val identical = existingByClientTransaction.receiptGlobalId == receiptGlobalId &&
+                existingByClientTransaction.poId == poId &&
+                existingByClientTransaction.poLineId == poLineId &&
+                existingByClientTransaction.branchId == branchId &&
+                existingByClientTransaction.quantityReceived == quantityReceived &&
+                kotlin.math.abs(existingByClientTransaction.unitCost - unitCost) <= 0.001 &&
+                existingByClientTransaction.batchNumber == batchNumber &&
+                existingByClientTransaction.expiryDate == expiryDate &&
+                existingByClientTransaction.supplierInvoiceNumber == supplierInvoiceNumber &&
+                existingByClientTransaction.originatingUserUid == userUid
+            if (!identical) {
+                throw IllegalStateException(
+                    "Conflicting purchase receipt for clientTransactionId '$clientTransactionId'"
+                )
+            }
+            return existingByClientTransaction.id
+        }
+
+        val existingByReceiptGlobalId = getPurchaseReceiptByGlobalId(receiptGlobalId)
+        if (existingByReceiptGlobalId != null) {
+            throw IllegalStateException(
+                "Conflicting purchase receipt: receiptGlobalId '$receiptGlobalId' is already bound to clientTransactionId '" +
+                    existingByReceiptGlobalId.clientTransactionId + "'"
+            )
+        }
+
         val po = getPurchaseOrderById(poId) ?: throw IllegalArgumentException("PurchaseOrder $poId not found")
         if (expectedPoVersion != null && po.version != expectedPoVersion) {
             throw IllegalStateException("Stale PO state: expected $expectedPoVersion but found ${po.version}")
