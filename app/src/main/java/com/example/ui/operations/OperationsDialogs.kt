@@ -56,8 +56,11 @@ fun OperationsComplianceDialog(
     var isSavingCompliance by remember { mutableStateOf(false) }
     var auditCountedQuantityString by remember { mutableStateOf("") }
     var showCustomNoteInput by remember { mutableStateOf(false) }
+    val inventoryItems by viewModel.inventoryItems.collectAsState()
+    val inventoryBatches by viewModel.inventoryBatches.collectAsState()
 
     val isStockTransfer = task.taskType == "STOCK_TRANSFER_RECEIPT" || task.title.contains("Stock Transfer Receipt", ignoreCase = true)
+    val isCycleCount = task.taskType == "CYCLE_COUNT"
     val isInventoryWorkflow = task.isInventoryWorkflowTask
     val isQuarantineTask = task.taskType == "QUARANTINE_ACTION"
     val isExpiryTask = task.taskType == "EXPIRY_AUDIT" || (isInventoryWorkflow && task.title.contains("Expiry", ignoreCase = true))
@@ -66,8 +69,34 @@ fun OperationsComplianceDialog(
 
     val channels = listOf("Phone Call", "WhatsApp", "SMS", "In-Person Consultation")
     val auditActionChannel = if (isExpiryTask) "Expiry Physical Shelf Audit" else "Inventory Reconciliation Physical Count"
+    val cycleCountItem = remember(task.inventoryItemId, inventoryItems) {
+        task.inventoryItemId?.let { id -> inventoryItems.firstOrNull { it.id == id } }
+    }
+    val cycleCountActiveBatches = remember(task.inventoryItemId, task.branchId, inventoryBatches) {
+        inventoryBatches.filter {
+            it.inventoryItemId == task.inventoryItemId &&
+                it.branchId == task.branchId &&
+                it.status == com.example.data.BatchStatus.ACTIVE
+        }
+    }
+    val cycleCountTargetBatch = remember(task.inventoryBatchId, task.inventoryBatchGlobalId, cycleCountActiveBatches) {
+        when {
+            task.inventoryBatchId != null && task.inventoryBatchId > 0 -> cycleCountActiveBatches.firstOrNull { it.id == task.inventoryBatchId }
+            !task.inventoryBatchGlobalId.isNullOrBlank() -> cycleCountActiveBatches.firstOrNull { it.globalId == task.inventoryBatchGlobalId }
+            else -> null
+        }
+    }
+    val cycleCountUsesBatchQuantity = isCycleCount && cycleCountTargetBatch != null
+    val cycleCountVariance = auditCountedQuantityString.toIntOrNull()?.let { counted ->
+        counted - (cycleCountTargetBatch?.stockQuantity ?: cycleCountItem?.stockQuantity ?: 0)
+    }
+    val cycleCountNeedsBatchSpecificTask = isCycleCount &&
+        !cycleCountUsesBatchQuantity &&
+        cycleCountActiveBatches.size > 1 &&
+        cycleCountVariance != null &&
+        cycleCountVariance != 0
 
-    val presetVerificationNotes = remember(isStockTransfer, isExpiryTask, isInventoryTask, isPatientTask) {
+    val presetVerificationNotes = remember(isStockTransfer, isExpiryTask, isInventoryTask, isPatientTask, isCycleCount) {
         when {
             isStockTransfer -> listOf(
                 "Physical stock inspected, sealed packaging verified, quantity matches transfer invoice.",
@@ -82,7 +111,7 @@ fun OperationsComplianceDialog(
                 "Defective/expired stock segregated for vendor return or safe disposal."
             )
             isInventoryTask -> listOf(
-                "Physical count completed, verified balance match against system record.",
+                if (isCycleCount) "Physical cycle count completed; shelf quantity verified." else "Physical count completed, verified balance match against system record.",
                 "Cycle count executed across shelf bay, stock discrepancies reconciled.",
                 "Count confirmed. Minor adjustment made based on counted physical stock.",
                 "Shelf audit complete. Bin labels inspected and updated."
@@ -135,7 +164,158 @@ fun OperationsComplianceDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
-                if (isStockTransfer) {
+                if (isCycleCount) {
+                    val systemQuantity = cycleCountTargetBatch?.stockQuantity ?: cycleCountItem?.stockQuantity
+                    val targetLabel = when {
+                        cycleCountTargetBatch != null -> "Batch ${cycleCountTargetBatch.batchNumber}"
+                        cycleCountItem != null -> "${cycleCountItem.name}${if (cycleCountItem.dosage.isNotBlank()) " • ${cycleCountItem.dosage}" else ""}"
+                        else -> "Linked inventory item"
+                    }
+                    val quantityLabel = if (cycleCountUsesBatchQuantity) "Counted Batch Quantity (Units) *" else "Counted Physical Quantity (Units) *"
+
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(top = 2.dp)
+                    ) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = AppThemeManager.secondary.copy(alpha = 0.16f)),
+                            border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.22f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("CYCLE COUNT", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
+                                Text(targetLabel, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    text = when {
+                                        systemQuantity == null -> "System quantity unavailable"
+                                        cycleCountUsesBatchQuantity -> "System batch quantity: $systemQuantity units"
+                                        else -> "System stock: $systemQuantity units"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = AppThemeManager.slateTextMedium
+                                )
+                                if (cycleCountActiveBatches.size > 1 && !cycleCountUsesBatchQuantity) {
+                                    Text(
+                                        text = "${cycleCountActiveBatches.size} active batches linked to this item",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = AppThemeManager.pendingOrange
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = if (cycleCountUsesBatchQuantity) {
+                                "Count the physical units in the assigned batch. The verified quantity will reconcile that batch and update the item total."
+                            } else {
+                                "Count the physical units on the shelf and enter the observed quantity. Careflux will reconcile the inventory only after verification."
+                            },
+                            fontSize = 11.sp,
+                            color = AppThemeManager.slateTextMedium
+                        )
+
+                        OutlinedTextField(
+                            value = auditCountedQuantityString,
+                            onValueChange = { auditCountedQuantityString = it.filter { c -> c.isDigit() } },
+                            label = { Text(quantityLabel, fontSize = 12.sp) },
+                            placeholder = { Text("Enter physical count") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = TealPrimary,
+                                focusedLabelColor = TealPrimary,
+                                unfocusedBorderColor = if (auditCountedQuantityString.isBlank()) AppThemeManager.warningRed else AppThemeManager.unfocusedTextFieldBorder
+                            ),
+                            modifier = Modifier.fillMaxWidth().testTag("cycle_count_qty_input")
+                        )
+
+                        cycleCountVariance?.let { variance ->
+                            val varianceLabel = when {
+                                variance > 0 -> "+$variance units"
+                                variance < 0 -> "$variance units"
+                                else -> "No variance"
+                            }
+                            Text(
+                                text = "Variance: $varianceLabel",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (variance == 0) AppThemeManager.okGreen else AppThemeManager.pendingOrange
+                            )
+                        }
+
+                        if (cycleCountNeedsBatchSpecificTask) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = AppThemeManager.warningRed.copy(alpha = 0.08f)),
+                                border = BorderStroke(1.dp, AppThemeManager.warningRed.copy(alpha = 0.3f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "This item has multiple active batches. A discrepancy cannot be assigned safely without a batch-specific task. The count is blocked rather than guessing which lot changed.",
+                                    modifier = Modifier.padding(10.dp),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = AppThemeManager.warningRed
+                                )
+                            }
+                        }
+
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Verification Note", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
+                                TextButton(
+                                    onClick = { showCustomNoteInput = !showCustomNoteInput },
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                                ) {
+                                    Icon(Icons.Default.EditNote, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(if (showCustomNoteInput) "Hide" else "Edit", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                presetVerificationNotes.take(2).forEach { preset ->
+                                    val isSelected = complianceNotes == preset
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = { complianceNotes = preset },
+                                        label = { Text(preset, fontSize = 10.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = TealPrimary.copy(alpha = 0.2f),
+                                            selectedLabelColor = TealPrimary,
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                            labelColor = MaterialTheme.colorScheme.onSurface
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = isSelected,
+                                            borderColor = AppThemeManager.unfocusedTextFieldBorder.copy(alpha = 0.4f),
+                                            selectedBorderColor = TealPrimary
+                                        )
+                                    )
+                                }
+                            }
+                            if (showCustomNoteInput || complianceNotes.isBlank()) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(
+                                    value = complianceNotes,
+                                    onValueChange = { complianceNotes = it },
+                                    label = { Text("Cycle Count Notes", fontSize = 12.sp) },
+                                    placeholder = { Text("Record any discrepancy or shelf observation") },
+                                    minLines = 2,
+                                    maxLines = 3,
+                                    modifier = Modifier.fillMaxWidth().testTag("cycle_count_notes_input")
+                                )
+                            }
+                        }
+                    }
+                } else if (isStockTransfer) {
                     val rawDesc = task.description
                     val itemDetailsPart = rawDesc.substringAfter("Stock Transfer Incoming: ", "")
                     val itemName = itemDetailsPart.substringBefore(" (Qty:").ifBlank { "Transferred Medication" }
