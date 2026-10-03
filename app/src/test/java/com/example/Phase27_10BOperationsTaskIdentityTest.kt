@@ -32,22 +32,38 @@ class Phase27_10BOperationsTaskIdentityTest {
             .putString("cached_uid", "TEST_USER_UID")
             .commit()
 
-        database = PharmacyDatabase.getDatabase(application)
+        database = androidx.room.Room.inMemoryDatabaseBuilder(application, PharmacyDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        PharmacyDatabase.setTestInstance(database)
+
         runBlocking {
             val dao = database.pharmacyDao()
-            dao.getAllOperationTasks().first().forEach { dao.deleteOperationTask(it) }
-            dao.getAllInventoryItems().first().forEach { dao.deleteInventoryItem(it) }
+            val repository = PharmacyRepository(dao)
+
+            val user = repository.getOrCreateLocalUser(
+                globalId = "TEST_USER_UID",
+                fullName = "Test Pharmacist",
+                phoneNumber = "+2348000000000",
+                role = "Pharmacist"
+            )
+            repository.ensureUserBranchAccess(
+                userId = user.id,
+                branchId = "MAIN_BRANCH",
+                isPrimary = true
+            )
         }
         viewModel = PharmacyViewModel(application)
+        viewModel.setActiveBranchIdForTesting("MAIN_BRANCH")
+        viewModel.setCurrentUserUidForTesting("TEST_USER_UID")
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
     }
 
     @After
     fun tearDown() {
-        runBlocking {
-            val dao = database.pharmacyDao()
-            dao.getAllOperationTasks().first().forEach { dao.deleteOperationTask(it) }
-            dao.getAllInventoryItems().first().forEach { dao.deleteInventoryItem(it) }
-        }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        PharmacyDatabase.setTestInstance(null)
+        database.close()
     }
 
     private fun createTestItem(
