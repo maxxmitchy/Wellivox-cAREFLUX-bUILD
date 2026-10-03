@@ -186,35 +186,38 @@ class SyncUxTruthTest {
         assertEquals(2, failedCount)
     }
 
+    private fun sourceFile(relativePath: String): File {
+        val candidates = listOf(
+            File(relativePath),
+            File("app/$relativePath"),
+            File("../$relativePath"),
+            File("../../$relativePath")
+        )
+        return candidates.firstOrNull { it.exists() }
+            ?: File(relativePath)
+    }
+
     @Test
     fun syncPresentationUsesTopBarOnlyAndDoesNotRenderLegacyBanners() {
-        val homeFile = if (File("../main/java/com/example/ui/home/PharmacyHomeScreen.kt").exists()) {
-            File("../main/java/com/example/ui/home/PharmacyHomeScreen.kt")
-        } else {
-            File("app/src/main/java/com/example/ui/home/PharmacyHomeScreen.kt")
-        }
+        val homeFile = sourceFile("src/main/java/com/example/ui/home/PharmacyHomeScreen.kt")
         assertTrue(homeFile.exists())
         val homeSource = homeFile.readText()
         assertTrue("Home must not render the retired ConnectivityBanner", !homeSource.contains("ConnectivityBanner("))
 
-        val mainFile = if (File("../main/java/com/example/MainActivity.kt").exists()) {
-            File("../main/java/com/example/MainActivity.kt")
-        } else {
-            File("app/src/main/java/com/example/MainActivity.kt")
-        }
+        val mainFile = sourceFile("src/main/java/com/example/MainActivity.kt")
         assertTrue(mainFile.exists())
         val mainSource = mainFile.readText()
         assertTrue("MainActivity must not render the retired GlobalSyncStatusBanner", !mainSource.contains("GlobalSyncStatusBanner("))
         assertTrue("MainActivity must not keep the sync status dialog", !mainSource.contains("showSyncStatusDialog"))
 
         val workspacePaths = listOf(
-            "app/src/main/java/com/example/ui/PatientWorkspaceScreen.kt",
-            "app/src/main/java/com/example/ui/communication/CommunicationWorkspaceScreen.kt",
-            "app/src/main/java/com/example/ui/inventory/InventoryWorkspace.kt",
-            "app/src/main/java/com/example/ui/procurement/ProcurementWorkspace.kt"
+            "src/main/java/com/example/ui/PatientWorkspaceScreen.kt",
+            "src/main/java/com/example/ui/communication/CommunicationWorkspaceScreen.kt",
+            "src/main/java/com/example/ui/inventory/InventoryWorkspace.kt",
+            "src/main/java/com/example/ui/procurement/ProcurementWorkspace.kt"
         )
         workspacePaths.forEach { path ->
-            val workspaceFile = File(path)
+            val workspaceFile = sourceFile(path)
             assertTrue("Workspace source must exist: $path", workspaceFile.exists())
             assertTrue(
                 "Workspace must not reference the retired ConnectivityBanner: $path",
@@ -225,11 +228,7 @@ class SyncUxTruthTest {
 
     @Test
     fun retryingWorkDoesNotRemainPresentedAsActiveSyncForever() {
-        val viewModelFile = if (File("../main/java/com/example/ui/PharmacyViewModel.kt").exists()) {
-            File("../main/java/com/example/ui/PharmacyViewModel.kt")
-        } else {
-            File("app/src/main/java/com/example/ui/PharmacyViewModel.kt")
-        }
+        val viewModelFile = sourceFile("src/main/java/com/example/ui/PharmacyViewModel.kt")
         assertTrue(viewModelFile.exists())
         val source = viewModelFile.readText()
         assertTrue("Retrying WorkManager runs must be detected by runAttemptCount", source.contains("workInfo.runAttemptCount > 0"))
