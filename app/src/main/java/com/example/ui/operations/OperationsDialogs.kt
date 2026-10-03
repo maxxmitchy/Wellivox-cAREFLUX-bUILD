@@ -1234,9 +1234,10 @@ fun OperationsComplianceDialog(
                             return@Button
                         }
                         isSavingCompliance = true
+                        val auditNotes = "Outcome: $selectedFollowUpOutcome. " + cleanNotes.trim()
                         viewModel.verifiablyCompleteOperationTask(
                             task = task,
-                            notes = cleanNotes,
+                            notes = auditNotes,
                             channel = selectedChannel,
                             patientName = cleanPatient
                         ) { success, msg ->
