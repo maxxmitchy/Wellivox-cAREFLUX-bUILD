@@ -1103,7 +1103,7 @@ fun OperationsComplianceDialog(
                             return@Button
                         }
                         isSavingCompliance = true
-                        viewModel.verifyAndReceiveStockTransfer(task, cleanNotes, enteredTransferQuantity) { success, msg ->
+                        viewModel.verifyAndReceiveStockTransfer(task, cleanNotes, transferReceivedQuantityString.trim().toIntOrNull()) { success, msg ->
                             isSavingCompliance = false
                             if (success) {
                                 Toast.makeText(context, "Stock transfer verified and received.", Toast.LENGTH_SHORT).show()
@@ -1214,7 +1214,7 @@ fun OperationsComplianceDialog(
                     }
                 },
                 enabled = !isSavingCompliance && (
-                    (isStockTransfer && transferQuantityMatches && complianceNotes.trim().length >= 5) ||
+                    (isStockTransfer && transferReceivedQuantityString.trim().toIntOrNull() == transferRequestedQuantity && transferRequestedQuantity > 0 && complianceNotes.trim().length >= 5) ||
                     ((isExpiryTask || isInventoryTask) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask && !lowStockNeedsBatchSpecificTask) ||
                     (isLowStockVerification && lowStockItem != null && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !lowStockNeedsBatchSpecificTask) ||
                     (isPatientTask && linkedCustomerName.trim().isNotEmpty() && complianceNotes.trim().length >= 8) ||
