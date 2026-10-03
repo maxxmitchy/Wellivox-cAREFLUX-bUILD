@@ -1025,6 +1025,11 @@ class PharmacyRepository(
         pharmacyDao.updateSmsLog(log)
     }
 
+    suspend fun clearSmsLogsForBranch(branchId: String) {
+        require(branchId.isNotBlank()) { "Branch ID is required to clear communication history" }
+        pharmacyDao.clearSmsLogsForBranch(branchId)
+    }
+
     suspend fun clearSmsLogs() {
         pharmacyDao.clearSmsLogs()
     }
