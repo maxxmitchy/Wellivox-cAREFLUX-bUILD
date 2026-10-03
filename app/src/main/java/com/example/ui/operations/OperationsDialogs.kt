@@ -1180,6 +1180,8 @@ fun OperationsComplianceDialog(
                                     isSavingCompliance = true
                                     viewModel.executeQuarantineTask(
                                         task = task,
+                                        targetBatchId = if (isExpiryTask) expiryTargetBatch?.id else null,
+                                        targetBatchGlobalId = if (isExpiryTask) expiryTargetBatch?.globalId else null,
                                         verificationNotes = if (complianceNotes.isNotBlank()) complianceNotes.trim() else "Expired/short-dated batch quarantined via operational task."
                                     ) { success, msg ->
                                         isSavingCompliance = false
@@ -1191,7 +1193,7 @@ fun OperationsComplianceDialog(
                                         }
                                     }
                                 },
-                                enabled = !isSavingCompliance,
+                                enabled = !isSavingCompliance && (!isExpiryTask || expiryTargetBatch != null),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = AppThemeManager.warningRed),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, AppThemeManager.warningRed.copy(alpha = 0.6f)),
                                 modifier = Modifier.fillMaxWidth().testTag("quarantine_batch_button")
