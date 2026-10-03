@@ -1509,9 +1509,15 @@ fun PharmacyRootScreen(
                     consentSmsRefills = consentSms,
                     consentWhatsApp = consentWhatsApp,
                     consentCloudSync = consentCloud,
-                    consentChannel = consentChan
+                    consentChannel = consentChan,
+                    onComplete = { success, message ->
+                        if (success) {
+                            showAddCustomerDialog = false
+                        } else {
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                    }
                 )
-                showAddCustomerDialog = false
             }
         )
     }
