@@ -4310,6 +4310,13 @@ interface PharmacyDao {
         insertOutboxRecord(outboxRecord)
     }
 
+    /**
+     * Authoritative customer creation/update transaction.
+     *
+     * A customer is only visible in a branch through customer_branches. Keep
+     * the customer row and branch care relationship in the same transaction,
+     * and normalize the outbox identity from the authoritative local record.
+     */
     @Transaction
     suspend fun executeCustomerUpsertTransaction(
         customer: Customer,
@@ -4318,9 +4325,70 @@ interface PharmacyDao {
         clientTransactionId: String,
         outboxRecord: com.example.data.sync.SyncOutboxRecord
     ): Long {
-        val id = insertCustomer(customer)
-        insertOutboxRecord(outboxRecord)
-        return id
+        require(branchId.isNotBlank()) { "Customer branchId cannot be blank" }
+        require(userUid.isNotBlank()) { "Customer originatingUserUid cannot be blank" }
+        require(clientTransactionId.isNotBlank()) { "Customer clientTransactionId cannot be blank" }
+        require(customer.name.isNotBlank()) { "Customer name cannot be blank" }
+        require(customer.phoneNumber.isNotBlank()) { "Customer phoneNumber cannot be blank" }
+        require(customer.branchId == branchId) { "Customer branchId does not match transaction branchId" }
+        require(customer.originatingUserUid == userUid) { "Customer originatingUserUid does not match transaction userUid" }
+        require(customer.clientTransactionId == clientTransactionId) {
+            "Customer clientTransactionId does not match transaction clientTransactionId"
+        }
+        require(outboxRecord.branchId == branchId) { "Customer outbox branchId does not match transaction branchId" }
+        require(outboxRecord.originatingUserUid == userUid) {
+            "Customer outbox originatingUserUid does not match transaction userUid"
+        }
+        require(outboxRecord.clientTransactionId == clientTransactionId) {
+            "Customer outbox clientTransactionId does not match transaction clientTransactionId"
+        }
+
+        val existingByTransaction = getCustomerByClientTransactionId(clientTransactionId)
+        val existingByGlobalId = getCustomerByGlobalId(customer.globalId)
+        val existing = when {
+            existingByTransaction != null && existingByGlobalId != null &&
+                existingByTransaction.id != existingByGlobalId.id ->
+                throw IllegalStateException("Customer transaction and global identities resolve to different records")
+            else -> existingByTransaction ?: existingByGlobalId
+        }
+
+        val customerId = if (existing == null) {
+            insertCustomer(customer)
+        } else {
+            require(existing.globalId == customer.globalId) {
+                "Customer clientTransactionId was reused for a different customer"
+            }
+            existing.id.toLong()
+        }
+
+        val branchLink = getCustomerBranchDirect(customerId.toInt(), branchId)
+        if (branchLink == null) {
+            insertCustomerBranch(
+                CustomerBranch(
+                    customerId = customerId.toInt(),
+                    branchId = branchId,
+                    clientTransactionId = clientTransactionId,
+                    originatingUserUid = userUid
+                )
+            )
+        }
+
+        val payload = org.json.JSONObject(outboxRecord.payloadJson).apply {
+            put("id", customerId)
+            put("globalId", customer.globalId)
+            put("clientTransactionId", clientTransactionId)
+            put("branchId", branchId)
+            put("originatingUserUid", userUid)
+        }
+
+        insertOutboxRecord(
+            outboxRecord.copy(
+                entityId = customerId.toString(),
+                clientTransactionId = clientTransactionId,
+                payloadJson = payload.toString()
+            )
+        )
+        return customerId
     }
 
     @Transaction
