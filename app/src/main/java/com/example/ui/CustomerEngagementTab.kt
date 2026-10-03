@@ -291,7 +291,6 @@ fun CustomerEngagementTab(
                 )
             }
         }
-        }
     }
 
     // Filter by category and search query
