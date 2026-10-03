@@ -5236,6 +5236,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
             try {
+                val clientTransactionId = "CUSTOMER_${java.util.UUID.randomUUID()}"
                 val newCust = Customer(
                     name = name.trim(),
                     phoneNumber = phone.trim(),
@@ -5253,7 +5254,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     consentChannel = consentChannel,
                     consentLastUpdated = System.currentTimeMillis(),
                     branchId = activeBranch,
-                    originatingUserUid = userUid
+                    originatingUserUid = userUid,
+                    clientTransactionId = clientTransactionId
                 )
                 val custMap = mapOf(
                     "name" to newCust.name,
@@ -5272,7 +5274,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "consentChannel" to newCust.consentChannel,
                     "consentLastUpdated" to newCust.consentLastUpdated,
                     "branchId" to newCust.branchId,
-                    "originatingUserUid" to newCust.originatingUserUid
+                    "originatingUserUid" to newCust.originatingUserUid,
+                    "clientTransactionId" to clientTransactionId
                 )
                 val outboxRecord = com.example.data.sync.SyncOutboxRecord(
                     branchId = newCust.branchId,
@@ -5280,9 +5283,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     entityId = "0",
                     operationType = "UPSERT",
                     payloadJson = org.json.JSONObject(custMap).toString(),
+                    clientTransactionId = clientTransactionId,
                     originatingUserUid = newCust.originatingUserUid
                 )
-                val insertedId = repository.insertCustomerAndOutbox(newCust, outboxRecord)
+                val insertedId = repository.executeCustomerUpsertTransaction(
+                    customer = newCust,
+                    branchId = activeBranch,
+                    userUid = userUid,
+                    clientTransactionId = clientTransactionId,
+                    outboxRecord = outboxRecord
+                )
                 val finalCust = newCust.copy(id = insertedId.toInt())
                 _patientMutationState.value = PatientMutationState.Success("Patient registered successfully.")
                 onComplete?.invoke(true, "Patient registered successfully.")
