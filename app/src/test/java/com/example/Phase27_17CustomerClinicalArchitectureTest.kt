@@ -185,6 +185,17 @@ class Phase27_17CustomerClinicalArchitectureTest {
 
         val totalCustomers = dao.getAllCustomers().first()
         assertEquals("Exactly 1 customer record must exist", 1, totalCustomers.size)
+
+        val branchLinks = dao.getCustomerBranchesDirect(id1.toInt())
+        assertEquals("Exactly one branch care relationship must exist", 1, branchLinks.size)
+        assertEquals(branchA, branchLinks.single().branchId)
+
+        val outboxRecords = dao.getOutboxRecordsForBranch(branchA).first()
+        assertEquals("Exactly one durable customer outbox must exist for an idempotent replay", 1, outboxRecords.size)
+        val payload = org.json.JSONObject(outboxRecords.single().payloadJson)
+        assertEquals(id1.toInt(), payload.getInt("id"))
+        assertEquals(cust.globalId, payload.getString("globalId"))
+        assertEquals(txId, payload.getString("clientTransactionId"))
     }
 
     // =========================================================================
