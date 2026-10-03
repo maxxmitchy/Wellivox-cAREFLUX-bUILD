@@ -164,12 +164,23 @@ fun OperationsWorkspace(
         operationTasks.count { !it.isCompleted }
     }
     val exceptionsCount = remember(operationTasks, lastLoggedFridgeTemp, now) {
-        var count = 0
-        if (lastLoggedFridgeTemp != null && (lastLoggedFridgeTemp!! > 8.0f || lastLoggedFridgeTemp!! < 2.0f)) count++
-        count += operationTasks.count { !it.isCompleted && it.dueTimestamp != null && it.dueTimestamp < now }
-        count += operationTasks.count { !it.isCompleted && (it.urgency.equals("CRITICAL", ignoreCase = true) || it.urgency.equals("HIGH", ignoreCase = true)) && (it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff") }
-        count += operationTasks.count { !it.isCompleted && it.requiresApproval && !it.isApproved }
-        count
+        val openTasks = operationTasks.filter { !it.isCompleted }
+        val overdueCount = openTasks.count { it.dueTimestamp != null && it.dueTimestamp < now }
+        val unassignedCount = openTasks.count {
+            (it.urgency.equals("CRITICAL", ignoreCase = true) || it.urgency.equals("HIGH", ignoreCase = true)) &&
+                (it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff" || it.assignedToUid.isNullOrEmpty())
+        }
+        val approvalCount = openTasks.count { it.requiresApproval && !it.isApproved }
+        val expiryCount = openTasks.count { it.taskType == "EXPIRY_AUDIT" || it.title.contains("Expiry", ignoreCase = true) }
+        val lowStockCount = openTasks.count { it.taskType == "LOW_STOCK_VERIFICATION" || it.title.contains("Low Stock", ignoreCase = true) }
+        val reconciliationCount = openTasks.count {
+            it.taskType == "CYCLE_COUNT" ||
+                it.taskType == "INVENTORY_RECONCILE" ||
+                it.title.contains("Cycle Count", ignoreCase = true) ||
+                it.title.contains("Reconciliation", ignoreCase = true)
+        }
+        val coldChainCount = if (lastLoggedFridgeTemp != null && (lastLoggedFridgeTemp!! > 8.0f || lastLoggedFridgeTemp!! < 2.0f)) 1 else 0
+        coldChainCount + overdueCount + unassignedCount + approvalCount + expiryCount + lowStockCount + reconciliationCount
     }
     val auditsCount = remember(operationTasks) {
         operationTasks.count { !it.isCompleted && (it.requiresVerification || it.taskType == "EXPIRY_AUDIT" || it.taskType == "INVENTORY_RECONCILE") }
