@@ -6348,16 +6348,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             // Scope the lookup to the draft's branch to preserve tenant isolation. The
             // authoritative approval endpoint remains the final security/consent boundary.
             val branchId = draft.branchId
-            val customer = if (branchId.isNotBlank()) {
+            val branchCustomers = if (branchId.isNotBlank()) {
                 repository.pharmacyDao.getCustomersForBranchDirect(branchId)
-                    .firstOrNull { it.id == draft.customerId }
-                    ?: repository.pharmacyDao.getCustomersForBranchDirect(branchId)
-                        .firstOrNull {
-                            draft.phoneNumber.isNotBlank() && it.phoneNumber == draft.phoneNumber
-                        }
             } else {
-                null
+                emptyList()
             }
+            val customer = branchCustomers.firstOrNull { it.id == draft.customerId }
+                ?: branchCustomers.firstOrNull {
+                    draft.phoneNumber.isNotBlank() && it.phoneNumber == draft.phoneNumber
+                }
 
             val channelHasConsent = when (draft.channel) {
                 "SMS" -> customer?.consentSmsRefills == true
