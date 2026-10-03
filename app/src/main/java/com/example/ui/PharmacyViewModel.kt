@@ -6099,9 +6099,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 lastEventAt = now, updatedAt = now, version = existing.version + 1
             ) ?: EngagementRecord(
                 globalId = java.util.UUID.randomUUID().toString(),
-                // A terminal engagement is immutable. A later occurrence therefore receives
-                // a fresh client transaction identity instead of colliding with the old record.
-                clientTransactionId = "ENGAGE_" + java.util.UUID.randomUUID().toString(),
+                // The occurrence key is the idempotency boundary: repeated staging of the
+                // same occurrence reuses the same durable transaction, while a new occurrence gets
+                // a different identity.
+                clientTransactionId = "ENGAGE_" + branchId + "_" + customerBranch.id + "_" + opportunityId + "_" + occurrenceKey,
                 opportunityId = opportunityId, occurrenceKey = occurrenceKey,
                 opportunityType = opportunityType, title = opportunityTitle,
                 triggerReason = triggerReason, recommendedAction = recommendedAction,
