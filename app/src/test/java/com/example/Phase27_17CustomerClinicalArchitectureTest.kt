@@ -617,6 +617,10 @@ class Phase27_17CustomerClinicalArchitectureTest {
         assertEquals("Remote Customer 1", localCust?.name)
         assertEquals(1L, localCust?.version)
 
+        val remoteBranchLinks = dao.getCustomerBranchesDirect(localCust!!.id)
+        assertEquals("Remote ingestion must establish the branch care relationship", 1, remoteBranchLinks.size)
+        assertEquals(branchA, remoteBranchLinks.single().branchId)
+
         // Ingest updated version
         val updatedRemote = remoteCustomer.copy(
             name = "Remote Customer 1 Updated",
@@ -637,5 +641,7 @@ class Phase27_17CustomerClinicalArchitectureTest {
         dao.executeRemoteCustomerIngestionTransaction(staleRemote)
         val checkStale = dao.getCustomerByGlobalId(custGlobalId)
         assertEquals("Remote Customer 1 Updated", checkStale?.name)
+        assertEquals(2L, checkStale?.version)
+        assertEquals(1, dao.getCustomerBranchesDirect(checkStale!!.id).size)
     }
 }
