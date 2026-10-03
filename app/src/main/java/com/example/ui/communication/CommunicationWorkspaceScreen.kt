@@ -1044,7 +1044,8 @@ fun ComposeMessageView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         // Mandatory Non-Approval Disclaimer Banner
         Surface(
@@ -1164,10 +1165,21 @@ fun ComposeMessageView(
             onValueChange = { messageText = it },
             label = { Text("Message Body (Patient Facing)") },
             placeholder = { Text("Type professional clinical communication...") },
+            minLines = 4,
+            maxLines = 8,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .testTag("comm_message_body_input")
+                .heightIn(min = 120.dp, max = 220.dp)
+                .testTag("comm_message_body_input"),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = CarefluxTheme.colors.onSurface,
+                unfocusedTextColor = CarefluxTheme.colors.onSurface,
+                cursorColor = CarefluxTheme.colors.primary,
+                focusedLabelColor = CarefluxTheme.colors.primary,
+                unfocusedLabelColor = CarefluxTheme.colors.onSurfaceVariant,
+                focusedBorderColor = CarefluxTheme.colors.primary,
+                unfocusedBorderColor = CarefluxTheme.colors.outlineVariant
+            )
         )
 
         Spacer(modifier = Modifier.height(6.dp))
