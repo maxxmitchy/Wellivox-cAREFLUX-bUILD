@@ -28,9 +28,21 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("enabled = hasChannelConsent"))
     }
 
+    private fun vmSourceFile(): File {
+        val relative = "src/main/java/com/example/ui/PharmacyViewModel.kt"
+        val candidates = listOf(
+            File(relative),
+            File("app/$relative"),
+            File("../$relative"),
+            File("../../$relative")
+        )
+        return candidates.firstOrNull { it.exists() }
+            ?: error("PharmacyViewModel.kt not found from ${File(".").absolutePath}")
+    }
+
     @Test
     fun submissionRetainsClientConsentPreflight() {
-        val source = sourceFile().readText()
+        val source = vmSourceFile().readText()
         assertTrue(source.contains("channelHasConsent"))
         assertTrue(source.contains("no recorded consent for the selected communication channel"))
     }
