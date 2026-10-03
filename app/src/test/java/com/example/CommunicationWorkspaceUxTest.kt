@@ -25,6 +25,14 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("COMMUNICATION CONSENT"))
         assertTrue(source.contains("Update the patient's consent in the Patient profile"))
         assertTrue(source.contains("Proceed to compose"))
+        assertTrue(source.contains("enabled = hasChannelConsent"))
+    }
+
+    @Test
+    fun submissionRetainsClientConsentPreflight() {
+        val source = sourceFile().readText()
+        assertTrue(source.contains("channelHasConsent"))
+        assertTrue(source.contains("no recorded consent for the selected communication channel"))
     }
 
     @Test
