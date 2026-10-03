@@ -30,7 +30,8 @@ data class TaskQueueCounts(
     val myTasksCount: Int = 0,
     val unassignedCount: Int = 0,
     val verificationCount: Int = 0,
-    val overdueCount: Int = 0
+    val overdueCount: Int = 0,
+    val needsAttentionCount: Int = 0
 )
 
 /**
@@ -61,7 +62,7 @@ fun TaskQueueSummaryBar(
         )
 
         TaskCounterChip(
-            label = "My Tasks",
+            label = "My Work",
             count = counts.myTasksCount,
             isSelected = selectedFilter == "my_tasks",
             onClick = { onFilterSelected("my_tasks") },
@@ -79,24 +80,13 @@ fun TaskQueueSummaryBar(
         )
 
         TaskCounterChip(
-            label = "Verification",
-            count = counts.verificationCount,
-            isSelected = selectedFilter == "verification",
-            onClick = { onFilterSelected("verification") },
-            badgeColor = if (counts.verificationCount > 0) CarefluxTheme.colors.taskAwaitingVerification else null,
-            testTag = "${testTag}_verification"
+            label = "Needs Attention",
+            count = counts.needsAttentionCount,
+            isSelected = selectedFilter == "needs_attention",
+            onClick = { onFilterSelected("needs_attention") },
+            badgeColor = if (counts.needsAttentionCount > 0) CarefluxTheme.colors.error else null,
+            testTag = "${testTag}_needs_attention"
         )
-
-        if (counts.overdueCount > 0) {
-            TaskCounterChip(
-                label = "Overdue",
-                count = counts.overdueCount,
-                isSelected = selectedFilter == "overdue",
-                onClick = { onFilterSelected("overdue") },
-                badgeColor = CarefluxTheme.colors.error,
-                testTag = "${testTag}_overdue"
-            )
-        }
     }
 }
 
@@ -118,9 +108,9 @@ fun TaskCounterChip(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-            .clip(CarefluxTheme.shapes.chipPill)
+            .clip(CarefluxTheme.shapes.button)
             .background(chipBg)
-            .border(1.dp, chipBorder, CarefluxTheme.shapes.chipPill)
+            .border(1.dp, chipBorder, CarefluxTheme.shapes.button)
             .clickable { onClick() }
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .testTag(testTag)
