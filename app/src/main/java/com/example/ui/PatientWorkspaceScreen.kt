@@ -537,8 +537,19 @@ private fun PatientWorkspaceDetailSheet(
 
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onAddMedication, modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)) { Text("Medication") }
-                Button(onClick = onAddIntervention, modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)) { Text("Record care") }
+                Button(
+                    onClick = onAddMedication,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
+                ) { Text("Medication") }
+                OutlinedButton(
+                    onClick = onAddIntervention,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, TealPrimary),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TealPrimary)
+                ) { Text("Record care") }
             }
             onMessage?.let { messageAction ->
                 TextButton(onClick = messageAction, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Message patient") }
@@ -547,7 +558,7 @@ private fun PatientWorkspaceDetailSheet(
                 TextButton(onClick = onEdit, modifier = Modifier.height(48.dp)) { Text("Edit patient") }
                 TextButton(onClick = { showDeleteConfirmation = true }, modifier = Modifier.height(48.dp)) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(12.dp))
         }
     }
 
