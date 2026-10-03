@@ -4491,7 +4491,58 @@ interface PharmacyDao {
         incomingCustomer: Customer,
         syncTime: Long = System.currentTimeMillis()
     ): Boolean {
-        insertCustomer(incomingCustomer)
+        require(incomingCustomer.globalId.isNotBlank()) {
+            "Remote customer globalId cannot be blank"
+        }
+        require(incomingCustomer.branchId.isNotBlank()) {
+            "Remote customer branchId cannot be blank"
+        }
+
+        val existing = getCustomerByGlobalId(incomingCustomer.globalId)
+        val customerId = if (existing == null) {
+            insertCustomer(incomingCustomer)
+        } else {
+            if (incomingCustomer.version > existing.version) {
+                updateCustomer(
+                    incomingCustomer.copy(
+                        id = existing.id,
+                        updatedAt = maxOf(incomingCustomer.updatedAt, syncTime)
+                    )
+                )
+            }
+            existing.id.toLong()
+        }
+
+        val branchId = incomingCustomer.branchId
+        val branchLink = getCustomerBranchDirect(customerId.toInt(), branchId)
+        if (branchLink == null) {
+            val branchIdentity = incomingCustomer.clientTransactionId
+                .takeIf { it.isNotBlank() }
+                ?: "REMOTE_CUSTOMER_" + incomingCustomer.globalId + "_" + branchId
+            insertCustomerBranch(
+                CustomerBranch(
+                    globalId = java.util.UUID.nameUUIDFromBytes(
+                        (incomingCustomer.globalId + ":" + branchId).toByteArray()
+                    ).toString(),
+                    clientTransactionId = branchIdentity,
+                    customerId = customerId.toInt(),
+                    branchId = branchId,
+                    firstSeenAt = syncTime,
+                    lastInteractionAt = syncTime,
+                    originatingUserUid = incomingCustomer.originatingUserUid,
+                    version = incomingCustomer.version.coerceAtLeast(1L)
+                )
+            )
+        } else if (incomingCustomer.version > branchLink.version) {
+            updateCustomerBranch(
+                branchLink.copy(
+                    lastInteractionAt = syncTime,
+                    originatingUserUid = incomingCustomer.originatingUserUid,
+                    version = incomingCustomer.version
+                )
+            )
+        }
+
         return true
     }
 
