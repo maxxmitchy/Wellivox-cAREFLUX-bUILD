@@ -40,6 +40,18 @@ class CommunicationWorkspaceUxTest {
             ?: error("PharmacyViewModel.kt not found from ${File(".").absolutePath}")
     }
 
+    private fun backendApiSourceFile(): File {
+        val relative = "src/main/java/com/example/data/CarefluxBackendApiService.kt"
+        val candidates = listOf(
+            File(relative),
+            File("app/$relative"),
+            File("../$relative"),
+            File("../../$relative")
+        )
+        return candidates.firstOrNull { it.exists() }
+            ?: error("CarefluxBackendApiService.kt not found from ${File(".").absolutePath}")
+    }
+
     @Test
     fun submissionRetainsClientConsentPreflight() {
         val source = vmSourceFile().readText()
@@ -57,10 +69,9 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("unfocusedTextColor = CarefluxTheme.colors.onSurface"))
     }
 
-
     @Test
     fun approvalApiCallsAuthoritativeBackendInsteadOfDefaultMock() {
-        val source = File("app/src/main/java/com/example/data/CarefluxBackendApiService.kt").readText()
+        val source = backendApiSourceFile().readText()
         assertTrue(source.contains("@POST(\"messaging/approve\")"))
         assertTrue(source.contains("suspend fun approveMessage("))
         assertFalse(source.contains("Not implemented in default mock"))
