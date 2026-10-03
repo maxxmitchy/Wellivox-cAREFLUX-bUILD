@@ -837,5 +837,67 @@ class CustomerEngagementWorkspaceTest {
         )
         assertFalse("SMS log must NOT falsely flag customer as recently contacted on WhatsApp", isRecentWhatsApp)
     }
+    @Test
+    fun testRefillOccurrenceIdentityChangesWhenRefillCycleChanges() {
+        val now = System.currentTimeMillis()
+        val item = InventoryItem(
+            id = 901,
+            name = "Metformin 500mg",
+            dosage = "500mg",
+            stockQuantity = 50,
+            minRequiredStock = 10,
+            category = "Diabetes",
+            price = 2500.0,
+            branchId = branchA
+        )
+        val customer = Customer(
+            id = 901,
+            name = "Cycle Patient",
+            phoneNumber = "+2348000000901",
+            branchId = branchA
+        )
+
+        val first = generatePharmacyOpportunities(
+            inventory = listOf(item),
+            customers = listOf(customer),
+            customerMeds = listOf(
+                CustomerMedication(
+                    id = 901,
+                    customerId = customer.id,
+                    inventoryItemId = item.id,
+                    medicationName = item.name,
+                    customDosage = item.dosage,
+                    cost = item.price,
+                    cycleDays = 30,
+                    nextRefillDate = now + 2L * 24L * 60L * 60L * 1000L,
+                    branchId = branchA
+                )
+            ),
+            currentTimeMs = now
+        ).first { it.type == OpportunityType.REFILL_DUE }
+
+        val second = generatePharmacyOpportunities(
+            inventory = listOf(item),
+            customers = listOf(customer),
+            customerMeds = listOf(
+                CustomerMedication(
+                    id = 901,
+                    customerId = customer.id,
+                    inventoryItemId = item.id,
+                    medicationName = item.name,
+                    customDosage = item.dosage,
+                    cost = item.price,
+                    cycleDays = 30,
+                    nextRefillDate = now + 32L * 24L * 60L * 60L * 1000L,
+                    branchId = branchA
+                )
+            ),
+            currentTimeMs = now
+        ).first { it.type == OpportunityType.REFILL_DUE }
+
+        assertEquals("Opportunity identity remains stable for the medication record", first.id, second.id)
+        assertNotEquals("Each refill cycle must have a distinct occurrence identity", first.occurrenceKey, second.occurrenceKey)
+    }
+
 }
 
