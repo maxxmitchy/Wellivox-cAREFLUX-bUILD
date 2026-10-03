@@ -1284,7 +1284,7 @@ fun OperationsManagerApprovalDialog(
                         focusedLabelColor = TealPrimary,
                         unfocusedBorderColor = AppThemeManager.unfocusedTextFieldBorder
                     ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("cold_chain_notes_input")
                 )
             }
         },
@@ -1610,8 +1610,21 @@ fun OperationsColdChainDialog(
     var powerChecked by remember { mutableStateOf(true) }
     var isSubmitting by remember { mutableStateOf(false) }
 
+    val coldChainTask = remember(operationTasks) {
+        operationTasks.firstOrNull {
+            !it.isCompleted &&
+                (
+                    it.taskType?.equals("COLD_CHAIN", ignoreCase = true) == true ||
+                    it.title.contains("Cold Chain", ignoreCase = true) ||
+                    it.title.contains("Fridge", ignoreCase = true)
+                )
+        }
+    }
+    val isTaskExecution = coldChainTask != null
     val isTempSafe = tempVal in 2.0f..8.0f
     val isTempFreezing = tempVal < 2.0f
+    val notesRequiredForExcursion = !isTempSafe
+    val canCompleteTask = !isTaskExecution || (notesText.trim().length >= 5 || !notesRequiredForExcursion)
 
     val tempStatusColor = when {
         isTempSafe -> AppThemeManager.okGreen
@@ -1661,6 +1674,27 @@ fun OperationsColdChainDialog(
                     .verticalScroll(rememberScrollState())
                     .padding(top = 4.dp)
             ) {
+                coldChainTask?.let { task ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = AppThemeManager.secondary.copy(alpha = 0.16f)),
+                        border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.22f)),
+                        modifier = Modifier.fillMaxWidth().testTag("cold_chain_task_context")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("COLD-CHAIN TASK", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = TealPrimary)
+                            Text(task.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text(
+                                "This reading will be recorded against the operational task and its existing verification/audit workflow.",
+                                fontSize = 10.sp,
+                                color = AppThemeManager.slateTextMedium
+                            )
+                        }
+                    }
+                }
+
                 Text("SELECT STORAGE UNIT", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = AppThemeManager.slateTextMedium)
                 Row(
                     modifier = Modifier
@@ -1765,7 +1799,7 @@ fun OperationsColdChainDialog(
                 OutlinedTextField(
                     value = notesText,
                     onValueChange = { notesText = it },
-                    label = { Text("Quality Control Notes (Optional)", fontSize = 11.sp) },
+                    label = { Text(if (notesRequiredForExcursion) "Quality Control Notes (Required for excursion)" else "Quality Control Notes (Optional)", fontSize = 11.sp) },
                     placeholder = { Text("e.g. Digital probe reading verified, zero power outages.", fontSize = 10.sp) },
                     minLines = 2,
                     maxLines = 3,
@@ -1784,9 +1818,6 @@ fun OperationsColdChainDialog(
                     isSubmitting = true
                     onTempLogged(tempVal, selectedUnit)
 
-                    val coldChainTask = operationTasks.find {
-                        !it.isCompleted && (it.title.contains("Cold Chain", ignoreCase = true) || it.title.contains("Fridge", ignoreCase = true))
-                    }
                     val userNotes = notesText.ifBlank { "Routine cold chain check verified with digital probe." }
                     val fullNotes = "Logged ${String.format("%.1f", tempVal)}°C for $selectedUnit. Door Seal: ${if (doorSealChecked) "OK" else "Issue"}, Power: ${if (powerChecked) "OK" else "Alert"}. $userNotes"
 
@@ -1796,7 +1827,11 @@ fun OperationsColdChainDialog(
                             notes = fullNotes,
                             channel = "Digital Calibrated Sensor",
                             patientName = selectedUnit,
-                            onFinished = { _, _ -> }
+                            onFinished = { success, msg ->
+                                isSubmitting = false
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                if (success) onDismiss()
+                            }
                         )
                     }
 
@@ -1804,10 +1839,10 @@ fun OperationsColdChainDialog(
                     onDismiss()
                     isSubmitting = false
                 },
-                enabled = !isSubmitting,
+                enabled = !isSubmitting && canCompleteTask,
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
             ) {
-                Text("Save Cold-Chain Audit Log", color = Color.Black, fontWeight = FontWeight.SemiBold)
+                Text(if (isTaskExecution) "Complete Cold-Chain Task" else "Save Cold-Chain Audit Log", color = Color.Black, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
