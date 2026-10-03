@@ -62,10 +62,6 @@ import com.example.data.InventoryBatch
 import com.example.data.InventoryItem
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.controls.CarefluxSearchField
-import com.example.ui.components.status.ConnectivityBanner
-import com.example.ui.components.status.ConnectivityMode
-import com.example.ui.components.status.ConnectivityState
-import com.example.ui.components.status.resolveConnectivityMode
 import com.example.ui.theme.CarefluxTheme
 
 /**
@@ -90,40 +86,7 @@ fun InventoryWorkspace(
     val batches by viewModel.inventoryBatches.collectAsStateWithLifecycle()
     val ledgerEntries by viewModel.inventoryLedgerEntries.collectAsStateWithLifecycle()
     val destinationBranches by viewModel.allBranches.collectAsStateWithLifecycle()
-    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val branchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
-    val syncState by viewModel.syncState.collectAsStateWithLifecycle()
-    val lastSyncedTime by viewModel.lastSyncedTime.collectAsStateWithLifecycle()
-    val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
-
-    val pendingInventoryOutboxCount = remember(outboxRecords) {
-        outboxRecords.count { record ->
-            (record.status == "PENDING" || record.status == "IN_PROGRESS") &&
-            (record.entityType == "INVENTORY" || record.entityType == "INVENTORY_BATCH")
-        }
-    }
-    val failedInventoryOutboxCount = remember(outboxRecords) {
-        outboxRecords.count { record ->
-            record.status == "FAILED" &&
-            (record.entityType == "INVENTORY" || record.entityType == "INVENTORY_BATCH")
-        }
-    }
-
-    val connectivityState = remember(isOnline, syncState, pendingInventoryOutboxCount, failedInventoryOutboxCount, lastSyncedTime) {
-        ConnectivityState(
-            mode = resolveConnectivityMode(
-                isOnline = isOnline,
-                isSyncing = syncState is PharmacyViewModel.SyncState.Syncing,
-                hasSyncError = syncState is PharmacyViewModel.SyncState.Error,
-                pendingCount = pendingInventoryOutboxCount,
-                failedCount = failedInventoryOutboxCount
-            ),
-            pendingCount = pendingInventoryOutboxCount,
-            failedCount = failedInventoryOutboxCount,
-            lastSyncedTime = lastSyncedTime,
-            errorMessage = if (syncState is PharmacyViewModel.SyncState.Error) (syncState as PharmacyViewModel.SyncState.Error).message else null
-        )
-    }
 
     // Local workspace filters and search state (persisted across navigation)
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -291,16 +254,6 @@ fun InventoryWorkspace(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Add Product", style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Medium))
                 }
-            }
-
-            // Contextual Truthful Sync / Connectivity Banner
-            if (connectivityState.mode != ConnectivityMode.SYNCED) {
-                ConnectivityBanner(
-                    state = connectivityState,
-                    onRetryClick = { viewModel.triggerImmediateSync() },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    testTag = "inventory_connectivity_banner"
-                )
             }
 
             // -------------------------------------------------------------
