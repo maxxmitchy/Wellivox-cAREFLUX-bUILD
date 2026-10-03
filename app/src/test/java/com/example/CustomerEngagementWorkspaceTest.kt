@@ -888,7 +888,7 @@ class CustomerEngagementWorkspaceTest {
                     customDosage = item.dosage,
                     cost = item.price,
                     cycleDays = 30,
-                    nextRefillDate = now + 32L * 24L * 60L * 60L * 1000L,
+                    nextRefillDate = now + 5L * 24L * 60L * 60L * 1000L,
                     branchId = branchA
                 )
             ),
