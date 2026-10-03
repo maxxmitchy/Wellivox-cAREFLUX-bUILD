@@ -4359,8 +4359,8 @@ interface PharmacyDao {
         val customerId = if (existing == null) {
             insertCustomer(customer)
         } else {
-            require(existing.globalId == customer.globalId) {
-                "Customer clientTransactionId was reused for a different customer"
+            if (existing.globalId != customer.globalId) {
+                throw IllegalStateException("Customer clientTransactionId was reused for a different customer")
             }
             if (!isReplay) {
                 val nextVersion = maxOf(existing.version + 1L, customer.version.coerceAtLeast(1L))
