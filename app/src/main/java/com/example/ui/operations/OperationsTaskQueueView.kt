@@ -65,7 +65,7 @@ fun OperationsTaskQueueView(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var selectedFilterKey by remember { mutableStateOf("all") } // all, my_tasks, unassigned, verification, overdue, resolved
+    var selectedFilterKey by remember { mutableStateOf("all") } // all, my_tasks, unassigned, verification, overdue, approvals, resolved
     var sortMode by remember { mutableIntStateOf(0) } // 0 = Latest First, 1 = Urgency Priority, 2 = Near Due / SLA
     var searchQuery by remember { mutableStateOf("") }
     var showCreatorForm by remember { mutableStateOf(false) }
@@ -106,6 +106,7 @@ fun OperationsTaskQueueView(
             }
             "verification" -> tasks.filter { !it.isCompleted && it.requiresVerification }
             "overdue" -> tasks.filter { !it.isCompleted && it.dueTimestamp != null && it.dueTimestamp < now }
+            "approvals" -> tasks.filter { !it.isCompleted && it.requiresApproval && !it.isApproved }
             "needs_attention" -> tasks.filter {
                 !it.isCompleted && (
                     it.isOverdue(now) ||
@@ -637,7 +638,7 @@ fun OperationsTaskQueueView(
                             label = "Approvals",
                             count = managerApprovalCount,
                             modifier = Modifier.weight(1f),
-                            onClick = { selectedFilterKey = "needs_attention" },
+                            onClick = { selectedFilterKey = "approvals" },
                             testTag = "manager_control_approvals"
                         )
                         ManagerControlMetric(
