@@ -93,6 +93,7 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("Review & sign-off"))
         assertTrue(source.contains("delete_draft_btn_"))
     }
+
 }
 
     @Test
@@ -109,3 +110,5 @@ class CommunicationWorkspaceUxTest {
         assertFalse(block.contains("repository.insertCustomerMedicationAndOutbox("))
         assertFalse(block.contains("syncCustomerMedicationToBranch("))
     }
+
+}
