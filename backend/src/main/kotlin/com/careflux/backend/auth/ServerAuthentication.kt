@@ -17,6 +17,7 @@ data class AuthenticatedActor(
     val uid: String,
     val organizationId: String,
     val authorizedBranches: Set<String>,
+    val authorizedMessagingScopes: Set<String> = emptySet(),
     val role: String, // Pharmacist, Admin, SuperAdmin, Tech, Assistant
     val email: String? = null,
     val isRevoked: Boolean = false,
@@ -256,6 +257,7 @@ class CarefluxServerAuthenticator(
             uid = userRecord.uid,
             organizationId = userRecord.organizationId,
             authorizedBranches = userRecord.authorizedBranches,
+            authorizedMessagingScopes = userRecord.authorizedMessagingScopes,
             role = userRecord.role,
             email = userRecord.email,
             isRevoked = false,
@@ -272,6 +274,7 @@ class CarefluxServerAuthenticator(
                 email = actor.email ?: "${actor.uid}@careflux.app",
                 organizationId = actor.organizationId,
                 authorizedBranches = actor.authorizedBranches,
+                authorizedMessagingScopes = actor.authorizedMessagingScopes,
                 role = actor.role,
                 isActive = !actor.isRevoked
             )
@@ -319,6 +322,7 @@ class CarefluxServerAuthenticator(
                 email = "$uid@careflux.app",
                 organizationId = organizationId,
                 authorizedBranches = authorizedBranches,
+                authorizedMessagingScopes = authorizedMessagingScopes,
                 role = normalizedRole,
                 isActive = true
             )
