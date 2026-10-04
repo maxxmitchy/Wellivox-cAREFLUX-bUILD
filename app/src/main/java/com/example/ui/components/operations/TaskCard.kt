@@ -615,8 +615,11 @@ fun CarefluxTaskCard(
                                 )
                             }
 
-                            // Manager Approval Status
-                            if (task.isApproved) {
+                            // Manager approval is a post-completion state, never a pre-completion action.
+                            // A task may require approval by policy while it is still being worked,
+                            // but the manager must not be presented with sign-off controls until the
+                            // task has actually reached the completed state.
+                            if (task.isCompleted && task.requiresApproval && task.isApproved) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -647,7 +650,7 @@ fun CarefluxTaskCard(
                                         )
                                     }
                                 }
-                            } else {
+                            } else if (task.isCompleted && task.requiresApproval) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
