@@ -210,7 +210,7 @@ fun CustomersTabContent(
             AssistChip(
                 onClick = { activeSubTab = 1 },
                 label = {
-                    val pendingCount = customerMeds.count { it.cycleDays > 0 && it.nextRefillDate <= System.currentTimeMillis() + 7 * 24 * 60 * 60 * 1000L }
+                    val pendingCount = customerMeds.count { it.it.nextRefillDate <= System.currentTimeMillis() + 7 * 24 * 60 * 60 * 1000L }
                     Text("Refill Command Center ($pendingCount)", style = CarefluxTheme.typography.metadata)
                 },
                 colors = AssistChipDefaults.assistChipColors(
@@ -3185,6 +3185,9 @@ fun AddPrescriptionDialog(
     var dose by remember { mutableStateOf("") }
     var costStr by remember { mutableStateOf("") }
     var daysStr by remember { mutableStateOf("30") }
+    var useRefillCycle by remember { mutableStateOf(true) }
+    var selectedRefillDateMs by remember { mutableStateOf<Long?>(null) }
+    var showRefillDatePicker by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf("") }
     var showDiscardConfirm by remember { mutableStateOf(false) }
     var medSearchQuery by remember { mutableStateOf("") }
@@ -3205,7 +3208,9 @@ fun AddPrescriptionDialog(
 
     val isFormDirty = dose.isNotBlank() ||
                       costStr.isNotBlank() ||
-                      daysStr != "30"
+                      daysStr != "30" ||
+                      !useRefillCycle ||
+                      selectedRefillDateMs != null
 
     if (showDiscardConfirm) {
         DiscardChangesConfirmationDialog(
@@ -3773,11 +3778,78 @@ fun AddPrescriptionDialog(
                     label = { Text("Total Cycle Cost (₦)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), 
                     singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = daysStr, onValueChange = { daysStr = it },
-                    label = { Text("Refill Cycle (Days)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), 
-                    singleLine = true, modifier = Modifier.fillMaxWidth()
+                Text(
+                    "Refill schedule",
+                    style = CarefluxTheme.typography.metadata,
+                    fontWeight = FontWeight.Medium,
+                    color = CarefluxTheme.colors.onSurfaceVariant
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = useRefillCycle,
+                        onClick = { useRefillCycle = true },
+                        label = { Text("Repeat cycle") }
+                    )
+                    FilterChip(
+                        selected = !useRefillCycle,
+                        onClick = { useRefillCycle = false },
+                        label = { Text("Specific date") }
+                    )
+                }
+
+                if (useRefillCycle) {
+                    OutlinedTextField(
+                        value = daysStr,
+                        onValueChange = { daysStr = it },
+                        label = { Text("Refill Cycle (Days)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    OutlinedButton(
+                        onClick = { showRefillDatePicker = true },
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                    ) {
+                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            selectedRefillDateMs?.let {
+                                "Refill date: " + SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(it))
+                            } ?: "Select refill date"
+                        )
+                    }
+                }
+
+                if (showRefillDatePicker) {
+                    val calendar = Calendar.getInstance().apply {
+                        timeInMillis = selectedRefillDateMs ?: System.currentTimeMillis()
+                    }
+                    DatePickerDialog(
+                        context,
+                        { _, year, month, dayOfMonth ->
+                            val selected = Calendar.getInstance().apply {
+                                set(Calendar.YEAR, year)
+                                set(Calendar.MONTH, month)
+                                set(Calendar.DAY_OF_MONTH, dayOfMonth)
+                                set(Calendar.HOUR_OF_DAY, 0)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }
+                            selectedRefillDateMs = selected.timeInMillis
+                            showRefillDatePicker = false
+                        },
+                        calendar.get(Calendar.YEAR),
+                        calendar.get(Calendar.MONTH),
+                        calendar.get(Calendar.DAY_OF_MONTH)
+                    ).apply {
+                        setOnCancelListener { showRefillDatePicker = false }
+                    }.show()
+                }
             }
         },
         confirmButton = {
@@ -3786,9 +3858,14 @@ fun AddPrescriptionDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
                 onClick = {
                 val c = costStr.toDoubleOrNull()
-                val d = daysStr.toIntOrNull()
-                if (c == null || d == null || selectedMedId == 0) {
-                    errorMsg = "Check your inputs."
+                val d = if (useRefillCycle) daysStr.toIntOrNull() else 0
+                val nextRefill = if (useRefillCycle) {
+                    d?.takeIf { it > 0 }?.let { System.currentTimeMillis() + (it.toLong() * 24L * 60L * 60L * 1000L) }
+                } else {
+                    selectedRefillDateMs
+                }
+                if (c == null || selectedMedId == 0 || nextRefill == null || (useRefillCycle && (d == null || d <= 0))) {
+                    errorMsg = if (useRefillCycle) "Enter a valid refill cycle." else "Select a refill date."
                 } else {
                     val medItem = inventoryMeds.find { it.id == selectedMedId }
                     val rawName = medItem?.name ?: "Unknown"
@@ -3798,8 +3875,7 @@ fun AddPrescriptionDialog(
                     } else {
                         rawName
                     }
-                    val nextRefill = System.currentTimeMillis() + (d.toLong() * 24L * 60L * 60L * 1000L)
-                    onConfirm(customer.id, selectedMedId, mName, dose, c, d, nextRefill)
+                    onConfirm(customer.id, selectedMedId, mName, dose, c, d ?: 0, nextRefill)
                 }
             }) { Text("Save Rx", color = CarefluxTheme.colors.onPrimary) }
         },
@@ -3935,7 +4011,7 @@ fun RefillCommandCenter(
     val now = System.currentTimeMillis()
     val sevenDaysFromNow = now + 7L * 24 * 60 * 60 * 1000
     val chronicMedsDue = remember(customerMeds) {
-        customerMeds.filter { it.cycleDays > 0 && it.nextRefillDate <= sevenDaysFromNow }
+        customerMeds.filter { it.it.nextRefillDate <= sevenDaysFromNow }
             .sortedBy { it.nextRefillDate }
     }
 
