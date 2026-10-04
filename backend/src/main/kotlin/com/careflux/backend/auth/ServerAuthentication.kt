@@ -306,7 +306,8 @@ class CarefluxServerAuthenticator(
         role: String = "Pharmacist",
         name: String = "User",
         organizationId: String = "ORG_DEFAULT",
-        authorizedBranches: Set<String> = setOf("MAIN_BRANCH")
+        authorizedBranches: Set<String> = setOf("MAIN_BRANCH"),
+        authorizedMessagingScopes: Set<String> = emptySet()
     ): String {
         val normalizedRole = when (role.lowercase()) {
             "pharmacist" -> "Pharmacist"
