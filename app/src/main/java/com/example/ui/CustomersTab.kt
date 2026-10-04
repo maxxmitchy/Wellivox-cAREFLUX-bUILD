@@ -210,7 +210,7 @@ fun CustomersTabContent(
             AssistChip(
                 onClick = { activeSubTab = 1 },
                 label = {
-                    val pendingCount = customerMeds.count { it.it.nextRefillDate <= System.currentTimeMillis() + 7 * 24 * 60 * 60 * 1000L }
+                    val pendingCount = customerMeds.count { it.nextRefillDate > 0L && it.nextRefillDate <= System.currentTimeMillis() + 7 * 24 * 60 * 60 * 1000L }
                     Text("Refill Command Center ($pendingCount)", style = CarefluxTheme.typography.metadata)
                 },
                 colors = AssistChipDefaults.assistChipColors(
@@ -4012,7 +4012,7 @@ fun RefillCommandCenter(
     val now = System.currentTimeMillis()
     val sevenDaysFromNow = now + 7L * 24 * 60 * 60 * 1000
     val chronicMedsDue = remember(customerMeds) {
-        customerMeds.filter { it.it.nextRefillDate <= sevenDaysFromNow }
+        customerMeds.filter { it.nextRefillDate > 0L && it.nextRefillDate <= sevenDaysFromNow }
             .sortedBy { it.nextRefillDate }
     }
 
