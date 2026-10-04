@@ -29,10 +29,10 @@ import androidx.compose.ui.unit.sp
 import com.example.data.OperationTask
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.operations.CarefluxTaskCard
+import com.example.ui.components.operations.OperationTaskState
 import com.example.ui.components.operations.TaskQueueCounts
 import com.example.ui.components.operations.TaskQueueSummaryBar
 import com.example.ui.components.operations.isOverdue
-import com.example.ui.components.operations.requiresApproval
 import com.example.ui.components.operations.requiresVerification
 import com.example.ui.theme.AppThemeManager
 import com.example.ui.theme.CarefluxTheme
@@ -88,7 +88,7 @@ fun OperationsTaskQueueView(
             overdueCount = open.count { it.dueTimestamp != null && it.dueTimestamp < now },
             needsAttentionCount = open.count {
                 it.isOverdue(now) ||
-                    (it.requiresApproval && !it.isApproved) ||
+                    (it.resolveEffectiveState(now) == OperationTaskState.COMPLETED_PENDING_APPROVAL) ||
                     it.requiresVerification
             }
         )
@@ -106,11 +106,11 @@ fun OperationsTaskQueueView(
             }
             "verification" -> tasks.filter { !it.isCompleted && it.requiresVerification }
             "overdue" -> tasks.filter { !it.isCompleted && it.dueTimestamp != null && it.dueTimestamp < now }
-            "approvals" -> tasks.filter { !it.isCompleted && it.requiresApproval && !it.isApproved }
+            "approvals" -> tasks.filter { it.resolveEffectiveState(now) == OperationTaskState.COMPLETED_PENDING_APPROVAL }
             "needs_attention" -> tasks.filter {
                 !it.isCompleted && (
                     it.isOverdue(now) ||
-                    (it.requiresApproval && !it.isApproved) ||
+                    (it.resolveEffectiveState(now) == OperationTaskState.COMPLETED_PENDING_APPROVAL) ||
                     it.requiresVerification
                 )
             }
@@ -572,10 +572,10 @@ fun OperationsTaskQueueView(
                 it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff" || it.assignedToUid.isNullOrEmpty()
             }
             val managerOverdueCount = openTasks.count { it.isOverdue(now) }
-            val managerApprovalCount = openTasks.count { it.requiresApproval && !it.isApproved }
+            val managerApprovalCount = tasks.count { it.resolveEffectiveState(now) == OperationTaskState.COMPLETED_PENDING_APPROVAL }
             val managerAttentionCount = openTasks.count {
                 it.isOverdue(now) ||
-                    (it.requiresApproval && !it.isApproved) ||
+                    (it.resolveEffectiveState(now) == OperationTaskState.COMPLETED_PENDING_APPROVAL) ||
                     it.requiresVerification
             }
 
