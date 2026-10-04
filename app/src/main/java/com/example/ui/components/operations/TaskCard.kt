@@ -571,12 +571,20 @@ fun CarefluxTaskCard(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = "VERIFIED BY ${task.verifiedBy?.uppercase() ?: "STAFF"}",
+                                        text = if (
+                                            task.requiresVerification &&
+                                            task.verifiedAt != null &&
+                                            !task.verifiedBy.isNullOrBlank()
+                                        ) {
+                                            "VERIFIED BY ${task.verifiedBy.uppercase()}"
+                                        } else {
+                                            "COMPLETED"
+                                        },
                                         style = CarefluxTheme.typography.taskStatus,
                                         color = CarefluxTheme.colors.success
                                     )
                                 }
-                                if (task.verifiedAt != null) {
+                                if (task.requiresVerification && task.verifiedAt != null) {
                                     Text(
                                         text = sdf.format(Date(task.verifiedAt)),
                                         style = CarefluxTheme.typography.helperText,
