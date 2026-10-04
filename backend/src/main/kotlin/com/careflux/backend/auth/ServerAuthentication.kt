@@ -17,8 +17,8 @@ data class AuthenticatedActor(
     val uid: String,
     val organizationId: String,
     val authorizedBranches: Set<String>,
-    val authorizedMessagingScopes: Set<String> = emptySet(),
-    val role: String, // Pharmacist, Admin, SuperAdmin, Tech, Assistant
+    val role: String,
+    val authorizedMessagingScopes: Set<String> = emptySet(), // Pharmacist, Admin, SuperAdmin, Tech, Assistant
     val email: String? = null,
     val isRevoked: Boolean = false,
     val tokenExpiryMs: Long = Long.MAX_VALUE
