@@ -93,4 +93,21 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("Review & sign-off"))
         assertTrue(source.contains("delete_draft_btn_"))
     }
+
+
+    @Test
+    fun addingCustomerMedicationUsesOneAuthoritativeTransaction() {
+        val source = vmSourceFile().readText()
+        val start = source.indexOf("fun addCustomerMedication(")
+        val end = source.indexOf("fun updateCustomerMedication(", startIndex = start)
+        assertTrue("addCustomerMedication() must exist", start >= 0)
+        assertTrue("addCustomerMedication() boundary must exist", end > start)
+        val block = source.substring(start, end)
+        assertTrue(block.contains("clientTransactionId = clientTransactionId"))
+        assertTrue(block.contains("repository.executeCustomerMedicationUpsertTransaction("))
+        assertTrue(block.contains("entityId = med.globalId"))
+        assertFalse(block.contains("repository.insertCustomerMedicationAndOutbox("))
+        assertFalse(block.contains("syncCustomerMedicationToBranch("))
+    }
+
 }

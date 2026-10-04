@@ -5498,6 +5498,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         }
                     }
                 }
+                val clientTransactionId = "CUSTOMER_MEDICATION_" + java.util.UUID.randomUUID()
                 val med = CustomerMedication(
                     customerId = customerId,
                     inventoryItemId = invItemId,
@@ -5508,9 +5509,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     nextRefillDate = nextRefill,
                     dateAdded = dateAdded,
                     branchId = medBranchId,
-                    originatingUserUid = userUid
+                    originatingUserUid = userUid,
+                    clientTransactionId = clientTransactionId
                 )
                 val medMap = mapOf(
+                    "id" to 0,
+                    "globalId" to med.globalId,
                     "customerId" to med.customerId,
                     "inventoryItemId" to med.inventoryItemId,
                     "medicationName" to med.medicationName,
@@ -5519,18 +5523,26 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "cycleDays" to med.cycleDays,
                     "nextRefillDate" to med.nextRefillDate,
                     "branchId" to medBranchId,
-                    "originatingUserUid" to userUid
+                    "originatingUserUid" to userUid,
+                    "clientTransactionId" to clientTransactionId,
+                    "version" to med.version
                 )
                 val outboxRecord = com.example.data.sync.SyncOutboxRecord(
                     branchId = medBranchId,
                     entityType = "CUSTOMER_MEDICATION",
-                    entityId = "0",
+                    entityId = med.globalId,
                     operationType = "UPSERT",
                     payloadJson = org.json.JSONObject(medMap).toString(),
+                    clientTransactionId = clientTransactionId,
                     originatingUserUid = userUid
                 )
-                val insertedId = repository.insertCustomerMedicationAndOutbox(med, outboxRecord)
-                syncCustomerMedicationToBranch(med.copy(id = insertedId.toInt()))
+                repository.executeCustomerMedicationUpsertTransaction(
+                    medication = med,
+                    branchId = medBranchId,
+                    userUid = userUid,
+                    clientTransactionId = clientTransactionId,
+                    outboxRecord = outboxRecord
+                )
                 _patientMutationState.value = PatientMutationState.Success("Medication added successfully.")
                 onComplete?.invoke(true, "Medication added successfully.")
                 triggerImmediateSync()
