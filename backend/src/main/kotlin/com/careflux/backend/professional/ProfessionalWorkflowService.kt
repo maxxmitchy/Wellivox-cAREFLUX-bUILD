@@ -504,7 +504,9 @@ class ProfessionalWorkflowService(
     val routingDirectory: WhatsAppRoutingDirectory = DurableWhatsAppRoutingDirectory(),
     val authenticationProvider: ServerAuthenticationProvider? = null,
     val trustedMessagingBackend: CarefluxRealTrustedMessagingBackend? = null,
-    val authorizationToken: String? = null
+    val authorizationToken: String? = null,
+    val messagingScopeProvider: ProfessionalMessagingScopeProvider = FailClosedProfessionalMessagingScopeProvider(),
+    val availabilityProvider: PharmacyAvailabilityProvider = UnconfiguredPharmacyAvailabilityProvider()
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val inFlightRecommendationSends = ConcurrentHashMap.newKeySet<String>()
@@ -520,7 +522,9 @@ class ProfessionalWorkflowService(
             routingDirectory = routingDirectory,
             authenticationProvider = this.authenticationProvider ?: authenticationProvider,
             trustedMessagingBackend = this.trustedMessagingBackend ?: trustedMessagingBackend,
-            authorizationToken = authorizationToken
+            authorizationToken = authorizationToken,
+            messagingScopeProvider = messagingScopeProvider,
+            availabilityProvider = availabilityProvider
         )
     }
 
@@ -616,6 +620,24 @@ class ProfessionalWorkflowService(
             "Professional ${profile.professionalId} does not own conversation $conversationId"
         }
 
+        val existingByClientRequestId = clientRequestId?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            workflowStore.getMedicineRequestByClientRequestId(it)
+        }
+        if (existingByClientRequestId != null) {
+            check(existingByClientRequestId.professionalId == profile.professionalId) {
+                "Cross-professional idempotency key reuse is forbidden."
+            }
+            check(
+                existingByClientRequestId.conversationId == conversation.conversationId &&
+                    existingByClientRequestId.patientContactId == conversation.patientContactId &&
+                    existingByClientRequestId.requestedProductText == requestedProductText.trim() &&
+                    existingByClientRequestId.patientLocationText == patientLocationText?.trim()
+            ) {
+                "Idempotency key was reused with a different medicine request payload."
+            }
+            return existingByClientRequestId
+        }
+
         val request = workflowStore.getOrCreateMedicineRequest(clientRequestId) {
             val now = System.currentTimeMillis()
             MedicineRequest(
@@ -635,6 +657,58 @@ class ProfessionalWorkflowService(
             "Cross-professional access violation on existing request."
         }
         return request
+    }
+
+    /**
+     * Executes availability lookup exclusively through the authoritative
+     * server-side inventory provider.
+     */
+    fun searchAuthoritativeAvailability(
+        actingUserUid: String,
+        medicineRequestId: String
+    ): Pair<MedicineRequest, List<AvailabilityResult>> {
+        val searched = searchAvailability(actingUserUid, medicineRequestId)
+        val authoritative = availabilityProvider.search(searched)
+        require(authoritative.isNotEmpty()) {
+            "Authoritative availability search returned no results."
+        }
+        val results = authoritative.map { item ->
+            require(item.pharmacyId.isNotBlank())
+            require(item.branchId.isNotBlank())
+            require(item.productId.isNotBlank())
+            require(item.inventoryItemGlobalId.isNotBlank())
+            require(item.observedAt > 0L)
+            AvailabilityResult(
+                availabilityResultId = "AV_" + UUID.randomUUID(),
+                medicineRequestId = searched.medicineRequestId,
+                pharmacyId = item.pharmacyId.trim(),
+                branchId = item.branchId.trim(),
+                productId = item.productId.trim(),
+                displayName = item.displayName.trim(),
+                distanceMeters = item.distanceMeters,
+                availableQuantity = item.availableQuantity,
+                inventoryUpdatedAt = item.observedAt,
+                requiresConfirmation = item.requiresConfirmation,
+                inventoryItemGlobalId = item.inventoryItemGlobalId,
+                inventoryBatchGlobalIds = item.inventoryBatchGlobalIds.distinct(),
+                inventoryVersion = item.inventoryVersion,
+                observedAt = item.observedAt
+            )
+        }
+        return recordAuthoritativeAvailability(actingUserUid, medicineRequestId, results)
+    }
+
+    fun recordAuthoritativeAvailability(
+        actingUserUid: String,
+        medicineRequestId: String,
+        results: List<AvailabilityResult>
+    ): Pair<MedicineRequest, List<AvailabilityResult>> {
+        require(results.isNotEmpty())
+        results.forEach {
+            require(it.inventoryItemGlobalId?.isNotBlank() == true)
+            require(it.observedAt > 0L)
+        }
+        return recordAvailability(actingUserUid, medicineRequestId, results)
     }
 
     /**
@@ -684,6 +758,8 @@ class ProfessionalWorkflowService(
             require(result.pharmacyId.isNotBlank()) { "pharmacyId cannot be blank." }
             require(result.branchId.isNotBlank()) { "branchId cannot be blank." }
             require(result.productId.isNotBlank()) { "productId cannot be blank." }
+            require(!result.inventoryItemGlobalId.isNullOrBlank()) { "Availability must carry authoritative inventoryItemGlobalId." }
+            require(result.observedAt > 0L) { "Availability must carry authoritative observedAt." }
         }
 
         workflowStore.saveAvailabilityResults(results)
@@ -818,31 +894,42 @@ class ProfessionalWorkflowService(
                 throw SecurityException("Authenticated token user ${actor.uid} does not match acting user $actingUserUid.")
             }
 
-            // The recommendation branch is the authoritative source branch selected from
-            // recorded availability. Never silently substitute another authorized branch:
-            // doing so would change the tenant/source meaning of the recommendation.
-            check(actor.authorizedBranches.contains(recommendation.branchId)) {
-                "Authenticated professional is not authorized for recommendation branch ${recommendation.branchId}."
-            }
-            val outboundBranchId = recommendation.branchId
-
-            if (actor.authorizedBranches.contains(outboundBranchId)) {
-                trustedBackend.persistenceStore.registerRecipient(
-                    BackendRecipientRecord(
-                        id = "RECIP_" + request.conversationId,
-                        organizationId = actor.organizationId,
-                        branchId = outboundBranchId,
-                        phoneNumber = recipientPhone,
-                        messagingPermitted = true
-                    )
+            // The recommended pharmacy branch is resource metadata, not the
+            // professional's messaging authorization boundary.
+            val messagingScope = messagingScopeProvider.resolve(profile, actor)
+                ?: throw SecurityException(
+                    "Professional messaging scope is not configured for " + profile.professionalId + "."
                 )
+            check(actor.authorizedMessagingScopes.contains(messagingScope.scopeId)) {
+                "Authenticated professional is not authorized for messaging scope " + messagingScope.scopeId + "."
             }
+            check(messagingScope.organizationId == actor.organizationId) {
+                "Professional messaging scope belongs to a different organization."
+            }
+            check(
+                routingDirectory.listIdentities(profile.professionalId)
+                    .any { it.identityId == messagingScope.whatsappIdentityId && it.isActive }
+            ) {
+                "Professional messaging scope is not bound to an active WhatsApp identity."
+            }
+
+            trustedBackend.persistenceStore.registerRecipient(
+                BackendRecipientRecord(
+                    id = "RECIP_" + request.conversationId,
+                    organizationId = actor.organizationId,
+                    branchId = "",
+                    messagingScopeId = messagingScope.scopeId,
+                    phoneNumber = recipientPhone,
+                    messagingPermitted = true
+                )
+            )
 
             val approval = runBlocking {
                 trustedBackend.handleCreateApproval(
                     BackendApprovalRequest(
                         messageGlobalId = recommendation.recommendationId,
-                        branchId = outboundBranchId,
+                        branchId = "",
+                        messagingScopeId = messagingScope.scopeId,
                         recipientPhone = recipientPhone,
                         messageContent = recommendationText,
                         channel = BackendChannel.WHATSAPP.name,
@@ -860,7 +947,8 @@ class ProfessionalWorkflowService(
                     BackendSendMessageRequest(
                         globalId = recommendation.recommendationId,
                         clientTransactionId = recommendation.recommendationId,
-                        branchId = outboundBranchId,
+                        branchId = "",
+                        messagingScopeId = messagingScope.scopeId,
                         originatingUserUid = actingUserUid,
                         recipientPhone = recipientPhone,
                         messageContent = recommendationText,

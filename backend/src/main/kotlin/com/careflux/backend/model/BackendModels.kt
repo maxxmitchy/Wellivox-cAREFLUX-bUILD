@@ -35,7 +35,8 @@ data class BackendSendMessageRequest(
     val templateVariablesJson: String? = null,
     val forceOverrideQuietHours: Boolean = false,
     val approvalToken: String? = null,
-    val version: Long = 1L
+    val version: Long = 1L,
+    val messagingScopeId: String? = null
 )
 
 @Serializable
@@ -49,7 +50,8 @@ data class BackendApprovalRecord(
     val approvedAtTimestamp: Long,
     val approvalSignature: String,
     val isRevoked: Boolean = false,
-    val notes: String? = null
+    val notes: String? = null,
+    val messagingScopeId: String? = null
 )
 
 @Serializable
@@ -64,7 +66,8 @@ data class BackendApprovalRequest(
     val templateVariablesJson: String? = null,
     val forceOverrideQuietHours: Boolean = false,
     val messagePayloadHash: String? = null,
-    val notes: String? = null
+    val notes: String? = null,
+    val messagingScopeId: String? = null
 )
 
 @Serializable
@@ -85,7 +88,8 @@ data class BackendRecipientRecord(
     val branchId: String,
     val phoneNumber: String,
     val patientName: String? = null,
-    val messagingPermitted: Boolean = true
+    val messagingPermitted: Boolean = true,
+    val messagingScopeId: String? = null
 )
 
 @Serializable
@@ -95,7 +99,8 @@ data class BackendUserRecord(
     val organizationId: String,
     val authorizedBranches: Set<String>,
     val role: String, // Pharmacist, Admin, SuperAdmin, Tech, Assistant
-    val isActive: Boolean = true
+    val isActive: Boolean = true,
+    val authorizedMessagingScopes: Set<String> = emptySet()
 )
 
 @Serializable
@@ -109,7 +114,8 @@ data class BackendOutboundMessageRecord(
     val channel: String,
     val providerMessageId: String,
     val status: String,
-    val createdAt: Long
+    val createdAt: Long,
+    val messagingScopeId: String? = null
 )
 
 @Serializable
@@ -153,5 +159,6 @@ data class BackendAuditRecord(
     val outcome: String, // SUCCESS, FAILED, BLOCKED
     val errorCategory: BackendErrorCategory?,
     val timestamp: Long,
-    val diagnostics: String? = null
+    val diagnostics: String? = null,
+    val messagingScopeId: String? = null
 )

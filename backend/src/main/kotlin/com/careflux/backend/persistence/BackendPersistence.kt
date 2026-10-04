@@ -29,7 +29,8 @@ data class DurableIdempotencyEntry(
     val templateReference: String? = null,
     val templateVariablesJson: String? = null,
     val response: BackendSendMessageResponse,
-    val recordedTimestamp: Long
+    val recordedTimestamp: Long,
+    val messagingScopeId: String? = null
 )
 
 sealed class IdempotencyClaimResult {
@@ -63,7 +64,7 @@ interface BackendPersistenceStore {
     fun getMessageByGlobalId(globalId: String): BackendOutboundMessageRecord?
 
     fun registerRecipient(recipient: BackendRecipientRecord)
-    fun isRecipientAuthorized(organizationId: String, branchId: String, recipientPhone: String): Boolean
+    fun isRecipientAuthorized(organizationId: String, branchId: String, recipientPhone: String, messagingScopeId: String? = null): Boolean
 
     fun recordAuditLog(audit: BackendAuditRecord)
     fun getAllAuditLogs(): List<BackendAuditRecord>
@@ -149,6 +150,7 @@ class DurableFileBackendPersistenceStore(
     private fun isMatchingPayload(entry: DurableIdempotencyEntry, request: BackendSendMessageRequest): Boolean {
         return entry.requestGlobalId == request.globalId &&
                 entry.branchId == request.branchId &&
+                entry.messagingScopeId == request.messagingScopeId &&
                 entry.originatingUserUid == request.originatingUserUid &&
                 entry.recipientPhone == request.recipientPhone &&
                 entry.messageContent == request.messageContent &&
@@ -162,6 +164,7 @@ class DurableFileBackendPersistenceStore(
     private fun isMatchingInFlight(req1: BackendSendMessageRequest, req2: BackendSendMessageRequest): Boolean {
         return req1.globalId == req2.globalId &&
                 req1.branchId == req2.branchId &&
+                req1.messagingScopeId == req2.messagingScopeId &&
                 req1.originatingUserUid == req2.originatingUserUid &&
                 req1.recipientPhone == req2.recipientPhone &&
                 req1.messageContent == req2.messageContent &&
@@ -223,7 +226,7 @@ class DurableFileBackendPersistenceStore(
 
     override fun registerRecipient(recipient: BackendRecipientRecord) {
         synchronized(lock) {
-            val key = "${recipient.organizationId}:${recipient.branchId}:${recipient.phoneNumber}"
+            val key = "${recipient.organizationId}:${recipient.branchId}:${recipient.messagingScopeId.orEmpty()}:${recipient.phoneNumber}"
             recipientsMap[key] = recipient
             flushRecipientToDisk(recipient)
         }
@@ -236,8 +239,9 @@ class DurableFileBackendPersistenceStore(
     ): Boolean {
         // FAIL-CLOSED: Recipient MUST explicitly match organizationId + branchId + recipientPhone + messagingPermitted == true
         val cleanPhone = recipientPhone.trim().replace(" ", "").replace("-", "")
-        val key = "$organizationId:$branchId:$cleanPhone"
-        val recipient = recipientsMap[key]
+        val scope = messagingScopeId?.trim().orEmpty()
+        val key = "$organizationId:$branchId:$scope:$cleanPhone"
+        val recipient = recipientsMap[key] ?: recipientsMap["$organizationId:$branchId::$cleanPhone"]
         return recipient?.messagingPermitted == true
     }
 
@@ -321,7 +325,7 @@ class DurableFileBackendPersistenceStore(
                     if (line.isNotBlank()) {
                         runCatching {
                             val record = json.decodeFromString<BackendRecipientRecord>(line)
-                            val key = "${record.organizationId}:${record.branchId}:${record.phoneNumber}"
+                            val key = "${record.organizationId}:${record.branchId}:${record.messagingScopeId.orEmpty()}:${record.phoneNumber}"
                             recipientsMap[key] = record
                         }
                     }

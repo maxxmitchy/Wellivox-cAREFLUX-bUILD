@@ -13,6 +13,7 @@ object MessagePayloadHasher {
     fun computeCanonicalHash(
         messageGlobalId: String,
         branchId: String,
+        messagingScopeId: String? = null,
         organizationId: String,
         recipientPhone: String,
         channel: String,
@@ -39,6 +40,7 @@ object MessagePayloadHasher {
         val canonical = listOf(
             encodeField("messageGlobalId", messageGlobalId),
             encodeField("branchId", branchId),
+            encodeField("messagingScopeId", messagingScopeId?.trim().orEmpty()),
             encodeField("organizationId", organizationId),
             encodeField("recipientPhone", cleanPhone),
             encodeField("channel", normChannel),

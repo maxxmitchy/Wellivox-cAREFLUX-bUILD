@@ -129,7 +129,11 @@ data class AvailabilityResult(
     val distanceMeters: Int? = null,
     val availableQuantity: Int? = null,
     val inventoryUpdatedAt: Long? = null,
-    val requiresConfirmation: Boolean = false
+    val requiresConfirmation: Boolean = false,
+    val inventoryItemGlobalId: String? = null,
+    val inventoryBatchGlobalIds: List<String> = emptyList(),
+    val inventoryVersion: Long? = null,
+    val observedAt: Long = 0L
 )
 
 @Serializable

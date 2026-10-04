@@ -57,7 +57,8 @@ class ProfessionalWorkflowIntegrationTest {
                 uid = "uid-pharm-1",
                 organizationId = "ORG_1",
                 authorizedBranches = setOf("BRANCH_1"),
-                role = "Pharmacist"
+                role = "Pharmacist",
+                authorizedMessagingScopes = setOf("MSG_PROF_1")
             )
         )
         val created1 = regService.getOrCreateProfile("uid-pharm-1", "Pharm. Alice")
@@ -112,7 +113,16 @@ class ProfessionalWorkflowIntegrationTest {
             registrationStore = regStore,
             routingDirectory = routingDirectory,
             authenticationProvider = authenticator,
-            trustedMessagingBackend = backend
+            trustedMessagingBackend = backend,
+            messagingScopeProvider = InMemoryProfessionalMessagingScopeProvider(
+                mapOf(
+                    profile1.professionalId to ProfessionalMessagingScope(
+                        scopeId = "MSG_PROF_1",
+                        organizationId = "ORG_1",
+                        whatsappIdentityId = "WA_ALICE"
+                    )
+                )
+            )
         )
 
         server = createCarefluxServer(
