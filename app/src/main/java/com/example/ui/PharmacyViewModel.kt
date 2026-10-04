@@ -4487,6 +4487,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         countedQuantity: Int? = null,
         taskToUpdate: OperationTask? = null
     ): com.example.ui.components.operations.TaskInventoryReconciliationResult {
+        // Inventory workflow completion requires physical evidence. A task cannot become
+        // COMPLETED_PENDING_APPROVAL merely because compliance notes were entered.
+        // The authoritative inventory reconciliation must receive the physical counted
+        // quantity before the task lifecycle can advance.
+        if (task.isInventoryWorkflowTask && task.taskType != "QUARANTINE_ACTION" && countedQuantity == null) {
+            val msg = "Inventory workflow task " + task.id + " requires an authoritative physical counted quantity before completion. Task remains incomplete."
+            android.util.Log.w("PharmacyViewModel", msg)
+            return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
+        }
+
         // Direct fail-closed check: task must have an authoritative inventoryItemId and not be unresolved
         val targetItemId = task.inventoryItemId
         if (targetItemId == null || task.taskType == "LEGACY_UNRESOLVED") {
