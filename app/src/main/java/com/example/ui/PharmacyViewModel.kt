@@ -7558,7 +7558,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     ): Result<Unit> {
         return try {
             val actorUid = repository.getCurrentUserUid()?.takeIf { it.isNotBlank() }
+                ?: authRepository.getCurrentUser()?.uid?.takeIf { it.isNotBlank() }
                 ?: return Result.failure(IllegalStateException("Authenticated actor is required for admin audit logging"))
+            val now = System.currentTimeMillis()
             val payload = mapOf(
                 "actorUid" to actorUid,
                 "admin" to admin,
@@ -7566,9 +7568,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 "nodeId" to nodeId,
                 "nodeModel" to nodeModel,
                 "reason" to reason,
-                "timestamp" to System.currentTimeMillis()
+                "timestamp" to now
             )
             repository.upsertRemoteDocument("admin_audit_logs", java.util.UUID.randomUUID().toString(), payload)
+            repository.insertAdminAuditLog(
+                AdminAuditLog(
+                    adminName = admin,
+                    actionPerformed = action,
+                    timestamp = now,
+                    affectedNodeId = nodeId,
+                    affectedNodeModel = nodeModel,
+                    reason = reason
+                )
+            )
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
