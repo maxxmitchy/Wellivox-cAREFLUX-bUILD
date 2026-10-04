@@ -618,6 +618,24 @@ class ProfessionalWorkflowService(
             "Professional ${profile.professionalId} does not own conversation $conversationId"
         }
 
+        val existingByClientRequestId = clientRequestId?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            workflowStore.getMedicineRequestByClientRequestId(it)
+        }
+        if (existingByClientRequestId != null) {
+            check(existingByClientRequestId.professionalId == profile.professionalId) {
+                "Cross-professional idempotency key reuse is forbidden."
+            }
+            check(
+                existingByClientRequestId.conversationId == conversation.conversationId &&
+                    existingByClientRequestId.patientContactId == conversation.patientContactId &&
+                    existingByClientRequestId.requestedProductText == requestedProductText.trim() &&
+                    existingByClientRequestId.patientLocationText == patientLocationText?.trim()
+            ) {
+                "Idempotency key was reused with a different medicine request payload."
+            }
+            return existingByClientRequestId
+        }
+
         val request = workflowStore.getOrCreateMedicineRequest(clientRequestId) {
             val now = System.currentTimeMillis()
             MedicineRequest(
