@@ -505,7 +505,8 @@ class ProfessionalWorkflowService(
     val authenticationProvider: ServerAuthenticationProvider? = null,
     val trustedMessagingBackend: CarefluxRealTrustedMessagingBackend? = null,
     val authorizationToken: String? = null,
-    val messagingScopeProvider: ProfessionalMessagingScopeProvider = FailClosedProfessionalMessagingScopeProvider()
+    val messagingScopeProvider: ProfessionalMessagingScopeProvider = FailClosedProfessionalMessagingScopeProvider(),
+    val availabilityProvider: PharmacyAvailabilityProvider = UnconfiguredPharmacyAvailabilityProvider()
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val inFlightRecommendationSends = ConcurrentHashMap.newKeySet<String>()
@@ -522,7 +523,8 @@ class ProfessionalWorkflowService(
             authenticationProvider = this.authenticationProvider ?: authenticationProvider,
             trustedMessagingBackend = this.trustedMessagingBackend ?: trustedMessagingBackend,
             authorizationToken = authorizationToken,
-            messagingScopeProvider = messagingScopeProvider
+            messagingScopeProvider = messagingScopeProvider,
+            availabilityProvider = availabilityProvider
         )
     }
 
@@ -658,6 +660,58 @@ class ProfessionalWorkflowService(
     }
 
     /**
+     * Executes availability lookup exclusively through the authoritative
+     * server-side inventory provider.
+     */
+    fun searchAuthoritativeAvailability(
+        actingUserUid: String,
+        medicineRequestId: String
+    ): Pair<MedicineRequest, List<AvailabilityResult>> {
+        val searched = searchAvailability(actingUserUid, medicineRequestId)
+        val authoritative = availabilityProvider.search(searched)
+        require(authoritative.isNotEmpty()) {
+            "Authoritative availability search returned no results."
+        }
+        val results = authoritative.map { item ->
+            require(item.pharmacyId.isNotBlank())
+            require(item.branchId.isNotBlank())
+            require(item.productId.isNotBlank())
+            require(item.inventoryItemGlobalId.isNotBlank())
+            require(item.observedAt > 0L)
+            AvailabilityResult(
+                availabilityResultId = "AV_" + UUID.randomUUID(),
+                medicineRequestId = searched.medicineRequestId,
+                pharmacyId = item.pharmacyId.trim(),
+                branchId = item.branchId.trim(),
+                productId = item.productId.trim(),
+                displayName = item.displayName.trim(),
+                distanceMeters = item.distanceMeters,
+                availableQuantity = item.availableQuantity,
+                inventoryUpdatedAt = item.observedAt,
+                requiresConfirmation = item.requiresConfirmation,
+                inventoryItemGlobalId = item.inventoryItemGlobalId,
+                inventoryBatchGlobalIds = item.inventoryBatchGlobalIds.distinct(),
+                inventoryVersion = item.inventoryVersion,
+                observedAt = item.observedAt
+            )
+        }
+        return recordAuthoritativeAvailability(actingUserUid, medicineRequestId, results)
+    }
+
+    fun recordAuthoritativeAvailability(
+        actingUserUid: String,
+        medicineRequestId: String,
+        results: List<AvailabilityResult>
+    ): Pair<MedicineRequest, List<AvailabilityResult>> {
+        require(results.isNotEmpty())
+        results.forEach {
+            require(it.inventoryItemGlobalId?.isNotBlank() == true)
+            require(it.observedAt > 0L)
+        }
+        return recordAvailability(actingUserUid, medicineRequestId, results)
+    }
+
+    /**
      * Records availability search initiation.
      */
     fun searchAvailability(
@@ -704,6 +758,8 @@ class ProfessionalWorkflowService(
             require(result.pharmacyId.isNotBlank()) { "pharmacyId cannot be blank." }
             require(result.branchId.isNotBlank()) { "branchId cannot be blank." }
             require(result.productId.isNotBlank()) { "productId cannot be blank." }
+            require(!result.inventoryItemGlobalId.isNullOrBlank()) { "Availability must carry authoritative inventoryItemGlobalId." }
+            require(result.observedAt > 0L) { "Availability must carry authoritative observedAt." }
         }
 
         workflowStore.saveAvailabilityResults(results)
