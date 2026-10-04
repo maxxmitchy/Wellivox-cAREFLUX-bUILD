@@ -3182,6 +3182,7 @@ fun AddPrescriptionDialog(
     onConfirm: (Int, Int, String, String, Double, Int, Long) -> Unit
 ) {
     var selectedMedId by remember { mutableStateOf(inventoryMeds.firstOrNull()?.id ?: 0) }
+    val context = LocalContext.current
     var dose by remember { mutableStateOf("") }
     var costStr by remember { mutableStateOf("") }
     var daysStr by remember { mutableStateOf("30") }
