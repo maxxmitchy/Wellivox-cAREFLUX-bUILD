@@ -41,14 +41,30 @@ object CloudSyncScheduler {
     }
 
     fun enqueueImmediate(context: Context) {
+        val workManager = WorkManager.getInstance(context.applicationContext)
         val request = OneTimeWorkRequestBuilder<CloudSyncWorker>()
             .setConstraints(networkConstraints())
             .build()
 
-        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            IMMEDIATE_WORK_NAME,
-            ExistingWorkPolicy.KEEP,
-            request
-        )
+        // Manual Sync is a user command. KEEP is correct for an already-active
+        // sync, but a terminal SUCCEEDED/FAILED/CANCELLED run must not block the
+        // next manual request from creating a fresh worker.
+        val existingState = workManager
+            .getWorkInfosForUniqueWork(IMMEDIATE_WORK_NAME)
+            .get()
+            .firstOrNull()
+            ?.state
+
+        val active = existingState == androidx.work.WorkInfo.State.ENQUEUED ||
+            existingState == androidx.work.WorkInfo.State.RUNNING ||
+            existingState == androidx.work.WorkInfo.State.BLOCKED
+
+        if (!active) {
+            workManager.enqueueUniqueWork(
+                IMMEDIATE_WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                request
+            )
+        }
     }
 }
