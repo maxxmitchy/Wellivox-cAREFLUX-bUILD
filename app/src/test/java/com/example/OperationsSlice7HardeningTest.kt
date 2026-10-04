@@ -462,6 +462,57 @@ class OperationsSlice7HardeningTest {
     // =========================================================================
 
     @Test
+    fun testInventoryWorkflowTask_failsClosedWithoutPhysicalCount() = runBlocking {
+        val item = InventoryItem(
+            id = 702,
+            name = "Nucard 160mg",
+            brand = "Nucard",
+            category = "Antihypertensive",
+            dosage = "160mg",
+            unitForm = "Tablet",
+            stockQuantity = 28,
+            price = 10.0,
+            minRequiredStock = 10,
+            expiryDate = System.currentTimeMillis() + 1000000L,
+            branchId = branchA
+        )
+        dao.insertInventoryItem(item)
+
+        val task = createTestTask(
+            id = 402,
+            title = "14-Day Cycle Count: Nucard (valsartan) (160mg • Pack of 28 tabs.) [#5]",
+            category = "Clinical Intelligence",
+            branchId = branchA,
+            inventoryItemId = 702,
+            taskType = "CYCLE_COUNT",
+            isCompleted = false
+        )
+        dao.insertOperationTask(task)
+
+        val (completed, msg) = executeAndWaitForCallback { callback ->
+            viewModel.verifiablyCompleteOperationTask(
+                task = task,
+                notes = "Shelf count performed",
+                channel = "PHYSICAL_COUNT",
+                patientName = "N/A",
+                countedQuantity = null,
+                onFinished = callback
+            )
+        }
+
+        assertFalse("Inventory task cannot be completed without a physical count", completed)
+        assertTrue("Failure must explain the missing physical evidence", msg.contains("physical counted quantity"))
+        val after = dao.getOperationTaskById(402)
+        assertNotNull(after)
+        assertFalse("Cycle-count task must remain incomplete", after!!.isCompleted)
+        assertNull("No verification timestamp may be recorded", after.verifiedAt)
+    }
+
+    // -------------------------------------------------------------------------
+    // Completion with a physical count is exercised by the inventory reconciliation
+    // integration suite; this regression specifically protects the fail-closed gate.
+
+    @Test
     fun testInventoryWorkflowTask_failsClosedOnCrossBranchInventoryItem() = runBlocking {
         // Insert item in Branch B
         val crossBranchItem = InventoryItem(
