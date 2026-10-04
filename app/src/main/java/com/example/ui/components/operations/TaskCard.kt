@@ -576,7 +576,7 @@ fun CarefluxTaskCard(
                                             task.verifiedAt != null &&
                                             !task.verifiedBy.isNullOrBlank()
                                         ) {
-                                            "VERIFIED BY ${task.verifiedBy.uppercase()}"
+                                            "VERIFIED BY ${task.verifiedBy?.uppercase() ?: "STAFF"}"
                                         } else {
                                             "COMPLETED"
                                         },
