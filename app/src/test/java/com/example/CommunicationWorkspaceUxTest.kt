@@ -94,7 +94,6 @@ class CommunicationWorkspaceUxTest {
         assertTrue(source.contains("delete_draft_btn_"))
     }
 
-}
 
     @Test
     fun addingCustomerMedicationUsesOneAuthoritativeTransaction() {
