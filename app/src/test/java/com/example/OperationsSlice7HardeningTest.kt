@@ -215,6 +215,24 @@ class OperationsSlice7HardeningTest {
     }
 
     @Test
+    fun testIncompleteApprovalRequiredTask_neverDerivesPendingApproval() {
+        val now = System.currentTimeMillis()
+        val incompleteCritical = createTestTask(
+            id = 250,
+            urgency = "CRITICAL",
+            isCompleted = false,
+            isApproved = false
+        )
+
+        assertTrue("Critical task policy should require approval eventually", incompleteCritical.requiresApproval)
+        assertNotEquals(
+            "Approval must not be actionable before task completion",
+            OperationTaskState.COMPLETED_PENDING_APPROVAL,
+            incompleteCritical.resolveEffectiveState(now)
+        )
+    }
+
+    @Test
     fun testAuthoritativeStateDerivation_allBranchesOfResolution() {
         val now = System.currentTimeMillis()
 

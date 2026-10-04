@@ -27,6 +27,7 @@ import com.example.data.OperationTask
 import com.example.ui.components.operations.OperationalExceptionCard
 import com.example.ui.components.operations.OperationalExceptionData
 import com.example.ui.components.operations.OperationalExceptionType
+import com.example.ui.components.operations.OperationTaskState
 import com.example.ui.components.operations.requiresApproval
 import com.example.ui.components.operations.requiresVerification
 import com.example.ui.theme.AppThemeManager
@@ -124,7 +125,10 @@ fun OperationsExceptionsView(
         }
 
         // 4. Pending supervisor approvals
-        val pendingApproval = openTasks.filter { it.requiresApproval && !it.isApproved }
+        // Approval is actionable only after the authoritative lifecycle reaches
+        // COMPLETED_PENDING_APPROVAL. Policy (`requiresApproval`) alone must never
+        // put an incomplete task into the supervisor approval queue.
+        val pendingApproval = tasks.filter { it.resolveEffectiveState(now) == OperationTaskState.COMPLETED_PENDING_APPROVAL }
         pendingApproval.forEach { task ->
             list.add(
                 OperationalExceptionData(
