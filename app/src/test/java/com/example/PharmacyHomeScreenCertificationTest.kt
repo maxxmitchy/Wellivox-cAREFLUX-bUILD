@@ -77,8 +77,8 @@ class PharmacyHomeScreenCertificationTest {
     }
 
     @Test
-    fun needsAttention_detectsManagerApprovalRequired_whenTaskVerifiedButNotApproved() {
-        val approvalTask = OperationTask(
+    fun needsAttention_doesNotTreatVerifiedIncompleteTaskAsApprovalRequired() {
+        val incompleteTask = OperationTask(
             id = 101,
             title = "Narcotic count signoff",
             description = "Daily shift handover check",
@@ -90,16 +90,70 @@ class PharmacyHomeScreenCertificationTest {
         )
         val exceptions = deriveQualifyingExceptions(
             syncState = PharmacyViewModel.SyncState.Synced,
-            operationTasks = listOf(approvalTask),
-            inventoryItems = emptyList()
+            operationTasks = listOf(incompleteTask),
+            inventoryItems = emptyList(),
+            canReviewApprovals = true
         )
 
-        assertEquals(1, exceptions.size)
-        val exc = exceptions.first()
-        assertEquals(2, exc.rank)
-        assertEquals(OperationalExceptionType.APPROVAL_REQUIRED, exc.exceptionData.type)
-        assertEquals("Narcotic count signoff", exc.exceptionData.whatHappened)
-        assertEquals("Review Task", exc.exceptionData.primaryActionLabel)
+        assertTrue(exceptions.none { it.exceptionData.type == OperationalExceptionType.APPROVAL_REQUIRED })
+    }
+
+    @Test
+    fun needsAttention_showsApprovalOnlyForCompletedPendingApprovalTask_andOnlyToManager() {
+        val completedPendingApproval = OperationTask(
+            id = 104,
+            title = "Narcotic count signoff",
+            description = "Daily shift handover check",
+            urgency = "CRITICAL",
+            category = "Manual",
+            isCompleted = true,
+            isApproved = false,
+            verifiedBy = "Pharm. John Doe",
+            verifiedAt = 900_000L
+        )
+
+        val staffExceptions = deriveQualifyingExceptions(
+            syncState = PharmacyViewModel.SyncState.Synced,
+            operationTasks = listOf(completedPendingApproval),
+            inventoryItems = emptyList(),
+            nowMs = 1_000_000L,
+            canReviewApprovals = false
+        )
+        assertTrue(staffExceptions.none { it.exceptionData.type == OperationalExceptionType.APPROVAL_REQUIRED })
+        assertTrue(staffExceptions.isEmpty())
+
+        val managerExceptions = deriveQualifyingExceptions(
+            syncState = PharmacyViewModel.SyncState.Synced,
+            operationTasks = listOf(completedPendingApproval),
+            inventoryItems = emptyList(),
+            nowMs = 1_000_000L,
+            canReviewApprovals = true
+        )
+        assertEquals(1, managerExceptions.size)
+        assertEquals(OperationalExceptionType.APPROVAL_REQUIRED, managerExceptions.single().exceptionData.type)
+        assertEquals(2, managerExceptions.single().rank)
+    }
+
+    @Test
+    fun needsAttention_doesNotSurfaceCompletedCriticalTaskAsActionable() {
+        val completedCritical = OperationTask(
+            id = 105,
+            title = "Completed critical workflow",
+            description = "Already resolved",
+            urgency = "CRITICAL",
+            category = "Manual",
+            isCompleted = true,
+            isApproved = true,
+            approvedBy = "Manager",
+            approvedAt = 950_000L
+        )
+        val exceptions = deriveQualifyingExceptions(
+            syncState = PharmacyViewModel.SyncState.Synced,
+            operationTasks = listOf(completedCritical),
+            inventoryItems = emptyList(),
+            nowMs = 1_000_000L
+        )
+        assertTrue(exceptions.isEmpty())
     }
 
     @Test
@@ -222,27 +276,26 @@ class PharmacyHomeScreenCertificationTest {
             syncState = syncError,
             operationTasks = listOf(overdueTask, criticalTask, approvalTask),
             inventoryItems = listOf(stockoutItem),
+            canReviewApprovals = true,
             nowMs = fixedNow
         )
 
-        assertEquals(5, exceptions.size)
+        assertEquals(4, exceptions.size)
         assertEquals(1, exceptions[0].rank)
         assertEquals(OperationalExceptionType.SYNC_FAILURE, exceptions[0].exceptionData.type)
-        assertEquals(2, exceptions[1].rank)
-        assertEquals(OperationalExceptionType.APPROVAL_REQUIRED, exceptions[1].exceptionData.type)
-        assertEquals(3, exceptions[2].rank)
+        assertEquals(3, exceptions[1].rank)
         assertEquals(OperationalExceptionType.UNASSIGNED_TASK, exceptions[2].exceptionData.type)
-        assertEquals(4, exceptions[3].rank)
-        assertEquals(OperationalExceptionType.OVERDUE_TASK, exceptions[3].exceptionData.type)
-        assertEquals(5, exceptions[4].rank)
-        assertEquals(OperationalExceptionType.STOCKOUT, exceptions[4].exceptionData.type)
+        assertEquals(4, exceptions[2].rank)
+        assertEquals(OperationalExceptionType.OVERDUE_TASK, exceptions[2].exceptionData.type)
+        assertEquals(5, exceptions[3].rank)
+        assertEquals(OperationalExceptionType.STOCKOUT, exceptions[3].exceptionData.type)
 
         // Verifies Section 3G & 3H:
         // UI takes at most 2 items: exceptions.take(2)
         val displayed = exceptions.take(2)
         assertEquals(2, displayed.size)
         // Complete qualifying set is preserved for "View all (N)"
-        assertEquals(5, exceptions.size)
+        assertEquals(4, exceptions.size)
     }
 
     @Test
@@ -268,11 +321,11 @@ class PharmacyHomeScreenCertificationTest {
             nowMs = fixedNow
         )
 
-        // Priority 2 (Approval required) claims it first.
-        // It must NOT appear again under Priority 3 (Critical) or Priority 4 (Overdue).
+        // Verification metadata alone does not make an incomplete task approval-pending.
+        // The task remains actionable as a critical task.
         assertEquals(1, exceptions.size)
-        assertEquals(2, exceptions[0].rank)
-        assertEquals(OperationalExceptionType.APPROVAL_REQUIRED, exceptions[0].exceptionData.type)
+        assertEquals(3, exceptions[0].rank)
+        assertEquals(OperationalExceptionType.UNASSIGNED_TASK, exceptions[0].exceptionData.type)
     }
 
     // =========================================================================
@@ -650,6 +703,7 @@ class PharmacyHomeScreenCertificationTest {
             syncState = PharmacyViewModel.SyncState.Error("Offline"),
             operationTasks = listOf(sampleTask),
             inventoryItems = listOf(sampleItem),
+            canReviewApprovals = true,
             onSyncRetryClick = { syncRetried = true },
             onNavigateToTab = { tab, subTab ->
                 navigatedTab = tab
@@ -755,7 +809,8 @@ class PharmacyHomeScreenCertificationTest {
         val exceptions = deriveQualifyingExceptions(
             syncState = PharmacyViewModel.SyncState.Error("Network unreachable"),
             operationTasks = listOf(localTask),
-            inventoryItems = listOf(localItem)
+            inventoryItems = listOf(localItem),
+            canReviewApprovals = false
         )
 
         // Sync failure is shown at rank 1, followed by local critical task at rank 3, and stockout at rank 5

@@ -234,6 +234,12 @@ fun PharmacyHomeContent(
     val claimingTaskIds by viewModel.claimingTaskIds.collectAsStateWithLifecycle()
     val currentPharmacistName by viewModel.currentPharmacistName.collectAsStateWithLifecycle()
     val currentUserId = remember(viewModel) { viewModel.getCurrentUserUid() }
+    val currentPharmacistRole by viewModel.currentPharmacistRole.collectAsStateWithLifecycle()
+    val isSystemAdmin by viewModel.isSystemAdmin.collectAsStateWithLifecycle()
+    val canReviewApprovals = remember(currentPharmacistRole, isSystemAdmin) {
+        isSystemAdmin || currentPharmacistRole?.trim()?.equals("Branch Manager", ignoreCase = true) == true ||
+            currentPharmacistRole?.trim()?.equals("Manager", ignoreCase = true) == true
+    }
 
     // Pulse state flows
     val saleTransactions by viewModel.saleTransactions.collectAsStateWithLifecycle()
@@ -258,7 +264,8 @@ fun PharmacyHomeContent(
         connectivityState.failedCount,
         connectivityState.errorMessage,
         operationTasks,
-        inventoryItems
+        inventoryItems,
+        canReviewApprovals
     ) {
         deriveQualifyingExceptions(
             syncState = syncState,
@@ -266,6 +273,7 @@ fun PharmacyHomeContent(
             syncFailureMessage = connectivityState.errorMessage,
             operationTasks = operationTasks,
             inventoryItems = inventoryItems,
+            canReviewApprovals = canReviewApprovals,
             onSyncRetryClick = onSyncRetryClick,
             onNavigateToTab = onNavigateToTab,
             onTaskActionClick = onTaskActionClick
@@ -331,7 +339,7 @@ fun PharmacyHomeContent(
                             color = CarefluxTheme.colors.onSurface
                         )
                         Text(
-                            text = "Actionable exceptions requiring immediate intervention",
+                            text = "High-priority exceptions requiring intervention",
                             style = CarefluxTheme.typography.helperText,
                             color = CarefluxTheme.colors.onSurfaceVariant
                         )
@@ -393,7 +401,7 @@ fun PharmacyHomeContent(
                                     color = CarefluxTheme.colors.onSurface
                                 )
                                 Text(
-                                    text = "No actionable exceptions detected.",
+                                    text = "No urgent operational exceptions, blocked workflows, or pending decisions require your intervention.",
                                     style = CarefluxTheme.typography.helperText,
                                     color = CarefluxTheme.colors.onSurfaceVariant
                                 )
@@ -745,143 +753,6 @@ private fun OperationalPulseCard(
             )
         }
     }
-}
-
-// =========================================================================
-// Pure Deterministic Home & Cockpit Decision Logic
-// =========================================================================
-
-data class PrioritizedHomeException(
-    val rank: Int,
-    val exceptionData: OperationalExceptionData,
-    val onAction: () -> Unit = {}
-)
-
-fun deriveQualifyingExceptions(
-    syncState: PharmacyViewModel.SyncState,
-    syncFailureCount: Int = 0,
-    syncFailureMessage: String? = null,
-    operationTasks: List<OperationTask>,
-    inventoryItems: List<com.example.data.InventoryItem>,
-    nowMs: Long = System.currentTimeMillis(),
-    onSyncRetryClick: () -> Unit = {},
-    onNavigateToTab: (tab: String, subTab: String?) -> Unit = { _, _ -> },
-    onTaskActionClick: (OperationTask) -> Unit = {}
-): List<PrioritizedHomeException> {
-    val list = mutableListOf<PrioritizedHomeException>()
-
-    // Priority 1: Cloud Sync Failure
-    // The shell's durable outbox count is authoritative for persisted sync failures.
-    // Keep this actionable card complementary to the top connectivity banner: the banner
-    // communicates global status, while Needs Attention describes the work to clear.
-    if (syncState is PharmacyViewModel.SyncState.Error || syncFailureCount > 0) {
-        val durableFailure = syncFailureCount > 0
-        val errorMsg = syncFailureMessage
-            ?.takeIf { it.isNotBlank() }
-            ?: (syncState as? PharmacyViewModel.SyncState.Error)?.message.orEmpty()
-        val whatHappened = if (durableFailure) {
-            val noun = if (syncFailureCount == 1) "change needs" else "changes need"
-            "$syncFailureCount $noun synchronization."
-        } else {
-            "Cloud synchronization failed: ${errorMsg.ifBlank { "The changes could not be synchronized." }}"
-        }
-        val whatShouldIDo = if (durableFailure) {
-            "Retry synchronization to clear the failed changes."
-        } else {
-            "Retry synchronization and review the error if it continues."
-        }
-        list.add(
-            PrioritizedHomeException(
-                rank = 1,
-                exceptionData = OperationalExceptionData(
-                    type = OperationalExceptionType.SYNC_FAILURE,
-                    whatHappened = whatHappened,
-                    whatShouldIDo = whatShouldIDo,
-                    primaryActionLabel = "Retry Sync"
-                ),
-                onAction = onSyncRetryClick
-            )
-        )
-    }
-
-    // Priority 2: Tasks requiring Manager Approval
-    val approvalTask = operationTasks.firstOrNull {
-        !it.isApproved && !it.verifiedBy.isNullOrBlank()
-    }
-    if (approvalTask != null) {
-        list.add(
-            PrioritizedHomeException(
-                rank = 2,
-                exceptionData = OperationalExceptionData(
-                    type = OperationalExceptionType.APPROVAL_REQUIRED,
-                    whatHappened = approvalTask.title,
-                    whatShouldIDo = "Verification completed. Awaiting supervisor approval.",
-                    primaryActionLabel = "Review Task"
-                ),
-                onAction = { onNavigateToTab("operations", "task_queue") }
-            )
-        )
-    }
-
-    // Priority 3: Critical Urgency tasks
-    val criticalTask = operationTasks.firstOrNull {
-        !it.isCompleted && it.urgency.equals("CRITICAL", ignoreCase = true) && it.id != approvalTask?.id
-    }
-    if (criticalTask != null) {
-        list.add(
-            PrioritizedHomeException(
-                rank = 3,
-                exceptionData = OperationalExceptionData(
-                    type = OperationalExceptionType.UNASSIGNED_TASK,
-                    whatHappened = criticalTask.title,
-                    whatShouldIDo = criticalTask.description.ifBlank { "Immediate staff resolution required." },
-                    primaryActionLabel = "Act on Task"
-                ),
-                onAction = { onTaskActionClick(criticalTask) }
-            )
-        )
-    }
-
-    // Priority 4: Overdue Tasks
-    val overdueTask = operationTasks.firstOrNull {
-        !it.isCompleted && (it.dueTimestamp ?: 0L) > 0L && (it.dueTimestamp ?: 0L) < nowMs &&
-        it.id != approvalTask?.id && it.id != criticalTask?.id
-    }
-    if (overdueTask != null) {
-        list.add(
-            PrioritizedHomeException(
-                rank = 4,
-                exceptionData = OperationalExceptionData(
-                    type = OperationalExceptionType.OVERDUE_TASK,
-                    whatHappened = "Overdue: ${overdueTask.title}",
-                    whatShouldIDo = "Task has passed its target operational deadline.",
-                    primaryActionLabel = "Resolve Now"
-                ),
-                onAction = { onTaskActionClick(overdueTask) }
-            )
-        )
-    }
-
-    // Priority 5: Stockout (Stock Quantity strictly zero or less)
-    val stockoutItem = inventoryItems.firstOrNull { it.stockQuantity <= 0 }
-    if (stockoutItem != null) {
-        list.add(
-            PrioritizedHomeException(
-                rank = 5,
-                exceptionData = OperationalExceptionData(
-                    type = OperationalExceptionType.STOCKOUT,
-                    whatHappened = "${stockoutItem.name} is out of stock (0 units).",
-                    whatShouldIDo = "Review replenishment status in inventory.",
-                    affectedItem = stockoutItem.name,
-                    primaryActionLabel = "Review Stock"
-                ),
-                onAction = { onNavigateToTab("inventory", null) }
-            )
-        )
-    }
-
-    list.sortBy { it.rank }
-    return list
 }
 
 fun deriveMyWorkTasks(
