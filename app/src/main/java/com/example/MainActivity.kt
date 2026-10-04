@@ -573,6 +573,7 @@ fun PharmacyRootScreen(
 
     // Dialog control states
     var showExportDialog by remember { mutableStateOf(false) }
+    var showSyncStatusDialog by remember { mutableStateOf(false) }
     var showAddMedDialog by remember { mutableStateOf(false) }
     var showLogVolumeDialog by remember { mutableStateOf(false) }
     var showAddCustomerDialog by remember { mutableStateOf(false) }
@@ -801,7 +802,7 @@ fun PharmacyRootScreen(
                     cartItemCount = cartItems.sumOf { it.quantity },
                     isDarkTheme = isDarkTheme,
                     onMenuClick = { scope.launch { drawerState.open() } },
-                    onConnectivityClick = { if (failedOutboxCount > 0 || pendingOutboxCount > 0) viewModel.triggerImmediateSync() },
+                    onConnectivityClick = { showSyncStatusDialog = true },
                     onCartClick = { activeTab = "cart" },
                     onThemeToggleClick = {
                         val nextMode = !isDarkTheme
@@ -944,6 +945,69 @@ fun PharmacyRootScreen(
                 confirmButton = {
                     TextButton(onClick = { showExportDialog = false }) {
                         Text("Done", fontWeight = FontWeight.Medium)
+                    }
+                }
+            )
+        }
+
+        // --- Synchronization Status Dialog ---
+        if (showSyncStatusDialog) {
+            val statusTitle = when {
+                !isOnline -> "Offline"
+                syncState is PharmacyViewModel.SyncState.Error -> "Sync needs attention"
+                isActivelySyncing -> "Syncing…"
+                pendingOutboxCount > 0 -> "Changes waiting to sync"
+                else -> "All changes synced"
+            }
+            val statusMessage = when {
+                !isOnline -> "Changes are safely stored locally and will synchronize when connectivity returns."
+                syncState is PharmacyViewModel.SyncState.Error -> (syncState as PharmacyViewModel.SyncState.Error).message
+                isActivelySyncing -> "The background synchronization worker is currently processing the local outbox."
+                pendingOutboxCount > 0 -> pendingOutboxCount.toString() + " change" + if (pendingOutboxCount == 1) "" else "s" + " are queued for synchronization."
+                else -> "There are no pending local changes."
+            }
+
+            AlertDialog(
+                onDismissRequest = { showSyncStatusDialog = false },
+                icon = { Icon(Icons.Filled.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                title = { Text("Synchronization Status", fontWeight = FontWeight.Medium) },
+                text = {
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(statusTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                        Text(statusMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Branch: " + (currentBranchName ?: viewModel.currentPharmacistBranchId.value ?: "Unassigned"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Network: " + if (isOnline) "Connected" else "Offline", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Queue: " + pendingOutboxCount + " pending • " + inProgressOutboxCount + " in progress • " + failedOutboxCount + " failed", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (failedOutboxCount > 0) {
+                            Text("Failed changes", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.error)
+                            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(outboxRecords.filter { it.status == "FAILED" || it.status == "BLOCKED" }, key = { it.id }) { record ->
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth()
+                                            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                                            .padding(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(record.entityType + " • " + record.operationType, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                        Text(record.errorMessage?.takeIf { it.isNotBlank() } ?: "No error detail recorded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (isOnline && !isActivelySyncing) {
+                            TextButton(onClick = { viewModel.triggerImmediateSync() }, modifier = Modifier.testTag("sync_status_dialog_sync_now")) {
+                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Sync Now")
+                            }
+                        }
+                        TextButton(onClick = { showSyncStatusDialog = false }, modifier = Modifier.testTag("sync_status_dialog_dismiss")) {
+                            Text("Close")
+                        }
                     }
                 }
             )
