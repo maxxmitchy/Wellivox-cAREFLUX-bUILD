@@ -63,6 +63,8 @@ import com.example.ui.PharmacyViewModel
 import com.example.ui.ReorderTabContent
 import com.example.ui.TransferLedgerContent
 import com.example.ui.UniversalCatalogTabContent
+import com.example.ui.components.operations.BannerType
+import com.example.ui.components.operations.CarefluxBanner
 import com.example.ui.theme.CarefluxTheme
 import kotlinx.coroutines.launch
 
@@ -100,6 +102,7 @@ fun ProcurementWorkspace(
     val ledgerEntries by viewModel.inventoryLedgerEntries.collectAsStateWithLifecycle()
     val currentRole by viewModel.currentPharmacistRole.collectAsStateWithLifecycle()
     val canonicalCatalog by viewModel.canonicalProductCatalog.collectAsStateWithLifecycle()
+    val outboxRecords by viewModel.outboxRecords.collectAsStateWithLifecycle()
 
     // Active sub-navigation tab
     var activeSubTab by rememberSaveable { mutableStateOf(ProcurementSubTab.PURCHASE_ORDERS) }
@@ -201,6 +204,30 @@ fun ProcurementWorkspace(
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
+            }
+
+            // LAYER 2: Outbox / Connectivity Status
+            val pendingProcurementCount = remember(outboxRecords) {
+                outboxRecords.count { it.status == "PENDING" || it.status == "IN_PROGRESS" }
+            }
+            val failedProcurementCount = remember(outboxRecords) {
+                outboxRecords.count { it.status == "FAILED" || it.status == "BLOCKED" }
+            }
+            if (pendingProcurementCount > 0 || failedProcurementCount > 0) {
+                val bannerMsg = if (failedProcurementCount > 0) {
+                    "Procurement synchronization issue ($failedProcurementCount failed). Tap to retry."
+                } else {
+                    "Procurement records queued for cloud synchronization ($pendingProcurementCount pending)."
+                }
+                val bannerType = if (failedProcurementCount > 0) BannerType.ERROR else BannerType.INFO
+                CarefluxBanner(
+                    message = bannerMsg,
+                    type = bannerType,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    testTag = "procurement_connectivity_banner"
+                )
             }
 
             // LAYER 3: Primary Navigation Tabs
