@@ -540,6 +540,7 @@ class CarefluxRealTrustedMessagingBackend(
         val payloadHash = MessagePayloadHasher.computeCanonicalHash(
             messageGlobalId = request.messageGlobalId,
             branchId = request.branchId,
+            messagingScopeId = request.messagingScopeId,
             organizationId = actor.organizationId,
             recipientPhone = request.recipientPhone,
             channel = request.channel,
@@ -561,7 +562,8 @@ class CarefluxRealTrustedMessagingBackend(
             approvedAtTimestamp = now,
             approvalSignature = "SIG_AUTH_" + UUID.randomUUID().toString().take(16),
             isRevoked = false,
-            notes = request.notes
+            notes = request.notes,
+            messagingScopeId = request.messagingScopeId
         )
 
         persistenceStore.saveApproval(approvalRecord)
