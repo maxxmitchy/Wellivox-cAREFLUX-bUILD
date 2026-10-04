@@ -718,18 +718,11 @@ abstract class PharmacyDatabase : RoomDatabase() {
 
         val MIGRATION_52_53 = object : Migration(52, 53) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                try {
-                    database.execSQL("ALTER TABLE `rescue_listings` ADD COLUMN `inventoryItemId` INTEGER NOT NULL DEFAULT 0")
-                } catch (_: Exception) {}
-                try {
-                    database.execSQL("ALTER TABLE `rescue_listings` ADD COLUMN `inventoryBatchId` INTEGER NOT NULL DEFAULT 0")
-                } catch (_: Exception) {}
-                try {
-                    database.execSQL("ALTER TABLE `rescue_listings` ADD COLUMN `inventoryBatchGlobalId` TEXT NOT NULL DEFAULT ''")
-                } catch (_: Exception) {}
+                database.execSQL("ALTER TABLE `rescue_listings` ADD COLUMN `inventoryItemId` INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE `rescue_listings` ADD COLUMN `inventoryBatchId` INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE `rescue_listings` ADD COLUMN `inventoryBatchGlobalId` TEXT NOT NULL DEFAULT ''")
             }
         }
-
         val MIGRATION_53_54 = object : Migration(53, 54) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("DROP INDEX IF EXISTS `index_rescue_custody_inventoryBatchGlobalId`")
@@ -739,23 +732,15 @@ abstract class PharmacyDatabase : RoomDatabase() {
 
         val MIGRATION_54_55 = object : Migration(54, 55) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                try {
-                    database.execSQL("ALTER TABLE `rescue_listings` ADD COLUMN `inventoryItemGlobalId` TEXT NOT NULL DEFAULT ''")
-                } catch (_: Exception) {}
+                database.execSQL("ALTER TABLE `rescue_listings` ADD COLUMN `inventoryItemGlobalId` TEXT NOT NULL DEFAULT ''")
             }
         }
-
         val MIGRATION_55_56 = object : Migration(55, 56) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                try {
-                    database.execSQL("ALTER TABLE `rescue_custody` ADD COLUMN `rescueSaleUnitPrice` REAL NOT NULL DEFAULT 0.0")
-                } catch (_: Exception) {}
-                try {
-                    database.execSQL("ALTER TABLE `rescue_custody` ADD COLUMN `rescueCommissionPercentage` REAL NOT NULL DEFAULT 0.0")
-                } catch (_: Exception) {}
+                database.execSQL("ALTER TABLE `rescue_custody` ADD COLUMN `rescueSaleUnitPrice` REAL NOT NULL DEFAULT 0.0")
+                database.execSQL("ALTER TABLE `rescue_custody` ADD COLUMN `rescueCommissionPercentage` REAL NOT NULL DEFAULT 0.0")
             }
         }
-
         private fun ensureSyncOutboxSchema(database: SupportSQLiteDatabase) {
             try {
                 val outboxCursor = database.query("PRAGMA table_info(`sync_outbox`)")
@@ -1110,14 +1095,11 @@ abstract class PharmacyDatabase : RoomDatabase() {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("DROP INDEX IF EXISTS `index_inventory_ledger_entries_referenceId_nonblank`")
                 database.execSQL("DROP INDEX IF EXISTS `index_sync_outbox_clientTransactionId_nonblank`")
-                try {
-                    database.execSQL("ALTER TABLE `engagement_records` ADD COLUMN `communicationDraftKey` TEXT")
-                } catch (_: Exception) {}
+                database.execSQL("ALTER TABLE `engagement_records` ADD COLUMN `communicationDraftKey` TEXT")
                 ensureRescueListingsSchema(database)
                 ensureRescueCustodySchema(database)
             }
         }
-
         val MIGRATION_62_63 = object : Migration(62, 63) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("DROP INDEX IF EXISTS `index_inventory_ledger_entries_referenceId_nonblank`")
@@ -1158,39 +1140,23 @@ abstract class PharmacyDatabase : RoomDatabase() {
 
         val MIGRATION_67_68 = object : Migration(67, 68) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                try {
-                    database.execSQL(
-                        "ALTER TABLE outbound_sms_logs RENAME COLUMN twilioSid TO providerMessageId"
-                    )
-                } catch (_: Exception) {}
+                database.execSQL("ALTER TABLE outbound_sms_logs RENAME COLUMN twilioSid TO providerMessageId")
             }
         }
-
         val MIGRATION_68_69 = object : Migration(68, 69) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // Rename the provider-neutral template reference column while preserving
                 // existing queued/history records from previous app versions.
-                try {
-                    database.execSQL(
-                        "ALTER TABLE outbound_sms_logs RENAME COLUMN templateContentSid TO templateReference"
-                    )
-                } catch (_: Exception) {}
+                database.execSQL("ALTER TABLE outbound_sms_logs RENAME COLUMN templateContentSid TO templateReference")
             }
         }
-
         val MIGRATION_69_70 = object : Migration(69, 70) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // Engagement occurrence identity prevents a resolved/dismissed trigger from
                 // being confused with a later legitimate occurrence of the same opportunity.
-                try {
-                    database.execSQL("ALTER TABLE engagement_records ADD COLUMN occurrenceKey TEXT NOT NULL DEFAULT ''")
-                } catch (_: Exception) {}
-                try {
-                    database.execSQL("CREATE INDEX IF NOT EXISTS `index_engagement_records_occurrenceKey` ON `engagement_records` (`occurrenceKey`)")
-                } catch (_: Exception) {}
-                try {
-                    database.execSQL("UPDATE engagement_records SET occurrenceKey = opportunityId WHERE occurrenceKey = ''")
-                } catch (_: Exception) {}
+                database.execSQL("ALTER TABLE engagement_records ADD COLUMN occurrenceKey TEXT NOT NULL DEFAULT ''")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_engagement_records_occurrenceKey` ON `engagement_records` (`occurrenceKey`)")
+                database.execSQL("UPDATE engagement_records SET occurrenceKey = opportunityId WHERE occurrenceKey = ''")
             }
         }
         val MIGRATION_66_67 = object : Migration(66, 67) {
@@ -1199,32 +1165,13 @@ abstract class PharmacyDatabase : RoomDatabase() {
                 // - InventoryItem.globalId is the distributed product identity.
                 // - InventoryBatch.inventoryItemGlobalId is the distributed parent link.
                 // - inventoryItemId remains a local Room join key.
-                try {
-                    database.execSQL(
-                        "ALTER TABLE inventory_batches ADD COLUMN inventoryItemGlobalId TEXT NOT NULL DEFAULT ''"
-                    )
-                } catch (_: Exception) {}
-                database.execSQL(
-                    "UPDATE inventory_items SET globalId = " +
-                        "'LEGACY_INVENTORY_' || branchId || '_' || id " +
-                        "WHERE globalId = '' OR globalId IS NULL"
-                )
-                database.execSQL(
-                    "UPDATE inventory_batches SET inventoryItemGlobalId = " +
-                        "(SELECT globalId FROM inventory_items WHERE inventory_items.id = inventory_batches.inventoryItemId) " +
-                        "WHERE inventoryItemGlobalId = '' OR inventoryItemGlobalId IS NULL"
-                )
-                database.execSQL(
-                    "CREATE INDEX IF NOT EXISTS index_inventory_batches_inventoryItemGlobalId " +
-                        "ON inventory_batches (inventoryItemGlobalId)"
-                )
-                database.execSQL(
-                    "CREATE INDEX IF NOT EXISTS index_inventory_batches_branchId_inventoryItemGlobalId " +
-                        "ON inventory_batches (branchId, inventoryItemGlobalId)"
-                )
+                database.execSQL("ALTER TABLE inventory_batches ADD COLUMN inventoryItemGlobalId TEXT NOT NULL DEFAULT ''")
+                database.execSQL("UPDATE inventory_items SET globalId = 'LEGACY_INVENTORY_' || branchId || '_' || id WHERE globalId = '' OR globalId IS NULL")
+                database.execSQL("UPDATE inventory_batches SET inventoryItemGlobalId = (SELECT globalId FROM inventory_items WHERE inventory_items.id = inventory_batches.inventoryItemId) WHERE inventoryItemGlobalId = '' OR inventoryItemGlobalId IS NULL")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_inventory_batches_inventoryItemGlobalId ON inventory_batches (inventoryItemGlobalId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_inventory_batches_branchId_inventoryItemGlobalId ON inventory_batches (branchId, inventoryItemGlobalId)")
             }
         }
-
         val MIGRATION_60_61 = object : Migration(60, 61) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("DROP INDEX IF EXISTS `index_inventory_ledger_entries_referenceId_nonblank`")
