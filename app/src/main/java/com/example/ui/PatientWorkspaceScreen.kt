@@ -92,7 +92,7 @@ fun PatientWorkspaceScreen(
     fun medications(patient: Customer): List<CustomerMedication> = customerMeds.filter { it.customerId == patient.id }
     fun interventions(patient: Customer): List<ClinicalIntervention> = clinicalInterventions.filter { it.customerId == patient.id }
     fun needsRefillAttention(patient: Customer): Boolean = medications(patient).any {
-        it.cycleDays > 0 && it.nextRefillDate > 0L && it.nextRefillDate <= now + horizon
+        it.nextRefillDate > 0L && it.nextRefillDate <= now + horizon
     }
     fun hasPendingFollowUp(patient: Customer): Boolean = interventions(patient).any {
         it.currentStatus.equals("Pending", ignoreCase = true)
@@ -477,21 +477,43 @@ private fun PatientWorkspaceDetailSheet(
                 Text("No medication records yet.", color = SlateTextMedium)
             } else {
                 medications.take(8).forEach { medication ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight)) {
-                        Column(Modifier.padding(10.dp)) {
-                            Text(medication.medicationName, fontWeight = FontWeight.Medium)
-                            if (medication.customDosage.isNotBlank()) Text(medication.customDosage, style = MaterialTheme.typography.bodySmall)
-                            if (medication.nextRefillDate > 0L) {
+                    Card(
+                        Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = SlateBackgroundLight)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text(
-                                    "Next refill: ${SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(medication.nextRefillDate))}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = SlateTextMedium
+                                    medication.medicationName,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { medicationToDelete = medication }, modifier = Modifier.height(48.dp)) {
-                                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                                if (medication.customDosage.isNotBlank()) {
+                                    Text(
+                                        medication.customDosage,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
+                                if (medication.nextRefillDate > 0L) {
+                                    Text(
+                                        "Refill: " + SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(medication.nextRefillDate)),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SlateTextMedium
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = { medicationToDelete = medication },
+                                modifier = Modifier.height(40.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) {
+                                Text("Remove", color = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
