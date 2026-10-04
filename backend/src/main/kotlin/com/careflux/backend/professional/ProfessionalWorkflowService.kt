@@ -504,7 +504,8 @@ class ProfessionalWorkflowService(
     val routingDirectory: WhatsAppRoutingDirectory = DurableWhatsAppRoutingDirectory(),
     val authenticationProvider: ServerAuthenticationProvider? = null,
     val trustedMessagingBackend: CarefluxRealTrustedMessagingBackend? = null,
-    val authorizationToken: String? = null
+    val authorizationToken: String? = null,
+    val messagingScopeProvider: ProfessionalMessagingScopeProvider = FailClosedProfessionalMessagingScopeProvider()
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val inFlightRecommendationSends = ConcurrentHashMap.newKeySet<String>()
@@ -520,7 +521,8 @@ class ProfessionalWorkflowService(
             routingDirectory = routingDirectory,
             authenticationProvider = this.authenticationProvider ?: authenticationProvider,
             trustedMessagingBackend = this.trustedMessagingBackend ?: trustedMessagingBackend,
-            authorizationToken = authorizationToken
+            authorizationToken = authorizationToken,
+            messagingScopeProvider = messagingScopeProvider
         )
     }
 
@@ -818,31 +820,42 @@ class ProfessionalWorkflowService(
                 throw SecurityException("Authenticated token user ${actor.uid} does not match acting user $actingUserUid.")
             }
 
-            // The recommendation branch is the authoritative source branch selected from
-            // recorded availability. Never silently substitute another authorized branch:
-            // doing so would change the tenant/source meaning of the recommendation.
-            check(actor.authorizedBranches.contains(recommendation.branchId)) {
-                "Authenticated professional is not authorized for recommendation branch ${recommendation.branchId}."
-            }
-            val outboundBranchId = recommendation.branchId
-
-            if (actor.authorizedBranches.contains(outboundBranchId)) {
-                trustedBackend.persistenceStore.registerRecipient(
-                    BackendRecipientRecord(
-                        id = "RECIP_" + request.conversationId,
-                        organizationId = actor.organizationId,
-                        branchId = outboundBranchId,
-                        phoneNumber = recipientPhone,
-                        messagingPermitted = true
-                    )
+            // The recommended pharmacy branch is resource metadata, not the
+            // professional's messaging authorization boundary.
+            val messagingScope = messagingScopeProvider.resolve(profile, actor)
+                ?: throw SecurityException(
+                    "Professional messaging scope is not configured for " + profile.professionalId + "."
                 )
+            check(actor.authorizedMessagingScopes.contains(messagingScope.scopeId)) {
+                "Authenticated professional is not authorized for messaging scope " + messagingScope.scopeId + "."
             }
+            check(messagingScope.organizationId == actor.organizationId) {
+                "Professional messaging scope belongs to a different organization."
+            }
+            check(
+                routingDirectory.listIdentities(profile.professionalId)
+                    .any { it.identityId == messagingScope.whatsappIdentityId && it.isActive }
+            ) {
+                "Professional messaging scope is not bound to an active WhatsApp identity."
+            }
+
+            trustedBackend.persistenceStore.registerRecipient(
+                BackendRecipientRecord(
+                    id = "RECIP_" + request.conversationId,
+                    organizationId = actor.organizationId,
+                    branchId = "",
+                    messagingScopeId = messagingScope.scopeId,
+                    phoneNumber = recipientPhone,
+                    messagingPermitted = true
+                )
+            )
 
             val approval = runBlocking {
                 trustedBackend.handleCreateApproval(
                     BackendApprovalRequest(
                         messageGlobalId = recommendation.recommendationId,
-                        branchId = outboundBranchId,
+                        branchId = "",
+                        messagingScopeId = messagingScope.scopeId,
                         recipientPhone = recipientPhone,
                         messageContent = recommendationText,
                         channel = BackendChannel.WHATSAPP.name,
@@ -860,7 +873,8 @@ class ProfessionalWorkflowService(
                     BackendSendMessageRequest(
                         globalId = recommendation.recommendationId,
                         clientTransactionId = recommendation.recommendationId,
-                        branchId = outboundBranchId,
+                        branchId = "",
+                        messagingScopeId = messagingScope.scopeId,
                         originatingUserUid = actingUserUid,
                         recipientPhone = recipientPhone,
                         messageContent = recommendationText,
