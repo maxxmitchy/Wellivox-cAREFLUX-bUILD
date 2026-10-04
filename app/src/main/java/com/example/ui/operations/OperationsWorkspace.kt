@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.OperationTask
 import com.example.ui.PharmacyViewModel
-import com.example.ui.components.operations.requiresApproval
+import com.example.ui.components.operations.OperationTaskState
 import com.example.ui.components.operations.requiresVerification
 import com.example.ui.theme.AppThemeManager
 import com.example.ui.theme.CarefluxTheme
@@ -176,7 +176,7 @@ fun OperationsWorkspace(
             (it.urgency.equals("CRITICAL", ignoreCase = true) || it.urgency.equals("HIGH", ignoreCase = true)) &&
                 (it.assignedToName.isNullOrBlank() || it.assignedToName == "All Staff" || it.assignedToUid.isNullOrEmpty())
         }.forEach { exceptionKeys += "UNASSIGNED_TASK:" + it.title }
-        openTasks.filter { it.requiresApproval && !it.isApproved }
+        operationTasks.filter { it.resolveEffectiveState() == OperationTaskState.COMPLETED_PENDING_APPROVAL }
             .forEach { exceptionKeys += "APPROVAL_REQUIRED:" + it.title }
         openTasks.filter { it.taskType == "EXPIRY_AUDIT" || it.title.contains("Expiry", ignoreCase = true) }
             .forEach { exceptionKeys += "EXPIRING_STOCK:" + it.title }
