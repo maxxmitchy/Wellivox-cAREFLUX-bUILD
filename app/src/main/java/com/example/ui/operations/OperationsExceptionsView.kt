@@ -28,6 +28,7 @@ import com.example.ui.components.operations.OperationalExceptionCard
 import com.example.ui.components.operations.OperationalExceptionData
 import com.example.ui.components.operations.OperationalExceptionType
 import com.example.ui.components.operations.OperationTaskState
+import com.example.ui.components.operations.resolveEffectiveState
 import com.example.ui.components.operations.requiresApproval
 import com.example.ui.components.operations.requiresVerification
 import com.example.ui.theme.AppThemeManager
