@@ -208,8 +208,7 @@ class SyncUxTruthTest {
         assertTrue(mainFile.exists())
         val mainSource = mainFile.readText()
         assertTrue("MainActivity must not render the retired GlobalSyncStatusBanner", !mainSource.contains("GlobalSyncStatusBanner("))
-        assertTrue("MainActivity must not keep the sync status dialog", !mainSource.contains("showSyncStatusDialog"))
-
+        
         val workspacePaths = listOf(
             "src/main/java/com/example/ui/PatientWorkspaceScreen.kt",
             "src/main/java/com/example/ui/communication/CommunicationWorkspaceScreen.kt",
@@ -248,4 +247,49 @@ class SyncUxTruthTest {
         assertEquals(1, alphaPending)
         assertEquals(1, betaPending)
     }
+
+    @Test
+    fun manualSyncCanCreateFreshWorkAfterTerminalRun() {
+        val scheduler = sourceFile("src/main/java/com/example/work/CloudSyncScheduler.kt")
+        assertTrue(scheduler.exists())
+        val source = scheduler.readText()
+        assertTrue(source.contains("existingState"))
+        assertTrue(source.contains("WorkInfo.State.SUCCEEDED") || source.contains("ExistingWorkPolicy.REPLACE"))
+        assertTrue(source.contains("val active = existingState"))
+        assertTrue(source.contains("if (!active)"))
+    }
+
+    @Test
+    fun syncTopBarOpensReviewDialogAndDialogCanStartManualSync() {
+        val main = sourceFile("src/main/java/com/example/MainActivity.kt")
+        assertTrue(main.exists())
+        val source = main.readText()
+        assertTrue(source.contains("showSyncStatusDialog"))
+        assertTrue(source.contains("onConnectivityClick = { showSyncStatusDialog = true }"))
+        assertTrue(source.contains("sync_status_dialog_sync_now"))
+    }
+
+    @Test
+    fun patientMedicationPresentationStaysCompact() {
+        val patient = sourceFile("src/main/java/com/example/ui/PatientWorkspaceScreen.kt")
+        assertTrue(patient.exists())
+        val source = patient.readText()
+        assertTrue(source.contains("\"Refill: \""))
+        assertTrue(source.contains("modifier = Modifier.height(40.dp)"))
+        assertTrue(source.contains("maxLines = 1"))
+    }
+
+    @Test
+    fun refillScheduleSupportsSpecificDateWithoutCycle() {
+        val customers = sourceFile("src/main/java/com/example/ui/CustomersTab.kt")
+        assertTrue(customers.exists())
+        val source = customers.readText()
+        assertTrue(source.contains("useRefillCycle"))
+        assertTrue(source.contains("selectedRefillDateMs"))
+        assertTrue(source.contains("cycleDays"))
+        assertTrue(source.contains("d ?: 0"))
+        assertTrue(source.contains("DatePickerDialog"))
+        assertTrue(source.contains("it.nextRefillDate > 0L"))
+    }
+
 }
