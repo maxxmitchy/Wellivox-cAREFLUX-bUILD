@@ -20,7 +20,6 @@ data class DurableIdempotencyEntry(
     val clientTransactionId: String,
     val requestGlobalId: String,
     val branchId: String,
-    val messagingScopeId: String? = null,
     val originatingUserUid: String,
     val recipientPhone: String,
     val messageContent: String,
@@ -30,7 +29,8 @@ data class DurableIdempotencyEntry(
     val templateReference: String? = null,
     val templateVariablesJson: String? = null,
     val response: BackendSendMessageResponse,
-    val recordedTimestamp: Long
+    val recordedTimestamp: Long,
+    val messagingScopeId: String? = null
 )
 
 sealed class IdempotencyClaimResult {
