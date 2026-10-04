@@ -86,6 +86,7 @@ data class BackendRecipientRecord(
     val id: String,
     val organizationId: String,
     val branchId: String,
+    val messagingScopeId: String? = null,
     val phoneNumber: String,
     val patientName: String? = null,
     val messagingPermitted: Boolean = true
@@ -97,6 +98,7 @@ data class BackendUserRecord(
     val email: String,
     val organizationId: String,
     val authorizedBranches: Set<String>,
+    val authorizedMessagingScopes: Set<String> = emptySet(),
     val role: String, // Pharmacist, Admin, SuperAdmin, Tech, Assistant
     val isActive: Boolean = true
 )
