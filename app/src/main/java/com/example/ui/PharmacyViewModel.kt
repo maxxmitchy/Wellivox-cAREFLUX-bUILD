@@ -1915,6 +1915,129 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         onFinished(true, "Successfully added '$cleanName' to Universal Catalog & Branch Inventory!")
     }
 
+    /**
+     * Creates pharmacy-product membership from the Careflux master catalogue.
+     * This deliberately creates ZERO stock: physical quantity, price, batch and
+     * expiry are pharmacy-specific and must be configured from actual stock.
+     */
+    fun importMasterCatalogueMemberships(
+        products: List<com.example.data.CanonicalProduct>,
+        onFinished: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        if (products.isEmpty()) {
+            onFinished(false, "No catalogue products selected.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    withContext(Dispatchers.Main) { onFinished(false, "Active pharmacy branch or user identity is unavailable.") }
+                    return@launch
+                }
+                val txId = "CATALOGUE_IMPORT_${java.util.UUID.randomUUID()}"
+                val items = products.map { product ->
+                    com.example.data.InventoryItem(
+                        name = product.name.trim(),
+                        dosage = product.dosage.trim(),
+                        stockQuantity = 0,
+                        minRequiredStock = product.minStockThreshold,
+                        category = product.category.trim().ifBlank { "General" },
+                        price = 0.0,
+                        expiryDate = 0L,
+                        batchNumber = "",
+                        supplier = product.defaultSupplier,
+                        unitForm = product.unitForm,
+                        brand = product.brand,
+                        canonicalProductId = product.id,
+                        branchId = branchId,
+                        originatingUserUid = userUid,
+                        syncStatus = "PENDING"
+                    )
+                }
+                val outboxes = items.mapIndexed { index, item ->
+                    val payload = mapOf(
+                        "id" to 0,
+                        "name" to item.name,
+                        "dosage" to item.dosage,
+                        "stockQuantity" to 0,
+                        "minRequiredStock" to item.minRequiredStock,
+                        "category" to item.category,
+                        "price" to 0.0,
+                        "expiryDate" to 0L,
+                        "batchNumber" to "",
+                        "supplier" to item.supplier,
+                        "unitForm" to item.unitForm,
+                        "brand" to item.brand,
+                        "canonicalProductId" to item.canonicalProductId,
+                        "branchId" to branchId,
+                        "originatingUserUid" to userUid,
+                        "lastUpdated" to System.currentTimeMillis()
+                    )
+                    com.example.data.sync.SyncOutboxRecord(
+                        branchId = branchId,
+                        entityType = "INVENTORY",
+                        entityId = item.globalId,
+                        operationType = "UPSERT",
+                        payloadJson = org.json.JSONObject(payload).toString(),
+                        clientTransactionId = "${txId}-${index}",
+                        originatingUserUid = userUid
+                    )
+                }
+                val inserted = repository.importCanonicalProductsTransaction(items, outboxes)
+                logAdminAction(
+                    admin = _currentPharmacistName.value ?: "Pharmacist",
+                    action = "IMPORT_MASTER_CATALOGUE_MEMBERSHIP",
+                    nodeId = deviceId,
+                    nodeModel = android.os.Build.MODEL,
+                    reason = "Imported ${inserted.size} new pharmacy-product membership record(s) from the Careflux master catalogue. No stock was fabricated."
+                )
+                withContext(Dispatchers.Main) {
+                    onFinished(true, "${inserted.size} product(s) added to your pharmacy inventory catalogue. Stock remains at zero until configured.")
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onFinished(false, e.localizedMessage ?: "Failed to import the master catalogue.") }
+            }
+        }
+    }
+
+    fun deleteInventoryItemsBulk(
+        items: List<com.example.data.InventoryItem>,
+        onFinished: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        if (items.isEmpty()) {
+            onFinished(false, "No products selected.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val branchId = getActiveBranchId()
+                val userUid = getCurrentUserUid()
+                if (branchId.isBlank() || userUid.isBlank()) {
+                    withContext(Dispatchers.Main) { onFinished(false, "Active pharmacy branch or user identity is unavailable.") }
+                    return@launch
+                }
+                if (items.any { it.branchId != branchId }) throw IllegalArgumentException("Bulk inventory deletion cannot cross pharmacy branches.")
+                val outboxes = items.map { item ->
+                    com.example.data.sync.SyncOutboxRecord(
+                        branchId = branchId,
+                        entityType = "INVENTORY",
+                        entityId = item.globalId,
+                        operationType = "DELETE",
+                        payloadJson = "{}",
+                        clientTransactionId = "CATALOGUE_REMOVE_${java.util.UUID.randomUUID()}",
+                        originatingUserUid = userUid
+                    )
+                }
+                repository.deleteInventoryItemsBulkTransaction(items, outboxes)
+                withContext(Dispatchers.Main) { onFinished(true, "${items.size} product(s) removed from this pharmacy's inventory catalogue.") }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onFinished(false, e.localizedMessage ?: "Some selected products could not be removed.") }
+            }
+        }
+    }
+
     fun addProductsFromCanonicalCatalog(
         selectedItems: List<Triple<com.example.data.CanonicalProduct, Int, Double>>,
         defaultBatchNumber: String = "",
