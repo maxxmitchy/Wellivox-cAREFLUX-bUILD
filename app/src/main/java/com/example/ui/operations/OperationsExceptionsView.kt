@@ -28,6 +28,7 @@ import com.example.ui.components.operations.OperationalExceptionCard
 import com.example.ui.components.operations.OperationalExceptionData
 import com.example.ui.components.operations.OperationalExceptionType
 import com.example.ui.components.operations.OperationTaskState
+import com.example.ui.components.operations.resolveEffectiveState
 import com.example.ui.components.operations.requiresApproval
 import com.example.ui.components.operations.requiresVerification
 import com.example.ui.theme.AppThemeManager
@@ -58,7 +59,11 @@ fun OperationsExceptionsView(
     var selectedSeverity by remember { mutableStateOf("ALL") }
 
     // Build real exceptions from current operational state
-    val exceptionItems = remember(openTasks, lastColdChainTemp, lastColdChainUnit, now) {
+    // The exception list contains both open-task signals and completed-task approval
+    // signals, so its cache must be keyed by the authoritative task list itself.
+    // Keying only on openTasks can leave a stale approval card when completion,
+    // verification, or approval metadata changes while isCompleted stays unchanged.
+    val exceptionItems = remember(tasks, lastColdChainTemp, lastColdChainUnit, now) {
         val list = mutableListOf<Pair<OperationalExceptionData, () -> Unit>>()
 
         // 1. Cold-Chain excursion check

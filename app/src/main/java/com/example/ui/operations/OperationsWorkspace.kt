@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.OperationTask
 import com.example.ui.PharmacyViewModel
 import com.example.ui.components.operations.OperationTaskState
+import com.example.ui.components.operations.resolveEffectiveState
 import com.example.ui.components.operations.requiresVerification
 import com.example.ui.theme.AppThemeManager
 import com.example.ui.theme.CarefluxTheme
