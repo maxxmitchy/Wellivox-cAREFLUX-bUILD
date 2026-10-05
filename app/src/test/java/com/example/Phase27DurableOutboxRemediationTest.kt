@@ -34,7 +34,8 @@ class Phase27DurableOutboxRemediationTest {
             phoneNumber = "08012345678",
             notes = "Triage Patient",
             branchId = "BRANCH_LAGOS_01",
-            originatingUserUid = "USER_123"
+            originatingUserUid = "USER_123",
+            clientTransactionId = "CUSTOMER_TEST_123"
         )
         val custOutbox = SyncOutboxRecord(
             branchId = cust.branchId,
@@ -182,7 +183,8 @@ class Phase27DurableOutboxRemediationTest {
             name = "Delete Me",
             phoneNumber = "08099999999",
             branchId = "BRANCH_LAGOS_01",
-            originatingUserUid = "USER_123"
+            originatingUserUid = "USER_123",
+            clientTransactionId = "CUSTOMER_DELETE_50"
         )
         dao.insertCustomer(cust)
 
