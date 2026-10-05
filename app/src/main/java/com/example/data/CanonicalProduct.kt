@@ -15,5 +15,7 @@ data class CanonicalProduct(
     val addedAt: Long = System.currentTimeMillis(),
     val isActive: Boolean = true,
     val retiredAt: Long? = null,
-    val retiredBy: String = ""
+    val retiredBy: String = "",
+    /** Structured active ingredients used by deterministic ingredient discovery. */
+    val activeIngredients: List<CanonicalIngredient> = emptyList()
 )

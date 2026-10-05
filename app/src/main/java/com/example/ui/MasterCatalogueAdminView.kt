@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.CanonicalProduct
+import com.example.data.CanonicalIngredientParser
 import com.example.ui.theme.CarefluxTheme
 
 @Composable
@@ -56,7 +57,8 @@ fun MasterCatalogueAdminView(viewModel: PharmacyViewModel) {
                 it.dosage.contains(query, true) ||
                 it.brand.contains(query, true) ||
                 it.category.contains(query, true) ||
-                it.id.contains(query, true)
+                it.id.contains(query, true) ||
+                it.activeIngredients.any { ingredient -> ingredient.name.contains(query, true) || ingredient.synonyms.any { synonym -> synonym.contains(query, true) } }
         }
     }
     val activeCount = products.count { it.isActive }
@@ -149,6 +151,15 @@ fun MasterCatalogueAdminView(viewModel: PharmacyViewModel) {
                                 fontSize = 10.sp,
                                 color = CarefluxTheme.colors.onSurfaceVariant
                             )
+                            if (product.activeIngredients.isNotEmpty()) {
+                                Text(
+                                    "Active ingredients: " + product.activeIngredients.joinToString(" • ") { ingredient ->
+                                        ingredient.name + if (ingredient.strength.isBlank()) "" else " " + ingredient.strength
+                                    },
+                                    fontSize = 10.sp,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                )
+                            }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 OutlinedButton(onClick = { editingProduct = product; showEditor = true }) {
                                     Icon(Icons.Filled.Edit, null, Modifier.size(15.dp))
@@ -197,7 +208,7 @@ fun MasterCatalogueAdminView(viewModel: PharmacyViewModel) {
             text = {
                 Text(
                     "Header columns:\n" +
-                        "id,name,dosage,category,unitForm,brand,defaultPrice,minStockThreshold,nafdacRegNumber,defaultSupplier,isActive\n\n" +
+                        "id,name,dosage,category,unitForm,brand,defaultPrice,minStockThreshold,nafdacRegNumber,defaultSupplier,isActive,activeIngredients\n\n" +
                         "Only name, dosage, category, unitForm and brand are required. IDs may be left blank; Careflux will generate stable CP- identifiers. Existing products with the same name + dosage + form + brand are rejected."
                 )
             },
@@ -221,6 +232,7 @@ private fun CanonicalProductEditorDialog(
     var minStock by remember(product) { mutableStateOf(if (product == null) "10" else product.minStockThreshold.toString()) }
     var nafdac by remember(product) { mutableStateOf(product?.nafdacRegNumber.orEmpty()) }
     var supplier by remember(product) { mutableStateOf(product?.defaultSupplier.orEmpty()) }
+    var activeIngredients by remember(product) { mutableStateOf(CanonicalIngredientParser.serialize(product?.activeIngredients.orEmpty())) }
     var isActive by remember(product) { mutableStateOf(product?.isActive ?: true) }
 
     AlertDialog(
@@ -237,6 +249,15 @@ private fun CanonicalProductEditorDialog(
                 item { OutlinedTextField(minStock, { minStock = it }, Modifier.fillMaxWidth(), label = { Text("Minimum stock threshold") }, singleLine = true) }
                 item { OutlinedTextField(nafdac, { nafdac = it }, Modifier.fillMaxWidth(), label = { Text("NAFDAC registration") }, singleLine = true) }
                 item { OutlinedTextField(supplier, { supplier = it }, Modifier.fillMaxWidth(), label = { Text("Default supplier") }, singleLine = true) }
+                item {
+                    OutlinedTextField(
+                        value = activeIngredients,
+                        onValueChange = { activeIngredients = it },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp),
+                        label = { Text("Active ingredients") },
+                        supportingText = { Text("Format: name|strength|role|synonym1,synonym2; next ingredient|strength|role|...") }
+                    )
+                }
                 if (product != null) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -266,7 +287,8 @@ private fun CanonicalProductEditorDialog(
                             addedAt = product?.addedAt ?: System.currentTimeMillis(),
                             isActive = isActive,
                             retiredAt = if (isActive) null else product?.retiredAt,
-                            retiredBy = if (isActive) "" else product?.retiredBy.orEmpty()
+                            retiredBy = if (isActive) "" else product?.retiredBy.orEmpty(),
+                            activeIngredients = CanonicalIngredientParser.parse(activeIngredients)
                         )
                     )
                 }
