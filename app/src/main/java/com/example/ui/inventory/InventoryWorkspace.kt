@@ -100,6 +100,7 @@ fun InventoryWorkspace(
     var showMasterCatalogueDialog by rememberSaveable { mutableStateOf(false) }
     var hasOfferedMasterCatalogue by rememberSaveable { mutableStateOf(false) }
     var isImportingCatalogue by remember { mutableStateOf(false) }
+    var showIngredientIntelligence by rememberSaveable { mutableStateOf(false) }
     var bulkSelectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedBulkItemIds by remember { mutableStateOf(emptySet<Int>()) }
 
@@ -259,6 +260,9 @@ fun InventoryWorkspace(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(onClick = { showMasterCatalogueDialog = true }, modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)) {
                         Text("Catalogue")
+                    }
+                    OutlinedButton(onClick = { showIngredientIntelligence = true }, modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)) {
+                        Text("Ingredients")
                     }
                     Button(
                         onClick = onAddNewProduct,
@@ -596,6 +600,14 @@ fun InventoryWorkspace(
                 }
             }
         }
+    }
+
+    if (showIngredientIntelligence) {
+        IngredientIntelligenceDialog(
+            inventory = inventory,
+            catalogue = canonicalProducts,
+            onDismiss = { showIngredientIntelligence = false }
+        )
     }
 
     if (showMasterCatalogueDialog) {
