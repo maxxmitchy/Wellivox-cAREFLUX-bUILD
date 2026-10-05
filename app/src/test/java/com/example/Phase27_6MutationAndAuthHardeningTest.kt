@@ -198,7 +198,8 @@ class Phase27_6MutationAndAuthHardeningTest {
             name = "Delete Me",
             phoneNumber = "08099998888",
             branchId = "BRANCH_TEST",
-            originatingUserUid = "USER_DEL"
+            originatingUserUid = "USER_DEL",
+            clientTransactionId = "CUSTOMER_DELETE_505"
         )
         val outboxInsert = SyncOutboxRecord(
             branchId = "BRANCH_TEST",
@@ -206,7 +207,8 @@ class Phase27_6MutationAndAuthHardeningTest {
             entityId = "505",
             operationType = "UPSERT",
             payloadJson = "{}",
-            originatingUserUid = "USER_DEL"
+            originatingUserUid = "USER_DEL",
+            clientTransactionId = "CUSTOMER_DELETE_505"
         )
         runBlocking {
             dao.insertCustomerAndOutbox(customer, outboxInsert)
@@ -626,7 +628,7 @@ class Phase27_6MutationAndAuthHardeningTest {
             dao.insertRescueAuthoritativeOutboxIfAbsent(drifted)
             fail("Authoritative sale outbox identity drift must be rejected")
         } catch (e: IllegalArgumentException) {
-            assertTrue(e.message?.contains("sale identity") == true)
+            assertTrue(e.message?.contains("sale payload identity") == true)
         }
     }
 
