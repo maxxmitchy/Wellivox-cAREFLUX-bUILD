@@ -59,7 +59,10 @@ class IngredientIntelligenceEngineTest {
         )
         val item = InventoryItem(
             name = "Test Product",
+            dosage = "",
             stockQuantity = 3,
+            minRequiredStock = 0,
+            category = "Test",
             canonicalProductId = "CP-1",
             branchId = "BRANCH_1",
             originatingUserUid = "USER_1"
@@ -85,7 +88,10 @@ class IngredientIntelligenceEngineTest {
         )
         val item = InventoryItem(
             name = "Retired Product",
+            dosage = "",
             stockQuantity = 10,
+            minRequiredStock = 0,
+            category = "Test",
             canonicalProductId = product.id,
             branchId = "BRANCH_1",
             originatingUserUid = "USER_1"
@@ -109,7 +115,10 @@ class IngredientIntelligenceEngineTest {
         )
         val item = InventoryItem(
             name = "Zero Stock Product",
+            dosage = "",
             stockQuantity = 0,
+            minRequiredStock = 0,
+            category = "Test",
             canonicalProductId = product.id,
             branchId = "BRANCH_1",
             originatingUserUid = "USER_1"
