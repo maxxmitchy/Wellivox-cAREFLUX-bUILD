@@ -2,7 +2,7 @@ package com.example.data
 
 /**
  * Compact CSV/editor representation:
- * ingredientName|strength|role|synonym1;synonym2;...;
+ * ingredientName|strength|role|synonym1,synonym2
  *
  * Multiple active ingredients are separated by semicolons. Within each
  * ingredient, the first three pipe-separated fields are name, strength and role;
