@@ -1784,6 +1784,9 @@ interface PharmacyDao {
 
     @Transaction
     suspend fun insertCustomerAndOutbox(customer: Customer, outbox: com.example.data.sync.SyncOutboxRecord): Long {
+        if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) {
+            throw IllegalArgumentException("Outbox lineage missing")
+        }
         val clientTransactionId = customer.clientTransactionId.ifBlank { outbox.clientTransactionId }
         require(clientTransactionId.isNotBlank()) { "Customer clientTransactionId cannot be blank" }
         val canonicalCustomer = if (customer.clientTransactionId == clientTransactionId) customer else customer.copy(clientTransactionId = clientTransactionId)
