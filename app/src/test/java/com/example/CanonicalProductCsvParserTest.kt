@@ -20,7 +20,9 @@ CP-100,"Co-Diovan, Forte","80/12.5mg",Antihypertensive,Tablet,Novartis,6500,10,0
 
     @Test
     fun rejectsMissingRequiredColumn() {
-        val result = CanonicalProductCsvParser.parse("name,dosage,brand\nNucard,160mg,BrandX")
+        val result = CanonicalProductCsvParser.parse(
+            "name,dosage,category,brand\nNucard,160mg,Antihypertensive,BrandX"
+        )
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()?.message?.contains("unitForm") == true)
     }
