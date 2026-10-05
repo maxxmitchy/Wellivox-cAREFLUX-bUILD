@@ -46,6 +46,86 @@ class IngredientIntelligenceEngineTest {
     }
 
     @Test
+    fun synonymMatchesCanonicalIngredient() {
+        val product = CanonicalProduct(
+            id = "CP-1",
+            name = "Test Product",
+            activeIngredients = listOf(
+                CanonicalIngredient(
+                    name = "Cetirizine",
+                    synonyms = listOf("cetirizine hydrochloride")
+                )
+            )
+        )
+        val item = InventoryItem(
+            name = "Test Product",
+            stockQuantity = 3,
+            canonicalProductId = "CP-1",
+            branchId = "BRANCH_1",
+            originatingUserUid = "USER_1"
+        )
+
+        val result = IngredientIntelligenceEngine.search(
+            "cetirizine hydrochloride",
+            listOf(item),
+            listOf(product)
+        )
+
+        assertEquals(1, result.size)
+        assertEquals("Cetirizine", result.first().matchedIngredients.single().name)
+    }
+
+    @Test
+    fun excludesRetiredCanonicalProducts() {
+        val product = CanonicalProduct(
+            id = "CP-RETIRED",
+            name = "Retired Product",
+            isActive = false,
+            activeIngredients = listOf(CanonicalIngredient(name = "Cetirizine"))
+        )
+        val item = InventoryItem(
+            name = "Retired Product",
+            stockQuantity = 10,
+            canonicalProductId = product.id,
+            branchId = "BRANCH_1",
+            originatingUserUid = "USER_1"
+        )
+
+        val result = IngredientIntelligenceEngine.search(
+            "cetirizine",
+            listOf(item),
+            listOf(product)
+        )
+
+        assertTrue(result.isEmpty())
+    }
+
+    @Test
+    fun keepsZeroStockMembershipAsAValidCatalogueMatch() {
+        val product = CanonicalProduct(
+            id = "CP-ZERO",
+            name = "Zero Stock Product",
+            activeIngredients = listOf(CanonicalIngredient(name = "Cetirizine"))
+        )
+        val item = InventoryItem(
+            name = "Zero Stock Product",
+            stockQuantity = 0,
+            canonicalProductId = product.id,
+            branchId = "BRANCH_1",
+            originatingUserUid = "USER_1"
+        )
+
+        val result = IngredientIntelligenceEngine.search(
+            "cetirizine",
+            listOf(item),
+            listOf(product)
+        )
+
+        assertEquals(1, result.size)
+        assertEquals(0, result.first().inventoryItem.stockQuantity)
+    }
+
+    @Test
     fun excludesUnlinkedInventoryProducts() {
         val item = InventoryItem(
             name = "Unlinked",
