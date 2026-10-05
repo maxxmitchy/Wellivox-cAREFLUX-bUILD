@@ -151,6 +151,15 @@ fun MasterCatalogueAdminView(viewModel: PharmacyViewModel) {
                                 fontSize = 10.sp,
                                 color = CarefluxTheme.colors.onSurfaceVariant
                             )
+                            if (product.activeIngredients.isNotEmpty()) {
+                                Text(
+                                    "Active ingredients: " + product.activeIngredients.joinToString(" • ") { ingredient ->
+                                        ingredient.name + if (ingredient.strength.isBlank()) "" else " " + ingredient.strength
+                                    },
+                                    fontSize = 10.sp,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                )
+                            }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 OutlinedButton(onClick = { editingProduct = product; showEditor = true }) {
                                     Icon(Icons.Filled.Edit, null, Modifier.size(15.dp))
