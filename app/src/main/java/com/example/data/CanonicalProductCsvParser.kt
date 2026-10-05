@@ -4,7 +4,7 @@ package com.example.data
  * Parses the Careflux Master Catalogue CSV format used by the System Admin Control Room.
  *
  * Required columns: name,dosage,category,unitForm,brand
- * Optional columns: id,defaultPrice,minStockThreshold,nafdacRegNumber,defaultSupplier,isActive
+ * Optional columns: id,defaultPrice,minStockThreshold,nafdacRegNumber,defaultSupplier,isActive,activeIngredients
  */
 object CanonicalProductCsvParser {
     fun parse(csv: String): Result<List<CanonicalProduct>> = runCatching {
@@ -43,7 +43,8 @@ object CanonicalProductCsvParser {
                 minStockThreshold = minStock,
                 nafdacRegNumber = value("nafdacRegNumber"),
                 defaultSupplier = value("defaultSupplier").ifBlank { "Standard Wholesaler" },
-                isActive = value("isActive").ifBlank { "true" }.equals("true", ignoreCase = true)
+                isActive = value("isActive").ifBlank { "true" }.equals("true", ignoreCase = true),
+                activeIngredients = CanonicalIngredientParser.parse(value("activeIngredients"))
             )
         }
     }
