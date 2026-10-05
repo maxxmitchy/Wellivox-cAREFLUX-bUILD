@@ -117,7 +117,7 @@ class Phase27_3DurableOutboxAndAuthAuditTest {
         val pending = dao.getPendingOutboxRecords()
         assertEquals("Inventory transfer mutation must create outbox record", 1, pending.size)
         assertEquals("INVENTORY", pending[0].entityType)
-        assertEquals("888", pending[0].entityId)
+        assertEquals(item.globalId, pending[0].entityId)
 
         val storedItem = dao.getAllInventoryItems().first()
         assertEquals(1, storedItem.size)
