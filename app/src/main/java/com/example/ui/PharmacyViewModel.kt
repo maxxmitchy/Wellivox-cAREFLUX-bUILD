@@ -1774,6 +1774,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             "isActive" to product.isActive,
             "retiredAt" to product.retiredAt,
             "retiredBy" to product.retiredBy,
+            "activeIngredients" to product.activeIngredients.map { ingredient ->
+                mapOf(
+                    "id" to ingredient.id,
+                    "name" to ingredient.name,
+                    "strength" to ingredient.strength,
+                    "role" to ingredient.role,
+                    "synonyms" to ingredient.synonyms
+                )
+            },
             "addedAt" to product.addedAt,
             "updatedAt" to now,
             "updatedBy" to adminActor
