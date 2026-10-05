@@ -37,7 +37,6 @@ CP-100,"Co-Diovan, Forte","80/12.5mg",Antihypertensive,Tablet,Novartis,6500,10,0
         assertEquals(10, result.first().minStockThreshold)
         assertTrue(result.first().isActive)
     }
-}
 
     @Test
     fun parsesOptionalActiveIngredients() {
@@ -50,3 +49,5 @@ Tuxil-D,100mL,Cough & Cold,Syrup,Test,"Cetirizine|5mg/5mL|antihistamine|cetirizi
         assertEquals("Cetirizine", result.first().activeIngredients.first().name)
         assertEquals("expectorant", result.first().activeIngredients[1].role)
     }
+
+}
