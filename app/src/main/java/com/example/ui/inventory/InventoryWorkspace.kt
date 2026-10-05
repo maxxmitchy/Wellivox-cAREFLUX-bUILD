@@ -89,7 +89,7 @@ fun InventoryWorkspace(
     val ledgerEntries by viewModel.inventoryLedgerEntries.collectAsStateWithLifecycle()
     val destinationBranches by viewModel.allBranches.collectAsStateWithLifecycle()
     val branchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
-    val canonicalProducts by viewModel.canonicalProductCatalog.collectAsStateWithLifecycle()
+    val canonicalProducts by viewModel.activeRemoteCanonicalProductCatalog.collectAsStateWithLifecycle()
 
     // Local workspace filters and search state (persisted across navigation)
     var searchQuery by rememberSaveable { mutableStateOf("") }
