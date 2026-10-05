@@ -1338,7 +1338,24 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 addedAt = (itemMap["addedAt"] as? Number)?.toLong() ?: System.currentTimeMillis(),
                                 isActive = itemMap["isActive"] as? Boolean ?: true,
                                 retiredAt = (itemMap["retiredAt"] as? Number)?.toLong(),
-                                retiredBy = itemMap["retiredBy"] as? String ?: ""
+                                retiredBy = itemMap["retiredBy"] as? String ?: "",
+                                activeIngredients = (itemMap["activeIngredients"] as? List<*>)
+                                    ?.mapNotNull { raw ->
+                                        val map = raw as? Map<*, *> ?: return@mapNotNull null
+                                        val name = map["name"]?.toString()?.trim().orEmpty()
+                                        if (name.isBlank()) return@mapNotNull null
+                                        CanonicalIngredient(
+                                            id = map["id"]?.toString().orEmpty(),
+                                            name = name,
+                                            strength = map["strength"]?.toString().orEmpty(),
+                                            role = map["role"]?.toString().orEmpty(),
+                                            synonyms = (map["synonyms"] as? List<*>)
+                                                ?.map { it.toString().trim() }
+                                                ?.filter { it.isNotBlank() }
+                                                ?: emptyList()
+                                        )
+                                    }
+                                    ?: emptyList()
                             )
                         } catch (ex: Exception) {
                             null
