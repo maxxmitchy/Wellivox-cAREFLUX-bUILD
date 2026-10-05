@@ -377,7 +377,8 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     "Branches" to Icons.Filled.Store,
                     "Analytics" to Icons.Filled.Analytics,
                     "Admin Activity" to Icons.Filled.HistoryToggleOff,
-                    "NDPA" to Icons.Filled.Security
+                    "NDPA" to Icons.Filled.Security,
+                    "Master Catalogue" to Icons.Filled.Inventory2
                 ).forEachIndexed { idx, pair ->
                     val isSelected = selectedSubTab == idx
                     Surface(
@@ -3456,6 +3457,9 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     }
                 }
             }
+        } else if (selectedSubTab == 6) {
+            // --- MASTER CATALOGUE: SYSTEM ADMIN AUTHORITY ---
+            MasterCatalogueAdminView(viewModel)
         } else if (selectedSubTab == 5) {
             // --- NDPA PRIVACY POLICY & COMPLIANCE PLEDGE TAB ---
             val isPledgeSigned by viewModel.isNdpaPledgeSigned.collectAsStateWithLifecycle()
