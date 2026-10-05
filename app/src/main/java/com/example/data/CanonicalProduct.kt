@@ -12,5 +12,8 @@ data class CanonicalProduct(
     val nafdacRegNumber: String = "",
     val defaultSupplier: String = "Standard Pharma Wholesaler",
     val isCustomAdded: Boolean = false,
-    val addedAt: Long = System.currentTimeMillis()
+    val addedAt: Long = System.currentTimeMillis(),
+    val isActive: Boolean = true,
+    val retiredAt: Long? = null,
+    val retiredBy: String = ""
 )

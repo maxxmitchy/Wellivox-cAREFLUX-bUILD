@@ -1534,6 +1534,7 @@ class CloudSyncWorker(
                             }
                         }
                         val brand = doc["brand"] as? String ?: ""
+                        val canonicalProductId = doc["canonicalProductId"] as? String ?: ""
                         val salesStrategy = doc["salesStrategy"] as? String ?: ""
                         val lastUpdated = (doc["lastUpdated"] as? Number)?.toLong() ?: syncTime
                         val originatingUserUid = doc["originatingUserUid"] as? String ?: ""
@@ -1592,6 +1593,7 @@ class CloudSyncWorker(
                             totalSoldQuantity = totalSoldQuantity,
                             imageUri = hydratedImageUri,
                             brand = brand,
+                            canonicalProductId = canonicalProductId,
                             salesStrategy = salesStrategy,
                             lastUpdated = lastUpdated,
                             branchId = docBranchId,

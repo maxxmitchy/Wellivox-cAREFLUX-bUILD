@@ -27,7 +27,9 @@ data class InventoryItem(
     val lastUpdated: Long = System.currentTimeMillis(),
     val lastReconciledAt: Long = 0L,
     val branchId: String = "",
-    val originatingUserUid: String = ""
+    val originatingUserUid: String = "",
+    /** Stable link to the Careflux global canonical_products record. */
+    val canonicalProductId: String = ""
 ) {
     val isLowStock: Boolean
         get() = stockQuantity <= minRequiredStock

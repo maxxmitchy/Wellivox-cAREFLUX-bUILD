@@ -204,6 +204,9 @@ class PharmacyRepository(
     suspend fun getInventoryItemByGlobalIdAndBranch(globalId: String, branchId: String): InventoryItem? =
         pharmacyDao.getInventoryItemByGlobalIdAndBranch(globalId, branchId)
 
+    suspend fun getInventoryItemByCanonicalProductIdAndBranch(canonicalProductId: String, branchId: String): InventoryItem? =
+        pharmacyDao.getInventoryItemByCanonicalProductIdAndBranch(canonicalProductId, branchId)
+
     suspend fun executeRescueHandoffTransaction(
         listing: RescueListing,
         sourceItem: InventoryItem,
@@ -276,11 +279,21 @@ class PharmacyRepository(
     suspend fun insertInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord): Long =
         pharmacyDao.insertInventoryItemAndOutbox(item, outbox)
 
+    suspend fun importCanonicalProductsTransaction(
+        items: List<InventoryItem>,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+    ): List<Long> = pharmacyDao.importCanonicalProductsTransaction(items, outboxRecords)
+
     suspend fun updateInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.updateInventoryItemAndOutbox(item, outbox)
 
     suspend fun deleteInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.deleteInventoryItemAndOutbox(item, outbox)
+
+    suspend fun deleteInventoryItemsBulkTransaction(
+        items: List<InventoryItem>,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+    ) = pharmacyDao.deleteInventoryItemsBulkTransaction(items, outboxRecords)
 
     suspend fun executeInventoryItemDeletionTransaction(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord) =
         pharmacyDao.executeInventoryItemDeletionTransaction(item, outbox)
