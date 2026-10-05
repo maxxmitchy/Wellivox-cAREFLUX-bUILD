@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.CanonicalProduct
+import com.example.data.CanonicalIngredientParser
 import com.example.ui.theme.CarefluxTheme
 
 @Composable
@@ -56,7 +57,8 @@ fun MasterCatalogueAdminView(viewModel: PharmacyViewModel) {
                 it.dosage.contains(query, true) ||
                 it.brand.contains(query, true) ||
                 it.category.contains(query, true) ||
-                it.id.contains(query, true)
+                it.id.contains(query, true) ||
+                it.activeIngredients.any { ingredient -> ingredient.name.contains(query, true) || ingredient.synonyms.any { synonym -> synonym.contains(query, true) } }
         }
     }
     val activeCount = products.count { it.isActive }
