@@ -44,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,9 +98,17 @@ fun InventoryWorkspace(
     var sortOrder by rememberSaveable { mutableStateOf(InventorySortOrder.NAME_ASC) }
     var isSortMenuExpanded by remember { mutableStateOf(false) }
     var showMasterCatalogueDialog by rememberSaveable { mutableStateOf(false) }
+    var hasOfferedMasterCatalogue by rememberSaveable { mutableStateOf(false) }
     var isImportingCatalogue by remember { mutableStateOf(false) }
     var bulkSelectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedBulkItemIds by remember { mutableStateOf(emptySet<Int>()) }
+
+    LaunchedEffect(inventory.isEmpty(), canonicalProducts.isNotEmpty()) {
+        if (inventory.isEmpty() && canonicalProducts.isNotEmpty() && !hasOfferedMasterCatalogue) {
+            showMasterCatalogueDialog = true
+            hasOfferedMasterCatalogue = true
+        }
+    }
 
     // Navigation & active sheet/dialog state
     var selectedItemForDetail by remember { mutableStateOf<InventoryItem?>(null) }
