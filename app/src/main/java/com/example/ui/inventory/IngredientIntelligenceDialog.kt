@@ -20,7 +20,7 @@ fun IngredientIntelligenceDialog(
     inventory: List<InventoryItem>,
     catalogue: List<CanonicalProduct>,
     onDismiss: () -> Unit
-) {
+ ) {
     var query by remember { mutableStateOf("") }
     val results = remember(query, inventory, catalogue) {
         IngredientIntelligenceEngine.search(query, inventory, catalogue)
@@ -48,7 +48,7 @@ fun IngredientIntelligenceDialog(
 
                 if (query.isNotBlank() && results.isEmpty()) {
                     Text(
-                        "No stocked canonical products match this ingredient query.",
+                        "No inventory products match this ingredient query.",
                         fontSize = 12.sp,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
