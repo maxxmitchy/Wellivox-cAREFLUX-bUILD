@@ -1011,6 +1011,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     private val _canonicalProductCatalog = kotlinx.coroutines.flow.MutableStateFlow<List<com.example.data.CanonicalProduct>>(emptyList())
     val canonicalProductCatalog: StateFlow<List<com.example.data.CanonicalProduct>> = _canonicalProductCatalog.asStateFlow()
 
+    private val _remoteCanonicalProductCatalog = kotlinx.coroutines.flow.MutableStateFlow<List<com.example.data.CanonicalProduct>>(emptyList())
+    val remoteCanonicalProductCatalog: StateFlow<List<com.example.data.CanonicalProduct>> = _remoteCanonicalProductCatalog.asStateFlow()
+    val activeRemoteCanonicalProductCatalog: StateFlow<List<com.example.data.CanonicalProduct>> =
+        _remoteCanonicalProductCatalog
+            .map { products -> products.filter { it.isActive } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     val defaultCanonicalProducts = listOf(
         com.example.data.CanonicalProduct(id = "CP-001", name = "Aldomet", dosage = "250mg", category = "Antihypertensive", unitForm = "Tablet", brand = "Aspen", defaultPrice = 2000.0, nafdacRegNumber = "A4-0123"),
         com.example.data.CanonicalProduct(id = "CP-002", name = "Amartem Soft Gel", dosage = "20/120mg", category = "Antimalarial", unitForm = "Capsule", brand = "Fidson", defaultPrice = 1500.0, nafdacRegNumber = "04-2391"),
@@ -1325,9 +1332,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 brand = itemMap["brand"] as? String ?: "Generic",
                                 defaultPrice = (itemMap["defaultPrice"] as? Number)?.toDouble() ?: 0.0,
                                 minStockThreshold = (itemMap["minStockThreshold"] as? Number)?.toInt() ?: 10,
+                                nafdacRegNumber = itemMap["nafdacRegNumber"] as? String ?: "",
                                 defaultSupplier = itemMap["defaultSupplier"] as? String ?: "Standard Wholesaler",
                                 isCustomAdded = itemMap["isCustomAdded"] as? Boolean ?: true,
-                                addedAt = (itemMap["addedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
+                                addedAt = (itemMap["addedAt"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                                isActive = itemMap["isActive"] as? Boolean ?: true,
+                                retiredAt = (itemMap["retiredAt"] as? Number)?.toLong(),
+                                retiredBy = itemMap["retiredBy"] as? String ?: ""
                             )
                         } catch (ex: Exception) {
                             null
@@ -1346,8 +1357,189 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             merged.add(0, remoteItem)
                         }
                     }
+                    _remoteCanonicalProductCatalog.value = remoteList
                     _canonicalProductCatalog.value = merged
                 }
+        }
+
+        fun saveCanonicalProduct(
+            product: com.example.data.CanonicalProduct,
+            onFinished: (Boolean, String) -> Unit
+        ) {
+            val authUser = authRepository.getCurrentUser()
+            if (!_isSystemAdmin.value || authUser == null) {
+                onFinished(false, "Unauthorized: only System Administrators can manage the Careflux Master Catalogue.")
+                return
+            }
+            val normalizedName = product.name.trim()
+            val normalizedDosage = product.dosage.trim()
+            val normalizedForm = product.unitForm.trim()
+            val normalizedBrand = product.brand.trim()
+            if (normalizedName.isBlank() || normalizedDosage.isBlank() || normalizedForm.isBlank() || normalizedBrand.isBlank()) {
+                onFinished(false, "Name, dosage, unit form and brand are required.")
+                return
+            }
+            if (product.defaultPrice < 0.0 || product.minStockThreshold < 0) {
+                onFinished(false, "Price and minimum stock threshold cannot be negative.")
+                return
+            }
+            val duplicate = _remoteCanonicalProductCatalog.value.firstOrNull {
+                it.id != product.id &&
+                    it.name.trim().equals(normalizedName, true) &&
+                    it.dosage.trim().equals(normalizedDosage, true) &&
+                    it.unitForm.trim().equals(normalizedForm, true) &&
+                    it.brand.trim().equals(normalizedBrand, true)
+            }
+            if (duplicate != null) {
+                onFinished(false, "A catalogue product with the same name, dosage, form and brand already exists (" + duplicate.id + ").")
+                return
+            }
+            val adminActor = authUser.displayName?.takeIf { it.isNotBlank() }
+                ?: authUser.email?.takeIf { it.isNotBlank() }
+                ?: authUser.uid
+            val isNew = product.id.isBlank()
+            val id = product.id.trim().ifBlank {
+                "CP-" + java.util.UUID.randomUUID().toString().replace("-", "").take(12).uppercase()
+            }
+            val now = System.currentTimeMillis()
+            val payload = mapOf(
+                "id" to id,
+                "name" to normalizedName,
+                "dosage" to normalizedDosage,
+                "category" to product.category.trim().ifBlank { "General" },
+                "unitForm" to normalizedForm,
+                "brand" to normalizedBrand,
+                "defaultPrice" to product.defaultPrice,
+                "minStockThreshold" to product.minStockThreshold,
+                "nafdacRegNumber" to product.nafdacRegNumber.trim(),
+                "defaultSupplier" to product.defaultSupplier.trim().ifBlank { "Standard Wholesaler" },
+                "isCustomAdded" to product.isCustomAdded,
+                "isActive" to product.isActive,
+                "retiredAt" to product.retiredAt,
+                "retiredBy" to product.retiredBy,
+                "addedAt" to product.addedAt,
+                "updatedAt" to now,
+                "updatedBy" to adminActor
+            )
+            viewModelScope.launch {
+                try {
+                    repository.upsertRemoteDocument("canonical_products", id, payload).getOrThrow()
+                    recordAdminAction(
+                        admin = adminActor,
+                        action = if (isNew) "CREATE_CANONICAL_PRODUCT" else "UPDATE_CANONICAL_PRODUCT",
+                        nodeId = id,
+                        nodeModel = normalizedName,
+                        reason = "Master Catalogue product " + if (isNew) "created" else "updated" + " by System Administrator."
+                    )
+                    onFinished(true, if (isNew) "Catalogue product created." else "Catalogue product updated.")
+                } catch (e: Exception) {
+                    onFinished(false, e.localizedMessage ?: "Failed to save catalogue product.")
+                }
+            }
+        }
+
+        fun retireCanonicalProduct(
+            product: com.example.data.CanonicalProduct,
+            onFinished: (Boolean, String) -> Unit
+        ) {
+            val authUser = authRepository.getCurrentUser()
+            if (!_isSystemAdmin.value || authUser == null) {
+                onFinished(false, "Unauthorized: only System Administrators can manage the Careflux Master Catalogue.")
+                return
+            }
+            val adminActor = authUser.displayName?.takeIf { it.isNotBlank() }
+                ?: authUser.email?.takeIf { it.isNotBlank() }
+                ?: authUser.uid
+            val retired = product.copy(isActive = false, retiredAt = System.currentTimeMillis(), retiredBy = adminActor)
+            saveCanonicalProduct(retired) { success, message ->
+                if (success) {
+                    logAdminAction(adminActor, "RETIRE_CANONICAL_PRODUCT", retired.id, retired.name, "Catalogue product retired.")
+                }
+                onFinished(success, if (success) "Product retired from pharmacy onboarding." else message)
+            }
+        }
+
+        fun importCanonicalProductsCsv(
+            csv: String,
+            onFinished: (Boolean, String) -> Unit
+        ) {
+            val authUser = authRepository.getCurrentUser()
+            if (!_isSystemAdmin.value || authUser == null) {
+                onFinished(false, "Unauthorized: only System Administrators can import the Master Catalogue.")
+                return
+            }
+            val parsed = com.example.data.CanonicalProductCsvParser.parse(csv)
+            if (parsed.isFailure) {
+                onFinished(false, parsed.exceptionOrNull()?.localizedMessage ?: "Invalid catalogue CSV.")
+                return
+            }
+            val products = parsed.getOrThrow()
+            if (products.isEmpty()) {
+                onFinished(false, "The CSV contains no catalogue products.")
+                return
+            }
+            val existing = _remoteCanonicalProductCatalog.value
+            val incomingKeys = mutableSetOf<String>()
+            val normalized = products.map { product ->
+                val key = listOf(product.name, product.dosage, product.unitForm, product.brand)
+                    .joinToString("|") { it.trim().lowercase() }
+                require(incomingKeys.add(key)) {
+                    "Duplicate product in CSV: " + product.name + " " + product.dosage + " " + product.brand + "."
+                }
+                val existingMatch = existing.firstOrNull {
+                    listOf(it.name, it.dosage, it.unitForm, it.brand)
+                        .joinToString("|") { value -> value.trim().lowercase() } == key && it.id != product.id
+                }
+                require(existingMatch == null) {
+                    "Catalogue duplicate already exists: " + existingMatch!!.id + " (" + existingMatch.name + ")."
+                }
+                product
+            }
+            val adminActor = authUser.displayName?.takeIf { it.isNotBlank() }
+                ?: authUser.email?.takeIf { it.isNotBlank() }
+                ?: authUser.uid
+            viewModelScope.launch {
+                var imported = 0
+                try {
+                    normalized.forEach { product ->
+                        val id = product.id.trim().ifBlank {
+                            "CP-" + java.util.UUID.randomUUID().toString().replace("-", "").take(12).uppercase()
+                        }
+                        val now = System.currentTimeMillis()
+                        val payload = mapOf(
+                            "id" to id,
+                            "name" to product.name.trim(),
+                            "dosage" to product.dosage.trim(),
+                            "category" to product.category.trim().ifBlank { "General" },
+                            "unitForm" to product.unitForm.trim().ifBlank { "Tablet" },
+                            "brand" to product.brand.trim().ifBlank { "Generic" },
+                            "defaultPrice" to product.defaultPrice,
+                            "minStockThreshold" to product.minStockThreshold,
+                            "nafdacRegNumber" to product.nafdacRegNumber.trim(),
+                            "defaultSupplier" to product.defaultSupplier.trim().ifBlank { "Standard Wholesaler" },
+                            "isCustomAdded" to true,
+                            "isActive" to product.isActive,
+                            "retiredAt" to product.retiredAt,
+                            "retiredBy" to product.retiredBy,
+                            "addedAt" to product.addedAt,
+                            "updatedAt" to now,
+                            "updatedBy" to adminActor
+                        )
+                        repository.upsertRemoteDocument("canonical_products", id, payload).getOrThrow()
+                        imported++
+                    }
+                    recordAdminAction(
+                        admin = adminActor,
+                        action = "BULK_IMPORT_CANONICAL_PRODUCTS",
+                        nodeId = "MASTER_CATALOGUE",
+                        nodeModel = "Careflux Master Catalogue",
+                        reason = imported.toString() + " catalogue products imported from CSV."
+                    )
+                    onFinished(true, imported.toString() + " catalogue products imported successfully.")
+                } catch (e: Exception) {
+                    onFinished(false, "Import stopped after " + imported + " product(s): " + (e.localizedMessage ?: "unknown error"))
+                }
+            }
         }
 
         loadTemplates()
