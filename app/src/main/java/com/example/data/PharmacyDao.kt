@@ -95,6 +95,9 @@ interface PharmacyDao {
     @Query("SELECT * FROM inventory_items WHERE globalId = :globalId AND branchId = :branchId LIMIT 1")
     suspend fun getInventoryItemByGlobalIdAndBranch(globalId: String, branchId: String): InventoryItem?
 
+    @Query("SELECT * FROM inventory_items WHERE branchId = :branchId AND canonicalProductId = :canonicalProductId LIMIT 1")
+    suspend fun getInventoryItemByCanonicalProductIdAndBranch(canonicalProductId: String, branchId: String): InventoryItem?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertInventoryItem(item: InventoryItem): Long
 
@@ -1878,6 +1881,28 @@ interface PharmacyDao {
         insertOutboxRecord(outbox)
     }
     @Transaction
+    suspend fun importCanonicalProductsTransaction(
+        items: List<InventoryItem>,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+    ): List<Long> {
+        if (items.size != outboxRecords.size) throw IllegalArgumentException("Canonical import items/outbox size mismatch")
+        val insertedIds = mutableListOf<Long>()
+        items.zip(outboxRecords).forEach { (item, outbox) ->
+            if (item.branchId.isBlank() || item.originatingUserUid.isBlank()) throw IllegalArgumentException("Canonical import item lineage missing")
+            if (item.canonicalProductId.isBlank()) throw IllegalArgumentException("Canonical import requires canonicalProductId")
+            if (outbox.entityType != "INVENTORY" || outbox.branchId != item.branchId || outbox.originatingUserUid != item.originatingUserUid) {
+                throw IllegalArgumentException("Canonical import outbox lineage does not match item")
+            }
+            if (getInventoryItemByCanonicalProductIdAndBranch(item.canonicalProductId, item.branchId) != null) return@forEach
+            val persisted = item.copy(stockQuantity = 0, expiryDate = 0L, batchNumber = "", globalId = item.globalId.ifBlank { java.util.UUID.randomUUID().toString() })
+            val id = insertInventoryItem(persisted)
+            insertOutboxRecord(normalizeInventoryOutboxRecord(outbox, persisted.copy(id = id.toInt())))
+            insertedIds += id
+        }
+        return insertedIds
+    }
+
+    @Transaction
     suspend fun insertInventoryItemAndOutbox(item: InventoryItem, outbox: com.example.data.sync.SyncOutboxRecord): Long {
         if (outbox.branchId.isBlank() || outbox.originatingUserUid.isBlank()) throw IllegalArgumentException("Outbox lineage missing")
         val itemToInsert = item.copy(
@@ -1939,6 +1964,15 @@ interface PharmacyDao {
         }
         deleteInventoryItem(existingItem)
         insertOutboxRecord(normalizeInventoryOutboxRecord(outbox, existingItem))
+    }
+
+    @Transaction
+    suspend fun deleteInventoryItemsBulkTransaction(
+        items: List<InventoryItem>,
+        outboxRecords: List<com.example.data.sync.SyncOutboxRecord>
+    ) {
+        if (items.size != outboxRecords.size) throw IllegalArgumentException("Bulk deletion items/outbox size mismatch")
+        items.zip(outboxRecords).forEach { (item, outbox) -> executeInventoryItemDeletionTransaction(item, outbox) }
     }
 
     @Transaction
