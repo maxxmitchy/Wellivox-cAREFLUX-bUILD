@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -87,6 +88,7 @@ fun InventoryWorkspace(
     val ledgerEntries by viewModel.inventoryLedgerEntries.collectAsStateWithLifecycle()
     val destinationBranches by viewModel.allBranches.collectAsStateWithLifecycle()
     val branchName by viewModel.currentPharmacistBranchName.collectAsStateWithLifecycle()
+    val canonicalProducts by viewModel.canonicalProductCatalog.collectAsStateWithLifecycle()
 
     // Local workspace filters and search state (persisted across navigation)
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -94,6 +96,10 @@ fun InventoryWorkspace(
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var sortOrder by rememberSaveable { mutableStateOf(InventorySortOrder.NAME_ASC) }
     var isSortMenuExpanded by remember { mutableStateOf(false) }
+    var showMasterCatalogueDialog by rememberSaveable { mutableStateOf(false) }
+    var isImportingCatalogue by remember { mutableStateOf(false) }
+    var bulkSelectionMode by rememberSaveable { mutableStateOf(false) }
+    var selectedBulkItemIds by rememberSaveable { mutableStateOf(setOf<Int>()) }
 
     // Navigation & active sheet/dialog state
     var selectedItemForDetail by remember { mutableStateOf<InventoryItem?>(null) }
@@ -241,18 +247,21 @@ fun InventoryWorkspace(
                     )
                 }
 
-                Button(
-                    onClick = onAddNewProduct,
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                        .testTag("add_medicine_button"),
-                    contentPadding = PaddingValues(horizontal = 14.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Add Product", style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Medium))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { showMasterCatalogueDialog = true }, modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)) {
+                        Text("Catalogue")
+                    }
+                    Button(
+                        onClick = onAddNewProduct,
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
+                        modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget).testTag("add_medicine_button"),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Add", style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Medium))
+                    }
                 }
             }
 
@@ -267,6 +276,39 @@ fun InventoryWorkspace(
                     onScanClick = null, // No fake scan button
                     testTag = "inventory_search_field"
                 )
+            }
+
+            if (bulkSelectionMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(selectedBulkItemIds.size.toString() + " selected", style = CarefluxTheme.typography.body, fontWeight = FontWeight.Medium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = { selectedBulkItemIds = emptySet(); bulkSelectionMode = false }) { Text("Cancel") }
+                        OutlinedButton(
+                            onClick = {
+                                val selected = inventory.filter { it.id in selectedBulkItemIds }
+                                viewModel.deleteInventoryItemsBulk(selected) { success, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                    if (success) {
+                                        selectedBulkItemIds = emptySet()
+                                        bulkSelectionMode = false
+                                    }
+                                }
+                            },
+                            enabled = selectedBulkItemIds.isNotEmpty()
+                        ) { Text("Remove selected") }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = { bulkSelectionMode = true }) { Text("Select products") }
+                }
             }
 
             // -------------------------------------------------------------
@@ -504,20 +546,38 @@ fun InventoryWorkspace(
                         key = { it.id }
                     ) { item ->
                         val itemBatches = batchesByItem[item.id] ?: emptyList()
-                        InventoryItemCard(
-                            item = item,
-                            batches = itemBatches,
-                            onSelect = { selectedItemForDetail = item },
-                            onAddToCart = {
-                                if (item.stockQuantity <= 0) {
-                                    Toast.makeText(context, "Item out of stock", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    onAddToCart(item)
-                                    Toast.makeText(context, "Added ${item.name} to dispense", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            onQuickAdjust = { itemForAdjustDialog = item }
-                        )
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            if (bulkSelectionMode) {
+                                Checkbox(
+                                    checked = item.id in selectedBulkItemIds,
+                                    onCheckedChange = { checked ->
+                                        selectedBulkItemIds = if (checked) selectedBulkItemIds + item.id else selectedBulkItemIds - item.id
+                                    }
+                                )
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
+                                InventoryItemCard(
+                                    item = item,
+                                    batches = itemBatches,
+                                    onSelect = {
+                                        if (!bulkSelectionMode) {
+                                            selectedItemForDetail = item
+                                        } else {
+                                            selectedBulkItemIds = if (item.id in selectedBulkItemIds) selectedBulkItemIds - item.id else selectedBulkItemIds + item.id
+                                        }
+                                    },
+                                    onAddToCart = {
+                                        if (item.stockQuantity <= 0) {
+                                            Toast.makeText(context, "Item out of stock", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            onAddToCart(item)
+                                            Toast.makeText(context, "Added " + item.name + " to dispense", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onQuickAdjust = { itemForAdjustDialog = item }
+                                )
+                            }
+                        }
                     }
 
                     // Bottom clearance
@@ -527,6 +587,23 @@ fun InventoryWorkspace(
                 }
             }
         }
+    }
+
+    if (showMasterCatalogueDialog) {
+        MasterCatalogueImportDialog(
+            products = canonicalProducts,
+            inventory = inventory,
+            isImporting = isImportingCatalogue,
+            onDismiss = { if (!isImportingCatalogue) showMasterCatalogueDialog = false },
+            onImport = { selected ->
+                isImportingCatalogue = true
+                viewModel.importMasterCatalogueMemberships(selected) { success, msg ->
+                    isImportingCatalogue = false
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    if (success) showMasterCatalogueDialog = false
+                }
+            }
+        )
     }
 
     // -------------------------------------------------------------
