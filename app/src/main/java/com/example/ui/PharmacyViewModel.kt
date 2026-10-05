@@ -1765,6 +1765,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             "lastSoldDate" to updated.lastSoldDate,
             "totalSoldQuantity" to updated.totalSoldQuantity,
             "brand" to updated.brand,
+            "canonicalProductId" to updated.canonicalProductId,
             "salesStrategy" to updated.salesStrategy,
             "lastUpdated" to updated.lastUpdated,
             "lastReconciledAt" to updated.lastReconciledAt,
@@ -2099,7 +2100,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         unitForm: String = "",
         brand: String = "",
         reason: String = "Manual Adjustment",
-        isFastMoving: Boolean? = null
+        isFastMoving: Boolean? = null,
+        canonicalProductId: String = ""
     ) {
         viewModelScope.launch {
             var actualId = id
@@ -2136,6 +2138,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val itemSoldQty = (previousExisting?.totalSoldQuantity ?: 0) + (if (updateStockStats) addedQty else 0)
             val finalImageUri = imageUri ?: previousExisting?.imageUri
             val finalFastMoving = isFastMoving ?: previousExisting?.isFastMoving ?: false
+            val finalCanonicalProductId = canonicalProductId.ifBlank { previousExisting?.canonicalProductId ?: "" }
 
             val itemBranchId: String
             val itemUserUid: String
@@ -2188,6 +2191,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     imageUri = finalImageUri,
                     brand = itemBrand,
                     isFastMoving = finalFastMoving,
+                    canonicalProductId = finalCanonicalProductId,
                     branchId = itemBranchId,
                     originatingUserUid = itemUserUid,
                     lastUpdated = now
@@ -2274,6 +2278,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         imageUri = finalImageUri,
                         brand = itemBrand,
                         isFastMoving = finalFastMoving,
+                        canonicalProductId = finalCanonicalProductId,
                         lastUpdated = now
                     )
                     finalSavedId = saveAndSyncInventoryItemDirectly(updatedItem)
