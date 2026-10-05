@@ -1902,7 +1902,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             brand = brand,
             supplier = supplier,
             batchNumber = batchNumber.ifBlank { "BAT-${(10000..99999).random()}" },
-            reason = "Custom Product Creation & Catalog Registration"
+            reason = "Custom Product Creation & Catalog Registration",
+            canonicalProductId = newId
         )
 
         logAdminAction(
@@ -2067,7 +2068,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 brand = canonProduct.brand,
                 supplier = supp,
                 batchNumber = batch,
-                reason = "Import from Universal Canonical Catalog"
+                reason = "Import from Universal Canonical Catalog",
+                canonicalProductId = canonProduct.id
             )
             addedCount++
         }
