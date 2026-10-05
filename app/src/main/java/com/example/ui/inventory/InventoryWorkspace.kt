@@ -99,7 +99,7 @@ fun InventoryWorkspace(
     var showMasterCatalogueDialog by rememberSaveable { mutableStateOf(false) }
     var isImportingCatalogue by remember { mutableStateOf(false) }
     var bulkSelectionMode by rememberSaveable { mutableStateOf(false) }
-    var selectedBulkItemIds by rememberSaveable { mutableStateOf(setOf<Int>()) }
+    var selectedBulkItemIds by remember { mutableStateOf(emptySet<Int>()) }
 
     // Navigation & active sheet/dialog state
     var selectedItemForDetail by remember { mutableStateOf<InventoryItem?>(null) }
