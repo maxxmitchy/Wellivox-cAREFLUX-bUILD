@@ -1894,7 +1894,7 @@ interface PharmacyDao {
                 throw IllegalArgumentException("Canonical import outbox lineage does not match item")
             }
             if (getInventoryItemByCanonicalProductIdAndBranch(item.canonicalProductId, item.branchId) != null) return@forEach
-            val persisted = item.copy(stockQuantity = 0, expiryDate = 0L, batchNumber = "", globalId = item.globalId.ifBlank { java.util.UUID.randomUUID().toString() })
+            val persisted = item.copy(stockQuantity = 0, expiryDate = 0L, batchNumber = "", price = 0.0, globalId = item.globalId.ifBlank { java.util.UUID.randomUUID().toString() })
             val id = insertInventoryItem(persisted)
             insertOutboxRecord(normalizeInventoryOutboxRecord(outbox, persisted.copy(id = id.toInt())))
             insertedIds += id
