@@ -47,6 +47,71 @@ interface PharmacyDao {
     @Query("SELECT * FROM dispense_sessions WHERE branchId = :branchId AND status IN ('ACTIVE', 'STALE') ORDER BY lastActivityAt DESC")
     fun observeActiveDispenseSessions(branchId: String): Flow<List<DispenseSession>>
 
+    @Query("SELECT * FROM dispense_sessions WHERE branchId = :branchId AND createdByUid = :uid AND status = 'ACTIVE' ORDER BY lastActivityAt DESC LIMIT 1")
+    suspend fun getActiveDispenseSessionForUser(branchId: String, uid: String): DispenseSession?
+
+    @Query("SELECT * FROM dispense_sessions WHERE branchId = :branchId AND globalId = :sessionId LIMIT 1")
+    suspend fun getDispenseSessionForBranch(branchId: String, sessionId: String): DispenseSession?
+
+    @Transaction
+    suspend fun createDispenseSessionWithOutbox(
+        session: DispenseSession,
+        outbox: com.example.data.sync.SyncOutboxRecord
+    ): Boolean {
+        val existing = getDispenseSessionByClientTransactionId(session.clientTransactionId)
+        if (existing != null) return false
+        insertDispenseSession(session)
+        insertOutboxRecord(outbox)
+        return true
+    }
+
+    @Transaction
+    suspend fun updateDispenseSessionWithOutbox(
+        session: DispenseSession,
+        outbox: com.example.data.sync.SyncOutboxRecord
+    ) {
+        val current = getDispenseSession(session.globalId)
+            ?: throw IllegalStateException("Dispensing session no longer exists")
+        require(session.branchId == current.branchId) { "Dispensing session branch cannot change" }
+        require(session.version == current.version + 1) {
+            "Dispensing session version conflict"
+        }
+        updateDispenseSession(session)
+        insertOutboxRecord(outbox)
+    }
+
+    @Transaction
+    suspend fun insertDispenseItemWithOutbox(
+        item: DispenseItem,
+        outbox: com.example.data.sync.SyncOutboxRecord
+    ): Boolean {
+        val existing = getDispenseItemByClientTransactionId(item.clientTransactionId)
+        if (existing != null) return false
+        val session = getDispenseSession(item.sessionId)
+            ?: throw IllegalStateException("Dispensing session no longer exists")
+        require(session.branchId == item.branchId) { "Dispensing item branch does not match session branch" }
+        insertDispenseItem(item)
+        insertOutboxRecord(outbox)
+        return true
+    }
+
+    @Transaction
+    suspend fun updateDispenseItemWithOutbox(
+        item: DispenseItem,
+        outbox: com.example.data.sync.SyncOutboxRecord
+    ) {
+        val current = getDispenseItem(item.globalId)
+            ?: throw IllegalStateException("Dispensing item no longer exists")
+        require(item.branchId == current.branchId) { "Dispensing item branch cannot change" }
+        require(item.sessionId == current.sessionId) { "Dispensing item session cannot change" }
+        require(item.version == current.version + 1) {
+            "Dispensing item version conflict"
+        }
+        updateDispenseItem(item)
+        insertOutboxRecord(outbox)
+    }
+
+
     @Query("SELECT * FROM dispense_sessions WHERE globalId = :sessionId LIMIT 1")
     suspend fun getDispenseSession(sessionId: String): DispenseSession?
 
