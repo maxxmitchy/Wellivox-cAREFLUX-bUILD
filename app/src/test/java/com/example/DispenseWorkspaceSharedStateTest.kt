@@ -8,6 +8,7 @@ import com.example.data.DispenseItem
 import com.example.data.DispenseSession
 import com.example.data.PharmacyDatabase
 import com.example.data.sync.SyncOutboxRecord
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -165,11 +166,13 @@ class DispenseWorkspaceSharedStateTest {
 
         assertTrue(dao.executeRemoteDispenseSessionIngestionTransaction(session(branchId = "branch-a")))
 
-        assertFalse(
-            dao.executeRemoteDispenseItemIngestionTransaction(
-                item(branchId = "branch-b")
-            )
-        )
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                dao.executeRemoteDispenseItemIngestionTransaction(
+                    item(branchId = "branch-b")
+                )
+            }
+        }
 
         assertTrue(
             dao.executeRemoteDispenseItemIngestionTransaction(
