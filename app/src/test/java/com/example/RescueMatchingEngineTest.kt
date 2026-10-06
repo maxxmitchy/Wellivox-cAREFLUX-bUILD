@@ -40,7 +40,7 @@ class RescueMatchingEngineTest {
     }
 
     @Test
-    fun sameStateWithoutLocalSales_isRegionalMatch() {
+    fun sameStateWithoutLocalSales_isOpenPoolMatch() {
         val result = RescueMatchingEngine.evaluate(
             listing = listing(lga = "Surulere"),
             currentLga = "Ikeja",
@@ -48,24 +48,26 @@ class RescueMatchingEngineTest {
             medicationSales = emptyList()
         )
 
-        assertEquals(RescueMatchingEngine.RoutingTier.REGIONAL, result.tier)
+        assertEquals(RescueMatchingEngine.RoutingTier.OPEN_POOL, result.tier)
         assertEquals(15, result.score)
+
         assertFalse(
             RescueMatchingEngine.isVisible(
                 listing = listing(lga = "Surulere"),
                 currentLga = "Ikeja",
                 currentState = "Lagos",
                 medicationSales = emptyList(),
-                simulatedTimelineHour = 0
+                simulatedTimelineHour = 24
             )
         )
+
         assertTrue(
             RescueMatchingEngine.isVisible(
                 listing = listing(lga = "Surulere"),
                 currentLga = "Ikeja",
                 currentState = "Lagos",
                 medicationSales = emptyList(),
-                simulatedTimelineHour = 24
+                simulatedTimelineHour = 48
             )
         )
     }
