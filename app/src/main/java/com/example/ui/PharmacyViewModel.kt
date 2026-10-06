@@ -444,28 +444,163 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private suspend fun persistDispenseItemMutation(
+        inventoryItemId: Int,
+        quantity: Int? = null,
+        needsRefill: Boolean? = null,
+        remove: Boolean = false,
+        eventType: String
+    ) {
+        val session = ensureActiveDispenseSession()
+        val inventoryGlobalId = repository.pharmacyDao.getInventoryItemByIdAndBranch(
+            inventoryItemId, session.branchId
+        )?.globalId?.takeIf { it.isNotBlank() }
+            ?: "LEGACY_INVENTORY_${session.branchId}_${inventoryItemId}"
+        val existing = repository.pharmacyDao.getActiveDispenseItem(
+            session.globalId, inventoryGlobalId
+        ) ?: return
+
+        val now = System.currentTimeMillis()
+        val updatedItem = existing.copy(
+            quantity = quantity ?: existing.quantity,
+            needsRefill = needsRefill ?: existing.needsRefill,
+            status = if (remove) "REMOVED" else existing.status,
+            updatedAt = now,
+            version = existing.version + 1L
+        )
+        require(updatedItem.quantity > 0 || remove) { "Dispense quantity must remain positive" }
+
+        val updatedSession = session.copy(
+            updatedAt = now,
+            lastActivityAt = now,
+            version = session.version + 1L
+        )
+        val actorUid = getCurrentUserUid()
+        val actorName = _currentPharmacistName.value.orEmpty()
+        val mutationTx = java.util.UUID.randomUUID().toString()
+
+        val sessionOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = session.branchId,
+            entityType = "DISPENSE_SESSION",
+            entityId = session.globalId,
+            operationType = "UPSERT",
+            payloadJson = DispenseWorkspaceMapper.json(DispenseWorkspaceMapper.sessionMap(updatedSession)),
+            clientTransactionId = mutationTx,
+            originatingUserUid = actorUid
+        )
+        val itemOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = session.branchId,
+            entityType = "DISPENSE_ITEM",
+            entityId = updatedItem.globalId,
+            operationType = "UPSERT",
+            payloadJson = DispenseWorkspaceMapper.json(DispenseWorkspaceMapper.itemMap(updatedItem)),
+            clientTransactionId = java.util.UUID.randomUUID().toString(),
+            originatingUserUid = actorUid
+        )
+        val activity = DispenseActivity(
+            sessionId = session.globalId,
+            branchId = session.branchId,
+            actorUid = actorUid,
+            actorName = actorName,
+            eventType = eventType,
+            inventoryItemGlobalId = existing.inventoryItemGlobalId,
+            quantity = updatedItem.quantity,
+            createdAt = now,
+            originatingUserUid = actorUid
+        )
+        val activityOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = session.branchId,
+            entityType = "DISPENSE_ACTIVITY",
+            entityId = activity.globalId,
+            operationType = "UPSERT",
+            payloadJson = DispenseWorkspaceMapper.json(DispenseWorkspaceMapper.activityMap(activity)),
+            clientTransactionId = activity.clientTransactionId,
+            originatingUserUid = actorUid
+        )
+
+        repository.pharmacyDao.updateDispenseItemAndSessionWithActivityOutboxes(
+            updatedSession,
+            updatedItem,
+            activity,
+            sessionOutbox,
+            itemOutbox,
+            activityOutbox
+        )
+    }
+
     fun updateCartItemQuantity(itemId: Int, quantity: Int) {
-        val currentCart = _cart.value
-        currentCart.find { it.inventoryItem.id == itemId } ?: return
+        val current = _cart.value.find { it.inventoryItem.id == itemId } ?: return
         if (quantity <= 0) {
             removeFromCart(itemId)
             return
         }
-        _cart.value = _cart.value.map { if (it.inventoryItem.id == itemId) it.copy(quantity = quantity) else it }
+        _cart.value = _cart.value.map {
+            if (it.inventoryItem.id == itemId) it.copy(quantity = quantity) else it
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                persistDispenseItemMutation(
+                    inventoryItemId = itemId,
+                    quantity = quantity,
+                    eventType = "ITEM_QUANTITY_UPDATED"
+                )
+            } catch (e: Exception) {
+                android.util.Log.w("PharmacyViewModel", "Unable to persist dispensing quantity: ${e.localizedMessage}")
+            }
+        }
     }
 
     fun updateCartItemNeedsRefill(itemId: Int, needsRefill: Boolean) {
-        _cart.value = _cart.value.map { if (it.inventoryItem.id == itemId) it.copy(needsRefill = needsRefill) else it }
+        if (_cart.value.none { it.inventoryItem.id == itemId }) return
+        _cart.value = _cart.value.map {
+            if (it.inventoryItem.id == itemId) it.copy(needsRefill = needsRefill) else it
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                persistDispenseItemMutation(
+                    inventoryItemId = itemId,
+                    needsRefill = needsRefill,
+                    eventType = "ITEM_REFILL_FLAG_UPDATED"
+                )
+            } catch (e: Exception) {
+                android.util.Log.w("PharmacyViewModel", "Unable to persist dispensing refill flag: ${e.localizedMessage}")
+            }
+        }
     }
 
     fun removeFromCart(itemId: Int) {
-        val currentCart = _cart.value
-        _cart.value = currentCart.filter { it.inventoryItem.id != itemId }
+        if (_cart.value.none { it.inventoryItem.id == itemId }) return
+        _cart.value = _cart.value.filter { it.inventoryItem.id != itemId }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                persistDispenseItemMutation(
+                    inventoryItemId = itemId,
+                    remove = true,
+                    eventType = "ITEM_REMOVED"
+                )
+            } catch (e: Exception) {
+                android.util.Log.w("PharmacyViewModel", "Unable to persist dispensing removal: ${e.localizedMessage}")
+            }
+        }
     }
 
     fun clearCart() {
+        val itemIds = _cart.value.map { it.inventoryItem.id }
         _cart.value = emptyList()
         _deliveryFeeString.value = ""
+        viewModelScope.launch(Dispatchers.IO) {
+            itemIds.forEach { itemId ->
+                try {
+                    persistDispenseItemMutation(
+                        inventoryItemId = itemId,
+                        remove = true,
+                        eventType = "ITEM_REMOVED"
+                    )
+                } catch (e: Exception) {
+                    android.util.Log.w("PharmacyViewModel", "Unable to persist dispensing clear item: ${e.localizedMessage}")
+                }
+            }
+        }
     }
 
     fun clearCartAndRestoreStock() {
