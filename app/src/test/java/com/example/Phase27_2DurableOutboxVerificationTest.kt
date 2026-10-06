@@ -32,7 +32,8 @@ class Phase27_2DurableOutboxVerificationTest {
             name = "Bad JSON Customer",
             phoneNumber = "08012345678",
             branchId = "BRANCH_LAGOS_01",
-            originatingUserUid = "USER_123"
+            originatingUserUid = "USER_123",
+            clientTransactionId = "CUSTOMER_MALFORMED_JSON"
         )
         val malformedOutbox = SyncOutboxRecord(
             branchId = cust.branchId,
@@ -40,7 +41,8 @@ class Phase27_2DurableOutboxVerificationTest {
             entityId = "0",
             operationType = "UPSERT",
             payloadJson = "{ invalid_json_here: ", // Malformed JSON
-            originatingUserUid = cust.originatingUserUid
+            originatingUserUid = cust.originatingUserUid,
+            clientTransactionId = cust.clientTransactionId
         )
 
         try {

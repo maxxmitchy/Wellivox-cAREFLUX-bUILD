@@ -5414,6 +5414,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
                     val activeBranch = getActiveBranchId()
                     val userUid = getCurrentUserUid()
+                    val clientTransactionId = "CUSTOMER_IMPORT_${java.util.UUID.randomUUID()}"
 
                     val newCust = com.example.data.Customer(
                         name = name,
@@ -5431,7 +5432,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         consentChannel = "Auto Handshake",
                         consentLastUpdated = System.currentTimeMillis(),
                         branchId = activeBranch,
-                        originatingUserUid = userUid
+                        originatingUserUid = userUid,
+                        clientTransactionId = clientTransactionId
                     )
                     val custMap = mapOf(
                         "name" to newCust.name,
@@ -5449,7 +5451,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "consentChannel" to newCust.consentChannel,
                         "consentLastUpdated" to newCust.consentLastUpdated,
                         "branchId" to activeBranch,
-                        "originatingUserUid" to userUid
+                        "originatingUserUid" to userUid,
+                        "clientTransactionId" to clientTransactionId
                     )
                     val custOutbox = com.example.data.sync.SyncOutboxRecord(
                         branchId = activeBranch,
@@ -5457,6 +5460,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         entityId = "0",
                         operationType = "UPSERT",
                         payloadJson = org.json.JSONObject(custMap).toString(),
+                        clientTransactionId = clientTransactionId,
                         originatingUserUid = userUid
                     )
                     val insertedId = repository.insertCustomerAndOutbox(newCust, custOutbox)
@@ -9594,6 +9598,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             withContext(Dispatchers.Main) {
                 result.fold(
                     onSuccess = {
+                        // Invalidate branch-scoped UI state before exposing the new tenant context.
+                        branchGenerationToken.incrementAndGet()
+                        _branchStaffList.value = emptyList()
+
                         _currentPharmacistBranchId.value = cleanBranchId
                         _currentPharmacistBranchName.value = authoritativeName.ifBlank { "Branch " + cleanBranchId }
                         _currentPharmacistBranchLocation.value = extractBranchLocation(branchDoc)

@@ -56,7 +56,8 @@ class Phase27_4OutboxLineageAndAuthHardeningTest {
             name = "Test Patient",
             phoneNumber = "08012345678",
             branchId = "BRANCH_A",
-            originatingUserUid = "USER_1"
+            originatingUserUid = "USER_1",
+            clientTransactionId = "CUSTOMER_INVALID_BRANCH"
         )
         val invalidOutbox = SyncOutboxRecord(
             branchId = "", // BLANK BRANCH ID

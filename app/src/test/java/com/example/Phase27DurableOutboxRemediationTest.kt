@@ -34,7 +34,8 @@ class Phase27DurableOutboxRemediationTest {
             phoneNumber = "08012345678",
             notes = "Triage Patient",
             branchId = "BRANCH_LAGOS_01",
-            originatingUserUid = "USER_123"
+            originatingUserUid = "USER_123",
+            clientTransactionId = "CUSTOMER_TEST_123"
         )
         val custOutbox = SyncOutboxRecord(
             branchId = cust.branchId,
@@ -131,8 +132,8 @@ class Phase27DurableOutboxRemediationTest {
         val dao = db.pharmacyDao()
 
         val importedCusts = listOf(
-            Customer(name = "Imported A", phoneNumber = "08011111111", branchId = "BRANCH_LAGOS_01", originatingUserUid = "USER_123"),
-            Customer(name = "Imported B", phoneNumber = "08022222222", branchId = "BRANCH_LAGOS_01", originatingUserUid = "USER_123")
+            Customer(name = "Imported A", phoneNumber = "08011111111", branchId = "BRANCH_LAGOS_01", originatingUserUid = "USER_123", clientTransactionId = "CUSTOMER_IMPORT_A"),
+            Customer(name = "Imported B", phoneNumber = "08022222222", branchId = "BRANCH_LAGOS_01", originatingUserUid = "USER_123", clientTransactionId = "CUSTOMER_IMPORT_B")
         )
 
         importedCusts.forEach { cust ->
@@ -182,7 +183,8 @@ class Phase27DurableOutboxRemediationTest {
             name = "Delete Me",
             phoneNumber = "08099999999",
             branchId = "BRANCH_LAGOS_01",
-            originatingUserUid = "USER_123"
+            originatingUserUid = "USER_123",
+            clientTransactionId = "CUSTOMER_DELETE_50"
         )
         dao.insertCustomer(cust)
 

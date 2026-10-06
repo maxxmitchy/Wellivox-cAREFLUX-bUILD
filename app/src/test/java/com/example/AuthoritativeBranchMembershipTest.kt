@@ -26,6 +26,7 @@ class AuthoritativeBranchMembershipTest {
     private lateinit var db: PharmacyDatabase
     private lateinit var repository: PharmacyRepository
     private lateinit var dao: PharmacyDao
+    private lateinit var testRemote: RecordingRemoteDataSource
 
     @Before
     fun setup() {
@@ -42,7 +43,8 @@ class AuthoritativeBranchMembershipTest {
         db = inMemoryDb
         dao = db.pharmacyDao()
         repository = PharmacyRepository(dao)
-        PharmacyRepository.setTestRemoteDataSource(null)
+        testRemote = RecordingRemoteDataSource()
+        PharmacyRepository.setTestRemoteDataSource(testRemote)
     }
 
     @After
@@ -101,6 +103,7 @@ class AuthoritativeBranchMembershipTest {
         AuthRepository.setTestCurrentUser(
             AuthUser("user_beta", "beta@careflux.internal", "Beta Pharmacist", true)
         )
+        seedApprovedRemoteAccess("user_beta", "BRANCH_A")
 
         val viewModel = PharmacyViewModel(app)
 
@@ -148,6 +151,7 @@ class AuthoritativeBranchMembershipTest {
         AuthRepository.setTestCurrentUser(
             AuthUser("user_gamma", "gamma@careflux.internal", "Gamma Manager", true)
         )
+        seedApprovedRemoteAccess("user_gamma", "BRANCH_ONE", "BRANCH_TWO")
 
         val viewModel = PharmacyViewModel(app)
         val initialGen = viewModel.branchGenerationToken.get()
@@ -166,6 +170,20 @@ class AuthoritativeBranchMembershipTest {
 
         // Switching clears roster immediately
         assertTrue(viewModel.branchStaffList.value.isEmpty())
+    }
+
+    private fun seedApprovedRemoteAccess(uid: String, vararg branchIds: String) {
+        val userMap = testRemote.remoteBranchAccess.getOrPut(uid) { mutableMapOf() }
+        branchIds.forEachIndexed { index, branchId ->
+            userMap[branchId] = mutableMapOf(
+                "branchId" to branchId,
+                "uid" to uid,
+                "role" to "Pharmacist",
+                "isApproved" to true,
+                "isPrimary" to (index == 0),
+                "grantedAt" to System.currentTimeMillis()
+            )
+        }
     }
 
     @Test

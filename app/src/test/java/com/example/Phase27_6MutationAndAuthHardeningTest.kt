@@ -11,6 +11,7 @@ import com.example.data.InventoryItem
 import com.example.data.PharmacyDatabase
 import com.example.data.PharmacyRepository
 import com.example.data.Receipt
+import com.example.data.remote.RemoteDataSource
 import com.example.data.sync.SyncOutboxRecord
 import com.example.ui.PharmacyViewModel
 import com.example.work.CloudSyncWorker
@@ -18,6 +19,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -39,6 +42,7 @@ class Phase27_6MutationAndAuthHardeningTest {
     private lateinit var context: Context
     private lateinit var db: PharmacyDatabase
     private lateinit var repository: PharmacyRepository
+    private lateinit var testRemote: Phase27_6FakeRemoteDataSource
 
     @Before
     fun setUp() {
@@ -53,8 +57,10 @@ class Phase27_6MutationAndAuthHardeningTest {
             .build()
         PharmacyDatabase.setTestInstance(inMemoryDb)
         db = inMemoryDb
-        repository = PharmacyRepository(db.pharmacyDao())
-        PharmacyRepository.setTestRemoteDataSource(null)
+        testRemote = Phase27_6FakeRemoteDataSource(context)
+        testRemote.systemAdminUids += "USER_ADMIN"
+        PharmacyRepository.setTestRemoteDataSource(testRemote)
+        repository = PharmacyRepository(db.pharmacyDao(), testRemote)
     }
 
     @After
@@ -192,7 +198,8 @@ class Phase27_6MutationAndAuthHardeningTest {
             name = "Delete Me",
             phoneNumber = "08099998888",
             branchId = "BRANCH_TEST",
-            originatingUserUid = "USER_DEL"
+            originatingUserUid = "USER_DEL",
+            clientTransactionId = "CUSTOMER_DELETE_505"
         )
         val outboxInsert = SyncOutboxRecord(
             branchId = "BRANCH_TEST",
@@ -200,7 +207,8 @@ class Phase27_6MutationAndAuthHardeningTest {
             entityId = "505",
             operationType = "UPSERT",
             payloadJson = "{}",
-            originatingUserUid = "USER_DEL"
+            originatingUserUid = "USER_DEL",
+            clientTransactionId = "CUSTOMER_DELETE_505"
         )
         runBlocking {
             dao.insertCustomerAndOutbox(customer, outboxInsert)
@@ -620,8 +628,68 @@ class Phase27_6MutationAndAuthHardeningTest {
             dao.insertRescueAuthoritativeOutboxIfAbsent(drifted)
             fail("Authoritative sale outbox identity drift must be rejected")
         } catch (e: IllegalArgumentException) {
-            assertTrue(e.message?.contains("sale identity") == true)
+            assertTrue(e.message?.contains("sale payload identity") == true)
         }
     }
 
+}
+
+private class Phase27_6FakeRemoteDataSource(
+    private val context: Context
+) : RemoteDataSource {
+    val systemAdminUids = mutableSetOf<String>()
+    private val prefs get() = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+
+    override fun getCurrentUserUid(): String? = prefs.getString("cached_uid", null)
+    override fun getCurrentUserEmail(): String? = "phase27_6@test.careflux.com"
+    override suspend fun getPharmacistBranchId(uid: String): String? = prefs.getString("cached_branch_id", null)
+    override suspend fun getPharmacistRole(uid: String): String? = prefs.getString("cached_role", null)
+    override suspend fun getPharmacistIsSystemAdmin(uid: String): Boolean = uid in systemAdminUids
+    override fun observePharmacist(uid: String): Flow<Map<String, Any>?> = emptyFlow()
+    override fun observeBranchSettings(branchId: String) = emptyFlow<Map<String, Any>?>()
+    override fun observeStaffMembers(branchId: String) = emptyFlow<List<Map<String, Any>>>()
+    override fun observeBranchInventory(branchId: String) = emptyFlow<List<Map<String, Any>>>()
+    override fun observeBranchCustomers(branchId: String) = emptyFlow<List<Map<String, Any>>>()
+    override fun observeBranchCustomerMedications(branchId: String) = emptyFlow<List<Map<String, Any>>>()
+    override fun observeBranchInterventions(branchId: String) = emptyFlow<List<Map<String, Any>>>()
+    override fun observeBranchOperationTasks(branchId: String) = emptyFlow<List<Map<String, Any>>>()
+    override fun observeBranchReceipts(branchId: String) = emptyFlow<List<Map<String, Any>>>()
+    override fun observeBranchAuditLogs(branchId: String) = emptyFlow<List<Map<String, Any>>>()
+    override fun observeAllPharmacists() = emptyFlow<List<Map<String, Any>>>()
+    override fun observeAllBranches() = emptyFlow<List<Map<String, Any>>>()
+    override fun observeDeviceConfigs() = emptyFlow<List<Map<String, Any>>>()
+    override fun observeDeviceConfig(deviceId: String) = emptyFlow<Map<String, Any>?>()
+    override fun observeExpiryRescueListings() = emptyFlow<List<Map<String, Any>>>()
+    override fun observeKeyCreationRequests() = emptyFlow<List<Map<String, Any>>>()
+    override fun observeCanonicalProducts() = emptyFlow<List<Map<String, Any>>>()
+    override fun observeAdminAuditLogs() = emptyFlow<List<Map<String, Any>>>()
+    override fun observeMedicationSales(branchId: String) = emptyFlow<List<Map<String, Any>>>()
+    override suspend fun getDocument(collection: String, documentId: String) = Result.success<Map<String, Any>?>(null)
+    override suspend fun getDocumentsWhereEquals(collection: String, field: String, value: Any) = Result.success(emptyList<Map<String, Any>>())
+    override suspend fun getDocumentsWhereEqualsPreservingPayloadId(collection: String, field: String, value: Any) = Result.success(emptyList<Map<String, Any>>())
+    override suspend fun getAllDocuments(collection: String) = Result.success(emptyList<Map<String, Any>>())
+    override suspend fun upsertDocument(collection: String, documentId: String, data: Map<String, Any?>) = Result.success(Unit)
+    override suspend fun upsertBatchWithVersionCheck(collection: String, documentId: String, data: Map<String, Any?>, localVersion: Long) = Result.success(Unit)
+    override suspend fun addDocument(collection: String, data: Map<String, Any?>) = Result.success("phase27_6_test_id")
+    override suspend fun deleteDocument(collection: String, documentId: String) = Result.success(Unit)
+    override suspend fun claimRescueListing(listingId: String, deviceId: String, deviceModel: String) = Result.success(true)
+    override suspend fun updateStaffCredentials(staffUid: String, staffEmail: String?, newRole: String, isApproved: Boolean) = Result.success(Unit)
+    override suspend fun joinBranch(uid: String, email: String, displayName: String, phoneNumber: String, branchCode: String, deviceId: String, deviceModel: String, requestedRole: String) = Result.success("Branch" to requestedRole)
+    override suspend fun registerBranch(uid: String, email: String, displayName: String, phoneNumber: String, name: String, lga: String, state: String, deviceId: String, deviceModel: String) = Result.success("CF-000000")
+    override suspend fun deleteBranch(branchId: String) = Result.success(Unit)
+    override suspend fun deleteDeviceNode(nodeId: String) = Result.success(Unit)
+    override suspend fun appointManager(branchId: String, branchName: String, pharmacistUid: String, pharmacistName: String, pharmacistEmail: String) = Result.success(Unit)
+    override suspend fun switchActiveBranch(uid: String, branchId: String, branchName: String) = Result.success(Unit)
+    override suspend fun saveUserBranchAccessRemote(uid: String, branchId: String, data: Map<String, Any?>) = Result.success(Unit)
+    override suspend fun updateBranchDetails(branchId: String, newName: String, newLga: String, newState: String) = Result.success(Unit)
+    override suspend fun updateBranchFeatures(branchId: String, features: Map<String, Boolean>) = Result.success(Unit)
+    override suspend fun deletePharmacist(pharmacistUid: String, branchId: String?, role: String?) = Result.success(Unit)
+    override fun observeUserBranchAccess(uid: String) = emptyFlow<List<Map<String, Any>>>()
+    override suspend fun getUserBranchAccessRemote(uid: String) = Result.success(emptyList<Map<String, Any>>())
+    override suspend fun syncSaleTransaction(request: com.example.data.sync.SaleSyncRequest) = com.example.data.sync.SyncResult(com.example.data.sync.SyncStatus.SYNCED, request.clientTransactionId, "phase27_6_test_sale")
+    override suspend fun logOutboundSms(logData: Map<String, Any?>) = Result.success(Unit)
+    override suspend fun registerDevice(deviceId: String, fcmToken: String?, currentUid: String?, currentRole: String?, currentBranchId: String?, isActive: Boolean) = Result.success(Unit)
+    override suspend fun updateDeviceToken(deviceId: String, fcmToken: String) = Result.success(Unit)
+    override suspend fun updateDeviceAssociation(deviceId: String, currentUid: String?, currentRole: String?, currentBranchId: String?, isActive: Boolean) = Result.success(Unit)
+    override suspend fun unregisterDevice(deviceId: String) = Result.success(Unit)
 }

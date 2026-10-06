@@ -45,9 +45,11 @@ class RescueLifecycleTest {
 
     @Test
     fun actual_remote_listing_transitions_are_allowed() {
-        assertTrue(RescueLifecycleRules.requireValidTransition("Available", "Accepted"))
+        assertTrue(RescueLifecycleRules.requireValidTransition("Available", "Matched"))
+        assertTrue(RescueLifecycleRules.requireValidTransition("Matched", "Accepted"))
         assertTrue(RescueLifecycleRules.requireValidTransition("Accepted", "In custody"))
-        assertTrue(RescueLifecycleRules.requireValidTransition("In custody", "Sold"))
+        assertTrue(RescueLifecycleRules.requireValidTransition("In custody", "Rescued stock"))
+        assertTrue(RescueLifecycleRules.requireValidTransition("Rescued stock", "Sold"))
         assertTrue(RescueLifecycleRules.requireValidTransition("Available", "Retracted"))
         assertTrue(RescueLifecycleRules.requireValidTransition("Available", "Expired"))
     }
@@ -75,7 +77,7 @@ class RescueLifecycleTest {
     }
 
     @Test
-    fun rescueSaleReplay_allowsLaterSalesToReduceListingQuantity() {
+    fun rescueSaleReplay_allowsLaterSales_to_reduceListingQuantity() {
         val replay = RescueSaleReplayState(
             listingExists = true,
             listingClaimantUid = "claimant-1",
@@ -128,4 +130,3 @@ class RescueLifecycleTest {
         )
     }
 }
-

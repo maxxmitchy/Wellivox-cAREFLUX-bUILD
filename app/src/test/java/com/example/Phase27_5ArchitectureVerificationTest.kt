@@ -157,7 +157,7 @@ class Phase27_5ArchitectureVerificationTest {
         assertEquals(1, outboxRecords.size)
         val outbox = outboxRecords.single()
         assertEquals("INVENTORY", outbox.entityType)
-        assertEquals(created.id.toString(), outbox.entityId)
+        assertEquals(created.globalId, outbox.entityId)
         assertEquals("PENDING", outbox.status)
         assertEquals("BRANCH_A", outbox.branchId)
         assertEquals("USER_100", outbox.originatingUserUid)
