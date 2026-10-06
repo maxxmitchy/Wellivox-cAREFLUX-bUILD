@@ -43,7 +43,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AppNotification::class,
         EngagementRecord::class
     ],
-    version = 71,
+    version = 72,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -1165,6 +1165,14 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        // Version 72 repairs installations that reached version 71 with the legacy
+        // inventory_items schema. This is a normal Room migration and preserves rows.
+        val MIGRATION_71_72 = object : Migration(71, 72) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                recreateInventoryItemsTableToMatchRoomSchema(database)
+            }
+        }
+
         fun recreateInventoryItemsTableToMatchRoomSchema(db: SupportSQLiteDatabase) {
             try {
                 val checkCursor = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='inventory_items'")
@@ -1260,6 +1268,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                 }
             } catch (e: Exception) {
                 android.util.Log.e("PharmacyDatabase", "Error recreating inventory_items table: ${e.message}", e)
+                throw e
             }
         }
         val MIGRATION_66_67 = object : Migration(66, 67) {
@@ -1333,7 +1342,6 @@ abstract class PharmacyDatabase : RoomDatabase() {
                 ensureSyncOutboxSchema(db)
                 ensureRescueListingsSchema(db)
                 ensureRescueCustodySchema(db)
-                recreateInventoryItemsTableToMatchRoomSchema(db)
             } catch (e: Exception) {
                 android.util.Log.e("PharmacyDatabase", "Nonfatal error ensuring schema on DB open: ${e.message}", e)
             }
@@ -1377,9 +1385,9 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54,
                     MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62,
                     MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66,
-                    MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70, MIGRATION_70_71
+                    MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70,
+                    MIGRATION_70_71, MIGRATION_71_72
                 )
-                .fallbackToDestructiveMigration()
                 .addCallback(DB_CALLBACK)
                 .build()
                 INSTANCE = instance
