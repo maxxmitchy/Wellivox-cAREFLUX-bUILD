@@ -156,6 +156,9 @@ interface PharmacyDao {
     @Query("SELECT * FROM dispense_items WHERE globalId = :itemId LIMIT 1")
     suspend fun getDispenseItem(itemId: String): DispenseItem?
 
+    @Query("SELECT * FROM dispense_items WHERE sessionId = :sessionId AND inventoryItemGlobalId = :inventoryItemGlobalId AND status = 'ACTIVE' LIMIT 1")
+    suspend fun getActiveDispenseItem(sessionId: String, inventoryItemGlobalId: String): DispenseItem?
+
     @Query("SELECT * FROM dispense_items WHERE clientTransactionId = :clientTransactionId LIMIT 1")
     suspend fun getDispenseItemByClientTransactionId(clientTransactionId: String): DispenseItem?
 
