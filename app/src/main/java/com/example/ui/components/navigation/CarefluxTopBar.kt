@@ -139,10 +139,11 @@ fun CarefluxTopBar(
             }
 
             // Cart quick button
+            // Keep the outer touch target unclipped so the cart count badge can
+            // sit just outside the cart circle without being visually cropped.
             Box(
                 modifier = Modifier
                     .size(CarefluxTheme.spacing.minTouchTarget)
-                    .clip(CircleShape)
                     .clickable { onCartClick() }
                     .testTag("${testTag}_cart"),
                 contentAlignment = Alignment.Center
