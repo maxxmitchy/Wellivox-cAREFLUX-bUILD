@@ -294,7 +294,7 @@ class MainActivity : ComponentActivity() {
                                 if (
                                     !isProfileLoading &&
                                     !activeBranchId.isNullOrBlank() &&
-                                    practiceMode.isBlank()
+                                    practiceMode.isNullOrBlank()
                                 ) {
                                     prefs.edit()
                                         .putString("practice_mode", com.example.data.auth.PracticeMode.PHARMACY_TEAM.name)
@@ -312,7 +312,7 @@ class MainActivity : ComponentActivity() {
                             }
 
                             if (
-                                (!practiceModeResolutionComplete && practiceMode.isBlank()) ||
+                                (!practiceModeResolutionComplete && practiceMode.isNullOrBlank()) ||
                                 (isProfileLoading && activeBranchId == null)
                             ) {
                                 Box(
@@ -335,7 +335,7 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 }
-                            } else if (practiceMode.isBlank() && activeBranchId.isNullOrBlank()) {
+                            } else if (practiceMode.isNullOrBlank() && activeBranchId.isNullOrBlank()) {
                                 PracticeModeSelectionScreen(
                                     onPracticeModeSelected = { selectedMode ->
                                         val modeName = selectedMode.name
