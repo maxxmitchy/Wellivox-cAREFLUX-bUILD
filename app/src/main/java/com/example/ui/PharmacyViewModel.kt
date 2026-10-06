@@ -346,6 +346,61 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         _deliveryFeeString.value = fee
     }
 
+    private suspend fun ensureActiveDispenseSession(): DispenseSession {
+        val branchId = getActiveBranchId()
+        val uid = getCurrentUserUid()
+        require(branchId.isNotBlank()) { "Active branch is required to start dispensing" }
+        require(uid.isNotBlank()) { "Authenticated user is required to start dispensing" }
+
+        val activeId = _activeDispenseSessionId.value
+        if (!activeId.isNullOrBlank()) {
+            val existing = repository.pharmacyDao.getDispenseSession(activeId)
+            if (existing != null && existing.branchId == branchId && existing.createdByUid == uid && existing.status == "ACTIVE") {
+                return existing
+            }
+        }
+
+        val existing = repository.pharmacyDao.getActiveDispenseSessionForUser(branchId, uid)
+        if (existing != null) {
+            _activeDispenseSessionId.value = existing.globalId
+            prefs.edit().putString("active_dispense_session_id", existing.globalId).apply()
+            return existing
+        }
+
+        val now = System.currentTimeMillis()
+        val session = DispenseSession(
+            branchId = branchId,
+            createdByUid = uid,
+            createdByName = _currentPharmacistName.value.orEmpty(),
+            createdAt = now,
+            updatedAt = now,
+            lastActivityAt = now,
+            staleAt = now + 48L * 60L * 60L * 1000L
+        )
+        val outbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = branchId,
+            entityType = "DISPENSE_SESSION",
+            entityId = session.globalId,
+            operationType = "UPSERT",
+            payloadJson = DispenseWorkspaceMapper.json(DispenseWorkspaceMapper.sessionMap(session)),
+            clientTransactionId = java.util.UUID.randomUUID().toString(),
+            originatingUserUid = uid
+        )
+        val created = repository.pharmacyDao.createDispenseSessionWithOutbox(session, outbox)
+        if (!created) {
+            val recovered = repository.pharmacyDao.getActiveDispenseSessionForUser(branchId, uid)
+            if (recovered == null) {
+                throw IllegalStateException("Unable to create or recover dispensing session")
+            }
+            _activeDispenseSessionId.value = recovered.globalId
+            prefs.edit().putString("active_dispense_session_id", recovered.globalId).apply()
+            return recovered
+        }
+        _activeDispenseSessionId.value = session.globalId
+        prefs.edit().putString("active_dispense_session_id", session.globalId).apply()
+        return session
+    }
+
     fun addToCart(item: InventoryItem, quantity: Int) {
         if (quantity <= 0) return
         _cart.value = _cart.value.let { currentCart ->
