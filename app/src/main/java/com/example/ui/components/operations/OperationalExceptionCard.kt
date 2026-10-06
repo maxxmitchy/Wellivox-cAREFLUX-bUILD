@@ -46,6 +46,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.controls.CarefluxButton
+import com.example.ui.components.controls.CarefluxDestructiveButton
+import com.example.ui.components.controls.CarefluxWarningButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
 import com.example.ui.theme.CarefluxTheme
 
@@ -304,11 +306,36 @@ fun OperationalExceptionCard(
                     Spacer(modifier = Modifier.width(8.dp))
                 }
 
-                CarefluxButton(
-                    text = exception.primaryActionLabel,
-                    onClick = onPrimaryAction,
-                    testTag = "${testTag}_primary"
-                )
+                when (exception.type) {
+                    OperationalExceptionType.STOCKOUT,
+                    OperationalExceptionType.EXPIRED_STOCK,
+                    OperationalExceptionType.COLD_CHAIN_EXCURSION,
+                    OperationalExceptionType.SYNC_FAILURE,
+                    OperationalExceptionType.CLINICAL_CRITICAL,
+                    OperationalExceptionType.OVERDUE_TASK -> CarefluxDestructiveButton(
+                        text = exception.primaryActionLabel,
+                        onClick = onPrimaryAction,
+                        testTag = "${testTag}_primary"
+                    )
+
+                    OperationalExceptionType.LOW_STOCK,
+                    OperationalExceptionType.EXPIRING_STOCK,
+                    OperationalExceptionType.SYNC_DELAY,
+                    OperationalExceptionType.PAYMENT_DISCREPANCY,
+                    OperationalExceptionType.RECONCILIATION_GAP,
+                    OperationalExceptionType.APPROVAL_REQUIRED,
+                    OperationalExceptionType.COMMUNICATION_FAILED -> CarefluxWarningButton(
+                        text = exception.primaryActionLabel,
+                        onClick = onPrimaryAction,
+                        testTag = "${testTag}_primary"
+                    )
+
+                    else -> CarefluxButton(
+                        text = exception.primaryActionLabel,
+                        onClick = onPrimaryAction,
+                        testTag = "${testTag}_primary"
+                    )
+                }
             }
         }
     }
