@@ -131,15 +131,14 @@ fun PracticeModeSelectionScreen(
         Spacer(modifier = Modifier.height(CarefluxTheme.spacing.md))
 
         CarefluxButton(
-            text = if (selectedMode == PracticeMode.SOLO_PHARMACIST) {
-                "Continue to Professional Verification"
-            } else {
-                "Continue to Pharmacy Workspace"
+            text = when (selectedMode) {
+                PracticeMode.SOLO_PHARMACIST -> "Continue to Professional Verification"
+                PracticeMode.PHARMACY_TEAM -> "Continue to Pharmacy Workspace"
+                null -> "Select a practice option"
             },
             onClick = {
                 selectedMode?.let(onPracticeModeSelected)
             },
-            enabled = selectedMode != null,
             modifier = Modifier.fillMaxWidth()
         )
 
