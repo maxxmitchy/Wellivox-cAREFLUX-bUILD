@@ -10,7 +10,8 @@ import java.util.UUID
     indices = [
         Index(value = ["sessionId", "createdAt"]),
         Index(value = ["branchId", "createdAt"]),
-        Index(value = ["actorUid"])
+        Index(value = ["actorUid"]),
+        Index(value = ["clientTransactionId"], unique = true)
     ]
 )
 data class DispenseActivity(
