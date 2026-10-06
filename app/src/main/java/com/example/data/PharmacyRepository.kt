@@ -536,8 +536,23 @@ class PharmacyRepository(
         pharmacistEmail: String
     ): Result<Unit> = appointManager("", branchId, branchName, pharmacistUid, pharmacistName, pharmacistEmail)
 
-    suspend fun switchActiveBranch(uid: String, branchId: String, branchName: String): Result<Unit> =
-        remoteDataSource.switchActiveBranch(uid, branchId, branchName)
+    suspend fun switchActiveBranch(uid: String, branchId: String, branchName: String): Result<Unit> {
+        val cleanUid = uid.trim()
+        val cleanBranchId = branchId.trim()
+        if (cleanUid.isBlank() || cleanBranchId.isBlank()) {
+            return Result.failure(IllegalArgumentException("User UID and branch ID cannot be blank."))
+        }
+
+        // Branch membership is the authoritative local authorization boundary.
+        // Fail closed before attempting to mutate the remote active-branch context.
+        if (!isUserAuthorizedForBranch(cleanUid, cleanBranchId)) {
+            return Result.failure(
+                SecurityException("Unauthorized: User is not authorized for branch " + cleanBranchId + ".")
+            )
+        }
+
+        return remoteDataSource.switchActiveBranch(cleanUid, cleanBranchId, branchName)
+    }
 
     suspend fun updateBranchDetails(
         callerUid: String,
