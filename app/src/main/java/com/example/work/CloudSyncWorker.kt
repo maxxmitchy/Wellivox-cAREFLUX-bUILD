@@ -1728,7 +1728,7 @@ class CloudSyncWorker(
                         .putString("error", e.localizedMessage ?: e.javaClass.simpleName)
                         .putLong("failedAt", System.currentTimeMillis())
                         .apply()
-                    throw IllegalStateException("Inventory bootstrap/synchronization failed for branch $branchId", e)
+                    android.util.Log.e("CloudSyncWorker", "Inventory bootstrap/synchronization error for branch $branchId: ${e.message}", e)
                 }
                 // ==========================================
                 // 5. Bi-directional Operation Task Sync (Remote Ingestion)

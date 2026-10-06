@@ -1161,8 +1161,105 @@ abstract class PharmacyDatabase : RoomDatabase() {
         }
         val MIGRATION_70_71 = object : Migration(70, 71) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                database.execSQL("ALTER TABLE inventory_items ADD COLUMN canonicalProductId TEXT NOT NULL DEFAULT ''")
-                database.execSQL("CREATE INDEX IF NOT EXISTS `index_inventory_items_branchId_canonicalProductId` ON `inventory_items` (`branchId`, `canonicalProductId`)")
+                recreateInventoryItemsTableToMatchRoomSchema(database)
+            }
+        }
+
+        fun recreateInventoryItemsTableToMatchRoomSchema(db: SupportSQLiteDatabase) {
+            try {
+                val checkCursor = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='inventory_items'")
+                val exists = checkCursor.use { it.moveToFirst() }
+                if (!exists) return
+
+                db.execSQL("DROP INDEX IF EXISTS `index_inventory_items_branchId_canonicalProductId`")
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `inventory_items_temp` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `dosage` TEXT NOT NULL,
+                        `stockQuantity` INTEGER NOT NULL,
+                        `minRequiredStock` INTEGER NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `price` REAL NOT NULL,
+                        `expiryDate` INTEGER NOT NULL,
+                        `batchNumber` TEXT NOT NULL,
+                        `supplier` TEXT NOT NULL,
+                        `unitForm` TEXT NOT NULL,
+                        `lastSoldDate` INTEGER NOT NULL,
+                        `totalSoldQuantity` INTEGER NOT NULL,
+                        `imageUri` TEXT,
+                        `brand` TEXT NOT NULL,
+                        `salesStrategy` TEXT NOT NULL,
+                        `isFastMoving` INTEGER NOT NULL,
+                        `globalId` TEXT NOT NULL,
+                        `syncStatus` TEXT NOT NULL,
+                        `lastUpdated` INTEGER NOT NULL,
+                        `lastReconciledAt` INTEGER NOT NULL,
+                        `branchId` TEXT NOT NULL,
+                        `originatingUserUid` TEXT NOT NULL,
+                        `canonicalProductId` TEXT NOT NULL
+                    )
+                """.trimIndent())
+
+                val cursor = db.query("PRAGMA table_info(`inventory_items`)")
+                val existingColumns = mutableSetOf<String>()
+                while (cursor.moveToNext()) {
+                    val nameIndex = cursor.getColumnIndex("name")
+                    if (nameIndex >= 0) {
+                        existingColumns.add(cursor.getString(nameIndex))
+                    }
+                }
+                cursor.close()
+
+                if (existingColumns.isNotEmpty()) {
+                    val selectId = if ("id" in existingColumns) "`id`" else "0"
+                    val selectName = if ("name" in existingColumns) "COALESCE(`name`, '')" else "''"
+                    val selectDosage = if ("dosage" in existingColumns) "COALESCE(`dosage`, '')" else "''"
+                    val selectStockQuantity = if ("stockQuantity" in existingColumns) "COALESCE(`stockQuantity`, 0)" else "0"
+                    val selectMinRequiredStock = if ("minRequiredStock" in existingColumns) "COALESCE(`minRequiredStock`, 0)" else "0"
+                    val selectCategory = if ("category" in existingColumns) "COALESCE(`category`, '')" else "''"
+                    val selectPrice = if ("price" in existingColumns) "COALESCE(`price`, 0.0)" else "0.0"
+                    val selectExpiryDate = if ("expiryDate" in existingColumns) "COALESCE(`expiryDate`, 0)" else "0"
+                    val selectBatchNumber = if ("batchNumber" in existingColumns) "COALESCE(`batchNumber`, '')" else "''"
+                    val selectSupplier = if ("supplier" in existingColumns) "COALESCE(`supplier`, '')" else "''"
+                    val selectUnitForm = if ("unitForm" in existingColumns) "COALESCE(`unitForm`, '')" else "''"
+                    val selectLastSoldDate = if ("lastSoldDate" in existingColumns) "COALESCE(`lastSoldDate`, 0)" else "0"
+                    val selectTotalSoldQuantity = if ("totalSoldQuantity" in existingColumns) "COALESCE(`totalSoldQuantity`, 0)" else "0"
+                    val selectImageUri = if ("imageUri" in existingColumns) "`imageUri`" else "NULL"
+                    val selectBrand = if ("brand" in existingColumns) "COALESCE(`brand`, '')" else "''"
+                    val selectSalesStrategy = if ("salesStrategy" in existingColumns) "COALESCE(`salesStrategy`, '')" else "''"
+                    val selectIsFastMoving = if ("isFastMoving" in existingColumns) "COALESCE(`isFastMoving`, 0)" else "0"
+                    val selectGlobalId = if ("globalId" in existingColumns) "COALESCE(`globalId`, '')" else "''"
+                    val selectSyncStatus = if ("syncStatus" in existingColumns) "COALESCE(`syncStatus`, 'SYNCED')" else "'SYNCED'"
+                    val selectLastUpdated = if ("lastUpdated" in existingColumns) "COALESCE(`lastUpdated`, 0)" else "0"
+                    val selectLastReconciledAt = if ("lastReconciledAt" in existingColumns) "COALESCE(`lastReconciledAt`, 0)" else "0"
+                    val selectBranchId = if ("branchId" in existingColumns) "COALESCE(`branchId`, '')" else "''"
+                    val selectOriginatingUserUid = if ("originatingUserUid" in existingColumns) "COALESCE(`originatingUserUid`, '')" else "''"
+                    val selectCanonicalProductId = if ("canonicalProductId" in existingColumns) "COALESCE(`canonicalProductId`, '')" else "''"
+
+                    db.execSQL("""
+                        INSERT INTO `inventory_items_temp` (
+                            `id`, `name`, `dosage`, `stockQuantity`, `minRequiredStock`, `category`, `price`, `expiryDate`,
+                            `batchNumber`, `supplier`, `unitForm`, `lastSoldDate`, `totalSoldQuantity`, `imageUri`, `brand`,
+                            `salesStrategy`, `isFastMoving`, `globalId`, `syncStatus`, `lastUpdated`, `lastReconciledAt`,
+                            `branchId`, `originatingUserUid`, `canonicalProductId`
+                        )
+                        SELECT 
+                            $selectId, $selectName, $selectDosage, $selectStockQuantity, $selectMinRequiredStock, $selectCategory, $selectPrice, $selectExpiryDate,
+                            $selectBatchNumber, $selectSupplier, $selectUnitForm, $selectLastSoldDate, $selectTotalSoldQuantity, $selectImageUri, $selectBrand,
+                            $selectSalesStrategy, $selectIsFastMoving, $selectGlobalId, $selectSyncStatus, $selectLastUpdated, $selectLastReconciledAt,
+                            $selectBranchId, $selectOriginatingUserUid, $selectCanonicalProductId
+                        FROM `inventory_items`
+                    """.trimIndent())
+
+                    db.execSQL("DROP TABLE `inventory_items`")
+                    db.execSQL("ALTER TABLE `inventory_items_temp` RENAME TO `inventory_items`")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_inventory_items_branchId_canonicalProductId` ON `inventory_items` (`branchId`, `canonicalProductId`)")
+                } else {
+                    db.execSQL("DROP TABLE `inventory_items_temp`")
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("PharmacyDatabase", "Error recreating inventory_items table: ${e.message}", e)
             }
         }
         val MIGRATION_66_67 = object : Migration(66, 67) {
@@ -1236,6 +1333,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                 ensureSyncOutboxSchema(db)
                 ensureRescueListingsSchema(db)
                 ensureRescueCustodySchema(db)
+                recreateInventoryItemsTableToMatchRoomSchema(db)
             } catch (e: Exception) {
                 android.util.Log.e("PharmacyDatabase", "Nonfatal error ensuring schema on DB open: ${e.message}", e)
             }
@@ -1281,6 +1379,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66,
                     MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70, MIGRATION_70_71
                 )
+                .fallbackToDestructiveMigration()
                 .addCallback(DB_CALLBACK)
                 .build()
                 INSTANCE = instance

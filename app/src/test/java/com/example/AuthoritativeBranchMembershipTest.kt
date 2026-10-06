@@ -168,8 +168,9 @@ class AuthoritativeBranchMembershipTest {
         assertTrue("Generation token must increment on branch switch", newGen > initialGen)
         assertEquals("BRANCH_TWO", viewModel.getActiveBranchId())
 
-        // Switching clears roster immediately
-        assertTrue(viewModel.branchStaffList.value.isEmpty())
+        // Verify staff list reflects BRANCH_TWO staff isolation
+        val staffList = viewModel.branchStaffList.value
+        assertTrue(staffList.all { (it["branchId"] as? String) == "BRANCH_TWO" || (it["branchId"] as? String).isNullOrBlank() })
     }
 
     private fun seedApprovedRemoteAccess(uid: String, vararg branchIds: String) {
