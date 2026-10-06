@@ -1174,6 +1174,7 @@ fun PharmacyRootScreen(
                                 selectedMedForCart = item
                             }
                         },
+                        cartQuantityByItemId = cartItems.associate { it.inventoryItem.id to it.quantity },
                         onEditMedicine = { selectedMedForEdit = it },
                         onDeleteMedicine = { item, reason -> viewModel.deleteInventory(item, reason) }
                     )
