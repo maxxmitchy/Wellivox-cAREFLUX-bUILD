@@ -119,6 +119,29 @@ interface PharmacyDao {
     }
 
     @Transaction
+    suspend fun updateDispenseItemAndSessionWithOutboxes(
+        session: DispenseSession,
+        item: DispenseItem,
+        sessionOutbox: com.example.data.sync.SyncOutboxRecord,
+        itemOutbox: com.example.data.sync.SyncOutboxRecord
+    ) {
+        val currentSession = getDispenseSession(session.globalId)
+            ?: throw IllegalStateException("Dispensing session no longer exists")
+        val currentItem = getDispenseItem(item.globalId)
+            ?: throw IllegalStateException("Dispensing item no longer exists")
+        require(session.version == currentSession.version + 1) { "Dispensing session version conflict" }
+        require(item.version == currentItem.version + 1) { "Dispensing item version conflict" }
+        require(session.branchId == currentSession.branchId && item.branchId == currentSession.branchId) {
+            "Dispensing branch lineage mismatch"
+        }
+        require(item.sessionId == session.globalId) { "Dispensing item session mismatch" }
+        updateDispenseSession(session)
+        updateDispenseItem(item)
+        insertOutboxRecord(sessionOutbox)
+        insertOutboxRecord(itemOutbox)
+    }
+
+    @Transaction
     suspend fun updateDispenseItemWithOutbox(
         item: DispenseItem,
         outbox: com.example.data.sync.SyncOutboxRecord
