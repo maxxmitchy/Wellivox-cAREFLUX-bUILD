@@ -2,9 +2,7 @@ package com.example
 
 import android.content.ContentValues
 import android.content.Context
-import androidx.room.Database
 import androidx.room.Room
-import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
@@ -18,13 +16,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-@Database(
-    entities = [InventoryItem::class],
-    version = 72,
-    exportSchema = false
-)
-abstract class InventoryOnlyRoomDatabase : RoomDatabase()
-
 @RunWith(RobolectricTestRunner::class)
 class InventoryItemSchemaContractTest {
 
@@ -33,7 +24,7 @@ class InventoryItemSchemaContractTest {
 
     @Test
     fun freshRoomSchemaDeclaresCanonicalLookupIndex() {
-        val db = Room.inMemoryDatabaseBuilder(context, InventoryOnlyRoomDatabase::class.java)
+        val db = Room.inMemoryDatabaseBuilder(context, PharmacyDatabase::class.java)
             .allowMainThreadQueries()
             .build()
 
@@ -153,7 +144,7 @@ class InventoryItemSchemaContractTest {
         // real migration and then Room validates the resulting schema.
         val migratedDb = Room.databaseBuilder(
             context,
-            InventoryOnlyRoomDatabase::class.java,
+            PharmacyDatabase::class.java,
             dbName
         )
             .addMigrations(PharmacyDatabase.MIGRATION_71_72)
