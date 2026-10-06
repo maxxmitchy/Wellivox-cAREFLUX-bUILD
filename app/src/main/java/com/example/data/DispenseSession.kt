@@ -17,7 +17,8 @@ import java.util.UUID
         Index(value = ["branchId", "status"]),
         Index(value = ["branchId", "lastActivityAt"]),
         Index(value = ["createdByUid"]),
-        Index(value = ["claimedByUid"])
+        Index(value = ["claimedByUid"]),
+        Index(value = ["clientTransactionId"], unique = true)
     ]
 )
 data class DispenseSession(
