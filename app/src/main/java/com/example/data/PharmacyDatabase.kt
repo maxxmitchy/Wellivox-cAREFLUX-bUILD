@@ -41,9 +41,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PurchaseOrderLine::class,
         PurchaseReceiptRecord::class,
         AppNotification::class,
-        EngagementRecord::class
+        EngagementRecord::class,
+        DispenseSession::class,
+        DispenseItem::class,
+        DispenseActivity::class
     ],
-    version = 72,
+    version = 73,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -1170,6 +1173,50 @@ abstract class PharmacyDatabase : RoomDatabase() {
         val MIGRATION_71_72 = object : Migration(71, 72) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 recreateInventoryItemsTableToMatchRoomSchema(database)
+            }
+        }
+
+        val MIGRATION_72_73 = object : Migration(72, 73) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""CREATE TABLE IF NOT EXISTS `dispense_sessions` (
+                    `globalId` TEXT NOT NULL, `branchId` TEXT NOT NULL, `customerId` INTEGER,
+                    `customerNameSnapshot` TEXT NOT NULL, `status` TEXT NOT NULL,
+                    `createdByUid` TEXT NOT NULL, `createdByName` TEXT NOT NULL,
+                    `claimedByUid` TEXT, `claimedByName` TEXT,
+                    `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL,
+                    `lastActivityAt` INTEGER NOT NULL, `staleAt` INTEGER NOT NULL,
+                    `completedAt` INTEGER, `cancelledAt` INTEGER,
+                    `version` INTEGER NOT NULL, `clientTransactionId` TEXT NOT NULL,
+                    `originatingUserUid` TEXT NOT NULL, PRIMARY KEY(`globalId`)
+                )""".trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_dispense_sessions_branchId_status` ON `dispense_sessions` (`branchId`, `status`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_dispense_sessions_branchId_lastActivityAt` ON `dispense_sessions` (`branchId`, `lastActivityAt`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_dispense_sessions_createdByUid` ON `dispense_sessions` (`createdByUid`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_dispense_sessions_claimedByUid` ON `dispense_sessions` (`claimedByUid`)")
+                database.execSQL("""CREATE TABLE IF NOT EXISTS `dispense_items` (
+                    `globalId` TEXT NOT NULL, `sessionId` TEXT NOT NULL, `branchId` TEXT NOT NULL,
+                    `inventoryItemGlobalId` TEXT NOT NULL, `inventoryItemId` INTEGER NOT NULL,
+                    `productNameSnapshot` TEXT NOT NULL, `dosageSnapshot` TEXT NOT NULL,
+                    `unitFormSnapshot` TEXT NOT NULL, `quantity` INTEGER NOT NULL,
+                    `needsRefill` INTEGER NOT NULL, `status` TEXT NOT NULL,
+                    `addedByUid` TEXT NOT NULL, `addedByName` TEXT NOT NULL,
+                    `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL,
+                    `version` INTEGER NOT NULL, `clientTransactionId` TEXT NOT NULL,
+                    `originatingUserUid` TEXT NOT NULL, PRIMARY KEY(`globalId`)
+                )""".trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_dispense_items_sessionId` ON `dispense_items` (`sessionId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_dispense_items_branchId_inventoryItemGlobalId` ON `dispense_items` (`branchId`, `inventoryItemGlobalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_dispense_items_branchId_status` ON `dispense_items` (`branchId`, `status`)")
+                database.execSQL("""CREATE TABLE IF NOT EXISTS `dispense_activities` (
+                    `globalId` TEXT NOT NULL, `sessionId` TEXT NOT NULL, `branchId` TEXT NOT NULL,
+                    `actorUid` TEXT NOT NULL, `actorName` TEXT NOT NULL, `eventType` TEXT NOT NULL,
+                    `inventoryItemGlobalId` TEXT, `quantity` INTEGER,
+                    `createdAt` INTEGER NOT NULL, `clientTransactionId` TEXT NOT NULL,
+                    `originatingUserUid` TEXT NOT NULL, PRIMARY KEY(`globalId`)
+                )""".trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_dispense_activities_sessionId_createdAt` ON `dispense_activities` (`sessionId`, `createdAt`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_dispense_activities_branchId_createdAt` ON `dispense_activities` (`branchId`, `createdAt`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_dispense_activities_actorUid` ON `dispense_activities` (`actorUid`)")
             }
         }
 
