@@ -293,6 +293,51 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     // --- POS Cart State ---
     private val _cart = kotlinx.coroutines.flow.MutableStateFlow<List<CartItem>>(emptyList())
     val cart: StateFlow<List<CartItem>> = _cart.asStateFlow()
+    private val _activeDispenseSessionId = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val activeDispenseSessionId: StateFlow<String?> = _activeDispenseSessionId.asStateFlow()
+
+    val activeDispenseSession: StateFlow<DispenseSession?> =
+        _activeDispenseSessionId
+            .flatMapLatest { sessionId ->
+                if (sessionId.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(null)
+                else kotlinx.coroutines.flow.flow {
+                    emit(repository.pharmacyDao.getDispenseSession(sessionId))
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val activeDispenseItems: StateFlow<List<DispenseItem>> =
+        _activeDispenseSessionId
+            .flatMapLatest { sessionId ->
+                if (sessionId.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList())
+                else repository.pharmacyDao.observeDispenseItems(sessionId)
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val branchDispenseSessions: StateFlow<List<Map<String, Any>>> =
+        _currentPharmacistBranchId
+            .flatMapLatest { branchId ->
+                if (branchId.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList())
+                else repository.observeBranchDispenseSessions(branchId)
+            }
+            .catch { e ->
+                android.util.Log.w("PharmacyViewModel", "Dispense session realtime observer failed: " + e.localizedMessage)
+                emit(emptyList())
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val branchDispenseItems: StateFlow<List<Map<String, Any>>> =
+        _currentPharmacistBranchId
+            .flatMapLatest { branchId ->
+                if (branchId.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList())
+                else repository.observeBranchDispenseItems(branchId)
+            }
+            .catch { e ->
+                android.util.Log.w("PharmacyViewModel", "Dispense item realtime observer failed: " + e.localizedMessage)
+                emit(emptyList())
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
 
     private val _deliveryFeeString = kotlinx.coroutines.flow.MutableStateFlow("")
     val deliveryFeeString: StateFlow<String> = _deliveryFeeString.asStateFlow()
