@@ -10,7 +10,8 @@ import java.util.UUID
     indices = [
         Index(value = ["sessionId"]),
         Index(value = ["branchId", "inventoryItemGlobalId"]),
-        Index(value = ["branchId", "status"])
+        Index(value = ["branchId", "status"]),
+        Index(value = ["clientTransactionId"], unique = true)
     ]
 )
 data class DispenseItem(
