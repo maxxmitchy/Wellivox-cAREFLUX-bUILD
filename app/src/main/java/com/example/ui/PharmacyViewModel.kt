@@ -123,6 +123,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         prefs.edit().remove("custom_api_key").apply()
         ensurePeriodicCloudSync()
         startAutomaticOutboxSync()
+        restoreActiveDispenseSessionFromLocal()
     }
 
     /**
@@ -319,6 +320,42 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     
     fun setDeliveryFee(fee: String) {
         _deliveryFeeString.value = fee
+    }
+
+    private fun restoreActiveDispenseSessionFromLocal() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val branchId = _currentPharmacistBranchId.value ?: prefs.getString("cached_branch_id", null) ?: return@launch
+                val uid = getCurrentUserUid()
+                if (branchId.isBlank() || uid.isBlank()) return@launch
+                val session = repository.pharmacyDao.getActiveDispenseSessionForUser(branchId, uid)
+                    ?: return@launch
+                _activeDispenseSessionId.value = session.globalId
+                prefs.edit().putString("active_dispense_session_id", session.globalId).apply()
+
+                val restored = repository.pharmacyDao.observeDispenseItems(session.globalId).first()
+                    .mapNotNull { dispenseItem ->
+                        val inventory = repository.pharmacyDao.getInventoryItemByGlobalIdAndBranch(
+                            dispenseItem.inventoryItemGlobalId, branchId
+                        ) ?: repository.pharmacyDao.getInventoryItemByIdAndBranch(
+                            dispenseItem.inventoryItemId, branchId
+                        )
+                        inventory?.let {
+                            CartItem(
+                                inventoryItem = it,
+                                quantity = dispenseItem.quantity,
+                                needsRefill = dispenseItem.needsRefill
+                            )
+                        }
+                    }
+                _cart.value = restored
+            } catch (e: Exception) {
+                android.util.Log.w(
+                    "PharmacyViewModel",
+                    "Unable to restore local dispensing session: ${e.localizedMessage}"
+                )
+            }
+        }
     }
 
     private suspend fun ensureActiveDispenseSession(): DispenseSession {
