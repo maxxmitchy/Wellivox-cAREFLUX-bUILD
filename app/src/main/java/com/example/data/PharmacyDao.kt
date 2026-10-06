@@ -43,6 +43,43 @@ private fun normalizeInventoryOutboxRecord(
 
 @Dao
 interface PharmacyDao {
+    // --- Shared Dispensing Workspace ---
+    @Query("SELECT * FROM dispense_sessions WHERE branchId = :branchId AND status IN ('ACTIVE', 'STALE') ORDER BY lastActivityAt DESC")
+    fun observeActiveDispenseSessions(branchId: String): Flow<List<DispenseSession>>
+
+    @Query("SELECT * FROM dispense_sessions WHERE globalId = :sessionId LIMIT 1")
+    suspend fun getDispenseSession(sessionId: String): DispenseSession?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDispenseSession(session: DispenseSession)
+
+    @Update
+    suspend fun updateDispenseSession(session: DispenseSession)
+
+    @Query("SELECT * FROM dispense_items WHERE sessionId = :sessionId AND status = 'ACTIVE' ORDER BY createdAt ASC")
+    fun observeDispenseItems(sessionId: String): Flow<List<DispenseItem>>
+
+    @Query("SELECT * FROM dispense_items WHERE branchId = :branchId AND status = 'ACTIVE'")
+    fun observeActiveDispenseItems(branchId: String): Flow<List<DispenseItem>>
+
+    @Query("SELECT * FROM dispense_items WHERE globalId = :itemId LIMIT 1")
+    suspend fun getDispenseItem(itemId: String): DispenseItem?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDispenseItem(item: DispenseItem)
+
+    @Update
+    suspend fun updateDispenseItem(item: DispenseItem)
+
+    @Query("DELETE FROM dispense_items WHERE globalId = :itemId")
+    suspend fun deleteDispenseItem(itemId: String)
+
+    @Query("SELECT * FROM dispense_activities WHERE sessionId = :sessionId ORDER BY createdAt ASC")
+    fun observeDispenseActivities(sessionId: String): Flow<List<DispenseActivity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDispenseActivity(activity: DispenseActivity)
+
     // --- Manual/Operations Tasks ---
     @Query("SELECT * FROM operations_tasks ORDER BY isCompleted ASC, createdAt DESC")
     fun getAllOperationTasks(): Flow<List<OperationTask>>
