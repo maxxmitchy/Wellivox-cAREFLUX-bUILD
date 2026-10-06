@@ -1444,7 +1444,20 @@ fun OperationsComplianceDialog(
                     (isPatientTask && selectedFollowUpOutcome != "Unable to reach patient" && linkedCustomerName.trim().isNotEmpty() && complianceNotes.trim().length >= 8) ||
                     (!isStockTransfer && !isExpiryTask && !isInventoryTask && !isLowStockVerification && !isPatientTask && complianceNotes.trim().length >= 5)
                 ),
-                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = when {
+                        isExpiryTask && (expiryDaysRemaining ?: 1) < 0 -> CarefluxTheme.colors.error
+                        isExpiryTask -> CarefluxTheme.colors.warning
+                        isLowStockVerification -> CarefluxTheme.colors.warning
+                        else -> CarefluxTheme.colors.primary
+                    },
+                    contentColor = when {
+                        isExpiryTask && (expiryDaysRemaining ?: 1) < 0 -> CarefluxTheme.colors.onError
+                        isExpiryTask -> CarefluxTheme.colors.onWarning
+                        isLowStockVerification -> CarefluxTheme.colors.onWarning
+                        else -> CarefluxTheme.colors.onPrimary
+                    }
+                )
             ) {
                 val confirmText = when {
                     isSavingCompliance -> "Reconciling..."
@@ -1455,7 +1468,7 @@ fun OperationsComplianceDialog(
                     isPatientTask -> "Archive Clinical Log"
                     else -> "Complete Operational Task"
                 }
-                Text(confirmText, color = Color.Black, fontWeight = FontWeight.SemiBold)
+                Text(confirmText, color = when { isExpiryTask && (expiryDaysRemaining ?: 1) < 0 -> CarefluxTheme.colors.onError; isExpiryTask || isLowStockVerification -> CarefluxTheme.colors.onWarning; else -> CarefluxTheme.colors.onPrimary }, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -2108,9 +2121,22 @@ fun OperationsColdChainDialog(
                     }
                 },
                 enabled = !isSubmitting && canCompleteTask,
-                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = when {
+                        isTempFreezing || tempVal > 8.0f -> CarefluxTheme.colors.warning
+                        else -> CarefluxTheme.colors.primary
+                    },
+                    contentColor = when {
+                        isTempFreezing || tempVal > 8.0f -> CarefluxTheme.colors.onWarning
+                        else -> CarefluxTheme.colors.onPrimary
+                    }
+                )
             ) {
-                Text(if (isTaskExecution) "Complete Cold-Chain Task" else "Save Cold-Chain Audit Log", color = Color.Black, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (isTaskExecution) "Complete Cold-Chain Task" else "Save Cold-Chain Audit Log",
+                    color = if (isTempFreezing || tempVal > 8.0f) CarefluxTheme.colors.onWarning else CarefluxTheme.colors.onPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         },
         dismissButton = {
