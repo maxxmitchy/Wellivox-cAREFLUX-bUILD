@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.data.auth.AuthUser
 import com.example.data.auth.PracticeMode
 import com.example.ui.components.controls.CarefluxButton
 import com.example.ui.components.controls.CarefluxSecondaryButton
@@ -38,7 +37,6 @@ import com.example.ui.theme.CarefluxTheme
 
 @Composable
 fun PracticeModeSelectionScreen(
-    currentUser: AuthUser,
     onPracticeModeSelected: (PracticeMode) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
