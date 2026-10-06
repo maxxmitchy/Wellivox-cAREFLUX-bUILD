@@ -34,6 +34,9 @@ interface RemoteDataSource {
     fun observeCanonicalProducts(): Flow<List<Map<String, Any>>>
     fun observeAdminAuditLogs(): Flow<List<Map<String, Any>>>
     fun observeMedicationSales(branchId: String = ""): Flow<List<Map<String, Any>>>
+    fun observeBranchDispenseSessions(branchId: String = ""): Flow<List<Map<String, Any>>> = kotlinx.coroutines.flow.emptyFlow()
+    fun observeBranchDispenseItems(branchId: String = ""): Flow<List<Map<String, Any>>> = kotlinx.coroutines.flow.emptyFlow()
+    fun observeBranchDispenseActivities(branchId: String = ""): Flow<List<Map<String, Any>>> = kotlinx.coroutines.flow.emptyFlow()
 
     // Explicit Document Operations
     suspend fun getDocument(collection: String, documentId: String): Result<Map<String, Any>?>
