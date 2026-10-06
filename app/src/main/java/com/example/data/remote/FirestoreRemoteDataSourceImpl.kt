@@ -313,6 +313,43 @@ class FirestoreRemoteDataSourceImpl(
         awaitClose { listener?.remove() }
     }
 
+    override fun observeBranchDispenseSessions(branchId: String): Flow<List<Map<String, Any>>> = observeBranchCollection("branch_dispense_sessions", branchId)
+
+    override fun observeBranchDispenseItems(branchId: String): Flow<List<Map<String, Any>>> = observeBranchCollection("branch_dispense_items", branchId)
+
+    override fun observeBranchDispenseActivities(branchId: String): Flow<List<Map<String, Any>>> = observeBranchCollection("branch_dispense_activities", branchId)
+
+    private fun observeBranchCollection(
+        collection: String,
+        branchId: String
+    ): Flow<List<Map<String, Any>>> = callbackFlow {
+        val fs = firestore
+        if (fs == null || branchId.isBlank()) {
+            trySend(emptyList())
+            awaitClose { }
+            return@callbackFlow
+        }
+        val query = fs.collection(collection).whereEqualTo("branchId", branchId)
+        val listener = try {
+            query.addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    android.util.Log.w("FirestoreRemote", "observe " + collection + " listen error: " + error.localizedMessage)
+                    return@addSnapshotListener
+                }
+                val list = snapshot?.documents?.map { doc ->
+                    val data = doc.data?.toMutableMap() ?: mutableMapOf()
+                    data["id"] = doc.id
+                    data
+                } ?: emptyList()
+                trySend(list)
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("FirestoreRemote", "observe " + collection + " registration error: " + e.localizedMessage)
+            null
+        }
+        awaitClose { listener?.remove() }
+    }
+
     override fun observeBranchCustomers(branchId: String): Flow<List<Map<String, Any>>> = callbackFlow {
         val fs = firestore
         if (fs == null || branchId.isBlank()) {
