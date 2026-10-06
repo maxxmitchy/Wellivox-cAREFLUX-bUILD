@@ -299,7 +299,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val activeDispenseSession: StateFlow<DispenseSession?> =
         _activeDispenseSessionId
             .flatMapLatest { sessionId ->
-                if (sessionId.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(null)
+                if (sessionId.isNullOrBlank()) kotlinx.coroutines.flow.flowOf<DispenseSession?>(null)
                 else kotlinx.coroutines.flow.flow {
                     emit(repository.pharmacyDao.getDispenseSession(sessionId))
                 }
