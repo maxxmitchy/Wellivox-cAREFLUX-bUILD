@@ -287,6 +287,66 @@ interface PharmacyDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertDispenseActivity(activity: DispenseActivity)
 
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM sync_outbox
+            WHERE entityType = :entityType
+              AND entityId = :entityId
+              AND status IN ('PENDING', 'IN_PROGRESS', 'FAILED', 'BLOCKED')
+        )
+    """)
+    suspend fun hasActionableOutboxForEntity(entityType: String, entityId: String): Boolean
+
+    @Transaction
+    suspend fun executeRemoteDispenseSessionIngestionTransaction(
+        incoming: DispenseSession
+    ): Boolean {
+        if (incoming.branchId.isBlank() || incoming.globalId.isBlank()) return false
+        if (hasActionableOutboxForEntity("DISPENSE_SESSION", incoming.globalId)) return false
+        val current = getDispenseSession(incoming.globalId)
+        if (current == null) {
+            insertDispenseSession(incoming)
+            return true
+        }
+        if (incoming.version <= current.version) return false
+        require(current.branchId == incoming.branchId) { "Remote dispensing session branch lineage mismatch" }
+        updateDispenseSession(incoming)
+        return true
+    }
+
+    @Transaction
+    suspend fun executeRemoteDispenseItemIngestionTransaction(
+        incoming: DispenseItem
+    ): Boolean {
+        if (incoming.branchId.isBlank() || incoming.globalId.isBlank()) return false
+        if (hasActionableOutboxForEntity("DISPENSE_ITEM", incoming.globalId)) return false
+        val session = getDispenseSession(incoming.sessionId) ?: return false
+        require(session.branchId == incoming.branchId) { "Remote dispensing item branch lineage mismatch" }
+        val current = getDispenseItem(incoming.globalId)
+        if (current == null) {
+            insertDispenseItem(incoming)
+            return true
+        }
+        if (incoming.version <= current.version) return false
+        require(current.branchId == incoming.branchId && current.sessionId == incoming.sessionId) {
+            "Remote dispensing item lineage mismatch"
+        }
+        updateDispenseItem(incoming)
+        return true
+    }
+
+    @Transaction
+    suspend fun executeRemoteDispenseActivityIngestionTransaction(
+        incoming: DispenseActivity
+    ): Boolean {
+        if (incoming.branchId.isBlank() || incoming.globalId.isBlank()) return false
+        if (hasActionableOutboxForEntity("DISPENSE_ACTIVITY", incoming.globalId)) return false
+        val session = getDispenseSession(incoming.sessionId) ?: return false
+        require(session.branchId == incoming.branchId) { "Remote dispensing activity branch lineage mismatch" }
+        insertDispenseActivity(incoming)
+        return true
+    }
+
     // --- Manual/Operations Tasks ---
     @Query("SELECT * FROM operations_tasks ORDER BY isCompleted ASC, createdAt DESC")
     fun getAllOperationTasks(): Flow<List<OperationTask>>
