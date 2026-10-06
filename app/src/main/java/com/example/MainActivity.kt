@@ -293,6 +293,17 @@ class MainActivity : ComponentActivity() {
                             LaunchedEffect(activeBranchId, isProfileLoading, practiceMode) {
                                 if (
                                     !isProfileLoading &&
+                                    !activeBranchId.isNullOrBlank() &&
+                                    practiceMode.isBlank()
+                                ) {
+                                    prefs.edit()
+                                        .putString("practice_mode", com.example.data.auth.PracticeMode.PHARMACY_TEAM.name)
+                                        .apply()
+                                    practiceMode = com.example.data.auth.PracticeMode.PHARMACY_TEAM.name
+                                }
+
+                                if (
+                                    !isProfileLoading &&
                                     activeBranchId.isNullOrBlank() &&
                                     practiceMode == com.example.data.auth.PracticeMode.PHARMACY_TEAM.name
                                 ) {
@@ -300,7 +311,10 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            if (!practiceModeResolutionComplete && practiceMode.isBlank()) {
+                            if (
+                                (!practiceModeResolutionComplete && practiceMode.isBlank()) ||
+                                (isProfileLoading && activeBranchId == null)
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -323,7 +337,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             } else if (practiceMode.isBlank() && activeBranchId.isNullOrBlank()) {
                                 PracticeModeSelectionScreen(
-                                    currentUser = user,
                                     onPracticeModeSelected = { selectedMode ->
                                         val modeName = selectedMode.name
                                         prefs.edit().putString("practice_mode", modeName).apply()
