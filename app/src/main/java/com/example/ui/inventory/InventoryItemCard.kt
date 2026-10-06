@@ -69,6 +69,7 @@ import java.util.Locale
 fun InventoryItemCard(
     item: InventoryItem,
     batches: List<InventoryBatch>,
+    cartQuantity: Int = 0,
     onSelect: () -> Unit,
     onAddToCart: () -> Unit,
     onQuickAdjust: () -> Unit,
@@ -194,6 +195,28 @@ fun InventoryItemCard(
                         )
                     }
 
+                    if (cartQuantity > 0) {
+                        Surface(
+                            color = CarefluxTheme.colors.primaryContainer.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(5.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                CarefluxTheme.colors.primary.copy(alpha = 0.22f)
+                            ),
+                            modifier = Modifier.testTag("inventory_item_card_cart_" + item.id)
+                        ) {
+                            Text(
+                                text = "In cart · " + cartQuantity,
+                                style = CarefluxTheme.typography.metadata,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = CarefluxTheme.colors.primary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                     if (item.brand.isNotBlank() && !item.brand.equals(item.name, ignoreCase = true)) {
                         Text(
                             text = "Brand: ${item.brand}",
