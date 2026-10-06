@@ -501,6 +501,19 @@ fun InventoryWorkspace(
         }
     }
 
+    if (showFilterDialog) {
+        FilterStockDialog(
+            selectedAttentionFilter = selectedAttentionFilter,
+            onAttentionFilterSelected = { selectedAttentionFilter = it },
+            onClear = {
+                selectedAttentionFilter = AttentionFilter.ALL
+                selectedCategory = null
+                searchQuery = ""
+            },
+            onDismiss = { showFilterDialog = false }
+        )
+    }
+
     if (showAddStockDialog) {
         AddStockDialog(
             onDismiss = { showAddStockDialog = false },
@@ -679,5 +692,54 @@ private fun AddStockDialog(
         },
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+
+@Composable
+private fun FilterStockDialog(
+    selectedAttentionFilter: AttentionFilter,
+    onAttentionFilterSelected: (AttentionFilter) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Filter Stock") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Show products that need attention.",
+                    style = CarefluxTheme.typography.body,
+                    color = CarefluxTheme.colors.onSurfaceVariant
+                )
+                AttentionFilter.values().forEach { filter ->
+                    val selected = selectedAttentionFilter == filter
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onAttentionFilterSelected(filter) },
+                        label = {
+                            Text(
+                                filter.label,
+                                style = CarefluxTheme.typography.body,
+                                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = CarefluxTheme.colors.primary,
+                            selectedLabelColor = CarefluxTheme.colors.onPrimary,
+                            containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.4f)
+                        )
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Done") }
+        },
+        dismissButton = {
+            TextButton(onClick = onClear) { Text("Clear") }
+        }
     )
 }
