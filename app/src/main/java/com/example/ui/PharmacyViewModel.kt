@@ -1613,6 +1613,22 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         startObservingBranches()
         startObservingAuthorizedBranches()
 
+        // Reconcile the authoritative Firestore workspace snapshot into Room.
+        // Local writes continue through the durable outbox; DAO version checks
+        // and pending-outbox protection prevent stale remote data from clobbering
+        // newer offline mutations.
+        viewModelScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.flow.combine(
+                branchDispenseSessions,
+                branchDispenseItems,
+                branchDispenseActivities
+            ) { sessions, items, activities ->
+                Triple(sessions, items, activities)
+            }.collect { (sessions, items, activities) ->
+                reconcileRemoteDispenseWorkspace(sessions, items, activities)
+            }
+        }
+
         viewModelScope.launch(Dispatchers.IO) {
             _currentPharmacistBranchId
                 .collectLatest { activeBranchId ->
@@ -9376,6 +9392,56 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             } catch (e: Exception) {
                 android.util.Log.e("PharmacyViewModel", "logAuditTrail error: ${e.localizedMessage}")
             }
+        }
+    }
+
+    private suspend fun reconcileRemoteDispenseWorkspace(
+        sessionMaps: List<Map<String, Any>>,
+        itemMaps: List<Map<String, Any>>,
+        activityMaps: List<Map<String, Any>>
+    ) {
+        val branchId = _currentPharmacistBranchId.value?.takeIf { it.isNotBlank() } ?: return
+
+        sessionMaps.forEach { payload ->
+            DispenseWorkspaceMapper.sessionFromMap(payload)
+                ?.takeIf { it.branchId == branchId }
+                ?.let { session ->
+                    runCatching { repository.ingestRemoteDispenseSession(session) }
+                        .onFailure { error ->
+                            android.util.Log.w(
+                                "PharmacyViewModel",
+                                "Remote dispense session reconciliation skipped: ${error.localizedMessage}"
+                            )
+                        }
+                }
+        }
+
+        itemMaps.forEach { payload ->
+            DispenseWorkspaceMapper.itemFromMap(payload)
+                ?.takeIf { it.branchId == branchId }
+                ?.let { item ->
+                    runCatching { repository.ingestRemoteDispenseItem(item) }
+                        .onFailure { error ->
+                            android.util.Log.w(
+                                "PharmacyViewModel",
+                                "Remote dispense item reconciliation skipped: ${error.localizedMessage}"
+                            )
+                        }
+                }
+        }
+
+        activityMaps.forEach { payload ->
+            DispenseWorkspaceMapper.activityFromMap(payload)
+                ?.takeIf { it.branchId == branchId }
+                ?.let { activity ->
+                    runCatching { repository.ingestRemoteDispenseActivity(activity) }
+                        .onFailure { error ->
+                            android.util.Log.w(
+                                "PharmacyViewModel",
+                                "Remote dispense activity reconciliation skipped: ${error.localizedMessage}"
+                            )
+                        }
+                }
         }
     }
 
