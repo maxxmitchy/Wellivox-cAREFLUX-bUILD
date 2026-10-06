@@ -80,6 +80,7 @@ fun InventoryWorkspace(
     isLoading: Boolean,
     onAddNewProduct: () -> Unit,
     onAddToCart: (InventoryItem) -> Unit,
+    cartQuantityByItemId: Map<Int, Int> = emptyMap(),
     onEditMedicine: (InventoryItem) -> Unit,
     onDeleteMedicine: (InventoryItem, String) -> Unit,
     modifier: Modifier = Modifier
@@ -471,6 +472,7 @@ fun InventoryWorkspace(
                                 InventoryItemCard(
                                     item = item,
                                     batches = itemBatches,
+                                    cartQuantity = cartQuantityByItemId[item.id] ?: 0,
                                     onSelect = {
                                         if (!bulkSelectionMode) {
                                             selectedItemForDetail = item
