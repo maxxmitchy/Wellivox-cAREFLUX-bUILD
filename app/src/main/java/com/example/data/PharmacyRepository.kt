@@ -1349,6 +1349,15 @@ class PharmacyRepository(
     suspend fun getBatchAllocationsByClientTransactionId(clientTxId: String): List<SaleLineBatchAllocation> =
         pharmacyDao.getBatchAllocationsByClientTransactionId(clientTxId)
 
+    suspend fun ingestRemoteDispenseSession(session: DispenseSession): Boolean =
+        pharmacyDao.executeRemoteDispenseSessionIngestionTransaction(session)
+
+    suspend fun ingestRemoteDispenseItem(item: DispenseItem): Boolean =
+        pharmacyDao.executeRemoteDispenseItemIngestionTransaction(item)
+
+    suspend fun ingestRemoteDispenseActivity(activity: DispenseActivity): Boolean =
+        pharmacyDao.executeRemoteDispenseActivityIngestionTransaction(activity)
+
     // ==========================================
     // PHASE 27.16: PROCUREMENT REPOSITORY OPERATIONS
     // ==========================================
