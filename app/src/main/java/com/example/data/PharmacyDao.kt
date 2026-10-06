@@ -285,7 +285,7 @@ interface PharmacyDao {
     fun observeDispenseActivities(sessionId: String): Flow<List<DispenseActivity>>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertDispenseActivity(activity: DispenseActivity)
+    suspend fun insertDispenseActivity(activity: DispenseActivity): Long
 
     @Query("""
         SELECT EXISTS(
@@ -343,8 +343,7 @@ interface PharmacyDao {
         if (hasActionableOutboxForEntity("DISPENSE_ACTIVITY", incoming.globalId)) return false
         val session = getDispenseSession(incoming.sessionId) ?: return false
         require(session.branchId == incoming.branchId) { "Remote dispensing activity branch lineage mismatch" }
-        insertDispenseActivity(incoming)
-        return true
+        return insertDispenseActivity(incoming) != -1L
     }
 
     // --- Manual/Operations Tasks ---
