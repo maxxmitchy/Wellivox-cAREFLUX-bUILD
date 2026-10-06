@@ -9382,6 +9382,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun setupBranchRealtimeSync(branchId: String) {
         if (branchId.isNotBlank()) {
             _currentPharmacistBranchId.value = branchId
+            restoreActiveDispenseSessionFromLocal()
         }
     }
 
