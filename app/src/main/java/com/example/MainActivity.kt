@@ -17,6 +17,7 @@ import com.example.ui.components.status.ConnectivityState
 import com.example.ui.home.PharmacyHomeScreen
 import com.example.ui.professional.SoloPharmacistSetupScreen
 import com.example.ui.professional.ProfessionalInboxScreen
+import com.example.ui.professional.PracticeModeSelectionScreen
 import androidx.compose.animation.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -169,6 +170,7 @@ class MainActivity : ComponentActivity() {
                 val prefs = remember(context) { context.getSharedPreferences("careflux_prefs", android.content.Context.MODE_PRIVATE) }
                 var hasCompletedOnboarding by remember { mutableStateOf(prefs.getBoolean("has_completed_onboarding", false)) }
                 var practiceMode by remember { mutableStateOf(prefs.getString("practice_mode", "")) }
+                var practiceModeResolutionComplete by remember { mutableStateOf(false) }
                 var soloProfessionalReady by remember { mutableStateOf(false) }
                 val isSuspended by viewModel.isSuspended.collectAsStateWithLifecycle()
                 
@@ -179,7 +181,10 @@ class MainActivity : ComponentActivity() {
                         // Recover the authoritative practice mode for existing accounts.
                         // New sign-ups already persist this locally; the backend value keeps
                         // the mode stable across devices and reinstalls.
-                        if (prefs.getString("practice_mode", "").isNullOrBlank()) {
+                        val localPracticeMode = prefs.getString("practice_mode", "")
+                        if (!localPracticeMode.isNullOrBlank()) {
+                            practiceMode = localPracticeMode
+                        } else {
                             runCatching {
                                 com.example.data.professional.ProfessionalRegistrationRepository(authRepository)
                                     .getRegistration()
@@ -191,8 +196,10 @@ class MainActivity : ComponentActivity() {
                                 practiceMode = mode
                             }
                         }
+                        practiceModeResolutionComplete = true
                     } else {
                         practiceMode = ""
+                        practiceModeResolutionComplete = false
                         soloProfessionalReady = false
                         prefs.edit().remove("practice_mode").apply()
                     }
@@ -283,13 +290,17 @@ class MainActivity : ComponentActivity() {
                             val isProfileLoading by viewModel.isProfileLoading.collectAsStateWithLifecycle()
                             var isSetupFlowActive by remember(user.uid) { mutableStateOf(false) }
 
-                            LaunchedEffect(activeBranchId, isProfileLoading) {
-                                if (!isProfileLoading && activeBranchId.isNullOrBlank()) {
+                            LaunchedEffect(activeBranchId, isProfileLoading, practiceMode) {
+                                if (
+                                    !isProfileLoading &&
+                                    activeBranchId.isNullOrBlank() &&
+                                    practiceMode == com.example.data.auth.PracticeMode.PHARMACY_TEAM.name
+                                ) {
                                     isSetupFlowActive = true
                                 }
                             }
 
-                            if (isProfileLoading && activeBranchId == null) {
+                            if (!practiceModeResolutionComplete && practiceMode.isBlank()) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -310,6 +321,26 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 }
+                            } else if (practiceMode.isBlank() && activeBranchId.isNullOrBlank()) {
+                                PracticeModeSelectionScreen(
+                                    currentUser = user,
+                                    onPracticeModeSelected = { selectedMode ->
+                                        val modeName = selectedMode.name
+                                        prefs.edit().putString("practice_mode", modeName).apply()
+                                        practiceMode = modeName
+                                        if (selectedMode == com.example.data.auth.PracticeMode.SOLO_PHARMACIST) {
+                                            isSetupFlowActive = false
+                                        } else {
+                                            isSetupFlowActive = true
+                                        }
+                                    },
+                                    onSignOut = {
+                                        viewModel.handleUserLoggedOut()
+                                        authRepository.signOut()
+                                        currentUser = null
+                                    },
+                                    modifier = Modifier.padding(innerPadding)
+                                )
                             } else if (isSetupFlowActive || activeBranchId.isNullOrBlank()) {
                                 com.example.ui.workspace.PharmacySetupWizard(
                                     currentUser = user,
