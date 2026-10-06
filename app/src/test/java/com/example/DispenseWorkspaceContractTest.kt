@@ -32,6 +32,7 @@ class DispenseWorkspaceContractTest {
             inventoryItemGlobalId = "inventory-1",
             inventoryItemId = 42,
             productNameSnapshot = "Metformin 500mg",
+            quantity = 1,
             addedByUid = "user-1"
         )
 
