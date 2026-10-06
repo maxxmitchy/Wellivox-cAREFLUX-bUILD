@@ -411,6 +411,62 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 currentCart + CartItem(item, quantity)
             }
         }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val session = ensureActiveDispenseSession()
+                val now = System.currentTimeMillis()
+                val inventoryGlobalId = item.globalId.ifBlank {
+                    "LEGACY_INVENTORY_" + session.branchId + "_" + item.id
+                }
+                val newItem = DispenseItem(
+                    sessionId = session.globalId,
+                    branchId = session.branchId,
+                    inventoryItemGlobalId = inventoryGlobalId,
+                    inventoryItemId = item.id,
+                    productNameSnapshot = item.name,
+                    dosageSnapshot = item.dosage,
+                    unitFormSnapshot = item.unitForm,
+                    quantity = quantity,
+                    needsRefill = true,
+                    addedByUid = getCurrentUserUid(),
+                    addedByName = _currentPharmacistName.value.orEmpty(),
+                    createdAt = now,
+                    updatedAt = now
+                )
+                val refreshedSession = session.copy(
+                    updatedAt = now,
+                    lastActivityAt = now,
+                    version = session.version + 1
+                )
+                val sessionOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = session.branchId,
+                    entityType = "DISPENSE_SESSION",
+                    entityId = session.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = DispenseWorkspaceMapper.json(DispenseWorkspaceMapper.sessionMap(refreshedSession)),
+                    clientTransactionId = java.util.UUID.randomUUID().toString(),
+                    originatingUserUid = session.originatingUserUid
+                )
+                val itemOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = session.branchId,
+                    entityType = "DISPENSE_ITEM",
+                    entityId = newItem.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = DispenseWorkspaceMapper.json(DispenseWorkspaceMapper.itemMap(newItem)),
+                    clientTransactionId = java.util.UUID.randomUUID().toString(),
+                    originatingUserUid = newItem.originatingUserUid
+                )
+                repository.pharmacyDao.addOrIncrementDispenseItemWithOutboxes(
+                    refreshedSession,
+                    newItem,
+                    sessionOutbox,
+                    itemOutbox
+                )
+            } catch (e: Exception) {
+                android.util.Log.w("PharmacyViewModel", "Unable to persist dispensing addition: " + e.localizedMessage)
+            }
+        }
     }
 
     fun updateCartItemQuantity(itemId: Int, quantity: Int) {
