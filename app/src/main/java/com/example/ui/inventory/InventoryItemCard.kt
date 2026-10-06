@@ -26,11 +26,13 @@ import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,6 +71,7 @@ fun InventoryItemCard(
 ) {
     val now = System.currentTimeMillis()
     val status = InventoryEvaluation.evaluateItem(item, batches, now)
+    var actionMenuExpanded by remember { mutableStateOf(false) }
 
     // Status styling tokens
     val (statusBg, statusFg, statusBorder) = when {
@@ -310,67 +313,38 @@ fun InventoryItemCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Row 3: Operational Action Buttons (Ensuring 48dp minimum touch target)
+            // Compact secondary actions. The card itself remains the primary target.
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Secondary Action: Inspect / Quick Adjust
-                OutlinedButton(
-                    onClick = onQuickAdjust,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                        .testTag("adjust_button_${item.id}")
-                ) {
-                    Text(
-                        text = "Adjust Stock",
-                        style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Medium),
-                        fontSize = 13.sp
-                    )
-                }
-
-                // Primary Action: Dispense / Add to Cart (if in stock) or View Detail
-                if (item.stockQuantity > 0) {
-                    FilledTonalButton(
-                        onClick = onAddToCart,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                            .testTag("dispense_button_${item.id}")
+                Text(
+                    text = "Tap for stock details",
+                    style = CarefluxTheme.typography.metadata,
+                    fontSize = 10.sp,
+                    color = CarefluxTheme.colors.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Box {
+                    IconButton(
+                        onClick = { actionMenuExpanded = true },
+                        modifier = Modifier.size(CarefluxTheme.spacing.minTouchTarget)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.AddShoppingCart,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Dispense",
-                            style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Medium),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Icon(Icons.Default.MoreVert, contentDescription = "Stock actions")
                     }
-                } else {
-                    OutlinedButton(
-                        onClick = onSelect,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                            .testTag("view_details_${item.id}")
+                    DropdownMenu(
+                        expanded = actionMenuExpanded,
+                        onDismissRequest = { actionMenuExpanded = false }
                     ) {
-                        Text(
-                            text = "Details",
-                            style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Medium),
-                            fontSize = 13.sp
+                        DropdownMenuItem(
+                            text = { Text("Dispense") },
+                            onClick = { actionMenuExpanded = false; onAddToCart() },
+                            enabled = item.stockQuantity > 0
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
+                        DropdownMenuItem(
+                            text = { Text("Adjust Stock") },
+                            onClick = { actionMenuExpanded = false; onQuickAdjust() }
                         )
                     }
                 }
