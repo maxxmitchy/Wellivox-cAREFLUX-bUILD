@@ -125,6 +125,52 @@ fun CarefluxSecondaryButton(
 }
 
 /**
+ * Warning / Attention Action Button.
+ * Uses the semantic warning palette rather than the global primary teal.
+ */
+@Composable
+fun CarefluxWarningButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    testTag: String = "careflux_warning_button"
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CarefluxTheme.shapes.button,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = CarefluxTheme.colors.warning,
+            contentColor = CarefluxTheme.colors.onWarning,
+            disabledContainerColor = CarefluxTheme.colors.warningContainer.copy(alpha = 0.5f),
+            disabledContentColor = CarefluxTheme.colors.onWarningContainer.copy(alpha = 0.5f)
+        ),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        modifier = modifier
+            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+            .testTag(testTag)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = text,
+                style = CarefluxTheme.typography.buttonLabel,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+/**
  * Destructive / High-Consequence Action Button (e.g., Stock Write-Off, Void Transaction).
  */
 @Composable
