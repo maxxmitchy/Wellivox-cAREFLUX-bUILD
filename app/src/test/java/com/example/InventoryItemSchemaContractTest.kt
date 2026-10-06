@@ -1,14 +1,15 @@
 package com.example
 
-import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
-import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.InventoryItem
 import com.example.data.PharmacyDatabase
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -56,92 +57,44 @@ class InventoryItemSchemaContractTest {
         val dbName = "inventory_item_71_72_room_validation.db"
         context.deleteDatabase(dbName)
 
-        val helper = FrameworkSQLiteOpenHelperFactory().create(
-            SupportSQLiteOpenHelper.Configuration.builder(context)
-                .name(dbName)
-                .callback(object : SupportSQLiteOpenHelper.Callback(71) {
-                    override fun onCreate(db: SupportSQLiteDatabase) {
-                        db.execSQL(
-                            """
-                            CREATE TABLE `inventory_items` (
-                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                                `name` TEXT NOT NULL,
-                                `dosage` TEXT NOT NULL,
-                                `stockQuantity` INTEGER NOT NULL,
-                                `minRequiredStock` INTEGER NOT NULL,
-                                `category` TEXT NOT NULL,
-                                `price` REAL NOT NULL,
-                                `expiryDate` INTEGER NOT NULL,
-                                `batchNumber` TEXT NOT NULL,
-                                `supplier` TEXT NOT NULL,
-                                `unitForm` TEXT NOT NULL,
-                                `lastSoldDate` INTEGER NOT NULL,
-                                `totalSoldQuantity` INTEGER NOT NULL,
-                                `imageUri` TEXT,
-                                `brand` TEXT NOT NULL,
-                                `salesStrategy` TEXT NOT NULL,
-                                `isFastMoving` INTEGER NOT NULL,
-                                `globalId` TEXT NOT NULL,
-                                `syncStatus` TEXT NOT NULL,
-                                `lastUpdated` INTEGER NOT NULL,
-                                `lastReconciledAt` INTEGER NOT NULL,
-                                `branchId` TEXT NOT NULL,
-                                `originatingUserUid` TEXT NOT NULL,
-                                `canonicalProductId` TEXT NOT NULL
-                            )
-                            """.trimIndent()
-                        )
-                        db.execSQL(
-                            "CREATE INDEX `index_inventory_items_branchId_canonicalProductId` " +
-                                "ON `inventory_items` (`branchId`, `canonicalProductId`)"
-                        )
-                    }
-
-                    override fun onUpgrade(
-                        db: SupportSQLiteDatabase,
-                        oldVersion: Int,
-                        newVersion: Int
-                    ) = Unit
-                })
-                .build()
+        // Create a complete production database using the current schema.
+        val currentDb = Room.databaseBuilder(
+            context,
+            PharmacyDatabase::class.java,
+            dbName
         )
+            .allowMainThreadQueries()
+            .build()
 
-        val db71 = helper.writableDatabase
-        db71.insert(
-            "inventory_items",
-            0,
-            ContentValues().apply {
-                put("id", 91)
-                put("name", "Metformin 500mg")
-                put("dosage", "500mg")
-                put("stockQuantity", 25)
-                put("minRequiredStock", 5)
-                put("category", "Antidiabetic")
-                put("price", 100.0)
-                put("expiryDate", 0L)
-                put("batchNumber", "BATCH-91")
-                put("supplier", "Supplier")
-                put("unitForm", "Tablet")
-                put("lastSoldDate", 0L)
-                put("totalSoldQuantity", 0)
-                putNull("imageUri")
-                put("brand", "Brand")
-                put("salesStrategy", "")
-                put("isFastMoving", 0)
-                put("globalId", "INV-91")
-                put("syncStatus", "SYNCED")
-                put("lastUpdated", 1000L)
-                put("lastReconciledAt", 0L)
-                put("branchId", "BRANCH_A")
-                put("originatingUserUid", "USER_A")
-                put("canonicalProductId", "CANONICAL_METFORMIN_500")
-            }
+        runBlocking {
+            val id = currentDb.pharmacyDao().insertInventoryItem(
+                InventoryItem(
+                    name = "Metformin 500mg",
+                    dosage = "500mg",
+                    stockQuantity = 25,
+                    minRequiredStock = 5,
+                    category = "Antidiabetic",
+                    branchId = "BRANCH_A",
+                    originatingUserUid = "USER_A",
+                    canonicalProductId = "CANONICAL_METFORMIN_500"
+                )
+            )
+            assertTrue(id > 0)
+        }
+        currentDb.close()
+
+        // Simulate an installed v71 database without changing its actual table
+        // contents. The next Room open must run the real 71->72 migration.
+        val rawDb = SQLiteDatabase.openDatabase(
+            context.getDatabasePath(dbName).path,
+            null,
+            SQLiteDatabase.OPEN_READWRITE
         )
-        db71.close()
-        helper.close()
+        rawDb.version = 71
+        rawDb.close()
 
-        // Opening through Room is the important regression check: this runs the
-        // real migration and then Room validates the resulting schema.
+        // This is the critical regression check: Room executes the migration and
+        // then validates the resulting inventory_items schema against InventoryItem.
         val migratedDb = Room.databaseBuilder(
             context,
             PharmacyDatabase::class.java,
@@ -152,7 +105,8 @@ class InventoryItemSchemaContractTest {
             .build()
 
         val row = migratedDb.openHelper.readableDatabase.query(
-            "SELECT name, branchId, canonicalProductId FROM inventory_items WHERE id = 91"
+            "SELECT name, branchId, canonicalProductId FROM inventory_items " +
+                "WHERE canonicalProductId = 'CANONICAL_METFORMIN_500' AND branchId = 'BRANCH_A'"
         )
         assertTrue(row.moveToFirst())
         assertEquals("Metformin 500mg", row.getString(0))
@@ -178,6 +132,15 @@ class InventoryItemSchemaContractTest {
             "71->72 migration must leave the canonical lookup index in place",
             found
         )
+
+        runBlocking {
+            assertNotNull(
+                migratedDb.pharmacyDao().getInventoryItemByCanonicalProductIdAndBranch(
+                    canonicalProductId = "CANONICAL_METFORMIN_500",
+                    branchId = "BRANCH_A"
+                )
+            )
+        }
 
         migratedDb.close()
         context.deleteDatabase(dbName)
