@@ -948,30 +948,26 @@ fun CarefluxEmailVerificationView(
         }
     }
 
-    // Refresh auth state when app returns to foreground from external email/browser
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                if (!isChecking) {
-                    scope.launch {
-                        isChecking = true
-                        val reloadRes = authRepository.reloadUser()
-                        isChecking = false
-                        reloadRes.getOrNull()?.let { refreshed ->
-                            currentUserState = refreshed
-                            if (refreshed.isEmailVerified) {
-                                onVerified(refreshed)
-                            }
-                        }
-                    }
-                }
-            }
+    // Verification is intentionally user-driven. The verification link is completed
+    // outside the app, so the explicit confirmation button performs the authoritative
+    // Firebase reload instead of competing with a background ON_RESUME reload.
+    suspend fun checkVerificationStatus(): Result<AuthUser> {
+        val firstCheck = authRepository.reloadUser()
+        if (firstCheck.isFailure) {
+            return firstCheck
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
+
+        val firstUser = firstCheck.getOrThrow()
+        if (firstUser.isEmailVerified || isGoogleProvider(firstUser)) {
+            return firstCheck
         }
+
+        // Give Firebase a short propagation window after the verification link has
+        // been completed, then perform one independent reload. This avoids requiring
+        // the user to sign out/sign back in while keeping retries bounded.
+        delay(750)
+
+        return authRepository.reloadUser()
     }
 
     Box(
@@ -1038,23 +1034,26 @@ fun CarefluxEmailVerificationView(
                             scope.launch {
                                 isChecking = true
                                 feedbackMessage = null
-                                val reloadRes = authRepository.reloadUser()
-                                isChecking = false
-                                reloadRes.fold(
-                                    onSuccess = { updatedUser ->
-                                        currentUserState = updatedUser
-                                        if (updatedUser.isEmailVerified) {
-                                            onVerified(updatedUser)
-                                        } else {
-                                            feedbackType = BannerType.WARNING
-                                            feedbackMessage = "Verification link has not been confirmed yet. Please check your inbox or spam folder."
+                                try {
+                                    val verificationResult = checkVerificationStatus()
+                                    verificationResult.fold(
+                                        onSuccess = { updatedUser ->
+                                            currentUserState = updatedUser
+                                            if (updatedUser.isEmailVerified || isGoogleProvider(updatedUser)) {
+                                                onVerified(updatedUser)
+                                            } else {
+                                                feedbackType = BannerType.WARNING
+                                                feedbackMessage = "Firebase still reports this email as unverified. If you just clicked the link, wait a moment and tap this button again."
+                                            }
+                                        },
+                                        onFailure = { ex ->
+                                            feedbackType = BannerType.ERROR
+                                            feedbackMessage = AuthErrorMapper.mapError(ex)
                                         }
-                                    },
-                                    onFailure = { ex ->
-                                        feedbackType = BannerType.ERROR
-                                        feedbackMessage = AuthErrorMapper.mapError(ex)
-                                    }
-                                )
+                                    )
+                                } finally {
+                                    isChecking = false
+                                }
                             }
                         }
                     },
