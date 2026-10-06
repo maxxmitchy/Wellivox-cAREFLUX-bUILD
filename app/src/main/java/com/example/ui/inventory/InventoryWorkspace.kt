@@ -27,16 +27,19 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.OutlinedButton
@@ -97,10 +100,14 @@ fun InventoryWorkspace(
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var sortOrder by rememberSaveable { mutableStateOf(InventorySortOrder.NAME_ASC) }
     var isSortMenuExpanded by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
     var showMasterCatalogueDialog by rememberSaveable { mutableStateOf(false) }
     var hasOfferedMasterCatalogue by rememberSaveable { mutableStateOf(false) }
     var isImportingCatalogue by remember { mutableStateOf(false) }
     var showIngredientIntelligence by rememberSaveable { mutableStateOf(false) }
+    var showAddStockDialog by rememberSaveable { mutableStateOf(false) }
+    var showFilterDialog by rememberSaveable { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
     var bulkSelectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedBulkItemIds by remember { mutableStateOf(emptySet<Int>()) }
 
@@ -226,7 +233,7 @@ fun InventoryWorkspace(
                 .testTag("inventory_workspace")
         ) {
             // -------------------------------------------------------------
-            // LAYER 1: Header / Operational Context
+            // LAYER 1–4: Compact stock workspace controls
             // -------------------------------------------------------------
             Row(
                 modifier = Modifier
@@ -237,12 +244,11 @@ fun InventoryWorkspace(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "INVENTORY & STOCK",
+                        text = "STOCK",
                         style = CarefluxTheme.typography.taskStatus,
                         color = CarefluxTheme.colors.primary,
                         fontWeight = FontWeight.Medium
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Stock Inventory",
                         style = CarefluxTheme.typography.screenTitle,
@@ -251,21 +257,14 @@ fun InventoryWorkspace(
                     )
                     val displayBranch = branchName?.takeIf { it.isNotBlank() && !it.startsWith("BRANCH_") } ?: "Branch"
                     Text(
-                        text = "${inventory.size} " + if (inventory.size == 1) "item" else "items" + " in $displayBranch",
+                        text = inventory.size.toString() + " " + if (inventory.size == 1) "product" else "products" + " in " + displayBranch,
                         style = CarefluxTheme.typography.metadata,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
                 }
-
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { showMasterCatalogueDialog = true }, modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)) {
-                        Text("Catalogue")
-                    }
-                    OutlinedButton(onClick = { showIngredientIntelligence = true }, modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)) {
-                        Text("Ingredients")
-                    }
                     Button(
-                        onClick = onAddNewProduct,
+                        onClick = { showAddStockDialog = true },
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = CarefluxTheme.colors.primary),
                         modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget).testTag("add_medicine_button"),
@@ -273,216 +272,116 @@ fun InventoryWorkspace(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add", style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Medium))
+                        Text("Add Stock", style = CarefluxTheme.typography.body.copy(fontWeight = FontWeight.Medium))
                     }
-                }
-            }
-
-            // -------------------------------------------------------------
-            // LAYER 2: High-Speed Search Field (Primary Control)
-            // -------------------------------------------------------------
-            Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                CarefluxSearchField(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = "Search medicine, brand, dosage or batch",
-                    onScanClick = null, // No fake scan button
-                    testTag = "inventory_search_field"
-                )
-            }
-
-            if (bulkSelectionMode) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(selectedBulkItemIds.size.toString() + " selected", style = CarefluxTheme.typography.body, fontWeight = FontWeight.Medium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(onClick = { selectedBulkItemIds = emptySet(); bulkSelectionMode = false }) { Text("Cancel") }
-                        OutlinedButton(
-                            onClick = {
-                                val selected = inventory.filter { it.id in selectedBulkItemIds }
-                                viewModel.deleteInventoryItemsBulk(selected) { success, msg ->
-                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                    if (success) {
-                                        selectedBulkItemIds = emptySet()
-                                        bulkSelectionMode = false
-                                    }
-                                }
-                            },
-                            enabled = selectedBulkItemIds.isNotEmpty()
-                        ) { Text("Remove selected") }
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = { bulkSelectionMode = true }) { Text("Select products") }
-                }
-            }
-
-            // -------------------------------------------------------------
-            // LAYER 3: Attention Summary Filter Cards
-            // -------------------------------------------------------------
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AttentionFilter.values().forEach { filter ->
-                    val count = attentionCounts[filter] ?: 0
-                    val isSelected = selectedAttentionFilter == filter
-
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { selectedAttentionFilter = filter },
-                        label = {
-                            Text(
-                                text = "${filter.label} ($count)",
-                                style = CarefluxTheme.typography.metadata,
-                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = CarefluxTheme.colors.primary,
-                            selectedLabelColor = CarefluxTheme.colors.onPrimary,
-                            containerColor = CarefluxTheme.colors.surface
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = isSelected,
-                            borderColor = CarefluxTheme.colors.outlineVariant,
-                            selectedBorderColor = CarefluxTheme.colors.primary
-                        ),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                            .testTag("filter_${filter.name.lowercase()}")
-                    )
-                }
-            }
-
-            // -------------------------------------------------------------
-            // LAYER 4: Secondary Filters & Sort Bar
-            // -------------------------------------------------------------
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Category Pills (Horizontal scroll)
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (selectedCategory != null) {
-                        InputChip(
-                            selected = true,
-                            onClick = { selectedCategory = null },
-                            label = {
-                                Text(
-                                    text = selectedCategory!!,
-                                    style = CarefluxTheme.typography.metadata,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            },
-                            trailingIcon = {
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = "Clear category filter",
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            colors = InputChipDefaults.inputChipColors(
-                                selectedContainerColor = CarefluxTheme.colors.primary.copy(alpha = 0.15f),
-                                selectedLabelColor = CarefluxTheme.colors.primary,
-                                selectedTrailingIconColor = CarefluxTheme.colors.primary
-                            ),
-                            border = InputChipDefaults.inputChipBorder(
-                                enabled = true,
-                                selected = true,
-                                borderColor = CarefluxTheme.colors.primary.copy(alpha = 0.3f)
-                            ),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                                .testTag("clear_category_filter")
-                        )
-                    }
-
-                    availableCategories.forEach { category ->
-                        val isCatSelected = selectedCategory.equals(category, ignoreCase = true)
-                        FilterChip(
-                            selected = isCatSelected,
-                            onClick = {
-                                selectedCategory = if (isCatSelected) null else category
-                            },
-                            label = {
-                                Text(
-                                    text = category,
-                                    style = CarefluxTheme.typography.metadata,
-                                    fontSize = 11.sp
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = CarefluxTheme.colors.primary,
-                                selectedLabelColor = CarefluxTheme.colors.onPrimary,
-                                containerColor = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.4f),
-                                labelColor = CarefluxTheme.colors.onSurfaceVariant
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = isCatSelected,
-                                borderColor = CarefluxTheme.colors.outlineVariant,
-                                selectedBorderColor = CarefluxTheme.colors.primary
-                            ),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                                .testTag("category_filter_${category.lowercase().replace(" ", "_")}")
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                // Sort Order Selector
-                Box {
-                    OutlinedButton(
-                        onClick = { isSortMenuExpanded = true },
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                    ) {
-                        Icon(Icons.Default.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(sortOrder.label, style = CarefluxTheme.typography.metadata, fontSize = 11.sp)
-                    }
-
-                    DropdownMenu(
-                        expanded = isSortMenuExpanded,
-                        onDismissRequest = { isSortMenuExpanded = false }
-                    ) {
-                        InventorySortOrder.values().forEach { order ->
+                    Box {
+                        IconButton(
+                            onClick = { showMoreMenu = true },
+                            modifier = Modifier.size(CarefluxTheme.spacing.minTouchTarget).testTag("stock_more_button")
+                        ) { Icon(Icons.Default.MoreVert, contentDescription = "More stock options") }
+                        DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
                             DropdownMenuItem(
-                                text = { Text(order.label) },
-                                onClick = {
-                                    sortOrder = order
-                                    isSortMenuExpanded = false
-                                }
+                                text = { Text("Select products") },
+                                onClick = { bulkSelectionMode = true; showMoreMenu = false }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Ingredients") },
+                                onClick = { showIngredientIntelligence = true; showMoreMenu = false }
                             )
                         }
                     }
                 }
             }
-
+            Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                CarefluxSearchField(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = "Search medicine, brand, dosage or batch",
+                    onScanClick = null,
+                    testTag = "inventory_search_field"
+                )
+            }
+            if (bulkSelectionMode) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    color = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(selectedBulkItemIds.size.toString() + " selected", style = CarefluxTheme.typography.body, fontWeight = FontWeight.Medium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = { selectedBulkItemIds = emptySet(); bulkSelectionMode = false }) { Text("Cancel") }
+                            OutlinedButton(
+                                onClick = {
+                                    val selected = inventory.filter { it.id in selectedBulkItemIds }
+                                    viewModel.deleteInventoryItemsBulk(selected) { success, msg ->
+                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                        if (success) { selectedBulkItemIds = emptySet(); bulkSelectionMode = false }
+                                    }
+                                },
+                                enabled = selectedBulkItemIds.isNotEmpty(),
+                                contentPadding = PaddingValues(horizontal = 10.dp)
+                            ) { Text("Remove selected") }
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = { showFilterDialog = true },
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget).testTag("stock_filter_button")
+                    ) {
+                        Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(if (selectedAttentionFilter == AttentionFilter.ALL) "Filter" else selectedAttentionFilter.label, style = CarefluxTheme.typography.metadata, fontSize = 11.sp)
+                    }
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = { showSortMenu = true },
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget).testTag("stock_category_button")
+                    ) {
+                        Text(selectedCategory ?: "All Categories", style = CarefluxTheme.typography.metadata, fontSize = 11.sp, maxLines = 1)
+                    }
+                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                        DropdownMenuItem(text = { Text("All Categories") }, onClick = { selectedCategory = null; showSortMenu = false })
+                        availableCategories.forEach { category ->
+                            DropdownMenuItem(text = { Text(category, maxLines = 1) }, onClick = { selectedCategory = category; showSortMenu = false })
+                        }
+                    }
+                }
+                Box {
+                    OutlinedButton(
+                        onClick = { isSortMenuExpanded = true },
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget).testTag("stock_sort_button")
+                    ) {
+                        Icon(Icons.Default.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(sortOrder.label, style = CarefluxTheme.typography.metadata, fontSize = 11.sp)
+                    }
+                    DropdownMenu(expanded = isSortMenuExpanded, onDismissRequest = { isSortMenuExpanded = false }) {
+                        InventorySortOrder.values().forEach { order ->
+                            DropdownMenuItem(text = { Text(order.label) }, onClick = { sortOrder = order; isSortMenuExpanded = false })
+                        }
+                    }
+                }
+            }
             // -------------------------------------------------------------
             // LAYER 5: Product Inventory List & Truthful Empty States
             // -------------------------------------------------------------
@@ -602,6 +501,20 @@ fun InventoryWorkspace(
         }
     }
 
+    if (showAddStockDialog) {
+        AddStockDialog(
+            onDismiss = { showAddStockDialog = false },
+            onFromCatalogue = {
+                showAddStockDialog = false
+                showMasterCatalogueDialog = true
+            },
+            onManual = {
+                showAddStockDialog = false
+                onAddNewProduct()
+            }
+        )
+    }
+
     if (showIngredientIntelligence) {
         IngredientIntelligenceDialog(
             inventory = inventory,
@@ -717,4 +630,54 @@ fun InventoryWorkspace(
             }
         )
     }
+}
+
+
+@Composable
+private fun AddStockDialog(
+    onDismiss: () -> Unit,
+    onFromCatalogue: () -> Unit,
+    onManual: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Stock") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Choose how this product should be added to this pharmacy's stock.",
+                    style = CarefluxTheme.typography.body,
+                    color = CarefluxTheme.colors.onSurfaceVariant
+                )
+                OutlinedButton(onClick = onFromCatalogue, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        Text("From Careflux Catalogue", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Select an existing canonical product.",
+                            style = CarefluxTheme.typography.metadata,
+                            color = CarefluxTheme.colors.onSurfaceVariant
+                        )
+                    }
+                }
+                OutlinedButton(onClick = onManual, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        Text("Add manually", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Create a pharmacy-specific product.",
+                            style = CarefluxTheme.typography.metadata,
+                            color = CarefluxTheme.colors.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
