@@ -69,7 +69,14 @@ object DispenseWorkspaceMapper {
     private fun JSONObject.stringOrEmpty(key: String): String = optString(key, "")
     private fun JSONObject.stringOrNull(key: String): String? =
         if (has(key) && !isNull(key)) optString(key).takeIf { it.isNotBlank() } else null
-    private fun JSONObject.longOrZero(key: String): Long = optLong(key, 0L)
+    private fun JSONObject.longOrZero(key: String): Long {
+        val value = opt(key)
+        return when (value) {
+            is Number -> value.toLong()
+            is com.google.firebase.Timestamp -> value.toDate().time
+            else -> value?.toString()?.toLongOrNull() ?: 0L
+        }
+    }
     private fun JSONObject.intOrZero(key: String): Int = optInt(key, 0)
     private fun JSONObject.booleanOrFalse(key: String): Boolean = optBoolean(key, false)
 
