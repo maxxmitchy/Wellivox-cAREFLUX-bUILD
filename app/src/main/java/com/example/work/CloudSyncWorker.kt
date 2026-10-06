@@ -734,6 +734,9 @@ class CloudSyncWorker(
                                 "APP_NOTIFICATION" -> "branch_app_notifications"
                                 "CUSTOMER_ALERT" -> "branch_customer_alerts"
                                 "ENGAGEMENT" -> "branch_engagements"
+                                "DISPENSE_SESSION" -> "branch_dispense_sessions"
+                                "DISPENSE_ITEM" -> "branch_dispense_items"
+                                "DISPENSE_ACTIVITY" -> "branch_dispense_activities"
                                 else -> null
                             }
                             if (inProgressRecord.entityType == "ROSTER_REMOVE_STAFF" || inProgressRecord.entityType == "ROSTER_STAFF_ACCESS") {
@@ -760,6 +763,24 @@ class CloudSyncWorker(
                                     val docId = inProgressRecord.entityId
                                     if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
                                         uploadResult = repository.upsertRemoteDocument("branch_engagements", docId, payloadMap)
+                                    }
+                                }
+                                "DISPENSE_SESSION" -> {
+                                    val docId = inProgressRecord.entityId
+                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_dispense_sessions", docId, payloadMap)
+                                    }
+                                }
+                                "DISPENSE_ITEM" -> {
+                                    val docId = inProgressRecord.entityId
+                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_dispense_items", docId, payloadMap)
+                                    }
+                                }
+                                "DISPENSE_ACTIVITY" -> {
+                                    val docId = inProgressRecord.entityId
+                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_dispense_activities", docId, payloadMap)
                                     }
                                 }
                                 "SUPPLIER" -> {
