@@ -50,6 +50,9 @@ interface PharmacyDao {
     @Query("SELECT * FROM dispense_sessions WHERE globalId = :sessionId LIMIT 1")
     suspend fun getDispenseSession(sessionId: String): DispenseSession?
 
+    @Query("SELECT * FROM dispense_sessions WHERE clientTransactionId = :clientTransactionId LIMIT 1")
+    suspend fun getDispenseSessionByClientTransactionId(clientTransactionId: String): DispenseSession?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDispenseSession(session: DispenseSession)
 
@@ -64,6 +67,9 @@ interface PharmacyDao {
 
     @Query("SELECT * FROM dispense_items WHERE globalId = :itemId LIMIT 1")
     suspend fun getDispenseItem(itemId: String): DispenseItem?
+
+    @Query("SELECT * FROM dispense_items WHERE clientTransactionId = :clientTransactionId LIMIT 1")
+    suspend fun getDispenseItemByClientTransactionId(clientTransactionId: String): DispenseItem?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDispenseItem(item: DispenseItem)
