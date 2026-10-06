@@ -9598,6 +9598,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             withContext(Dispatchers.Main) {
                 result.fold(
                     onSuccess = {
+                        // Invalidate branch-scoped UI state before exposing the new tenant context.
+                        branchGenerationToken.incrementAndGet()
+                        _branchStaffList.value = emptyList()
+
                         _currentPharmacistBranchId.value = cleanBranchId
                         _currentPharmacistBranchName.value = authoritativeName.ifBlank { "Branch " + cleanBranchId }
                         _currentPharmacistBranchLocation.value = extractBranchLocation(branchDoc)
