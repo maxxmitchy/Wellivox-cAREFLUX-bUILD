@@ -142,7 +142,8 @@ fun PracticeModeSelectionScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
+        // Keep a clear visual separation between the primary action and Sign Out.
+        Spacer(modifier = Modifier.height(CarefluxTheme.spacing.sm))
 
         CarefluxSecondaryButton(
             text = "Sign Out",
