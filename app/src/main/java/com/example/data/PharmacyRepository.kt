@@ -62,6 +62,15 @@ class PharmacyRepository(
     fun observeCanonicalProducts(): Flow<List<Map<String, Any>>> = remoteDataSource.observeCanonicalProducts()
     fun observeAdminAuditLogs(): Flow<List<Map<String, Any>>> = remoteDataSource.observeAdminAuditLogs()
     fun observeMedicationSales(branchId: String = ""): Flow<List<Map<String, Any>>> = remoteDataSource.observeMedicationSales(branchId)
+    fun observeBranchDispenseSessions(branchId: String = ""): Flow<List<Map<String, Any>>> =
+        remoteDataSource.observeBranchDispenseSessions(branchId)
+
+    fun observeBranchDispenseItems(branchId: String = ""): Flow<List<Map<String, Any>>> =
+        remoteDataSource.observeBranchDispenseItems(branchId)
+
+    fun observeBranchDispenseActivities(branchId: String = ""): Flow<List<Map<String, Any>>> =
+        remoteDataSource.observeBranchDispenseActivities(branchId)
+
 
     suspend fun getRemoteDocument(collection: String, documentId: String): Result<Map<String, Any>?> =
         remoteDataSource.getDocument(collection, documentId)
