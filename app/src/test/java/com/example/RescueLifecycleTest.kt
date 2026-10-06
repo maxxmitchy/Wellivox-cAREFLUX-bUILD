@@ -45,7 +45,8 @@ class RescueLifecycleTest {
 
     @Test
     fun actual_remote_listing_transitions_are_allowed() {
-        assertTrue(RescueLifecycleRules.requireValidTransition("Available", "Accepted"))
+        assertTrue(RescueLifecycleRules.requireValidTransition("Available", "Matched"))
+        assertTrue(RescueLifecycleRules.requireValidTransition("Matched", "Accepted"))
         assertTrue(RescueLifecycleRules.requireValidTransition("Accepted", "In custody"))
         assertTrue(RescueLifecycleRules.requireValidTransition("In custody", "Rescued stock"))
         assertTrue(RescueLifecycleRules.requireValidTransition("Rescued stock", "Sold"))
