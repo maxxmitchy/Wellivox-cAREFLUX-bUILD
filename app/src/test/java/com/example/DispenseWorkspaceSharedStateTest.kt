@@ -232,7 +232,7 @@ class DispenseWorkspaceSharedStateTest {
     }
 
     @Test
-    fun remote_activity_rejects_cross_branch_session_lineage() = runBlocking {
+    fun remote_activity_rejects_cross_branch_session_lineage(): Unit = runBlocking {
         val dao = database.pharmacyDao()
 
         assertTrue(dao.executeRemoteDispenseSessionIngestionTransaction(session(branchId = "branch-a")))
