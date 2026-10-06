@@ -120,6 +120,27 @@ interface PharmacyDao {
             ).also { updateDispenseItem(it) }
         }
         updateDispenseSession(session)
+        val activity = DispenseActivity(
+            sessionId = session.globalId,
+            branchId = session.branchId,
+            actorUid = newItem.addedByUid,
+            actorName = newItem.addedByName,
+            eventType = if (existing == null) "ITEM_ADDED" else "ITEM_QUANTITY_UPDATED",
+            inventoryItemGlobalId = persisted.inventoryItemGlobalId,
+            quantity = persisted.quantity,
+            originatingUserUid = newItem.originatingUserUid
+        )
+        val activityOutbox = com.example.data.sync.SyncOutboxRecord(
+            branchId = session.branchId,
+            entityType = "DISPENSE_ACTIVITY",
+            entityId = activity.globalId,
+            operationType = "UPSERT",
+            payloadJson = com.example.data.DispenseWorkspaceMapper.json(
+                com.example.data.DispenseWorkspaceMapper.activityMap(activity)
+            ),
+            clientTransactionId = activity.clientTransactionId,
+            originatingUserUid = activity.originatingUserUid
+        )
         insertOutboxRecord(sessionOutbox)
         insertOutboxRecord(itemOutbox.copy(
             entityId = persisted.globalId,
@@ -127,6 +148,8 @@ interface PharmacyDao {
                 com.example.data.DispenseWorkspaceMapper.itemMap(persisted)
             )
         ))
+        insertDispenseActivity(activity)
+        insertOutboxRecord(activityOutbox)
         return persisted
     }
 
