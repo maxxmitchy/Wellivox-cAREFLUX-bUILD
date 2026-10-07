@@ -25,14 +25,14 @@ class DispenseWorkspaceSharedStateTest {
     private lateinit var database: PharmacyDatabase
 
     @Before
-    fun setUp() {
+    fun setUp() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         database = PharmacyDatabase.getDatabase(context)
         database.clearAllTables()
     }
 
     @After
-    fun tearDown() {
+    fun tearDown() = runBlocking {
         database.clearAllTables()
     }
 
