@@ -8,8 +8,10 @@ import com.example.data.DispenseItem
 import com.example.data.DispenseSession
 import com.example.data.PharmacyDatabase
 import com.example.data.sync.SyncOutboxRecord
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -28,12 +30,16 @@ class DispenseWorkspaceSharedStateTest {
     fun setUp() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         database = PharmacyDatabase.getDatabase(context)
-        database.clearAllTables()
+        withContext(Dispatchers.IO) {
+            database.clearAllTables()
+        }
     }
 
     @After
     fun tearDown() = runBlocking {
-        database.clearAllTables()
+        withContext(Dispatchers.IO) {
+            database.clearAllTables()
+        }
     }
 
     private fun session(
