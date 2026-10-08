@@ -73,6 +73,21 @@ class DispenseSessionClaimLifecycleTest {
         originatingUserUid = uid
     )
 
+
+    private fun item(addedByUid: String, tx: String = "item-$addedByUid") = com.example.data.DispenseItem(
+        globalId = "item-1",
+        sessionId = "session-claim-1",
+        branchId = "branch-a",
+        inventoryItemGlobalId = "inventory-1",
+        inventoryItemId = 1,
+        productNameSnapshot = "Test Product",
+        quantity = 1,
+        addedByUid = addedByUid,
+        addedByName = addedByUid,
+        clientTransactionId = tx,
+        originatingUserUid = addedByUid
+    )
+
     @Test
     fun claim_is_atomic_and_records_activity_and_outboxes() = runBlocking {
         val dao = database.pharmacyDao()
@@ -186,5 +201,81 @@ class DispenseSessionClaimLifecycleTest {
         )
         assertNull(managerReleased.claimedByUid)
         assertEquals(5L, managerReleased.version)
+    }
+
+    @Test
+    fun claimed_session_blocks_other_pharmacist_local_item_mutations_atomically() = runBlocking {
+        val dao = database.pharmacyDao()
+        dao.createDispenseSessionWithOutbox(
+            session(),
+            outbox("DISPENSE_SESSION", "session-claim-1", "create-tx", "creator-a")
+        )
+        dao.claimDispenseSessionWithOutboxes(
+            "session-claim-1", "branch-a", "pharmacist-b", "Pharmacist B",
+            outbox("DISPENSE_SESSION", "session-claim-1", "claim-tx", "pharmacist-b"),
+            activity("SESSION_CLAIMED", "pharmacist-b", "claim-activity-tx"),
+            outbox("DISPENSE_ACTIVITY", "activity-claim-activity-tx", "claim-activity-outbox-tx", "pharmacist-b")
+        )
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                dao.insertDispenseItemWithOutbox(
+                    item("pharmacist-c"),
+                    outbox("DISPENSE_ITEM", "item-1", "item-c-tx", "pharmacist-c")
+                )
+            }
+        }
+        assertNull(dao.getDispenseItem("item-1"))
+        assertNull(dao.getOutboxRecordByClientTxId("item-c-tx"))
+
+        val inserted = dao.insertDispenseItemWithOutbox(
+            item("pharmacist-b", "item-b-tx"),
+            outbox("DISPENSE_ITEM", "item-1", "item-b-tx", "pharmacist-b")
+        )
+        assertTrue(inserted)
+        assertNotNull(dao.getDispenseItem("item-1"))
+    }
+
+    @Test
+    fun claimed_session_blocks_other_pharmacist_local_quantity_mutation_without_partial_write() = runBlocking {
+        val dao = database.pharmacyDao()
+        dao.createDispenseSessionWithOutbox(
+            session(),
+            outbox("DISPENSE_SESSION", "session-claim-1", "create-tx", "creator-a")
+        )
+        dao.insertDispenseItemWithOutbox(
+            item("creator-a"),
+            outbox("DISPENSE_ITEM", "item-1", "item-create-tx", "creator-a")
+        )
+        dao.claimDispenseSessionWithOutboxes(
+            "session-claim-1", "branch-a", "pharmacist-b", "Pharmacist B",
+            outbox("DISPENSE_SESSION", "session-claim-1", "claim-tx", "pharmacist-b"),
+            activity("SESSION_CLAIMED", "pharmacist-b", "claim-activity-tx"),
+            outbox("DISPENSE_ACTIVITY", "activity-claim-activity-tx", "claim-activity-outbox-tx", "pharmacist-b")
+        )
+
+        val before = dao.getDispenseItem("item-1")!!
+        val updated = before.copy(quantity = 3, version = before.version + 1)
+        val session = dao.getDispenseSession("session-claim-1")!!
+        val updatedSession = session.copy(version = session.version + 1)
+        val actor = "pharmacist-c"
+        val sessionOutbox = outbox("DISPENSE_SESSION", "session-claim-1", "mutation-c-session-tx", actor)
+        val itemOutbox = outbox("DISPENSE_ITEM", "item-1", "mutation-c-item-tx", actor)
+        val activity = activity("ITEM_QUANTITY_UPDATED", actor, "mutation-c-activity-tx").copy(quantity = 3)
+        val activityOutbox = outbox("DISPENSE_ACTIVITY", activity.globalId, "mutation-c-activity-outbox-tx", actor)
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                dao.updateDispenseItemAndSessionWithActivityOutboxes(
+                    updatedSession, updated, activity, sessionOutbox, itemOutbox, activityOutbox
+                )
+            }
+        }
+
+        assertEquals(before.quantity, dao.getDispenseItem("item-1")!!.quantity)
+        assertEquals(session.version, dao.getDispenseSession("session-claim-1")!!.version)
+        assertNull(dao.getOutboxRecordByClientTxId("mutation-c-session-tx"))
+        assertNull(dao.getOutboxRecordByClientTxId("mutation-c-item-tx"))
+        assertNull(dao.getOutboxRecordByClientTxId("mutation-c-activity-outbox-tx"))
     }
 }
