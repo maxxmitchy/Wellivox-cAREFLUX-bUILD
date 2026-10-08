@@ -139,7 +139,7 @@ private fun DispenseSessionSharedBar(
     viewModel: PharmacyViewModel,
     modifier: Modifier = Modifier
 ) {
-    val sessions by viewModel.branchDispenseSessions.collectAsStateWithLifecycle()
+    val sessions by viewModel.activeBranchDispenseSessions.collectAsStateWithLifecycle()
     val activeSessionId by viewModel.activeDispenseSessionId.collectAsStateWithLifecycle()
     val actionState by viewModel.dispenseSessionActionState.collectAsStateWithLifecycle()
     val canOverride by viewModel.canOverrideDispenseSessionClaim.collectAsStateWithLifecycle()
