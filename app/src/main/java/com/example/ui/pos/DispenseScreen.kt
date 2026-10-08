@@ -177,9 +177,9 @@ private fun DispenseSessionSharedBar(
                         Text(text = session.customerNameSnapshot.ifBlank { "Walk-in customer" }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             text = when {
-                                isClaimedByMe -> "Claimed by you • ${session.createdByName.ifBlank { "pharmacist" }}",
-                                isAvailable && isCreator -> "Your counter • ${session.createdByName.ifBlank { "pharmacist" }}",
-                                isAvailable -> "Available • ${session.createdByName.ifBlank { "pharmacist" }}",
+                                isClaimedByMe -> "Claimed by you • ${session.createdByName.ifBlank { "pharmacist" }}"
+                                isAvailable && isCreator -> "Your counter • ${session.createdByName.ifBlank { "pharmacist" }}"
+                                isAvailable -> "Available • ${session.createdByName.ifBlank { "pharmacist" }}"
                                 else -> "In use by ${session.claimedByName?.ifBlank { "another pharmacist" } ?: "another pharmacist"}"
                             },
                             style = MaterialTheme.typography.bodySmall,
