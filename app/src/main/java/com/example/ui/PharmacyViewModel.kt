@@ -726,7 +726,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         eventType = "ITEM_REMOVED"
                     )
                 } catch (e: Exception) {
-                    android.util.Log.w("PharmacyViewModel", "Unable to persist dispensing clear item: ${e.localizedMessage}")
+                    reloadActiveDispenseCartAfterMutationFailure(e, "clear")
+                    break
                 }
             }
         }
@@ -984,8 +985,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     val canOverrideDispenseSessionClaim: StateFlow<Boolean> =
         combine(_currentPharmacistRole, _isSystemAdmin) { role, isAdmin ->
-            isAdmin || role?.equals("Branch Manager", ignoreCase = true) == true ||
-                role?.equals("Manager", ignoreCase = true) == true
+            isAdmin || role?.equals("Branch Manager", ignoreCase = true) == true
         }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     fun clearDispenseSessionActionState() {
@@ -9589,7 +9589,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     _dispenseSessionActionState.value = DispenseSessionActionState.Success(sessionId, "RELEASE")
                     return@launch
                 }
-                val allowManagerOverride = _currentPharmacistRole.value == "Branch Manager" || isCurrentUserAdmin()
+                val allowManagerOverride = _currentPharmacistRole.value?.equals("Branch Manager", ignoreCase = true) == true ||
+                    isCurrentUserAdmin()
                 require(currentClaimant == uid || allowManagerOverride) {
                     "Only the current claimant or an authorized branch manager can release this dispensing session"
                 }
