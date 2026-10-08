@@ -746,7 +746,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     )
                 } catch (e: Exception) {
                     reloadActiveDispenseCartAfterMutationFailure(e, "clear")
-                    break
+                    return@forEach
                 }
             }
         }
