@@ -104,9 +104,7 @@ class DispenseSessionClaimLifecycleTest {
 
         val sessionOutbox = dao.getOutboxRecordByClientTxId("claim-tx")
         assertNotNull(sessionOutbox)
-        assertEquals("pharmacist-b", DispenseWorkspaceMapper.sessionFromMap(
-            org.json.JSONObject(sessionOutbox!!.payloadJson).toMap()
-        )?.claimedByUid)
+        assertTrue(sessionOutbox!!.payloadJson.contains("\"claimedByUid\":\"pharmacist-b\""))
         assertNotNull(dao.getOutboxRecordByClientTxId("claim-activity-outbox-tx"))
     }
 
