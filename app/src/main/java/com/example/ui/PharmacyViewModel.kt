@@ -9415,7 +9415,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val name = _currentPharmacistName.value.orEmpty()
                 require(branchId.isNotBlank()) { "Active branch is required to claim a dispensing session" }
                 require(uid.isNotBlank()) { "Authenticated user is required to claim a dispensing session" }
-                val current = repository.pharmacyDao.getDispenseSessionByBranch(branchId, sessionId)
+                val current = repository.pharmacyDao.getDispenseSessionForBranch(branchId, sessionId)
                     ?: throw IllegalStateException("Dispensing session not found in active branch")
                 require(current.status == "ACTIVE") { "Only active dispensing sessions can be claimed" }
                 require(current.claimedByUid.isNullOrBlank() || current.claimedByUid == uid) {
@@ -9463,7 +9463,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val name = _currentPharmacistName.value.orEmpty()
                 require(branchId.isNotBlank()) { "Active branch is required to release a dispensing session" }
                 require(uid.isNotBlank()) { "Authenticated user is required to release a dispensing session" }
-                val current = repository.pharmacyDao.getDispenseSessionByBranch(branchId, sessionId)
+                val current = repository.pharmacyDao.getDispenseSessionForBranch(branchId, sessionId)
                     ?: throw IllegalStateException("Dispensing session not found in active branch")
                 if (current.claimedByUid.isNullOrBlank()) return@launch
                 val allowManagerOverride =
