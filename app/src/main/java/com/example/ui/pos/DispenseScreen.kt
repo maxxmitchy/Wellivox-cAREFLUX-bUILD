@@ -90,7 +90,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.DocumentGenerator
 import com.example.data.Customer
-import com.example.data.DispenseSession
 import com.example.data.InventoryItem
 import com.example.data.PaymentStatus
 import com.example.data.SaleTransaction
