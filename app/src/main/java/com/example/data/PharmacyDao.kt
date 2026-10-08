@@ -81,6 +81,135 @@ interface PharmacyDao {
     }
 
     @Transaction
+    suspend fun claimDispenseSessionWithOutboxes(
+        sessionId: String,
+        branchId: String,
+        actorUid: String,
+        actorName: String,
+        sessionOutbox: com.example.data.sync.SyncOutboxRecord,
+        activity: DispenseActivity,
+        activityOutbox: com.example.data.sync.SyncOutboxRecord
+    ): DispenseSession {
+        require(sessionOutbox.entityType == "DISPENSE_SESSION") {
+            "Dispense session claim requires DISPENSE_SESSION outbox"
+        }
+        require(activity.eventType == "SESSION_CLAIMED") {
+            "Dispense session claim requires SESSION_CLAIMED activity"
+        }
+        val current = getDispenseSession(sessionId)
+            ?: throw IllegalStateException("Dispensing session no longer exists")
+        require(current.branchId == branchId) { "Dispensing session branch mismatch" }
+        require(actorUid.isNotBlank()) { "Dispensing session claimant is required" }
+        require(sessionOutbox.branchId == branchId) { "Dispensing session claim outbox branch mismatch" }
+        require(sessionOutbox.originatingUserUid == actorUid) { "Dispensing session claim outbox actor mismatch" }
+        require(activity.sessionId == sessionId) { "Dispensing session claim activity mismatch" }
+        require(activity.branchId == branchId) { "Dispensing session claim activity branch mismatch" }
+        require(activity.actorUid == actorUid) { "Dispensing session claim activity actor mismatch" }
+        require(activity.originatingUserUid == actorUid) { "Dispensing session claim activity origin mismatch" }
+        require(current.status == "ACTIVE") { "Only active dispensing sessions can be claimed" }
+
+        val existingClaimant = current.claimedByUid
+        if (!existingClaimant.isNullOrBlank()) {
+            if (existingClaimant == actorUid) return current
+            throw IllegalStateException("Dispensing session is already claimed by another pharmacist")
+        }
+
+        val now = System.currentTimeMillis()
+        val updated = current.copy(
+            claimedByUid = actorUid,
+            claimedByName = actorName.ifBlank { null },
+            updatedAt = now,
+            lastActivityAt = now,
+            version = current.version + 1
+        )
+        require(sessionOutbox.entityId == sessionId) { "Dispensing session claim outbox entity mismatch" }
+        require(sessionOutbox.clientTransactionId.isNotBlank()) { "Dispensing session claim transaction is required" }
+        require(activity.globalId.isNotBlank()) { "Dispensing session claim activity identity is required" }
+        updateDispenseSession(updated)
+        insertDispenseActivity(activity.copy(createdAt = now))
+        insertOutboxRecord(
+            sessionOutbox.copy(
+                payloadJson = com.example.data.DispenseWorkspaceMapper.json(
+                    com.example.data.DispenseWorkspaceMapper.sessionMap(updated)
+                )
+            )
+        )
+        insertOutboxRecord(
+            activityOutbox.copy(
+                entityId = activity.globalId,
+                payloadJson = com.example.data.DispenseWorkspaceMapper.json(
+                    com.example.data.DispenseWorkspaceMapper.activityMap(activity.copy(createdAt = now))
+                )
+            )
+        )
+        return updated
+    }
+
+    @Transaction
+    suspend fun releaseDispenseSessionWithOutboxes(
+        sessionId: String,
+        branchId: String,
+        actorUid: String,
+        allowManagerOverride: Boolean,
+        sessionOutbox: com.example.data.sync.SyncOutboxRecord,
+        activity: DispenseActivity,
+        activityOutbox: com.example.data.sync.SyncOutboxRecord
+    ): DispenseSession {
+        require(sessionOutbox.entityType == "DISPENSE_SESSION") {
+            "Dispense session release requires DISPENSE_SESSION outbox"
+        }
+        require(activity.eventType == "SESSION_RELEASED") {
+            "Dispense session release requires SESSION_RELEASED activity"
+        }
+        val current = getDispenseSession(sessionId)
+            ?: throw IllegalStateException("Dispensing session no longer exists")
+        require(current.branchId == branchId) { "Dispensing session branch mismatch" }
+        require(actorUid.isNotBlank()) { "Dispensing session releaser is required" }
+        require(sessionOutbox.branchId == branchId) { "Dispensing session release outbox branch mismatch" }
+        require(sessionOutbox.originatingUserUid == actorUid) { "Dispensing session release outbox actor mismatch" }
+        require(activity.sessionId == sessionId) { "Dispensing session release activity mismatch" }
+        require(activity.branchId == branchId) { "Dispensing session release activity branch mismatch" }
+        require(activity.actorUid == actorUid) { "Dispensing session release activity actor mismatch" }
+        require(activity.originatingUserUid == actorUid) { "Dispensing session release activity origin mismatch" }
+
+        val currentClaimant = current.claimedByUid
+        if (currentClaimant.isNullOrBlank()) return current
+        require(currentClaimant == actorUid || allowManagerOverride) {
+            "Only the current claimant or an authorized branch manager can release this dispensing session"
+        }
+
+        val now = System.currentTimeMillis()
+        val updated = current.copy(
+            claimedByUid = null,
+            claimedByName = null,
+            updatedAt = now,
+            lastActivityAt = now,
+            version = current.version + 1
+        )
+        require(sessionOutbox.entityId == sessionId) { "Dispensing session release outbox entity mismatch" }
+        require(sessionOutbox.clientTransactionId.isNotBlank()) { "Dispensing session release transaction is required" }
+        require(activity.globalId.isNotBlank()) { "Dispensing session release activity identity is required" }
+        updateDispenseSession(updated)
+        insertDispenseActivity(activity.copy(createdAt = now))
+        insertOutboxRecord(
+            sessionOutbox.copy(
+                payloadJson = com.example.data.DispenseWorkspaceMapper.json(
+                    com.example.data.DispenseWorkspaceMapper.sessionMap(updated)
+                )
+            )
+        )
+        insertOutboxRecord(
+            activityOutbox.copy(
+                entityId = activity.globalId,
+                payloadJson = com.example.data.DispenseWorkspaceMapper.json(
+                    com.example.data.DispenseWorkspaceMapper.activityMap(activity.copy(createdAt = now))
+                )
+            )
+        )
+        return updated
+    }
+
+    @Transaction
     suspend fun insertDispenseItemWithOutbox(
         item: DispenseItem,
         outbox: com.example.data.sync.SyncOutboxRecord
