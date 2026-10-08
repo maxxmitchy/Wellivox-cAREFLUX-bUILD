@@ -441,6 +441,40 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         return session
     }
 
+    fun openDispenseSession(sessionId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val branchId = getActiveBranchId()
+                val uid = getCurrentUserUid()
+                require(branchId.isNotBlank()) { "Active branch is required" }
+                require(uid.isNotBlank()) { "Authenticated user is required" }
+
+                val session = repository.pharmacyDao.getDispenseSessionForBranch(branchId, sessionId)
+                    ?: throw IllegalStateException("Dispensing session is no longer available")
+                require(session.status == "ACTIVE") { "Dispensing session is no longer active" }
+                check(session.createdByUid == uid || session.claimedByUid == uid) {
+                    "Dispensing session is claimed by another pharmacist"
+                }
+
+                _activeDispenseSessionId.value = session.globalId
+                prefs.edit().putString("active_dispense_session_id", session.globalId).apply()
+                reloadDispenseCartFromSession(session.globalId, branchId)
+                _dispenseSessionActionState.value =
+                    DispenseSessionActionState.Success(session.globalId, "OPEN")
+            } catch (e: Exception) {
+                _dispenseSessionActionState.value =
+                    DispenseSessionActionState.Error(
+                        e.message?.takeIf { it.isNotBlank() }
+                            ?: "Unable to open dispensing session"
+                    )
+                android.util.Log.w(
+                    "PharmacyViewModel",
+                    "Unable to open dispensing session: ${e.localizedMessage}"
+                )
+            }
+        }
+    }
+
     fun addToCart(item: InventoryItem, quantity: Int) {
         if (quantity <= 0) return
         _cart.value = _cart.value.let { currentCart ->
