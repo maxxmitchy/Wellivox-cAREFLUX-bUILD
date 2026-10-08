@@ -309,15 +309,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val dispenseSessionActionState: StateFlow<DispenseSessionActionState> =
         _dispenseSessionActionState.asStateFlow()
 
-    val activeBranchDispenseSessions: StateFlow<List<DispenseSession>> =
-        _currentPharmacistBranchId
-            .flatMapLatest { branchId ->
-                if (branchId.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList())
-                else repository.pharmacyDao.observeActiveDispenseSessions(branchId)
-            }
-            .map { sessions -> sessions.filter { it.status == "ACTIVE" } }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
     val activeDispenseSession: StateFlow<DispenseSession?> =
         _activeDispenseSessionId
             .flatMapLatest { sessionId ->
@@ -767,6 +758,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     private val _currentPharmacistBranchId = kotlinx.coroutines.flow.MutableStateFlow<String?>(prefs.getString("cached_branch_id", null))
     val currentPharmacistBranchId: StateFlow<String?> = _currentPharmacistBranchId.asStateFlow()
+
+    val activeBranchDispenseSessions: StateFlow<List<DispenseSession>> =
+        _currentPharmacistBranchId
+            .flatMapLatest { branchId ->
+                if (branchId.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList())
+                else repository.pharmacyDao.observeActiveDispenseSessions(branchId)
+            }
+            .map { sessions -> sessions.filter { it.status == "ACTIVE" } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val branchDispenseSessions: StateFlow<List<Map<String, Any>>> =
         _currentPharmacistBranchId
