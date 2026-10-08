@@ -297,6 +297,35 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     private val _activeDispenseSessionId = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val activeDispenseSessionId: StateFlow<String?> = _activeDispenseSessionId.asStateFlow()
 
+    sealed interface DispenseSessionActionState {
+        data object Idle : DispenseSessionActionState
+        data object Loading : DispenseSessionActionState
+        data class Error(val message: String) : DispenseSessionActionState
+        data class Success(val sessionId: String, val action: String) : DispenseSessionActionState
+    }
+
+    private val _dispenseSessionActionState =
+        kotlinx.coroutines.flow.MutableStateFlow<DispenseSessionActionState>(DispenseSessionActionState.Idle)
+    val dispenseSessionActionState: StateFlow<DispenseSessionActionState> =
+        _dispenseSessionActionState.asStateFlow()
+
+    val branchDispenseSessions: StateFlow<List<DispenseSession>> =
+        _currentPharmacistBranchId
+            .flatMapLatest { branchId ->
+                if (branchId.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList())
+                else repository.pharmacyDao.observeActiveDispenseSessions(branchId)
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val canOverrideDispenseSessionClaim: StateFlow<Boolean> =
+        combine(_currentPharmacistRole, _currentPharmacistIsAdmin) { role, isAdmin ->
+            role == "Branch Manager" || isAdmin
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun clearDispenseSessionActionState() {
+        _dispenseSessionActionState.value = DispenseSessionActionState.Idle
+    }
+
     val activeDispenseSession: StateFlow<DispenseSession?> =
         _activeDispenseSessionId
             .flatMapLatest { sessionId ->
@@ -9409,6 +9438,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun claimDispenseSession(sessionId: String): kotlinx.coroutines.Job =
         viewModelScope.launch(Dispatchers.IO) {
+            _dispenseSessionActionState.value = DispenseSessionActionState.Loading
             try {
                 val branchId = getActiveBranchId()
                 val uid = getCurrentUserUid()
@@ -9418,13 +9448,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val current = repository.pharmacyDao.getDispenseSessionForBranch(branchId, sessionId)
                     ?: throw IllegalStateException("Dispensing session not found in active branch")
                 require(current.status == "ACTIVE") { "Only active dispensing sessions can be claimed" }
-                require(current.claimedByUid.isNullOrBlank() || current.claimedByUid == uid) {
-                    "Dispensing session is already claimed by another pharmacist"
-                }
                 if (current.claimedByUid == uid) {
                     _activeDispenseSessionId.value = sessionId
                     prefs.edit().putString("active_dispense_session_id", sessionId).apply()
+                    _dispenseSessionActionState.value = DispenseSessionActionState.Success(sessionId, "CLAIM")
                     return@launch
+                }
+                require(current.claimedByUid.isNullOrBlank()) {
+                    "Dispensing session is already claimed by another pharmacist"
                 }
                 val sessionTx = java.util.UUID.randomUUID().toString()
                 val activityTx = java.util.UUID.randomUUID().toString()
@@ -9450,13 +9481,18 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 )
                 _activeDispenseSessionId.value = sessionId
                 prefs.edit().putString("active_dispense_session_id", sessionId).apply()
+                _dispenseSessionActionState.value = DispenseSessionActionState.Success(sessionId, "CLAIM")
             } catch (e: Exception) {
+                _dispenseSessionActionState.value = DispenseSessionActionState.Error(
+                    e.message?.takeIf { it.isNotBlank() } ?: "Unable to claim dispensing session"
+                )
                 android.util.Log.w("PharmacyViewModel", "Unable to claim dispensing session $sessionId: ${e.localizedMessage}")
             }
         }
 
     fun releaseDispenseSession(sessionId: String): kotlinx.coroutines.Job =
         viewModelScope.launch(Dispatchers.IO) {
+            _dispenseSessionActionState.value = DispenseSessionActionState.Loading
             try {
                 val branchId = getActiveBranchId()
                 val uid = getCurrentUserUid()
@@ -9465,11 +9501,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 require(uid.isNotBlank()) { "Authenticated user is required to release a dispensing session" }
                 val current = repository.pharmacyDao.getDispenseSessionForBranch(branchId, sessionId)
                     ?: throw IllegalStateException("Dispensing session not found in active branch")
-                if (current.claimedByUid.isNullOrBlank()) return@launch
-                val allowManagerOverride =
-                    _currentPharmacistRole.value == "Branch Manager" || isCurrentUserAdmin()
-                require(current.claimedByUid == uid || allowManagerOverride) {
-                    "Only the current claimant or an authorized branch manager can release this session"
+                val currentClaimant = current.claimedByUid
+                if (currentClaimant.isNullOrBlank()) {
+                    _dispenseSessionActionState.value = DispenseSessionActionState.Success(sessionId, "RELEASE")
+                    return@launch
+                }
+                val allowManagerOverride = _currentPharmacistRole.value == "Branch Manager" || isCurrentUserAdmin()
+                require(currentClaimant == uid || allowManagerOverride) {
+                    "Only the current claimant or an authorized branch manager can release this dispensing session"
                 }
                 val sessionTx = java.util.UUID.randomUUID().toString()
                 val activityTx = java.util.UUID.randomUUID().toString()
@@ -9493,7 +9532,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 repository.releaseDispenseSessionWithOutboxes(
                     sessionId, branchId, uid, allowManagerOverride, sessionOutbox, activity, activityOutbox
                 )
+                if (_activeDispenseSessionId.value == sessionId) {
+                    _activeDispenseSessionId.value = null
+                    prefs.edit().remove("active_dispense_session_id").apply()
+                }
+                _dispenseSessionActionState.value = DispenseSessionActionState.Success(sessionId, "RELEASE")
             } catch (e: Exception) {
+                _dispenseSessionActionState.value = DispenseSessionActionState.Error(
+                    e.message?.takeIf { it.isNotBlank() } ?: "Unable to release dispensing session"
+                )
                 android.util.Log.w("PharmacyViewModel", "Unable to release dispensing session $sessionId: ${e.localizedMessage}")
             }
         }
