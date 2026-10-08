@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.DocumentGenerator
 import com.example.data.Customer
+import com.example.data.DispenseSession
 import com.example.data.InventoryItem
 import com.example.data.PaymentStatus
 import com.example.data.SaleTransaction
@@ -134,6 +135,145 @@ sealed interface DispenseCheckoutState {
  * Provides a unified single-screen operational counter flow:
  * FIND -> SELECT -> REVIEW -> CUSTOMER -> PAYMENT -> CONFIRM -> RECEIPT.
  */
+@Composable
+private fun DispenseSessionSharedBar(
+    viewModel: PharmacyViewModel,
+    modifier: Modifier = Modifier
+) {
+    val sessions by viewModel.branchDispenseSessions.collectAsStateWithLifecycle()
+    val activeSessionId by viewModel.activeDispenseSessionId.collectAsStateWithLifecycle()
+    val actionState by viewModel.dispenseSessionActionState.collectAsStateWithLifecycle()
+    val canOverride by viewModel.canOverrideDispenseSessionClaim.collectAsStateWithLifecycle()
+    val currentUid = viewModel.getCurrentUserUid()
+
+    if (sessions.isEmpty() && actionState is PharmacyViewModel.DispenseSessionActionState.Idle) return
+
+    CarefluxCard(
+        modifier = modifier.fillMaxWidth().testTag("dispense_shared_sessions"),
+        containerColor = TealSurface,
+        borderColor = TealPrimary
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.PointOfSale,
+                    contentDescription = null,
+                    tint = TealPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "SHARED DISPENSING SESSIONS",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "Branch pharmacists can see active counters and claim one before editing it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            sessions.forEach { session ->
+                val claimant = session.claimedByUid
+                val isMine = claimant == currentUid && !claimant.isNullOrBlank()
+                val isAvailable = claimant.isNullOrBlank()
+                val isBusy = actionState is PharmacyViewModel.DispenseSessionActionState.Loading
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (session.globalId == activeSessionId)
+                            MaterialTheme.colorScheme.surface
+                        else
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        if (session.globalId == activeSessionId) TealPrimary
+                        else MaterialTheme.colorScheme.outlineVariant
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = session.createdByName.ifBlank { "Pharmacist counter" },
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = when {
+                                    isMine -> "Claimed by you"
+                                    isAvailable -> "Available to claim"
+                                    else -> "Claimed by ${session.claimedByName?.ifBlank { "another pharmacist" } ?: "another pharmacist"}"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isMine) TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        when {
+                            isAvailable -> {
+                                Button(
+                                    onClick = { viewModel.claimDispenseSession(session.globalId) },
+                                    enabled = !isBusy,
+                                    contentPadding = PaddingValues(horizontal = 14.dp),
+                                    modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                                ) {
+                                    Text("Claim")
+                                }
+                            }
+                            isMine || canOverride -> {
+                                TextButton(
+                                    onClick = { viewModel.releaseDispenseSession(session.globalId) },
+                                    enabled = !isBusy,
+                                    modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
+                                ) {
+                                    Text("Release")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            when (val state = actionState) {
+                is PharmacyViewModel.DispenseSessionActionState.Loading -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Updating dispensing session…", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                is PharmacyViewModel.DispenseSessionActionState.Error -> {
+                    Text(
+                        text = state.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("dispense_session_action_error")
+                    )
+                }
+                is PharmacyViewModel.DispenseSessionActionState.Success -> {
+                    Text(
+                        text = if (state.action == "CLAIM") "Session claimed. You can now edit its dispensing cart."
+                        else "Session released and available to the branch.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OKGreen,
+                        modifier = Modifier.testTag("dispense_session_action_success")
+                    )
+                }
+                PharmacyViewModel.DispenseSessionActionState.Idle -> Unit
+            }
+        }
+    }
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun DispenseScreen(
@@ -335,6 +475,10 @@ fun DispenseScreen(
                     }
                 }
             )
+        }
+
+        item {
+            DispenseSessionSharedBar(viewModel = viewModel)
         }
 
         // ZONE B: Product Entry / Search Section
