@@ -737,7 +737,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         _cart.value = emptyList()
         _deliveryFeeString.value = ""
         viewModelScope.launch(Dispatchers.IO) {
-            itemIds.forEach { itemId ->
+            for (itemId in itemIds) {
                 try {
                     persistDispenseItemMutation(
                         inventoryItemId = itemId,
@@ -746,7 +746,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     )
                 } catch (e: Exception) {
                     reloadActiveDispenseCartAfterMutationFailure(e, "clear")
-                    return@forEach
+                    break
                 }
             }
         }
