@@ -633,6 +633,31 @@ service cloud.firestore {
         );
     }
 
+    function isDispenseSessionMutationAllowed(sessionId) {
+      return (
+        (
+          exists(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)) &&
+          get(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.branchId == getBranchId() &&
+          (
+            !('claimedByUid' in get(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data) ||
+            get(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.claimedByUid == null ||
+            get(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.claimedByUid == '' ||
+            get(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.claimedByUid == request.auth.uid
+          )
+        ) ||
+        (
+          existsAfter(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)) &&
+          getAfter(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.branchId == getBranchId() &&
+          (
+            !('claimedByUid' in getAfter(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data) ||
+            getAfter(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.claimedByUid == null ||
+            getAfter(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.claimedByUid == '' ||
+            getAfter(/databases/$(database)/documents/branch_dispense_sessions/$(sessionId)).data.claimedByUid == request.auth.uid
+          )
+        )
+      );
+    }
+
     // ============================================================
     // 5A. SHARED REAL-TIME DISPENSING WORKSPACES
     // ============================================================
@@ -715,7 +740,8 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/branch_dispense_sessions/$(request.resource.data.sessionId)) ||
           existsAfter(/databases/$(database)/documents/branch_dispense_sessions/$(request.resource.data.sessionId))
         ) &&
-        getAfter(/databases/$(database)/documents/branch_dispense_sessions/$(request.resource.data.sessionId)).data.branchId == request.resource.data.branchId;
+        getAfter(/databases/$(database)/documents/branch_dispense_sessions/$(request.resource.data.sessionId)).data.branchId == request.resource.data.branchId &&
+        isDispenseSessionMutationAllowed(request.resource.data.sessionId);
 
       allow update: if isAuth() &&
         isAuthorizedForBranch(resource.data.branchId) &&
@@ -723,7 +749,8 @@ service cloud.firestore {
         request.resource.data.globalId == resource.data.globalId &&
         request.resource.data.sessionId == resource.data.sessionId &&
         request.resource.data.originatingUserUid == resource.data.originatingUserUid &&
-        request.resource.data.version == resource.data.version + 1;
+        request.resource.data.version == resource.data.version + 1 &&
+        isDispenseSessionMutationAllowed(request.resource.data.sessionId);
 
       allow delete: if isAuth() &&
         isAuthorizedForBranch(resource.data.branchId);
