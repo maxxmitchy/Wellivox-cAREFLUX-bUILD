@@ -657,10 +657,44 @@ service cloud.firestore {
         request.resource.data.originatingUserUid == resource.data.originatingUserUid &&
         request.resource.data.version == resource.data.version + 1 &&
         (
-          resource.data.createdByUid == request.auth.uid ||
-          resource.data.claimedByUid == request.auth.uid ||
-          isBranchManager(resource.data.branchId) ||
-          isAdmin()
+          // A claim can only be created by the pharmacist who becomes the claimant,
+          // and only while the session is currently unclaimed and active.
+          (
+            resource.data.status == 'ACTIVE' &&
+            (!('claimedByUid' in resource.data) || resource.data.claimedByUid == null || resource.data.claimedByUid == '') &&
+            request.resource.data.claimedByUid == request.auth.uid
+          ) ||
+          // A claimant may release their own claim.
+          (
+            resource.data.claimedByUid == request.auth.uid &&
+            (!('claimedByUid' in request.resource.data) || request.resource.data.claimedByUid == null || request.resource.data.claimedByUid == '')
+          ) ||
+          // Managers/admins may release a claim held by another pharmacist, but
+          // cannot mutate the claimed session as though they owned it.
+          (
+            resource.data.claimedByUid != null &&
+            resource.data.claimedByUid != '' &&
+            (!('claimedByUid' in request.resource.data) || request.resource.data.claimedByUid == null || request.resource.data.claimedByUid == '') &&
+            (isBranchManager(resource.data.branchId) || isAdmin())
+          ) ||
+          // Normal session mutations preserve the current claim owner.
+          (
+            resource.data.claimedByUid != null &&
+            resource.data.claimedByUid != '' &&
+            request.resource.data.claimedByUid == resource.data.claimedByUid &&
+            resource.data.claimedByUid == request.auth.uid
+          ) ||
+          // Unclaimed sessions may be mutated by their creator, manager, or admin,
+          // provided the mutation does not silently establish a different claim.
+          (
+            (!('claimedByUid' in resource.data) || resource.data.claimedByUid == null || resource.data.claimedByUid == '') &&
+            (!('claimedByUid' in request.resource.data) || request.resource.data.claimedByUid == null || request.resource.data.claimedByUid == '') &&
+            (
+              resource.data.createdByUid == request.auth.uid ||
+              isBranchManager(resource.data.branchId) ||
+              isAdmin()
+            )
+          )
         );
 
       allow delete: if false;
