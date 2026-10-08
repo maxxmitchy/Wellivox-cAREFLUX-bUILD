@@ -9407,6 +9407,97 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun claimDispenseSession(sessionId: String): kotlinx.coroutines.Job =
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val branchId = getActiveBranchId()
+                val uid = getCurrentUserUid()
+                val name = _currentPharmacistName.value.orEmpty()
+                require(branchId.isNotBlank()) { "Active branch is required to claim a dispensing session" }
+                require(uid.isNotBlank()) { "Authenticated user is required to claim a dispensing session" }
+                val current = repository.pharmacyDao.getDispenseSessionByBranch(branchId, sessionId)
+                    ?: throw IllegalStateException("Dispensing session not found in active branch")
+                require(current.status == "ACTIVE") { "Only active dispensing sessions can be claimed" }
+                require(current.claimedByUid.isNullOrBlank() || current.claimedByUid == uid) {
+                    "Dispensing session is already claimed by another pharmacist"
+                }
+                if (current.claimedByUid == uid) {
+                    _activeDispenseSessionId.value = sessionId
+                    prefs.edit().putString("active_dispense_session_id", sessionId).apply()
+                    return@launch
+                }
+                val sessionTx = java.util.UUID.randomUUID().toString()
+                val activityTx = java.util.UUID.randomUUID().toString()
+                val activity = DispenseActivity(
+                    sessionId = sessionId, branchId = branchId, actorUid = uid, actorName = name,
+                    eventType = "SESSION_CLAIMED", createdAt = System.currentTimeMillis(),
+                    clientTransactionId = activityTx, originatingUserUid = uid
+                )
+                val sessionOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId, entityType = "DISPENSE_SESSION", entityId = sessionId,
+                    operationType = "UPSERT",
+                    payloadJson = DispenseWorkspaceMapper.json(DispenseWorkspaceMapper.sessionMap(current)),
+                    clientTransactionId = sessionTx, originatingUserUid = uid
+                )
+                val activityOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId, entityType = "DISPENSE_ACTIVITY", entityId = activity.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = DispenseWorkspaceMapper.json(DispenseWorkspaceMapper.activityMap(activity)),
+                    clientTransactionId = activityTx, originatingUserUid = uid
+                )
+                repository.claimDispenseSessionWithOutboxes(
+                    sessionId, branchId, uid, name, sessionOutbox, activity, activityOutbox
+                )
+                _activeDispenseSessionId.value = sessionId
+                prefs.edit().putString("active_dispense_session_id", sessionId).apply()
+            } catch (e: Exception) {
+                android.util.Log.w("PharmacyViewModel", "Unable to claim dispensing session $sessionId: ${e.localizedMessage}")
+            }
+        }
+
+    fun releaseDispenseSession(sessionId: String): kotlinx.coroutines.Job =
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val branchId = getActiveBranchId()
+                val uid = getCurrentUserUid()
+                val name = _currentPharmacistName.value.orEmpty()
+                require(branchId.isNotBlank()) { "Active branch is required to release a dispensing session" }
+                require(uid.isNotBlank()) { "Authenticated user is required to release a dispensing session" }
+                val current = repository.pharmacyDao.getDispenseSessionByBranch(branchId, sessionId)
+                    ?: throw IllegalStateException("Dispensing session not found in active branch")
+                if (current.claimedByUid.isNullOrBlank()) return@launch
+                val allowManagerOverride =
+                    _currentPharmacistRole.value == "Branch Manager" || isCurrentUserAdmin()
+                require(current.claimedByUid == uid || allowManagerOverride) {
+                    "Only the current claimant or an authorized branch manager can release this session"
+                }
+                val sessionTx = java.util.UUID.randomUUID().toString()
+                val activityTx = java.util.UUID.randomUUID().toString()
+                val activity = DispenseActivity(
+                    sessionId = sessionId, branchId = branchId, actorUid = uid, actorName = name,
+                    eventType = "SESSION_RELEASED", createdAt = System.currentTimeMillis(),
+                    clientTransactionId = activityTx, originatingUserUid = uid
+                )
+                val sessionOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId, entityType = "DISPENSE_SESSION", entityId = sessionId,
+                    operationType = "UPSERT",
+                    payloadJson = DispenseWorkspaceMapper.json(DispenseWorkspaceMapper.sessionMap(current)),
+                    clientTransactionId = sessionTx, originatingUserUid = uid
+                )
+                val activityOutbox = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId, entityType = "DISPENSE_ACTIVITY", entityId = activity.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = DispenseWorkspaceMapper.json(DispenseWorkspaceMapper.activityMap(activity)),
+                    clientTransactionId = activityTx, originatingUserUid = uid
+                )
+                repository.releaseDispenseSessionWithOutboxes(
+                    sessionId, branchId, uid, allowManagerOverride, sessionOutbox, activity, activityOutbox
+                )
+            } catch (e: Exception) {
+                android.util.Log.w("PharmacyViewModel", "Unable to release dispensing session $sessionId: ${e.localizedMessage}")
+            }
+        }
+
     private suspend fun reconcileRemoteDispenseWorkspace(
         sessionMaps: List<Map<String, Any>>,
         itemMaps: List<Map<String, Any>>,
