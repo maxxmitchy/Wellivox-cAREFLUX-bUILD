@@ -44,6 +44,19 @@ private fun normalizeInventoryOutboxRecord(
 @Dao
 interface PharmacyDao {
     // --- Shared Dispensing Workspace ---
+    private suspend fun requireLocalDispenseMutationOwnership(
+        sessionId: String,
+        actorUid: String
+    ) {
+        require(actorUid.isNotBlank()) { "Dispensing mutation actor is required" }
+        val session = getDispenseSession(sessionId)
+            ?: throw IllegalStateException("Dispensing session no longer exists")
+        val claimant = session.claimedByUid
+        check(claimant.isNullOrBlank() || claimant == actorUid) {
+            "Dispensing session is claimed by another pharmacist"
+        }
+    }
+
     @Query("SELECT * FROM dispense_sessions WHERE branchId = :branchId AND status IN ('ACTIVE', 'STALE') ORDER BY lastActivityAt DESC")
     fun observeActiveDispenseSessions(branchId: String): Flow<List<DispenseSession>>
 
@@ -219,6 +232,7 @@ interface PharmacyDao {
         val session = getDispenseSession(item.sessionId)
             ?: throw IllegalStateException("Dispensing session no longer exists")
         require(session.branchId == item.branchId) { "Dispensing item branch does not match session branch" }
+        requireLocalDispenseMutationOwnership(item.sessionId, item.addedByUid)
         insertDispenseItem(item)
         insertOutboxRecord(outbox)
         return true
@@ -235,6 +249,7 @@ interface PharmacyDao {
             ?: throw IllegalStateException("Dispensing session no longer exists")
         require(session.version == currentSession.version + 1) { "Dispensing session version conflict" }
         require(newItem.branchId == currentSession.branchId) { "Dispensing item branch does not match session branch" }
+        requireLocalDispenseMutationOwnership(session.globalId, newItem.addedByUid)
 
         val existing = getActiveDispenseItem(session.globalId, newItem.inventoryItemGlobalId)
         val persisted = if (existing == null) {
@@ -297,6 +312,7 @@ interface PharmacyDao {
         require(item.branchId == currentSession.branchId) {
             "Dispensing item branch does not match session branch"
         }
+        requireLocalDispenseMutationOwnership(session.globalId, item.addedByUid)
         if (getDispenseItemByClientTransactionId(item.clientTransactionId) != null) return false
         updateDispenseSession(session)
         insertDispenseItem(item)
@@ -322,6 +338,7 @@ interface PharmacyDao {
             "Dispensing branch lineage mismatch"
         }
         require(item.sessionId == session.globalId) { "Dispensing item session mismatch" }
+        requireLocalDispenseMutationOwnership(session.globalId, sessionOutbox.originatingUserUid)
         updateDispenseSession(session)
         updateDispenseItem(item)
         insertOutboxRecord(sessionOutbox)
@@ -347,6 +364,8 @@ interface PharmacyDao {
             "Dispensing branch lineage mismatch"
         }
         require(item.sessionId == session.globalId) { "Dispensing item session mismatch" }
+        require(activity.originatingUserUid == activity.actorUid) { "Dispensing activity actor mismatch" }
+        requireLocalDispenseMutationOwnership(session.globalId, activity.actorUid)
         require(activity.sessionId == session.globalId) { "Dispensing activity session mismatch" }
         require(activity.branchId == session.branchId) { "Dispensing activity branch mismatch" }
         updateDispenseSession(session)
@@ -369,6 +388,7 @@ interface PharmacyDao {
         require(item.version == current.version + 1) {
             "Dispensing item version conflict"
         }
+        requireLocalDispenseMutationOwnership(item.sessionId, outbox.originatingUserUid)
         updateDispenseItem(item)
         insertOutboxRecord(outbox)
     }
