@@ -174,7 +174,7 @@ interface PharmacyDao {
 
         val currentClaimant = current.claimedByUid
         if (currentClaimant.isNullOrBlank()) return current
-        require(currentClaimant == actorUid || allowManagerOverride) {
+        check(currentClaimant == actorUid || allowManagerOverride) {
             "Only the current claimant or an authorized branch manager can release this dispensing session"
         }
 
