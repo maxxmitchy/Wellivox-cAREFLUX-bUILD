@@ -309,7 +309,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     val dispenseSessionActionState: StateFlow<DispenseSessionActionState> =
         _dispenseSessionActionState.asStateFlow()
 
-    val branchDispenseSessions: StateFlow<List<DispenseSession>> =
+    val activeBranchDispenseSessions: StateFlow<List<DispenseSession>> =
         _currentPharmacistBranchId
             .flatMapLatest { branchId ->
                 if (branchId.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList())
@@ -317,16 +317,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
             .map { sessions -> sessions.filter { it.status == "ACTIVE" } }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    val canOverrideDispenseSessionClaim: StateFlow<Boolean> =
-        combine(_currentPharmacistRole, _isSystemAdmin) { role, isAdmin ->
-            isAdmin || role?.equals("Branch Manager", ignoreCase = true) == true ||
-                role?.equals("Manager", ignoreCase = true) == true
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-
-    fun clearDispenseSessionActionState() {
-        _dispenseSessionActionState.value = DispenseSessionActionState.Idle
-    }
 
     val activeDispenseSession: StateFlow<DispenseSession?> =
         _activeDispenseSessionId
@@ -911,6 +901,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     private val _currentPharmacistRole = kotlinx.coroutines.flow.MutableStateFlow<String?>(prefs.getString("cached_role", "Pharmacist"))
     val currentPharmacistRole: StateFlow<String?> = _currentPharmacistRole.asStateFlow()
+
+    val canOverrideDispenseSessionClaim: StateFlow<Boolean> =
+        combine(_currentPharmacistRole, _isSystemAdmin) { role, isAdmin ->
+            isAdmin || role?.equals("Branch Manager", ignoreCase = true) == true ||
+                role?.equals("Manager", ignoreCase = true) == true
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun clearDispenseSessionActionState() {
+        _dispenseSessionActionState.value = DispenseSessionActionState.Idle
+    }
 
     private val _currentPharmacistName = kotlinx.coroutines.flow.MutableStateFlow<String?>(prefs.getString("cached_name", "Staff Pharmacist"))
     val currentPharmacistName: StateFlow<String?> = _currentPharmacistName.asStateFlow()
