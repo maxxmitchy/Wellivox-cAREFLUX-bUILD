@@ -152,91 +152,59 @@ private fun DispenseSessionSharedBar(
         containerColor = TealSurface,
         borderColor = TealPrimary
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Filled.PointOfSale,
-                    contentDescription = null,
-                    tint = TealPrimary,
-                    modifier = Modifier.size(20.dp)
-                )
+                Icon(imageVector = Icons.Filled.PointOfSale, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "SHARED DISPENSING SESSIONS",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        "Branch pharmacists can see active counters and claim one before editing it.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text("SHARED DISPENSING SESSIONS", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             }
 
-            sessions.forEach { session ->
+            sessions.forEachIndexed { index, session ->
                 val claimant = session.claimedByUid
-                val isMine = claimant == currentUid && !claimant.isNullOrBlank()
+                val isClaimedByMe = claimant == currentUid && !claimant.isNullOrBlank()
+                val isCreator = session.createdByUid == currentUid
                 val isAvailable = claimant.isNullOrBlank()
+                val isActive = session.globalId == activeSessionId
                 val isBusy = actionState is PharmacyViewModel.DispenseSessionActionState.Loading
+                val updated = SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()).format(Date(session.lastActivityAt))
 
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (session.globalId == activeSessionId)
-                            MaterialTheme.colorScheme.surface
-                        else
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                    ),
-                    border = BorderStroke(
-                        1.dp,
-                        if (session.globalId == activeSessionId) TealPrimary
-                        else MaterialTheme.colorScheme.outlineVariant
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = session.createdByName.ifBlank { "Pharmacist counter" },
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = when {
-                                    isMine -> "Claimed by you"
-                                    isAvailable -> "Available to claim"
-                                    else -> "Claimed by ${session.claimedByName?.ifBlank { "another pharmacist" } ?: "another pharmacist"}"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isMine) TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                if (index > 0) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                }
+
+                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = session.customerNameSnapshot.ifBlank { "Walk-in customer" }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = when {
+                                isClaimedByMe -> "Claimed by you • ${session.createdByName.ifBlank { "pharmacist" }}",
+                                isAvailable && isCreator -> "Your counter • ${session.createdByName.ifBlank { "pharmacist" }}",
+                                isAvailable -> "Available • ${session.createdByName.ifBlank { "pharmacist" }}",
+                                else -> "In use by ${session.claimedByName?.ifBlank { "another pharmacist" } ?: "another pharmacist"}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isClaimedByMe || (isAvailable && isCreator)) TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(text = "Updated $updated", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+
+                    if (isActive) {
+                        Text("OPEN", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = TealPrimary, modifier = Modifier.padding(horizontal = 6.dp))
+                    }
+
+                    when {
+                        isAvailable && !isCreator -> {
+                            TextButton(onClick = { viewModel.claimDispenseSession(session.globalId) }, enabled = !isBusy, modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)) { Text("Claim") }
                         }
-
-                        when {
-                            isAvailable -> {
-                                Button(
-                                    onClick = { viewModel.claimDispenseSession(session.globalId) },
-                                    enabled = !isBusy,
-                                    contentPadding = PaddingValues(horizontal = 14.dp),
-                                    modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                                ) {
-                                    Text("Claim")
-                                }
+                        isClaimedByMe || (isAvailable && isCreator) -> {
+                            TextButton(onClick = { viewModel.openDispenseSession(session.globalId) }, enabled = !isBusy, modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)) { Text("Continue") }
+                            if (isClaimedByMe) {
+                                TextButton(onClick = { viewModel.releaseDispenseSession(session.globalId) }, enabled = !isBusy, modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)) { Text("Release") }
                             }
-                            isMine || canOverride -> {
-                                TextButton(
-                                    onClick = { viewModel.releaseDispenseSession(session.globalId) },
-                                    enabled = !isBusy,
-                                    modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)
-                                ) {
-                                    Text("Release")
-                                }
-                            }
+                        }
+                        canOverride -> {
+                            TextButton(onClick = { viewModel.releaseDispenseSession(session.globalId) }, enabled = !isBusy, modifier = Modifier.defaultMinSize(minHeight = CarefluxTheme.spacing.minTouchTarget)) { Text("Release") }
                         }
                     }
                 }
@@ -244,27 +212,24 @@ private fun DispenseSessionSharedBar(
 
             when (val state = actionState) {
                 is PharmacyViewModel.DispenseSessionActionState.Loading -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(modifier = Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
                         Text("Updating dispensing session…", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 is PharmacyViewModel.DispenseSessionActionState.Error -> {
-                    Text(
-                        text = state.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.testTag("dispense_session_action_error")
-                    )
+                    Text(text = state.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp).testTag("dispense_session_action_error"))
                 }
                 is PharmacyViewModel.DispenseSessionActionState.Success -> {
                     Text(
-                        text = if (state.action == "CLAIM") "Session claimed. You can now edit its dispensing cart."
-                        else "Session released and available to the branch.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OKGreen,
-                        modifier = Modifier.testTag("dispense_session_action_success")
+                        text = when (state.action) {
+                            "CLAIM" -> "Session claimed. The dispensing cart is now yours."
+                            "OPEN" -> "Dispensing session reopened."
+                            else -> "Session released and available to the branch."
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = OKGreen,
+                        modifier = Modifier.padding(top = 4.dp).testTag("dispense_session_action_success")
                     )
                 }
                 PharmacyViewModel.DispenseSessionActionState.Idle -> Unit
