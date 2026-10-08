@@ -315,6 +315,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 if (branchId.isNullOrBlank()) kotlinx.coroutines.flow.flowOf(emptyList())
                 else repository.pharmacyDao.observeActiveDispenseSessions(branchId)
             }
+            .map { sessions -> sessions.filter { it.status == "ACTIVE" } }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val canOverrideDispenseSessionClaim: StateFlow<Boolean> =
