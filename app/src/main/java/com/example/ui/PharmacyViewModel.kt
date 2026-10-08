@@ -318,8 +318,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val canOverrideDispenseSessionClaim: StateFlow<Boolean> =
-        combine(_currentPharmacistRole, _currentPharmacistIsAdmin) { role, isAdmin ->
-            role == "Branch Manager" || isAdmin
+        combine(_currentPharmacistRole, _isSystemAdmin) { role, isAdmin ->
+            isAdmin || role?.equals("Branch Manager", ignoreCase = true) == true ||
+                role?.equals("Manager", ignoreCase = true) == true
         }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     fun clearDispenseSessionActionState() {
