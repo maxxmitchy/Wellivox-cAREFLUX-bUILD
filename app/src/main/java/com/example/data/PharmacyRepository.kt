@@ -1349,6 +1349,32 @@ class PharmacyRepository(
     suspend fun getBatchAllocationsByClientTransactionId(clientTxId: String): List<SaleLineBatchAllocation> =
         pharmacyDao.getBatchAllocationsByClientTransactionId(clientTxId)
 
+    suspend fun claimDispenseSessionWithOutboxes(
+        sessionId: String,
+        branchId: String,
+        actorUid: String,
+        actorName: String,
+        sessionOutbox: com.example.data.sync.SyncOutboxRecord,
+        activity: DispenseActivity,
+        activityOutbox: com.example.data.sync.SyncOutboxRecord
+    ): DispenseSession =
+        pharmacyDao.claimDispenseSessionWithOutboxes(
+            sessionId, branchId, actorUid, actorName, sessionOutbox, activity, activityOutbox
+        )
+
+    suspend fun releaseDispenseSessionWithOutboxes(
+        sessionId: String,
+        branchId: String,
+        actorUid: String,
+        allowManagerOverride: Boolean,
+        sessionOutbox: com.example.data.sync.SyncOutboxRecord,
+        activity: DispenseActivity,
+        activityOutbox: com.example.data.sync.SyncOutboxRecord
+    ): DispenseSession =
+        pharmacyDao.releaseDispenseSessionWithOutboxes(
+            sessionId, branchId, actorUid, allowManagerOverride, sessionOutbox, activity, activityOutbox
+        )
+
     suspend fun ingestRemoteDispenseSession(session: DispenseSession): Boolean =
         pharmacyDao.executeRemoteDispenseSessionIngestionTransaction(session)
 
