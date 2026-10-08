@@ -364,11 +364,30 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     private fun restoreActiveDispenseSessionFromLocal() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val branchId = _currentPharmacistBranchId.value ?: prefs.getString("cached_branch_id", null) ?: return@launch
+                // This method is also invoked from init before later properties such as
+                // _currentPharmacistBranchId have completed initialization. Use persisted branch
+                // state here and restore the persisted active session first so claimed sessions
+                // survive an app restart as well as creator-owned sessions.
+                val branchId = prefs.getString("cached_branch_id", null) ?: return@launch
                 val uid = getCurrentUserUid()
                 if (branchId.isBlank() || uid.isBlank()) return@launch
-                val session = repository.pharmacyDao.getActiveDispenseSessionForUser(branchId, uid)
-                    ?: return@launch
+
+                val persistedSessionId = prefs.getString("active_dispense_session_id", null)
+                val persistedSession = persistedSessionId
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { repository.pharmacyDao.getDispenseSessionForBranch(branchId, it) }
+                    ?.takeIf { session ->
+                        session.status == "ACTIVE" &&
+                            (session.createdByUid == uid || session.claimedByUid == uid)
+                    }
+
+                val session = persistedSession
+                    ?: repository.pharmacyDao.getActiveDispenseSessionForUser(branchId, uid)
+                    ?: run {
+                        prefs.edit().remove("active_dispense_session_id").apply()
+                        return@launch
+                    }
+
                 _activeDispenseSessionId.value = session.globalId
                 prefs.edit().putString("active_dispense_session_id", session.globalId).apply()
                 reloadDispenseCartFromSession(session.globalId, branchId)
