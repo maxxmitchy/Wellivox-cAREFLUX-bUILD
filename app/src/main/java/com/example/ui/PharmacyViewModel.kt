@@ -334,6 +334,33 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         _deliveryFeeString.value = fee
     }
 
+    private suspend fun reloadDispenseCartFromSession(sessionId: String, branchId: String): Boolean {
+        val session = repository.pharmacyDao.getDispenseSessionForBranch(branchId, sessionId)
+            ?: run {
+                _cart.value = emptyList()
+                return false
+            }
+
+        val restored = repository.pharmacyDao.observeDispenseItems(session.globalId).first()
+            .filter { it.status != "REMOVED" }
+            .mapNotNull { dispenseItem ->
+                val inventory = repository.pharmacyDao.getInventoryItemByGlobalIdAndBranch(
+                    dispenseItem.inventoryItemGlobalId, branchId
+                ) ?: repository.pharmacyDao.getInventoryItemByIdAndBranch(
+                    dispenseItem.inventoryItemId, branchId
+                )
+                inventory?.let {
+                    CartItem(
+                        inventoryItem = it,
+                        quantity = dispenseItem.quantity,
+                        needsRefill = dispenseItem.needsRefill
+                    )
+                }
+            }
+        _cart.value = restored
+        return true
+    }
+
     private fun restoreActiveDispenseSessionFromLocal() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -344,23 +371,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     ?: return@launch
                 _activeDispenseSessionId.value = session.globalId
                 prefs.edit().putString("active_dispense_session_id", session.globalId).apply()
-
-                val restored = repository.pharmacyDao.observeDispenseItems(session.globalId).first()
-                    .mapNotNull { dispenseItem ->
-                        val inventory = repository.pharmacyDao.getInventoryItemByGlobalIdAndBranch(
-                            dispenseItem.inventoryItemGlobalId, branchId
-                        ) ?: repository.pharmacyDao.getInventoryItemByIdAndBranch(
-                            dispenseItem.inventoryItemId, branchId
-                        )
-                        inventory?.let {
-                            CartItem(
-                                inventoryItem = it,
-                                quantity = dispenseItem.quantity,
-                                needsRefill = dispenseItem.needsRefill
-                            )
-                        }
-                    }
-                _cart.value = restored
+                reloadDispenseCartFromSession(session.globalId, branchId)
             } catch (e: Exception) {
                 android.util.Log.w(
                     "PharmacyViewModel",
@@ -378,9 +389,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
         val activeId = _activeDispenseSessionId.value
         if (!activeId.isNullOrBlank()) {
-            val existing = repository.pharmacyDao.getDispenseSession(activeId)
-            if (existing != null && existing.branchId == branchId && existing.createdByUid == uid && existing.status == "ACTIVE") {
-                return existing
+            val existing = repository.pharmacyDao.getDispenseSessionForBranch(branchId, activeId)
+            if (existing != null && existing.status == "ACTIVE") {
+                when {
+                    existing.createdByUid == uid -> return existing
+                    existing.claimedByUid == uid -> return existing
+                    !existing.claimedByUid.isNullOrBlank() ->
+                        throw IllegalStateException("Dispensing session is claimed by another pharmacist")
+                }
             }
         }
 
@@ -488,7 +504,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     itemOutbox
                 )
             } catch (e: Exception) {
-                android.util.Log.w("PharmacyViewModel", "Unable to persist dispensing addition: " + e.localizedMessage)
+                reloadActiveDispenseCartAfterMutationFailure(e, "addition")
             }
         }
     }
@@ -577,6 +593,36 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    private suspend fun reloadActiveDispenseCartAfterMutationFailure(
+        error: Exception,
+        mutation: String
+    ) {
+        val branchId = getActiveBranchId()
+        val sessionId = _activeDispenseSessionId.value
+        if (branchId.isBlank() || sessionId.isNullOrBlank()) {
+            _cart.value = emptyList()
+            return
+        }
+
+        runCatching {
+            reloadDispenseCartFromSession(sessionId, branchId)
+        }.onFailure { reloadError ->
+            android.util.Log.w(
+                "PharmacyViewModel",
+                "Unable to reload dispensing cart after $mutation failure: ${reloadError.localizedMessage}"
+            )
+        }
+
+        _dispenseSessionActionState.value = DispenseSessionActionState.Error(
+            error.message?.takeIf { it.isNotBlank() }
+                ?: "Dispensing $mutation was rejected; the cart was refreshed."
+        )
+        android.util.Log.w(
+            "PharmacyViewModel",
+            "Dispensing $mutation rejected; durable cart state restored: ${error.localizedMessage}"
+        )
+    }
+
     fun updateCartItemQuantity(itemId: Int, quantity: Int) {
         val current = _cart.value.find { it.inventoryItem.id == itemId } ?: return
         if (quantity <= 0) {
@@ -594,7 +640,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     eventType = "ITEM_QUANTITY_UPDATED"
                 )
             } catch (e: Exception) {
-                android.util.Log.w("PharmacyViewModel", "Unable to persist dispensing quantity: ${e.localizedMessage}")
+                reloadActiveDispenseCartAfterMutationFailure(e, "quantity")
             }
         }
     }
@@ -612,7 +658,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     eventType = "ITEM_REFILL_FLAG_UPDATED"
                 )
             } catch (e: Exception) {
-                android.util.Log.w("PharmacyViewModel", "Unable to persist dispensing refill flag: ${e.localizedMessage}")
+                reloadActiveDispenseCartAfterMutationFailure(e, "refill flag")
             }
         }
     }
@@ -628,7 +674,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     eventType = "ITEM_REMOVED"
                 )
             } catch (e: Exception) {
-                android.util.Log.w("PharmacyViewModel", "Unable to persist dispensing removal: ${e.localizedMessage}")
+                reloadActiveDispenseCartAfterMutationFailure(e, "removal")
             }
         }
     }
@@ -9483,6 +9529,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 )
                 _activeDispenseSessionId.value = sessionId
                 prefs.edit().putString("active_dispense_session_id", sessionId).apply()
+                reloadDispenseCartFromSession(sessionId, branchId)
                 _dispenseSessionActionState.value = DispenseSessionActionState.Success(sessionId, "CLAIM")
             } catch (e: Exception) {
                 _dispenseSessionActionState.value = DispenseSessionActionState.Error(
@@ -9536,6 +9583,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 )
                 if (_activeDispenseSessionId.value == sessionId) {
                     _activeDispenseSessionId.value = null
+                    _cart.value = emptyList()
                     prefs.edit().remove("active_dispense_session_id").apply()
                 }
                 _dispenseSessionActionState.value = DispenseSessionActionState.Success(sessionId, "RELEASE")
