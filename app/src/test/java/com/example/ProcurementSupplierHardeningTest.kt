@@ -3,6 +3,7 @@ package com.example
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import androidx.lifecycle.ViewModelStore
 import com.example.data.*
 import com.example.data.sync.SyncOutboxRecord
 import com.example.ui.PharmacyViewModel
@@ -32,6 +33,7 @@ class ProcurementSupplierHardeningTest {
     private lateinit var dao: PharmacyDao
     private lateinit var repository: PharmacyRepository
     private lateinit var viewModel: PharmacyViewModel
+    private lateinit var viewModelStore: ViewModelStore
 
     private val branchA = "BRANCH_LAGOS_MAIN"
     private val branchB = "BRANCH_ABUJA_MAIN"
@@ -78,7 +80,9 @@ class ProcurementSupplierHardeningTest {
         // getCurrentUserUid() avoids starting the profile/branch observers that
         // can asynchronously replace this fixture's active branch.
         com.example.data.auth.AuthRepository.clearTestOverrides()
+        viewModelStore = ViewModelStore()
         viewModel = PharmacyViewModel(context as Application)
+        viewModelStore.put("supplier-test", viewModel)
         viewModel.setActiveBranchIdForTesting(branchA)
         viewModel.setCurrentPharmacistRole("PHARMACIST") // Authorized for procurement
         drainMainQueue()
@@ -86,6 +90,16 @@ class ProcurementSupplierHardeningTest {
 
     @After
     fun tearDown() {
+        // Cancel ViewModel-scoped collectors before resetting the shared Room database.
+        // Otherwise an earlier test can keep mutating cached branch state during later tests.
+        viewModelStore.clear()
+        com.example.data.auth.AuthRepository.clearTestOverrides()
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE).edit()
+            .remove("cached_branch_id")
+            .remove("cached_branch_name")
+            .remove("cached_uid")
+            .remove("cached_role")
+            .commit()
         runBlocking {
             dao.clearAllData()
             dao.clearSyncOutbox()
