@@ -3,7 +3,6 @@ package com.example.ui
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import android.provider.OpenableColumns
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,15 +38,8 @@ fun MasterCatalogueAdminView(viewModel: PharmacyViewModel) {
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val displayName = runCatching {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0).orEmpty() else "" }
-                .orEmpty()
-        }.getOrDefault("")
-        if (displayName.isNotBlank() && !displayName.endsWith(".csv", ignoreCase = true)) {
-            Toast.makeText(context, "Please select a .csv file.", Toast.LENGTH_LONG).show()
-            return@rememberLauncherForActivityResult
-        }
+        // Providers/simulators do not consistently expose a filename or CSV MIME type.
+        // Accept the selected document and let the parser validate the actual content.
         val csv = runCatching {
             context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 ?: throw IllegalStateException("Unable to read selected file.")
