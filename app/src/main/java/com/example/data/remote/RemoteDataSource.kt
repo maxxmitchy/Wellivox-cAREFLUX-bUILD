@@ -56,6 +56,9 @@ interface RemoteDataSource {
     suspend fun getDocumentsWhereEqualsPreservingPayloadId(collection: String, field: String, value: Any): Result<List<Map<String, Any>>>
     suspend fun getAllDocuments(collection: String): Result<List<Map<String, Any>>>
     suspend fun upsertDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit>
+    /** Supplier updates are merge writes to preserve compatible legacy fields. */
+    suspend fun upsertSupplierDocument(documentId: String, data: Map<String, Any?>): Result<Unit> =
+        upsertDocument("suppliers", documentId, data)
     suspend fun upsertBatchWithVersionCheck(collection: String, documentId: String, data: Map<String, Any?>, localVersion: Long): Result<Unit>
     suspend fun upsertInventoryWithTimestampCheck(collection: String, documentId: String, data: Map<String, Any?>, localLastUpdated: Long): Result<Unit> = Result.success(Unit)
     suspend fun addDocument(collection: String, data: Map<String, Any?>): Result<String>
