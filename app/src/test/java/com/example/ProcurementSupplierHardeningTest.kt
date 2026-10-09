@@ -212,13 +212,17 @@ class ProcurementSupplierHardeningTest {
         val original = createTestSupplier()
 
         var firstCompleted = false
+        var firstSuccess = false
+        var firstMessage = ""
         viewModel.updateSupplier(
             supplier = original.copy(name = "Vendor Version Two")
         ) { success, message ->
-            assertTrue(message, success)
+            firstSuccess = success
+            firstMessage = message
             firstCompleted = true
         }
         waitUntil { firstCompleted }
+        assertTrue(firstMessage, firstSuccess)
 
         var secondCompleted = false
         var secondSuccess = false
