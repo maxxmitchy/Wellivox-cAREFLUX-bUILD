@@ -2939,6 +2939,7 @@ class FirestoreRemoteDataSourceImpl(
                 "carefluxAiEnabled" to false,
                 "clinicalEnabled" to false,
                 "messagingEnabled" to false,
+                "triageEnabled" to false,
                 "marketplaceEnabled" to false,
                 "procurementEnabled" to false
             )
