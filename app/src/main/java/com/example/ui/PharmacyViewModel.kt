@@ -2336,6 +2336,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             onFinished(false, "Unauthorized: only System Administrators can import the Master Catalogue.")
             return
         }
+
         val parsed = com.example.data.CanonicalProductCsvParser.parse(csv)
         if (parsed.isFailure) {
             onFinished(false, parsed.exceptionOrNull()?.localizedMessage ?: "Invalid catalogue CSV.")
@@ -2346,36 +2347,98 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             onFinished(false, "The CSV contains no catalogue products.")
             return
         }
-        val existing = _remoteCanonicalProductCatalog.value
-        val incomingKeys = mutableSetOf<String>()
-        val normalized = products.map { product ->
-            val key = listOf(product.name, product.dosage, product.unitForm, product.brand)
-                .joinToString("|") { it.trim().lowercase() }
-            require(incomingKeys.add(key)) {
-                "Duplicate product in CSV: " + product.name + " " + product.dosage + " " + product.brand + "."
-            }
-            val existingMatch = existing.firstOrNull {
-                listOf(it.name, it.dosage, it.unitForm, it.brand)
-                    .joinToString("|") { value -> value.trim().lowercase() } == key && it.id != product.id
-            }
-            require(existingMatch == null) {
-                "Catalogue duplicate already exists: " + existingMatch!!.id + " (" + existingMatch.name + ")."
-            }
-            product
-        }
+
         val adminActor = authUser.displayName?.takeIf { it.isNotBlank() }
             ?: authUser.email?.takeIf { it.isNotBlank() }
             ?: authUser.uid
+
         viewModelScope.launch {
-            var imported = 0
             try {
-                normalized.forEach { product ->
-                    val id = product.id.trim().ifBlank {
-                        "CP-" + java.util.UUID.randomUUID().toString().replace("-", "").take(12).uppercase()
+                // Read an authoritative snapshot instead of relying on the asynchronous
+                // UI flow, which can still be empty immediately after opening Control Room.
+                val remoteProducts = repository.getAllRemoteDocuments("canonical_products").getOrThrow()
+                    .mapNotNull { raw ->
+                        val name = raw["name"] as? String ?: return@mapNotNull null
+                        if (name.isBlank()) return@mapNotNull null
+                        com.example.data.CanonicalProduct(
+                            id = (raw["firestoreDocumentId"] as? String)
+                                ?: (raw["id"] as? String).orEmpty(),
+                            name = name,
+                            dosage = raw["dosage"] as? String ?: "",
+                            category = raw["category"] as? String ?: "General",
+                            unitForm = raw["unitForm"] as? String ?: "Tablet",
+                            brand = raw["brand"] as? String ?: "Generic",
+                            defaultPrice = (raw["defaultPrice"] as? Number)?.toDouble() ?: 0.0,
+                            minStockThreshold = (raw["minStockThreshold"] as? Number)?.toInt() ?: 10,
+                            nafdacRegNumber = raw["nafdacRegNumber"] as? String ?: "",
+                            defaultSupplier = raw["defaultSupplier"] as? String ?: "Standard Wholesaler",
+                            isCustomAdded = raw["isCustomAdded"] as? Boolean ?: true,
+                            addedAt = (raw["addedAt"] as? Number)?.toLong() ?: 0L,
+                            isActive = raw["isActive"] as? Boolean ?: true,
+                            retiredAt = (raw["retiredAt"] as? Number)?.toLong(),
+                            retiredBy = raw["retiredBy"] as? String ?: "",
+                            activeIngredients = (raw["activeIngredients"] as? List<*>)
+                                ?.mapNotNull { ingredientRaw ->
+                                    val ingredient = ingredientRaw as? Map<*, *> ?: return@mapNotNull null
+                                    val ingredientName = ingredient["name"]?.toString()?.trim().orEmpty()
+                                    if (ingredientName.isBlank()) return@mapNotNull null
+                                    CanonicalIngredient(
+                                        id = ingredient["id"]?.toString().orEmpty(),
+                                        name = ingredientName,
+                                        strength = ingredient["strength"]?.toString().orEmpty(),
+                                        role = ingredient["role"]?.toString().orEmpty(),
+                                        synonyms = (ingredient["synonyms"] as? List<*>)
+                                            ?.map { it.toString().trim() }
+                                            ?.filter { it.isNotBlank() }
+                                            ?: emptyList()
+                                    )
+                                } ?: emptyList()
+                        )
                     }
+                val existingById = remoteProducts.associateBy { it.id }
+                val existingByIdentity = remoteProducts.groupBy(::canonicalProductIdentity)
+                val incomingIds = mutableSetOf<String>()
+                val incomingIdentities = mutableSetOf<String>()
+
+                // Validate the entire file before the first remote write. Products
+                // without IDs reuse an existing logical product's ID, or receive a
+                // stable SHA-256 identity so retrying the same CSV is idempotent.
+                val prepared = products.map { rawProduct ->
+                    val identity = canonicalProductIdentity(rawProduct)
+                    require(identity.split("\u001F").all { it.isNotBlank() }) {
+                        "Every product must contain name, dosage, unit form and brand."
+                    }
+                    require(incomingIdentities.add(identity)) {
+                        "Duplicate product in CSV: ${rawProduct.name} ${rawProduct.dosage} ${rawProduct.brand}."
+                    }
+                    val explicitId = rawProduct.id.trim()
+                    val existingIdentityMatch = existingByIdentity[identity]?.firstOrNull()
+                    val id = when {
+                        explicitId.isNotBlank() -> explicitId
+                        existingIdentityMatch != null -> existingIdentityMatch.id
+                        else -> com.example.data.CanonicalProductCsvParser.stableIdFor(rawProduct)
+                    }
+                    require(incomingIds.add(id)) {
+                        "Duplicate catalogue ID '$id' appears more than once in the CSV."
+                    }
+
+                    val existingWithId = existingById[id]
+                    require(existingWithId == null || canonicalProductIdentity(existingWithId) == identity) {
+                        "Catalogue ID '$id' is already assigned to a different product (${existingWithId?.name})."
+                    }
+                    require(existingIdentityMatch == null || existingIdentityMatch.id == id) {
+                        "Catalogue product '${rawProduct.name}' already exists with ID '${existingIdentityMatch?.id}'. Use that ID or remove the duplicate row."
+                    }
+                    rawProduct.copy(id = id)
+                }
+
+                var imported = 0
+                var updated = 0
+                prepared.forEach { product ->
+                    val existing = existingById[product.id]
                     val now = System.currentTimeMillis()
                     val payload = mapOf(
-                        "id" to id,
+                        "id" to product.id,
                         "name" to product.name.trim(),
                         "dosage" to product.dosage.trim(),
                         "category" to product.category.trim().ifBlank { "General" },
@@ -2389,26 +2452,48 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "isActive" to product.isActive,
                         "retiredAt" to product.retiredAt,
                         "retiredBy" to product.retiredBy,
-                        "addedAt" to product.addedAt,
+                        "activeIngredients" to product.activeIngredients.map { ingredient ->
+                            mapOf(
+                                "id" to ingredient.id,
+                                "name" to ingredient.name,
+                                "strength" to ingredient.strength,
+                                "role" to ingredient.role,
+                                "synonyms" to ingredient.synonyms
+                            )
+                        },
+                        "addedAt" to if (existing?.addedAt?.takeIf { it > 0L } != null) existing.addedAt else now,
                         "updatedAt" to now,
                         "updatedBy" to adminActor
                     )
-                    repository.upsertRemoteDocument("canonical_products", id, payload).getOrThrow()
-                    imported++
+                    repository.upsertRemoteDocument("canonical_products", product.id, payload).getOrThrow()
+                    if (existing == null) imported++ else updated++
                 }
-                recordAdminAction(
+
+                val audit = recordAdminAction(
                     admin = adminActor,
                     action = "BULK_IMPORT_CANONICAL_PRODUCTS",
                     nodeId = "MASTER_CATALOGUE",
                     nodeModel = "Careflux Master Catalogue",
-                    reason = imported.toString() + " catalogue products imported from CSV."
+                    reason = "$imported catalogue products imported and $updated updated from CSV."
                 )
-                onFinished(true, imported.toString() + " catalogue products imported successfully.")
+                if (audit.isFailure) {
+                    onFinished(
+                        true,
+                        "Import completed: $imported added, $updated updated. Warning: audit record failed: " +
+                            (audit.exceptionOrNull()?.localizedMessage ?: "unknown error")
+                    )
+                } else {
+                    onFinished(true, "Import completed: $imported added, $updated updated.")
+                }
             } catch (e: Exception) {
-                onFinished(false, "Import stopped after " + imported + " product(s): " + (e.localizedMessage ?: "unknown error"))
+                onFinished(false, e.localizedMessage ?: "Catalogue import failed before completion.")
             }
         }
     }
+
+    private fun canonicalProductIdentity(product: com.example.data.CanonicalProduct): String =
+        listOf(product.name, product.dosage, product.unitForm, product.brand)
+            .joinToString("\u001F") { it.trim().lowercase(java.util.Locale.ROOT) }
 
 
     private suspend fun seedDatabase() {
