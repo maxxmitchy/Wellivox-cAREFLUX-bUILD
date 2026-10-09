@@ -168,6 +168,44 @@ class ProcurementSupplierHardeningTest {
     }
 
     @Test
+    fun testSupplierProfileUpdate_withoutExpectedVersionUsesCurrentVersion() = runBlocking {
+        val original = createTestSupplier()
+
+        var firstCompleted = false
+        viewModel.updateSupplier(
+            supplier = original.copy(name = "Vendor Version Two")
+        ) { success, message ->
+            assertTrue(message, success)
+            firstCompleted = true
+        }
+        waitUntil { firstCompleted }
+
+        var secondCompleted = false
+        var secondSuccess = false
+        var secondMessage = ""
+        viewModel.updateSupplier(
+            supplierId = original.id,
+            name = "Vendor Version Three"
+        ) { success, message ->
+            secondSuccess = success
+            secondMessage = message
+            secondCompleted = true
+        }
+        waitUntil { secondCompleted }
+
+        assertTrue(secondMessage, secondSuccess)
+        val updated = dao.getSupplierById(original.id)
+        assertNotNull(updated)
+        assertEquals("Vendor Version Three", updated!!.name)
+        assertEquals(3L, updated.version)
+
+        val record = dao.getPendingOutboxRecords()
+            .lastOrNull { it.entityType == "SUPPLIER" && it.entityId == original.globalId }
+        assertNotNull(record)
+        assertEquals(3L, JSONObject(record!!.payloadJson).getLong("version"))
+    }
+
+    @Test
     fun testSupplierProfileUpdate_rejectsStaleVersion() = runBlocking {
         val original = createTestSupplier()
 
