@@ -963,7 +963,13 @@ service cloud.firestore {
       allow delete: if isAuth() && isApprovedStaff() &&
         (
           isAdmin() ||
-          (getBranchId() != null && resource.data.branchId == getBranchId())
+          (
+            getBranchId() != null &&
+            (
+              resource == null ||
+              resource.data.branchId == getBranchId()
+            )
+          )
         );
     }
 
