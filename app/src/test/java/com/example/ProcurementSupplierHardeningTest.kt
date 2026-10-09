@@ -75,17 +75,32 @@ class ProcurementSupplierHardeningTest {
             dao.clearReceipts()
         }
         repository = PharmacyRepository(dao)
-        // Do not carry a global AuthRepository test override across tests. The
-        // UID is already seeded in SharedPreferences above; resolving it through
-        // getCurrentUserUid() avoids starting the profile/branch observers that
-        // can asynchronously replace this fixture's active branch.
+        // Do not carry global auth/admin/session state across tests. Construct the
+        // real ViewModel, then explicitly tear down any restored session observers
+        // before installing this test's isolated local session.
         com.example.data.auth.AuthRepository.clearTestOverrides()
         viewModelStore = ViewModelStore()
         viewModel = PharmacyViewModel(context as Application)
         viewModelStore.put("supplier-test", viewModel)
+        viewModel.handleUserLoggedOut()
+        prefs.edit()
+            .putString("cached_uid", testUserUid)
+            .remove("cached_is_system_admin")
+            .commit()
+        viewModel.setIsCurrentUserSystemAdmin(false)
         viewModel.setActiveBranchIdForTesting(branchA)
         viewModel.setCurrentPharmacistRole("PHARMACIST") // Authorized for procurement
         drainMainQueue()
+        // Reassert fixture state after queued startup callbacks have been drained.
+        prefs.edit()
+            .putString("cached_uid", testUserUid)
+            .putString("cached_branch_id", branchA)
+            .putString("cached_role", "PHARMACIST")
+            .remove("cached_is_system_admin")
+            .commit()
+        viewModel.setIsCurrentUserSystemAdmin(false)
+        viewModel.setActiveBranchIdForTesting(branchA)
+        viewModel.setCurrentPharmacistRole("PHARMACIST")
     }
 
     @After
