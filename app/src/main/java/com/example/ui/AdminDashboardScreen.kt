@@ -2687,9 +2687,18 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     val pName = selectedStaffForRoleEdit!!["displayName"] as? String ?: "this pharmacist"
                     val currentRoleInDoc = selectedStaffForRoleEdit!!["role"] as? String ?: "Pharmacist"
                     val isApprovedInDoc = selectedStaffForRoleEdit!!["isApproved"] as? Boolean ?: true
+                    val isSystemAdminInDoc = selectedStaffForRoleEdit!!["isSystemAdmin"] as? Boolean ?: false
+                    val supportedStaffRoles = listOf("Pharmacist", "Branch Manager", "Intern Pharmacist", "Technician", "Cashier")
 
-                    var selectedRole by remember { mutableStateOf(localPharmacistRoleOverrides[pUid] ?: currentRoleInDoc) }
+                    var selectedRole by remember {
+                        mutableStateOf(
+                            localPharmacistRoleOverrides[pUid]
+                                ?: currentRoleInDoc.takeIf { it in supportedStaffRoles }
+                                ?: "Pharmacist"
+                        )
+                    }
                     var isApproved by remember { mutableStateOf(isApprovedInDoc) }
+                    var isTargetSystemAdmin by remember { mutableStateOf(isSystemAdminInDoc) }
 
                     AlertDialog(
                         onDismissRequest = {
@@ -2707,8 +2716,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 // Role Dropdown / Selector
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text("Role Assignment", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = TealPrimary)
-                                    val roles = listOf("Pharmacist", "Branch Manager", "Admin", "Intern Pharmacist", "Technician")
-                                    roles.forEach { role ->
+                                    supportedStaffRoles.forEach { role ->
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -2725,6 +2733,28 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                             Text(role, fontSize = 14.sp)
                                         }
                                     }
+                                }
+
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("System Administrator", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                        Text(
+                                            "Grants Control Room authority. This is audited and is independent of the staff role.",
+                                            fontSize = 11.sp,
+                                            color = SlateTextMedium
+                                        )
+                                    }
+                                    Switch(
+                                        checked = isTargetSystemAdmin,
+                                        onCheckedChange = { isTargetSystemAdmin = it },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = TealPrimary)
+                                    )
                                 }
 
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
@@ -2751,8 +2781,21 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                             Button(
                                 onClick = {
                                     viewModel.updateStaffRoleOrApproval(pUid, selectedRole, isApproved, pEmail) { success, msg ->
-                                        if (success) {
+                                        if (!success) {
+                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                        } else {
                                             localPharmacistRoleOverrides = localPharmacistRoleOverrides + (pUid to selectedRole)
+                                            if (isTargetSystemAdmin != isSystemAdminInDoc) {
+                                                viewModel.setSystemAdminAuthority(
+                                                    targetUid = pUid,
+                                                    targetName = pName,
+                                                    enabled = isTargetSystemAdmin
+                                                ) { authoritySuccess, authorityMessage ->
+                                                    Toast.makeText(context, authorityMessage, Toast.LENGTH_LONG).show()
+                                                }
+                                            } else {
+                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                            }
                                         }
                                     }
                                     showEditStaffRoleDialog = false
