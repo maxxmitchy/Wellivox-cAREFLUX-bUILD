@@ -2221,6 +2221,57 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setSystemAdminAuthority(
+        targetUid: String,
+        targetName: String,
+        enabled: Boolean,
+        onFinished: (Boolean, String) -> Unit
+    ) {
+        val authUser = authRepository.getCurrentUser()
+        if (!_isSystemAdmin.value || authUser == null) {
+            onFinished(false, "Unauthorized: only an existing System Administrator can change this authority.")
+            return
+        }
+        if (targetUid.isBlank()) {
+            onFinished(false, "Target pharmacist UID is required.")
+            return
+        }
+        if (targetUid == authUser.uid && !enabled) {
+            onFinished(false, "You cannot revoke your own System Administrator authority. Use another System Administrator account.")
+            return
+        }
+
+        viewModelScope.launch {
+            try {
+                repository.setSystemAdminAuthority(targetUid, enabled).getOrThrow()
+                val adminActor = authUser.displayName?.takeIf { it.isNotBlank() }
+                    ?: authUser.email?.takeIf { it.isNotBlank() }
+                    ?: authUser.uid
+                val audit = recordAdminAction(
+                    admin = adminActor,
+                    action = if (enabled) "GRANT_SYSTEM_ADMIN" else "REVOKE_SYSTEM_ADMIN",
+                    nodeId = targetUid,
+                    nodeModel = targetName.ifBlank { targetUid },
+                    reason = if (enabled) {
+                        "System Administrator authority granted by explicit Control Room action."
+                    } else {
+                        "System Administrator authority revoked by explicit Control Room action."
+                    }
+                )
+                val message = if (audit.isSuccess) {
+                    if (enabled) "System Administrator authority granted." else "System Administrator authority revoked."
+                } else {
+                    (if (enabled) "Authority granted" else "Authority revoked") +
+                        ", but the audit log failed: " +
+                        (audit.exceptionOrNull()?.localizedMessage ?: "unknown audit error")
+                }
+                onFinished(true, message)
+            } catch (e: Exception) {
+                onFinished(false, e.localizedMessage ?: "Unable to update System Administrator authority.")
+            }
+        }
+    }
+
     fun saveCanonicalProduct(
         product: com.example.data.CanonicalProduct,
         onFinished: (Boolean, String) -> Unit
