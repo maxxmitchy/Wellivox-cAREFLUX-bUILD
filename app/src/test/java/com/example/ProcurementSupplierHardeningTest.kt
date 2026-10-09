@@ -147,14 +147,15 @@ class ProcurementSupplierHardeningTest {
         val supplier = dao.getSuppliersByBranchDirect(branchA)
             .firstOrNull { it.name == "New Sync-Test Supplier" }
         assertNotNull("Supplier must be persisted locally", supplier)
+        val persistedSupplier = supplier ?: throw AssertionError("Supplier must be persisted locally")
 
         val outbox = dao.getPendingOutboxRecords()
-            .firstOrNull { it.entityType == "SUPPLIER" && it.entityId == supplier!!.globalId }
+            .firstOrNull { it.entityType == "SUPPLIER" && it.entityId == persistedSupplier.globalId }
         assertNotNull("Supplier registration must create a durable outbox record", outbox)
         assertEquals("UPSERT", outbox!!.operationType)
 
         val payload = JSONObject(outbox.payloadJson)
-        assertEquals(supplier.globalId, payload.getString("globalId"))
+        assertEquals(persistedSupplier.globalId, payload.getString("globalId"))
         assertEquals(branchA, payload.getString("branchId"))
         assertEquals("New Sync-Test Supplier", payload.getString("name"))
         assertEquals(4, payload.getInt("leadTimeDays"))
