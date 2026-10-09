@@ -2409,8 +2409,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             try {
                 // Read an authoritative snapshot instead of relying on the asynchronous
                 // UI flow, which can still be empty immediately after opening Control Room.
-                val remoteProducts = repository.getAllRemoteDocuments("canonical_products").getOrThrow()
-                    .mapNotNull { raw ->
+                val remoteProductDocuments =
+                    repository.getAllRemoteDocuments("canonical_products").getOrThrow()
+                val existingRemoteDocumentIds = remoteProductDocuments
+                    .mapNotNull { raw -> (raw["firestoreDocumentId"] as? String) ?: (raw["id"] as? String) }
+                    .filter { it.isNotBlank() }
+                    .toSet()
+                val remoteProducts = remoteProductDocuments.mapNotNull { raw ->
                         val name = raw["name"] as? String ?: return@mapNotNull null
                         if (name.isBlank()) return@mapNotNull null
                         com.example.data.CanonicalProduct(
@@ -2485,6 +2490,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     }
 
                     val existingWithId = existingById[id]
+                    require(id !in existingRemoteDocumentIds || existingWithId != null) {
+                        "Catalogue ID '$id' already belongs to an unreadable or malformed remote catalogue document. " +
+                            "Inspect that document before importing; it was not overwritten."
+                    }
                     require(existingWithId == null || canonicalProductIdentity(existingWithId) == identity) {
                         "Catalogue ID '$id' is already assigned to a different product (${existingWithId?.name})."
                     }
