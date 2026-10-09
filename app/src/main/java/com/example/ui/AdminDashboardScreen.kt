@@ -2691,12 +2691,11 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                     val supportedStaffRoles = listOf("Pharmacist", "Branch Manager", "Intern Pharmacist", "Technician", "Cashier")
 
                     var selectedRole by remember {
-                        mutableStateOf(
-                            localPharmacistRoleOverrides[pUid]
-                                ?: currentRoleInDoc.takeIf { it in supportedStaffRoles }
-                                ?: "Pharmacist"
-                        )
+                        mutableStateOf(localPharmacistRoleOverrides[pUid] ?: currentRoleInDoc)
                     }
+                    val displayStaffRoles = (supportedStaffRoles + currentRoleInDoc.takeIf { it !in supportedStaffRoles })
+                        .filterNotNull()
+                        .distinct()
                     var isApproved by remember { mutableStateOf(isApprovedInDoc) }
                     var isTargetSystemAdmin by remember { mutableStateOf(isSystemAdminInDoc) }
 
@@ -2716,7 +2715,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                 // Role Dropdown / Selector
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text("Role Assignment", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = TealPrimary)
-                                    supportedStaffRoles.forEach { role ->
+                                    displayStaffRoles.forEach { role ->
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -2730,7 +2729,10 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                                                 onClick = { selectedRole = role },
                                                 colors = RadioButtonDefaults.colors(selectedColor = TealPrimary)
                                             )
-                                            Text(role, fontSize = 14.sp)
+                                            Text(
+                                                if (role in supportedStaffRoles) role else "$role (legacy role; not System Admin)",
+                                                fontSize = 14.sp
+                                            )
                                         }
                                     }
                                 }
@@ -2780,21 +2782,44 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
                         confirmButton = {
                             Button(
                                 onClick = {
-                                    viewModel.updateStaffRoleOrApproval(pUid, selectedRole, isApproved, pEmail) { success, msg ->
-                                        if (!success) {
-                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                    val roleChanged = selectedRole != currentRoleInDoc
+                                    val approvalChanged = isApproved != isApprovedInDoc
+                                    val authorityChanged = isTargetSystemAdmin != isSystemAdminInDoc
+
+                                    fun applyAuthorityChange() {
+                                        if (authorityChanged) {
+                                            viewModel.setSystemAdminAuthority(
+                                                targetUid = pUid,
+                                                targetName = pName,
+                                                enabled = isTargetSystemAdmin
+                                            ) { _, authorityMessage ->
+                                                Toast.makeText(context, authorityMessage, Toast.LENGTH_LONG).show()
+                                            }
                                         } else {
-                                            localPharmacistRoleOverrides = localPharmacistRoleOverrides + (pUid to selectedRole)
-                                            if (isTargetSystemAdmin != isSystemAdminInDoc) {
-                                                viewModel.setSystemAdminAuthority(
-                                                    targetUid = pUid,
-                                                    targetName = pName,
-                                                    enabled = isTargetSystemAdmin
-                                                ) { authoritySuccess, authorityMessage ->
-                                                    Toast.makeText(context, authorityMessage, Toast.LENGTH_LONG).show()
-                                                }
+                                            Toast.makeText(context, "Settings saved.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+
+                                    if (!roleChanged && !approvalChanged) {
+                                        if (authorityChanged) {
+                                            applyAuthorityChange()
+                                        } else {
+                                            Toast.makeText(context, "No changes to save.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    } else if (selectedRole !in supportedStaffRoles) {
+                                        Toast.makeText(
+                                            context,
+                                            "Select a supported staff role before changing staff role/access settings.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    } else {
+                                        viewModel.updateStaffRoleOrApproval(pUid, selectedRole, isApproved, pEmail) { success, msg ->
+                                            if (!success) {
+                                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                             } else {
-                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                localPharmacistRoleOverrides = localPharmacistRoleOverrides + (pUid to selectedRole)
+                                                if (authorityChanged) applyAuthorityChange()
+                                                else Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     }
