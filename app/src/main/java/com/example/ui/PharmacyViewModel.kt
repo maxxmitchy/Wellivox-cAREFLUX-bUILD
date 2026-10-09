@@ -2465,11 +2465,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "Duplicate product in CSV: ${rawProduct.name} ${rawProduct.dosage} ${rawProduct.brand}."
                     }
                     val explicitId = rawProduct.id.trim()
-                    val existingIdentityMatch = existingByIdentity[identity]?.firstOrNull()
+                    val existingIdentityMatches = existingByIdentity[identity].orEmpty()
+                    require(existingIdentityMatches.size <= 1) {
+                        "The existing catalogue contains multiple documents for '${rawProduct.name}' " +
+                            "with the same dosage, form and brand. Reconcile those document IDs before importing this row: " +
+                            existingIdentityMatches.joinToString(", ") { it.id }
+                    }
+                    val existingIdentityMatch = existingIdentityMatches.singleOrNull()
                     val id = when {
                         explicitId.isNotBlank() -> explicitId
                         existingIdentityMatch != null -> existingIdentityMatch.id
                         else -> com.example.data.CanonicalProductCsvParser.stableIdFor(rawProduct)
+                    }
+                    require('/' !in id && id.isNotBlank()) {
+                        "Catalogue ID '$id' is invalid; IDs must be non-empty and must not contain '/'."
                     }
                     require(incomingIds.add(id)) {
                         "Duplicate catalogue ID '$id' appears more than once in the CSV."
