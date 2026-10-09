@@ -533,7 +533,7 @@ class ProcurementSupplierHardeningTest {
         waitUntil { completed1 }
 
         assertFalse("Unauthorized role must not create suppliers", createSuccess)
-        assertTrue(createMessage.contains("Unauthorized", ignoreCase = true))
+        assertTrue("Expected an authorization failure but got: $createMessage", createMessage.contains("not authorized", ignoreCase = true))
 
         val supplier = createTestSupplier()
         var completed2 = false
