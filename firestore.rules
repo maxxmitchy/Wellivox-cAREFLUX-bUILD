@@ -214,8 +214,23 @@ service cloud.firestore {
 
       // Updates (Self profile updates, branch joining/switching vs Admin / Manager controls)
       allow update: if isAuth() && (
-        // Administrator full access
-        isAdmin() ||
+        // A System Administrator may manage profiles. Changing the privileged
+        // flag itself is restricted to a dedicated authority mutation so an
+        // unrelated profile write cannot accidentally replay that field.
+        (
+          isAdmin() &&
+          (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isSystemAdmin']) ||
+            (
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'isSystemAdmin', 'systemAdminUpdatedAt', 'systemAdminUpdatedBy'
+              ]) &&
+              request.resource.data.systemAdminUpdatedBy == request.auth.uid &&
+              request.resource.data.systemAdminUpdatedAt is int &&
+              request.auth.uid != uid
+            )
+          )
+        ) ||
 
         // Branch Manager managing non-privileged staff within their assigned branch
         (
