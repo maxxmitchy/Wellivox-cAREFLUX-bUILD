@@ -2404,6 +2404,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             ?: authUser.uid
 
         viewModelScope.launch {
+            var imported = 0
+            var updated = 0
             try {
                 // Read an authoritative snapshot instead of relying on the asynchronous
                 // UI flow, which can still be empty immediately after opening Control Room.
@@ -2429,10 +2431,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             retiredAt = (raw["retiredAt"] as? Number)?.toLong(),
                             retiredBy = raw["retiredBy"] as? String ?: "",
                             activeIngredients = (raw["activeIngredients"] as? List<*>)
-                                ?.mapNotNull { ingredientRaw ->
-                                    val ingredient = ingredientRaw as? Map<*, *> ?: return@mapNotNull null
+                                ?.mapNotNull ingredientLoop@ { ingredientRaw ->
+                                    val ingredient = ingredientRaw as? Map<*, *> ?: return@ingredientLoop null
                                     val ingredientName = ingredient["name"]?.toString()?.trim().orEmpty()
-                                    if (ingredientName.isBlank()) return@mapNotNull null
+                                    if (ingredientName.isBlank()) return@ingredientLoop null
                                     CanonicalIngredient(
                                         id = ingredient["id"]?.toString().orEmpty(),
                                         name = ingredientName,
@@ -2483,8 +2485,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     rawProduct.copy(id = id)
                 }
 
-                var imported = 0
-                var updated = 0
                 prepared.forEach { product ->
                     val existing = existingById[product.id]
                     val now = System.currentTimeMillis()
@@ -2537,7 +2537,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     onFinished(true, "Import completed: $imported added, $updated updated.")
                 }
             } catch (e: Exception) {
-                onFinished(false, e.localizedMessage ?: "Catalogue import failed before completion.")
+                val detail = e.localizedMessage ?: "unknown error"
+                val summary = if (imported + updated > 0) {
+                    "Import interrupted after $imported product(s) added and $updated updated. The completed writes are preserved; retrying the same CSV is safe. Error: $detail"
+                } else {
+                    "Catalogue import failed before any product was written: $detail"
+                }
+                onFinished(false, summary)
             }
         }
     }
