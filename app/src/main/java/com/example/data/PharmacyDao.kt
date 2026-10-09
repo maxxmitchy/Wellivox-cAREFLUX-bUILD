@@ -4281,7 +4281,7 @@ interface PharmacyDao {
 
         val linkedPoCount = getPurchaseOrderCountBySupplier(branchId, supplierId)
         if (linkedPoCount > 0) {
-            throw IllegalStateException("Cannot delete supplier $supplierId: $linkedPoCount purchase order(s) exist. Deactivate instead.")
+            throw IllegalStateException("Cannot delete supplier $supplierId: $linkedPoCount purchase order(s) exist. Deactivate the supplier instead.")
         }
 
         deleteSupplier(supplier)
