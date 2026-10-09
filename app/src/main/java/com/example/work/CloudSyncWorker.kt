@@ -2086,7 +2086,14 @@ class CloudSyncWorker(
                 "suppliers",
                 "branchId",
                 branchId
-            ).getOrThrow()
+            ).getOrElse { error ->
+                android.util.Log.w(
+                    "CloudSyncWorker",
+                    "Supplier down-sync failed for branch $branchId; continuing with independent procurement records.",
+                    error
+                )
+                emptyList()
+            }
             for (doc in remoteSupplierDocs) {
                 val parsedSupplier = SupplierMapper.fromMap(doc) ?: continue
                 if (parsedSupplier.branchId != branchId) continue
