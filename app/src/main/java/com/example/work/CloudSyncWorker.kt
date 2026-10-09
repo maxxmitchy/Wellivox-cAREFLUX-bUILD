@@ -712,6 +712,33 @@ class CloudSyncWorker(
         deviceModel: String,
         imageStorage: InventoryImageStorage
     ): kotlin.Result<Unit> {
+        // Backfill old supplier outboxes that were written with "{}" before
+        // SupplierMapper was connected. Hydrate from the branch-scoped local row
+        // so existing queued supplier registrations/updates can recover in place.
+        val resolvedPayloadMap: Map<String, Any?> =
+            if (
+                inProgressRecord.entityType == "SUPPLIER" &&
+                inProgressRecord.operationType != "DELETE" &&
+                payloadMap.isEmpty()
+            ) {
+                val localSupplier = dao.getSupplierByGlobalId(inProgressRecord.entityId)
+                    ?.takeIf {
+                        it.globalId == inProgressRecord.entityId &&
+                            it.branchId == inProgressRecord.branchId
+                    }
+                if (localSupplier == null) {
+                    return kotlin.Result.failure(
+                        IllegalStateException(
+                            "Legacy supplier outbox payload is empty and no matching local supplier exists " +
+                                "for branch ${inProgressRecord.branchId} / ${inProgressRecord.entityId}."
+                        )
+                    )
+                }
+                SupplierMapper.toMap(localSupplier)
+            } else {
+                payloadMap
+            }
+
         var uploadResult: kotlin.Result<Unit> = kotlin.Result.failure(Exception("Unknown entityType"))
                         if (inProgressRecord.operationType == "DELETE") {
                             val targetCollection = when (inProgressRecord.entityType) {
@@ -740,8 +767,8 @@ class CloudSyncWorker(
                                 else -> null
                             }
                             if (inProgressRecord.entityType == "ROSTER_REMOVE_STAFF" || inProgressRecord.entityType == "ROSTER_STAFF_ACCESS") {
-                                val targetUid = payloadMap["pharmacistUid"] as? String ?: inProgressRecord.entityId
-                                val targetRole = payloadMap["role"] as? String
+                                val targetUid = resolvedPayloadMap["pharmacistUid"] as? String ?: inProgressRecord.entityId
+                                val targetRole = resolvedPayloadMap["role"] as? String
                                 uploadResult = repository.deletePharmacist(targetUid, inProgressRecord.branchId, targetRole)
                             } else if (targetCollection != null) {
                                 val docId = if ((inProgressRecord.entityType == "SALE" || inProgressRecord.entityType == "SALE_TRANSACTION") && inProgressRecord.clientTransactionId.isNotBlank()) {
@@ -765,75 +792,75 @@ class CloudSyncWorker(
                             when (inProgressRecord.entityType) {
                                 "ENGAGEMENT" -> {
                                     val docId = inProgressRecord.entityId
-                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_engagements", docId, payloadMap)
+                                    if (docId.isNotBlank() && resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_engagements", docId, resolvedPayloadMap)
                                     }
                                 }
                                 "DISPENSE_SESSION" -> {
                                     val docId = inProgressRecord.entityId
-                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_dispense_sessions", docId, payloadMap)
+                                    if (docId.isNotBlank() && resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_dispense_sessions", docId, resolvedPayloadMap)
                                     }
                                 }
                                 "DISPENSE_ITEM" -> {
                                     val docId = inProgressRecord.entityId
-                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_dispense_items", docId, payloadMap)
+                                    if (docId.isNotBlank() && resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_dispense_items", docId, resolvedPayloadMap)
                                     }
                                 }
                                 "DISPENSE_ACTIVITY" -> {
                                     val docId = inProgressRecord.entityId
-                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_dispense_activities", docId, payloadMap)
+                                    if (docId.isNotBlank() && resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_dispense_activities", docId, resolvedPayloadMap)
                                     }
                                 }
                                 "SUPPLIER" -> {
-                                    val docId = inProgressRecord.entityId.ifBlank { "${inProgressRecord.branchId}_${payloadMap["name"]}" }
-                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("suppliers", docId, payloadMap)
+                                    val docId = inProgressRecord.entityId.ifBlank { "${inProgressRecord.branchId}_${resolvedPayloadMap["name"]}" }
+                                    if (docId.isNotBlank() && resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("suppliers", docId, resolvedPayloadMap)
                                     }
                                 }
                                 "PURCHASE_ORDER" -> {
                                     val docId = inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
-                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_purchase_orders", docId, payloadMap)
+                                    if (docId.isNotBlank() && resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_purchase_orders", docId, resolvedPayloadMap)
                                     }
                                 }
                                 "PURCHASE_ORDER_LINE" -> {
                                     val docId = "${inProgressRecord.branchId}_line_${inProgressRecord.entityId}"
-                                    if (payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_purchase_order_lines", docId, payloadMap)
+                                    if (resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_purchase_order_lines", docId, resolvedPayloadMap)
                                     }
                                 }
                                 "PURCHASE_RECEIPT" -> {
                                     val docId = inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
-                                    if (docId.isNotBlank() && payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_purchase_receipts", docId, payloadMap)
+                                    if (docId.isNotBlank() && resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_purchase_receipts", docId, resolvedPayloadMap)
                                     }
                                 }
                                 "PAYMENT", "PAYMENT_TRANSACTION" -> {
                                     val paymentDocId = inProgressRecord.entityId.ifBlank { "${inProgressRecord.branchId}_${inProgressRecord.clientTransactionId}" }
-                                    if (paymentDocId.isNotBlank() && payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_payments", paymentDocId, payloadMap)
+                                    if (paymentDocId.isNotBlank() && resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_payments", paymentDocId, resolvedPayloadMap)
                                     }
                                 }
                                 "SALE_TRANSACTION" -> {
                                     val saleDocId = if (inProgressRecord.clientTransactionId.isNotBlank()) inProgressRecord.clientTransactionId else inProgressRecord.entityId
-                                    if (saleDocId.isNotBlank() && payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_sale_transactions", saleDocId, payloadMap)
+                                    if (saleDocId.isNotBlank() && resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_sale_transactions", saleDocId, resolvedPayloadMap)
                                     }
                                 }
                                 "SALE_LINE_ITEM" -> {
                                     val lineDocId = "${inProgressRecord.branchId}_line_${inProgressRecord.entityId}"
-                                    if (payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_sale_line_items", lineDocId, payloadMap)
+                                    if (resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_sale_line_items", lineDocId, resolvedPayloadMap)
                                     }
                                 }
                                 "SALE" -> {
                                     val saleDocId = if (inProgressRecord.clientTransactionId.isNotBlank()) inProgressRecord.clientTransactionId else inProgressRecord.entityId
-                                    val isRescueSale = payloadMap["rescueSale"] == true ||
-                                        (payloadMap["rescueSaleEventId"] as? String).orEmpty().isNotBlank() ||
-                                        (payloadMap["rescueListingId"] as? String).orEmpty().isNotBlank() ||
+                                    val isRescueSale = resolvedPayloadMap["rescueSale"] == true ||
+                                        (resolvedPayloadMap["rescueSaleEventId"] as? String).orEmpty().isNotBlank() ||
+                                        (resolvedPayloadMap["rescueListingId"] as? String).orEmpty().isNotBlank() ||
                                         saleDocId.startsWith("RESCUE_SALE_")
 
                                     // Rescue sales have a dedicated atomic remote transaction.
@@ -848,24 +875,24 @@ class CloudSyncWorker(
                                                     "use RESCUE_SALE_CONFIRM"
                                             )
                                         )
-                                    } else if (saleDocId.isNotBlank() && payloadMap.isNotEmpty()) {
-                                        repository.upsertRemoteDocument("medication_sales", saleDocId, payloadMap)
+                                    } else if (saleDocId.isNotBlank() && resolvedPayloadMap.isNotEmpty()) {
+                                        repository.upsertRemoteDocument("medication_sales", saleDocId, resolvedPayloadMap)
                                     } else {
                                         kotlin.Result.failure(IllegalArgumentException("SALE_SYNC is missing sale identity or payload"))
                                     }
                                 }
                                 "RESCUE_HANDOFF" -> {
-                                    val listingId = payloadMap["listingId"] as? String ?: ""
-                                    val transferId = payloadMap["transferId"] as? String
+                                    val listingId = resolvedPayloadMap["listingId"] as? String ?: ""
+                                    val transferId = resolvedPayloadMap["transferId"] as? String
                                         ?: inProgressRecord.clientTransactionId
-                                    val claimantUid = payloadMap["claimantUid"] as? String ?: inProgressRecord.originatingUserUid
-                                    val claimantBranchId = payloadMap["claimantBranchId"] as? String ?: inProgressRecord.branchId
-                                    val sourceBatchGlobalId = payloadMap["sourceBatchGlobalId"] as? String ?: ""
-                                    val sourceBranchId = payloadMap["sourceBranchId"] as? String ?: ""
-                                    val sourceInventoryItemId = (payloadMap["sourceInventoryItemId"] as? Number)?.toInt() ?: 0
-                                    val destinationBranchId = payloadMap["destinationBranchId"] as? String ?: claimantBranchId
-                                    val destinationInventoryItemId = (payloadMap["destinationInventoryItemId"] as? Number)?.toInt() ?: 0
-                                    val quantity = (payloadMap["quantity"] as? Number)?.toInt() ?: 0
+                                    val claimantUid = resolvedPayloadMap["claimantUid"] as? String ?: inProgressRecord.originatingUserUid
+                                    val claimantBranchId = resolvedPayloadMap["claimantBranchId"] as? String ?: inProgressRecord.branchId
+                                    val sourceBatchGlobalId = resolvedPayloadMap["sourceBatchGlobalId"] as? String ?: ""
+                                    val sourceBranchId = resolvedPayloadMap["sourceBranchId"] as? String ?: ""
+                                    val sourceInventoryItemId = (resolvedPayloadMap["sourceInventoryItemId"] as? Number)?.toInt() ?: 0
+                                    val destinationBranchId = resolvedPayloadMap["destinationBranchId"] as? String ?: claimantBranchId
+                                    val destinationInventoryItemId = (resolvedPayloadMap["destinationInventoryItemId"] as? Number)?.toInt() ?: 0
+                                    val quantity = (resolvedPayloadMap["quantity"] as? Number)?.toInt() ?: 0
                                     if (inProgressRecord.operationType != "RESCUE_HANDOFF_CONFIRM") {
                                         uploadResult = kotlin.Result.failure(Exception("Unsupported Rescue handoff operation"))
                                     } else if (
@@ -899,11 +926,11 @@ class CloudSyncWorker(
                                     }
                                 }
                                 "RESCUE_SETTLEMENT" -> {
-                                    val settlementId = payloadMap["settlementId"] as? String ?: inProgressRecord.entityId
-                                    val listingId = payloadMap["listingId"] as? String ?: ""
-                                    val saleEventId = payloadMap["saleEventId"] as? String ?: ""
-                                    val actorUid = payloadMap["actorUid"] as? String ?: inProgressRecord.originatingUserUid
-                                    val sourceBranchId = payloadMap["sourceBranchId"] as? String ?: inProgressRecord.branchId
+                                    val settlementId = resolvedPayloadMap["settlementId"] as? String ?: inProgressRecord.entityId
+                                    val listingId = resolvedPayloadMap["listingId"] as? String ?: ""
+                                    val saleEventId = resolvedPayloadMap["saleEventId"] as? String ?: ""
+                                    val actorUid = resolvedPayloadMap["actorUid"] as? String ?: inProgressRecord.originatingUserUid
+                                    val sourceBranchId = resolvedPayloadMap["sourceBranchId"] as? String ?: inProgressRecord.branchId
                                     if (settlementId.isBlank() || listingId.isBlank() || saleEventId.isBlank() ||
                                         actorUid.isBlank() || sourceBranchId.isBlank()
                                     ) {
@@ -924,17 +951,17 @@ class CloudSyncWorker(
                                     }
                                 }
                                 "RESCUE_SALE" -> {
-                                    val listingId = payloadMap["listingId"] as? String ?: ""
-                                    val saleTransactionId = payloadMap["saleTransactionId"] as? String
+                                    val listingId = resolvedPayloadMap["listingId"] as? String ?: ""
+                                    val saleTransactionId = resolvedPayloadMap["saleTransactionId"] as? String
                                         ?: inProgressRecord.clientTransactionId.removeSuffix(":RESCUE")
-                                    val claimantUid = payloadMap["claimantUid"] as? String ?: inProgressRecord.originatingUserUid
-                                    val claimantBranchId = payloadMap["claimantBranchId"] as? String ?: inProgressRecord.branchId
-                                    val quantity = (payloadMap["quantity"] as? Number)?.toInt() ?: 0
+                                    val claimantUid = resolvedPayloadMap["claimantUid"] as? String ?: inProgressRecord.originatingUserUid
+                                    val claimantBranchId = resolvedPayloadMap["claimantBranchId"] as? String ?: inProgressRecord.branchId
+                                    val quantity = (resolvedPayloadMap["quantity"] as? Number)?.toInt() ?: 0
                                     // These are pre-sale expectations. The atomic
                                     // Rescue transaction consumes the remote batch exactly
                                     // once; it must not first be overwritten with post-sale stock.
-                                    val expectedBatchVersion = (payloadMap["expectedBatchVersion"] as? Number)?.toLong() ?: -1L
-                                    val expectedBatchStock = (payloadMap["expectedBatchStock"] as? Number)?.toInt() ?: -1
+                                    val expectedBatchVersion = (resolvedPayloadMap["expectedBatchVersion"] as? Number)?.toLong() ?: -1L
+                                    val expectedBatchStock = (resolvedPayloadMap["expectedBatchStock"] as? Number)?.toInt() ?: -1
                                     if (listingId.isBlank() || saleTransactionId.isBlank() || claimantUid.isBlank() ||
                                         claimantBranchId.isBlank() || quantity <= 0 || expectedBatchVersion < 0L ||
                                         expectedBatchStock < quantity
@@ -972,13 +999,13 @@ class CloudSyncWorker(
                                 }
                                 "CUSTOMER" -> {
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
-                                    if (payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_customers", docId, payloadMap)
+                                    if (resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_customers", docId, resolvedPayloadMap)
                                     }
                                 }
                                 "INVENTORY" -> {
-                                    if (payloadMap.isNotEmpty()) {
-                                        val inventoryPayload = payloadMap.toMutableMap()
+                                    if (resolvedPayloadMap.isNotEmpty()) {
+                                        val inventoryPayload = resolvedPayloadMap.toMutableMap()
                                         var localInventoryItem: com.example.data.InventoryItem? = null
                                         val legacyId = (inventoryPayload["inventoryItemId"] as? Number)?.toInt()
                                             ?: (inventoryPayload["id"] as? Number)?.toInt()
@@ -1078,8 +1105,8 @@ class CloudSyncWorker(
                                     }
                                 }
                                 "INVENTORY_BATCH" -> {
-                                    if (payloadMap.isNotEmpty()) {
-                                        val batchPayload = payloadMap.toMutableMap()
+                                    if (resolvedPayloadMap.isNotEmpty()) {
+                                        val batchPayload = resolvedPayloadMap.toMutableMap()
                                         val batchGlobalId = (batchPayload["globalId"] as? String)
                                             ?.takeIf { it.isNotBlank() }
                                             ?: inProgressRecord.entityId
@@ -1113,45 +1140,45 @@ class CloudSyncWorker(
                                 }
                                 "CUSTOMER_MEDICATION" -> {
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
-                                    if (payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_customer_medications", docId, payloadMap)
+                                    if (resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_customer_medications", docId, resolvedPayloadMap)
                                     }
                                 }
                                 "INTERVENTION" -> {
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
-                                    if (payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_interventions", docId, payloadMap)
+                                    if (resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_interventions", docId, resolvedPayloadMap)
                                     }
                                 }
                                 "TASK" -> {
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
-                                    if (payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_operation_tasks", docId, payloadMap)
+                                    if (resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_operation_tasks", docId, resolvedPayloadMap)
                                     }
                                 }
                                 "RECEIPT" -> {
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
-                                    if (payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_receipts", docId, payloadMap)
+                                    if (resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_receipts", docId, resolvedPayloadMap)
                                     }
                                 }
                                 "APP_NOTIFICATION" -> {
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
-                                    if (payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_app_notifications", docId, payloadMap)
+                                    if (resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_app_notifications", docId, resolvedPayloadMap)
                                     }
                                 }
                                 "CUSTOMER_ALERT" -> {
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
-                                    if (payloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_customer_alerts", docId, payloadMap)
+                                    if (resolvedPayloadMap.isNotEmpty()) {
+                                        uploadResult = repository.upsertRemoteDocument("branch_customer_alerts", docId, resolvedPayloadMap)
                                     }
                                 }
                                 "ROSTER_APPOINT_MANAGER" -> {
-                                    val branchName = payloadMap["branchName"] as? String ?: "Careflux Rx"
-                                    val pharmacistUid = payloadMap["pharmacistUid"] as? String ?: inProgressRecord.entityId
-                                    val pharmacistName = payloadMap["pharmacistName"] as? String ?: ""
-                                    val pharmacistEmail = payloadMap["pharmacistEmail"] as? String ?: ""
+                                    val branchName = resolvedPayloadMap["branchName"] as? String ?: "Careflux Rx"
+                                    val pharmacistUid = resolvedPayloadMap["pharmacistUid"] as? String ?: inProgressRecord.entityId
+                                    val pharmacistName = resolvedPayloadMap["pharmacistName"] as? String ?: ""
+                                    val pharmacistEmail = resolvedPayloadMap["pharmacistEmail"] as? String ?: ""
                                     uploadResult = repository.appointManager(
                                         callerUid = inProgressRecord.originatingUserUid,
                                         branchId = inProgressRecord.branchId,
@@ -1162,9 +1189,9 @@ class CloudSyncWorker(
                                     )
                                 }
                                 "ROSTER_UPDATE_BRANCH" -> {
-                                    val newName = payloadMap["newName"] as? String ?: ""
-                                    val newLga = payloadMap["newLga"] as? String ?: ""
-                                    val newState = payloadMap["newState"] as? String ?: ""
+                                    val newName = resolvedPayloadMap["newName"] as? String ?: ""
+                                    val newLga = resolvedPayloadMap["newLga"] as? String ?: ""
+                                    val newState = resolvedPayloadMap["newState"] as? String ?: ""
                                     uploadResult = repository.updateBranchDetails(
                                         callerUid = inProgressRecord.originatingUserUid,
                                         branchId = inProgressRecord.branchId,
@@ -1174,8 +1201,8 @@ class CloudSyncWorker(
                                     )
                                 }
                                 "ROSTER_REMOVE_STAFF" -> {
-                                    val pharmacistUid = payloadMap["pharmacistUid"] as? String ?: inProgressRecord.entityId
-                                    val role = payloadMap["role"] as? String
+                                    val pharmacistUid = resolvedPayloadMap["pharmacistUid"] as? String ?: inProgressRecord.entityId
+                                    val role = resolvedPayloadMap["role"] as? String
                                     uploadResult = repository.deletePharmacist(
                                         pharmacistUid = pharmacistUid,
                                         branchId = inProgressRecord.branchId,
@@ -1187,7 +1214,7 @@ class CloudSyncWorker(
                                     uploadResult = repository.saveUserBranchAccessRemote(
                                         uid = targetUid,
                                         branchId = inProgressRecord.branchId,
-                                        data = payloadMap
+                                        data = resolvedPayloadMap
                                     )
                                 }
                             }
