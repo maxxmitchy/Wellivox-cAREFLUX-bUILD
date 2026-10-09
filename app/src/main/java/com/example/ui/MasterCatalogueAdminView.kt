@@ -3,6 +3,7 @@ package com.example.ui
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.provider.OpenableColumns
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,10 +37,19 @@ fun MasterCatalogueAdminView(viewModel: PharmacyViewModel) {
     var editingProduct by remember { mutableStateOf<CanonicalProduct?>(null) }
     var showImportInfo by remember { mutableStateOf(false) }
 
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val displayName = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0).orEmpty() else "" }
+                .orEmpty()
+        }.getOrDefault("")
+        if (displayName.isNotBlank() && !displayName.endsWith(".csv", ignoreCase = true)) {
+            Toast.makeText(context, "Please select a .csv file.", Toast.LENGTH_LONG).show()
+            return@rememberLauncherForActivityResult
+        }
         val csv = runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 ?: throw IllegalStateException("Unable to read selected file.")
         }.getOrElse {
             Toast.makeText(context, it.localizedMessage ?: "Unable to read CSV file.", Toast.LENGTH_LONG).show()
@@ -92,7 +102,7 @@ fun MasterCatalogueAdminView(viewModel: PharmacyViewModel) {
                         Spacer(Modifier.width(6.dp))
                         Text("Add Product")
                     }
-                    OutlinedButton(onClick = { launcher.launch("text/csv") }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { launcher.launch(arrayOf("text/csv", "application/csv", "application/vnd.ms-excel", "text/plain", "application/octet-stream", "*/*")) }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Filled.UploadFile, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Import CSV")
