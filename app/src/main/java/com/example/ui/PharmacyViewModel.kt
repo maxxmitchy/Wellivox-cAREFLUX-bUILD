@@ -9430,6 +9430,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 }
                             }
                         } else {
+                            // No authoritative profile means no privileged authority.
+                            // Clear cached admin state before falling back to the
+                            // unconfigured branch state.
+                            _isSystemAdmin.value = false
+                            _currentPharmacistRole.value = "Inactive"
                             fallbackToUnconfiguredBranch("Pharmacist snapshot does not exist")
                             _isProfileLoading.value = false
                         }
