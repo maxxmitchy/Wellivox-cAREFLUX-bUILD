@@ -131,6 +131,9 @@ class PharmacyRepository(
     suspend fun upsertRemoteDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit> =
         remoteDataSource.upsertDocument(collection, documentId, data)
 
+    suspend fun upsertSupplierDocument(documentId: String, data: Map<String, Any?>): Result<Unit> =
+        remoteDataSource.upsertSupplierDocument(documentId, data)
+
     suspend fun updateNodeStatus(nodeId: String, isSuspended: Boolean, reason: String): Result<Unit> =
         remoteDataSource.updateNodeStatus(nodeId, isSuspended, reason)
 
