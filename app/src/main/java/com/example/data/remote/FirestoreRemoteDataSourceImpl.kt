@@ -150,6 +150,42 @@ class FirestoreRemoteDataSourceImpl(
         }
     }
 
+    override suspend fun setSystemAdminAuthority(targetUid: String, enabled: Boolean): Result<Unit> {
+        val actorUid = auth.currentUser?.uid
+            ?: return Result.failure(SecurityException("Authenticated System Administrator is required."))
+        if (targetUid.isBlank()) {
+            return Result.failure(IllegalArgumentException("Target pharmacist UID is required."))
+        }
+        if (targetUid == actorUid && !enabled) {
+            return Result.failure(IllegalArgumentException("You cannot revoke your own System Administrator authority. Use another System Administrator account."))
+        }
+        return try {
+            val actor = firestore.collection("registered_pharmacists").document(actorUid).get().await()
+            if (!actor.exists() || actor.getBoolean("isSystemAdmin") != true) {
+                return Result.failure(SecurityException("Only an existing System Administrator may change this authority."))
+            }
+
+            val target = firestore.collection("registered_pharmacists").document(targetUid)
+            val targetSnapshot = target.get().await()
+            if (!targetSnapshot.exists()) {
+                return Result.failure(IllegalArgumentException("Target pharmacist profile does not exist."))
+            }
+
+            // Partial update preserves profile/branch data and does not use the ordinary
+            // staff-role endpoint. Firestore rules must independently authorize isAdmin().
+            target.update(
+                mapOf(
+                    "isSystemAdmin" to enabled,
+                    "systemAdminUpdatedAt" to System.currentTimeMillis(),
+                    "systemAdminUpdatedBy" to actorUid
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override fun observePharmacist(uid: String): Flow<Map<String, Any>?> = callbackFlow {
         val fs = firestore
         if (fs == null) {
