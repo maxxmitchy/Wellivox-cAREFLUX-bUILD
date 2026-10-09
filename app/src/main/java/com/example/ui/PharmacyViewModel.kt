@@ -11046,7 +11046,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         address: String = "",
         paymentTerms: String = "",
         leadTimeDays: Int = 1,
-        expectedVersion: Long = 1L,
+        expectedVersion: Long = 0L,
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
         updateSupplierProfile(supplierId, name, contactPerson, email, phone, address, paymentTerms, leadTimeDays, expectedVersion, onResult)
@@ -11061,7 +11061,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         address: String = "",
         paymentTerms: String = "",
         leadTimeDays: Int = 1,
-        expectedVersion: Long = 1L,
+        expectedVersion: Long = 0L,
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -11119,7 +11119,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun updateSupplierActiveStatus(
         supplierId: Long = 0L,
         isActive: Boolean = true,
-        expectedVersion: Long = 1L,
+        expectedVersion: Long = 0L,
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
         viewModelScope.launch(Dispatchers.IO) {
