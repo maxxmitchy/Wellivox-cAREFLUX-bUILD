@@ -15,7 +15,7 @@ import java.util.Locale
 object CanonicalProductCsvParser {
     fun parse(csv: String): Result<List<CanonicalProduct>> = runCatching {
         val source = csv.removePrefix("\uFEFF")
-        val rows = parseRecords(source)
+        val rows = parseRecords(source).filterNot { row -> row.all { it.isBlank() } }
         require(rows.isNotEmpty()) { "CSV is empty." }
 
         val normalizedHeaders = rows.first().mapIndexed { index, raw ->
@@ -105,7 +105,7 @@ object CanonicalProductCsvParser {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(identity.toByteArray(Charsets.UTF_8))
             .take(12)
-            .joinToString("") { "%02X".format(it) }
+            .joinToString("") { "%02X".format(it.toInt() and 0xff) }
         return "CP-$digest"
     }
 
