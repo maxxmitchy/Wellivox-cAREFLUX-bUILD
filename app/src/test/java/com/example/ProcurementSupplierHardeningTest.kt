@@ -124,6 +124,45 @@ class ProcurementSupplierHardeningTest {
     }
 
     @Test
+    fun testSupplierCreation_queuesCompleteCanonicalPayload() = runBlocking {
+        var completed = false
+        var createSuccess = false
+        var createMessage = ""
+        viewModel.createSupplier(
+            name = "New Sync-Test Supplier",
+            contactPerson = "Test Contact",
+            email = "supplier-sync@example.test",
+            phone = "+2348000001111",
+            address = "Ikeja",
+            paymentTerms = "Net 21",
+            leadTimeDays = 4
+        ) { success, message ->
+            createSuccess = success
+            createMessage = message
+            completed = true
+        }
+        waitUntil { completed }
+
+        assertTrue(createMessage, createSuccess)
+        val supplier = dao.getSuppliersByBranchDirect(branchA)
+            .firstOrNull { it.name == "New Sync-Test Supplier" }
+        assertNotNull("Supplier must be persisted locally", supplier)
+
+        val outbox = dao.getPendingOutboxRecords()
+            .firstOrNull { it.entityType == "SUPPLIER" && it.entityId == supplier!!.globalId }
+        assertNotNull("Supplier registration must create a durable outbox record", outbox)
+        assertEquals("UPSERT", outbox!!.operationType)
+
+        val payload = JSONObject(outbox.payloadJson)
+        assertEquals(supplier.globalId, payload.getString("globalId"))
+        assertEquals(branchA, payload.getString("branchId"))
+        assertEquals("New Sync-Test Supplier", payload.getString("name"))
+        assertEquals(4, payload.getInt("leadTimeDays"))
+        assertEquals(testUserUid, payload.getString("originatingUserUid"))
+        assertTrue("Supplier outbox payload must not be empty", outbox.payloadJson != "{}")
+    }
+
+    @Test
     fun testSupplierProfileUpdate_withAtomicCasAndOutbox() = runBlocking {
         val original = createTestSupplier()
 
