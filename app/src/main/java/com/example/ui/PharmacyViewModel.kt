@@ -2503,10 +2503,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     rawProduct.copy(id = id)
                 }
 
-                prepared.forEach { product ->
+                val preparedPayloads = prepared.map { product ->
                     val existing = existingById[product.id]
                     val now = System.currentTimeMillis()
-                    val payload = mapOf(
+                    val payload: Map<String, Any?> = mapOf(
                         "id" to product.id,
                         "name" to product.name.trim(),
                         "dosage" to product.dosage.trim(),
@@ -2534,8 +2534,18 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "updatedAt" to now,
                         "updatedBy" to adminActor
                     )
-                    repository.upsertRemoteDocument("canonical_products", product.id, payload).getOrThrow()
-                    if (existing == null) imported++ else updated++
+                    Triple(product, existing, payload)
+                }
+
+                // Firestore supports at most 500 writes per batch. Keep a margin
+                // and commit 400 validated documents at a time. Each chunk is atomic;
+                // stable IDs make retry after a later chunk failure idempotent.
+                preparedPayloads.chunked(400).forEach { chunk ->
+                    val writes = chunk.map { entry -> entry.first.id to entry.third }
+                    repository.upsertRemoteDocumentsBatch("canonical_products", writes).getOrThrow()
+                    chunk.forEach { entry ->
+                        if (entry.second == null) imported++ else updated++
+                    }
                 }
 
                 val audit = recordAdminAction(
