@@ -10882,7 +10882,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         leadTimeDays: Int = 1,
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
-        val branchId = _currentPharmacistBranchId.value ?: ""
+        // Use the same active-branch resolver as the mutation path so cached
+        // branch context remains usable during startup/offline operation.
+        val branchId = getActiveBranchId()
         val userUid = getCurrentUserUid()
         val s = Supplier(
             globalId = java.util.UUID.randomUUID().toString(),
