@@ -2236,8 +2236,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             onFinished(false, "Target pharmacist UID is required.")
             return
         }
-        if (targetUid == authUser.uid && !enabled) {
-            onFinished(false, "You cannot revoke your own System Administrator authority. Use another System Administrator account.")
+        if (targetUid == authUser.uid) {
+            onFinished(false, "System Administrator authority cannot be changed on your own account. Use another System Administrator account.")
             return
         }
 
