@@ -8563,7 +8563,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 "reason" to reason,
                 "timestamp" to now
             )
-            repository.upsertRemoteDocument("admin_audit_logs", java.util.UUID.randomUUID().toString(), payload)
+            val remoteAuditResult = repository.upsertRemoteDocument(
+                "admin_audit_logs",
+                java.util.UUID.randomUUID().toString(),
+                payload
+            )
+            // Preserve the local audit trail even if the remote write fails, then
+            // surface the remote failure to callers instead of falsely reporting audit success.
             repository.insertAdminAuditLog(
                 AdminAuditLog(
                     adminName = admin,
@@ -8574,6 +8580,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     reason = reason
                 )
             )
+            remoteAuditResult.getOrThrow()
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
