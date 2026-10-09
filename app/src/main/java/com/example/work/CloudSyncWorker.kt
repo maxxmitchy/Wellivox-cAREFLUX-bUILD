@@ -748,6 +748,10 @@ class CloudSyncWorker(
                                     inProgressRecord.clientTransactionId
                                 } else if (inProgressRecord.entityType == "PAYMENT" || inProgressRecord.entityType == "PAYMENT_TRANSACTION" || inProgressRecord.entityType == "PURCHASE_ORDER" || inProgressRecord.entityType == "PURCHASE_RECEIPT") {
                                     inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
+                                } else if (inProgressRecord.entityType == "SUPPLIER") {
+                                    // Supplier UPSERTs use Supplier.globalId as the stable Firestore
+                                    // document ID; DELETE must target the exact same document.
+                                    inProgressRecord.entityId
                                 } else if (inProgressRecord.entityType == "INVENTORY_BATCH") {
                                     "${inProgressRecord.branchId}_batch_${inProgressRecord.entityId}"
                                 } else if (inProgressRecord.entityType == "SALE_LINE_ITEM" || inProgressRecord.entityType == "PURCHASE_ORDER_LINE") {
