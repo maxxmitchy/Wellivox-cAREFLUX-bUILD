@@ -41,6 +41,8 @@ class PharmacyRepository(
     suspend fun getPharmacistActiveBranchId(uid: String): String? = remoteDataSource.getPharmacistActiveBranchId(uid)
     suspend fun getPharmacistRole(uid: String): String? = remoteDataSource.getPharmacistRole(uid)
     suspend fun getPharmacistIsSystemAdmin(uid: String): Boolean = remoteDataSource.getPharmacistIsSystemAdmin(uid)
+    suspend fun setSystemAdminAuthority(targetUid: String, enabled: Boolean): Result<Unit> =
+        remoteDataSource.setSystemAdminAuthority(targetUid, enabled)
     suspend fun wipeAllFirestoreData(): Result<Unit> = remoteDataSource.wipeAllFirestoreData()
 
     fun observePharmacist(uid: String): Flow<Map<String, Any>?> = remoteDataSource.observePharmacist(uid)
