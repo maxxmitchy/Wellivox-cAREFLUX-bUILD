@@ -69,11 +69,12 @@ class ProcurementSupplierHardeningTest {
             dao.clearReceipts()
         }
         repository = PharmacyRepository(dao)
+        // Do not carry a global AuthRepository test override across tests. The
+        // UID is already seeded in SharedPreferences above; resolving it through
+        // getCurrentUserUid() avoids starting the profile/branch observers that
+        // can asynchronously replace this fixture's active branch.
+        com.example.data.auth.AuthRepository.clearTestOverrides()
         viewModel = PharmacyViewModel(context as Application)
-        // These tests exercise supplier mutations, not the remote branch-switch
-        // workflow. Seed the ViewModel's authoritative test context directly so
-        // Firestore availability/auth state cannot leave branch context unset.
-        viewModel.setCurrentUserUidForTesting(testUserUid)
         viewModel.setActiveBranchIdForTesting(branchA)
         viewModel.setCurrentPharmacistRole("PHARMACIST") // Authorized for procurement
         drainMainQueue()
