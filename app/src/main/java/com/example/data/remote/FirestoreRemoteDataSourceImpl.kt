@@ -2384,6 +2384,24 @@ class FirestoreRemoteDataSourceImpl(
         }
     }
 
+    override suspend fun upsertSupplierDocument(
+        documentId: String,
+        data: Map<String, Any?>
+    ): Result<Unit> {
+        if (documentId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Supplier document ID is required."))
+        }
+        return try {
+            firestore.collection("suppliers")
+                .document(documentId)
+                .set(data, com.google.firebase.firestore.SetOptions.merge())
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun upsertInventoryWithTimestampCheck(
         collection: String,
         documentId: String,
