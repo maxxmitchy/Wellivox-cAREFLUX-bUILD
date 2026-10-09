@@ -4101,6 +4101,9 @@ interface PharmacyDao {
     @Query("SELECT * FROM suppliers WHERE globalId = :globalId LIMIT 1")
     suspend fun getSupplierByGlobalId(globalId: String): Supplier?
 
+    @Query("SELECT * FROM suppliers WHERE branchId = :branchId AND LOWER(name) = LOWER(:name) LIMIT 1")
+    suspend fun getSupplierByBranchAndName(branchId: String, name: String): Supplier?
+
     @Query("SELECT * FROM suppliers WHERE branchId = :branchId ORDER BY name ASC")
     fun getSuppliersByBranch(branchId: String): Flow<List<Supplier>>
 
@@ -4192,7 +4195,11 @@ interface PharmacyDao {
         val supplier = getSupplierById(supplierId)
             ?: throw IllegalArgumentException("Supplier $supplierId not found")
         if (supplier.branchId != branchId) {
-            throw IllegalArgumentException("Branch mismatch on Supplier $supplierId")
+            throw IllegalArgumentException("Cross-branch supplier mutation is not allowed.")
+        }
+        val duplicate = getSupplierByBranchAndName(branchId, name.trim())
+        if (duplicate != null && duplicate.id != supplierId) {
+            throw IllegalArgumentException("Supplier name already exists in this branch.")
         }
 
         val updatedRows = compareAndSwapSupplierProfile(
@@ -4210,7 +4217,7 @@ interface PharmacyDao {
         )
 
         if (updatedRows != 1) {
-            throw IllegalStateException("Stale Supplier state: atomic update failed for Supplier $supplierId (expected version $expectedVersion)")
+            throw IllegalStateException("Conflict: stale Supplier state for Supplier $supplierId (expected version $expectedVersion)")
         }
 
         if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid.isBlank()) {
@@ -4234,7 +4241,7 @@ interface PharmacyDao {
         val supplier = getSupplierById(supplierId)
             ?: throw IllegalArgumentException("Supplier $supplierId not found")
         if (supplier.branchId != branchId) {
-            throw IllegalArgumentException("Branch mismatch on Supplier $supplierId")
+            throw IllegalArgumentException("Cross-branch supplier mutation is not allowed.")
         }
 
         val updatedRows = compareAndSwapSupplierActiveStatus(
@@ -4269,7 +4276,7 @@ interface PharmacyDao {
         val supplier = getSupplierById(supplierId)
             ?: throw IllegalArgumentException("Supplier $supplierId not found")
         if (supplier.branchId != branchId) {
-            throw IllegalArgumentException("Branch mismatch on Supplier $supplierId")
+            throw IllegalArgumentException("Cross-branch supplier deletion is not allowed.")
         }
 
         val linkedPoCount = getPurchaseOrderCountBySupplier(branchId, supplierId)
