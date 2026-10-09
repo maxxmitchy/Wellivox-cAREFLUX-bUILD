@@ -816,10 +816,22 @@ class CloudSyncWorker(
                                     }
                                 }
                                 "SUPPLIER" -> {
-                                    val docId = inProgressRecord.entityId.ifBlank {
-                                        "${inProgressRecord.branchId}_${resolvedPayloadMap["name"]}"
-                                    }
-                                    if (docId.isNotBlank() && resolvedPayloadMap.isNotEmpty()) {
+                                    val payloadGlobalId =
+                                        (resolvedPayloadMap["globalId"] as? String)?.trim().orEmpty()
+                                    val docId = inProgressRecord.entityId.trim().ifBlank { payloadGlobalId }
+                                    if (
+                                        docId.isBlank() ||
+                                        payloadGlobalId.isBlank() ||
+                                        docId != payloadGlobalId ||
+                                        resolvedPayloadMap.isEmpty()
+                                    ) {
+                                        uploadResult = kotlin.Result.failure(
+                                            IllegalStateException(
+                                                "Supplier outbox identity mismatch: entityId '$docId' must equal " +
+                                                    "payload globalId '$payloadGlobalId'."
+                                            )
+                                        )
+                                    } else {
                                         uploadResult = repository.upsertSupplierDocument(docId, resolvedPayloadMap)
                                     }
                                 }
