@@ -2499,7 +2499,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "minStockThreshold" to product.minStockThreshold,
                         "nafdacRegNumber" to product.nafdacRegNumber.trim(),
                         "defaultSupplier" to product.defaultSupplier.trim().ifBlank { "Standard Wholesaler" },
-                        "isCustomAdded" to true,
+                        "isCustomAdded" to (existing?.isCustomAdded ?: true),
                         "isActive" to product.isActive,
                         "retiredAt" to product.retiredAt,
                         "retiredBy" to product.retiredBy,
