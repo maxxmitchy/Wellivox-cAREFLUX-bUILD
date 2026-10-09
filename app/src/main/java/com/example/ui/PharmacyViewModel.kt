@@ -11163,11 +11163,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
         }
     }
-    fun deactivateSupplier(supplierId: Long = 0L, expectedVersion: Long = 1L, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+    fun deactivateSupplier(supplierId: Long = 0L, expectedVersion: Long = 0L, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
         updateSupplierActiveStatus(supplierId, false, expectedVersion, onResult)
     }
 
-    fun reactivateSupplier(supplierId: Long = 0L, expectedVersion: Long = 1L, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+    fun reactivateSupplier(supplierId: Long = 0L, expectedVersion: Long = 0L, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
         updateSupplierActiveStatus(supplierId, true, expectedVersion, onResult)
     }
 
