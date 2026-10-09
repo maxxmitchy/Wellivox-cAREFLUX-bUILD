@@ -1457,7 +1457,68 @@ test('97. AdminAuditLogs_ReadRestrictedToAdminOnly: Non-admins cannot read admin
   await assertFails(dbA.doc('admin_audit_logs/admin_log1').get());
   await assertFails(dbMgr.doc('admin_audit_logs/admin_log1').get());
   await assertSucceeds(dbAdmin.doc('admin_audit_logs/admin_log1').get());
+});
 
+test('98. SupplierRecords_AuthorizedBranchCRUDAllowedAndCrossBranchDenied', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc('suppliers/SUP_A_1').set({
+      globalId: 'SUP_A_1',
+      branchId: 'BRANCH_A',
+      originatingUserUid: 'pharm_a',
+      name: 'Local wholesaler',
+      contactPerson: '',
+      email: '',
+      phone: '',
+      address: '',
+      paymentTerms: 'Net 30',
+      leadTimeDays: 3,
+      isActive: true,
+      createdAt: 1000,
+      updatedAt: 1000,
+      version: 1
+    });
+  });
+
+  const dbA = getPharmAContext().firestore();
+  const dbB = getPharmBContext().firestore();
+
+  await assertSucceeds(dbA.doc('suppliers/SUP_A_1').get());
+  await assertSucceeds(dbA.doc('suppliers/SUP_A_1').update({
+    name: 'Updated wholesaler',
+    updatedAt: 2000,
+    version: 2
+  }));
+  await assertFails(dbB.doc('suppliers/SUP_A_1').get());
+  await assertFails(dbA.doc('suppliers/SUP_B_1').set({
+    globalId: 'SUP_B_1',
+    branchId: 'BRANCH_B',
+    originatingUserUid: 'pharm_a',
+    name: 'Wrong branch',
+    createdAt: 1000,
+    updatedAt: 1000,
+    version: 1,
+    leadTimeDays: 3
+  }));
+  await assertFails(dbB.doc('suppliers/SUP_A_1').update({ name: 'Cross-branch tamper', updatedAt: 3000, version: 3 }));
+  await assertSucceeds(dbA.doc('suppliers/SUP_A_1').delete());
+});
+
+test('99. SystemAdminAuthority_CannotBeGrantedByOrdinaryStaffButCanBeGrantedByExistingAdmin', async () => {
+  const dbA = getPharmAContext().firestore();
+  const dbAdmin = getAdminContext().firestore();
+
+  await assertFails(
+    dbA.doc('registered_pharmacists/pharm_b').update({ isSystemAdmin: true })
+  );
+  await assertSucceeds(
+    dbAdmin.doc('registered_pharmacists/pharm_b').update({
+      isSystemAdmin: true,
+      systemAdminUpdatedAt: 123456,
+      systemAdminUpdatedBy: 'admin_user'
+    })
+  );
+  await assertSucceeds(dbAdmin.doc('registered_pharmacists/pharm_b').get());
+});
 
 test('branch engagement records are branch-scoped and writable by authorized staff', async () => {
   const dbA = testEnv.authenticatedContext('pharm_a').firestore();
@@ -1484,5 +1545,4 @@ test('branch engagement records are branch-scoped and writable by authorized sta
   }));
 
   await assertFails(dbB.doc('branch_engagements/engagement_a').get());
-});
 });
