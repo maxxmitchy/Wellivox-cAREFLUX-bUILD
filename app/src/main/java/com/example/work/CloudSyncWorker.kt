@@ -816,9 +816,11 @@ class CloudSyncWorker(
                                     }
                                 }
                                 "SUPPLIER" -> {
-                                    val docId = inProgressRecord.entityId.ifBlank { "${inProgressRecord.branchId}_${resolvedPayloadMap["name"]}" }
+                                    val docId = inProgressRecord.entityId.ifBlank {
+                                        "${inProgressRecord.branchId}_${resolvedPayloadMap["name"]}"
+                                    }
                                     if (docId.isNotBlank() && resolvedPayloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("suppliers", docId, resolvedPayloadMap)
+                                        uploadResult = repository.upsertSupplierDocument(docId, resolvedPayloadMap)
                                     }
                                 }
                                 "PURCHASE_ORDER" -> {
