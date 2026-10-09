@@ -51,9 +51,13 @@ class ProcurementSupplierHardeningTest {
         }
 
         val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+        // Keep branch state unset while PharmacyViewModel initializes. Its
+        // production startup path validates cached branch membership remotely
+        // and correctly clears an unverified branch; these tests seed a local
+        // branch context explicitly after construction instead.
         prefs.edit()
-            .putString("cached_branch_id", branchA)
-            .putString("cached_branch_name", "Lagos Main Branch")
+            .remove("cached_branch_id")
+            .remove("cached_branch_name")
             .putString("cached_uid", testUserUid)
             .commit()
 
