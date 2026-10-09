@@ -156,8 +156,8 @@ class FirestoreRemoteDataSourceImpl(
         if (targetUid.isBlank()) {
             return Result.failure(IllegalArgumentException("Target pharmacist UID is required."))
         }
-        if (targetUid == actorUid && !enabled) {
-            return Result.failure(IllegalArgumentException("You cannot revoke your own System Administrator authority. Use another System Administrator account."))
+        if (targetUid == actorUid) {
+            return Result.failure(IllegalArgumentException("System Administrator authority cannot be changed on your own account. Use another System Administrator account."))
         }
         return try {
             val actor = firestore.collection("registered_pharmacists").document(actorUid).get().await()
