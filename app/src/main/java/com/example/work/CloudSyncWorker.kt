@@ -2079,53 +2079,31 @@ class CloudSyncWorker(
         syncTime: Long
     ) {
         try {
-            // Phase 27.16: Ingest suppliers (Tenant Isolation & Fail-Closed Lineage)
-                    val remoteSupplierDocs = repository.getRemoteDocumentsWhereEquals("suppliers", "branchId", branchId).getOrDefault(emptyList())
-                    for (doc in remoteSupplierDocs) {
-                        val docBranchId = doc["branchId"] as? String
-                        if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
-                        val globalId = doc["globalId"] as? String ?: continue
-                        val name = doc["name"] as? String ?: continue
-                        val originatingUserUid = doc["originatingUserUid"] as? String ?: continue
-                        val version = (doc["version"] as? Number)?.toLong() ?: 1L
+            // Phase 27.16: Ingest suppliers (tenant-isolated, version-aware).
+            val remoteSupplierDocs = repository.getRemoteDocumentsWhereEquals(
+                "suppliers",
+                "branchId",
+                branchId
+            ).getOrThrow()
+            for (doc in remoteSupplierDocs) {
+                val parsedSupplier = SupplierMapper.fromMap(doc) ?: continue
+                if (parsedSupplier.branchId != branchId) continue
 
-                        val existing = dao.getSupplierByGlobalId(globalId)
-                        if (existing == null) {
-                            val newSupplier = com.example.data.Supplier(
-                                id = 0,
-                                globalId = globalId,
-                                branchId = docBranchId,
-                                name = name,
-                                contactPerson = doc["contactPerson"] as? String ?: "",
-                                email = doc["email"] as? String ?: "",
-                                phone = doc["phone"] as? String ?: "",
-                                address = doc["address"] as? String ?: "",
-                                paymentTerms = doc["paymentTerms"] as? String ?: "Net 30",
-                                leadTimeDays = (doc["leadTimeDays"] as? Number)?.toInt() ?: 3,
-                                isActive = (doc["isActive"] as? Boolean) ?: true,
-                                createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime,
-                                updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
-                                originatingUserUid = originatingUserUid,
-                                version = version
-                            )
-                            dao.insertSupplier(newSupplier)
-                        } else if (version > existing.version) {
-                            dao.updateSupplier(
-                                existing.copy(
-                                    name = name,
-                                    contactPerson = doc["contactPerson"] as? String ?: "",
-                                    email = doc["email"] as? String ?: "",
-                                    phone = doc["phone"] as? String ?: "",
-                                    address = doc["address"] as? String ?: "",
-                                    paymentTerms = doc["paymentTerms"] as? String ?: "Net 30",
-                                    leadTimeDays = (doc["leadTimeDays"] as? Number)?.toInt() ?: 3,
-                                    isActive = (doc["isActive"] as? Boolean) ?: true,
-                                    updatedAt = (doc["updatedAt"] as? Number)?.toLong() ?: syncTime,
-                                    version = version
-                                )
-                            )
-                        }
-                    }
+                val existing = dao.getSupplierByGlobalId(parsedSupplier.globalId)
+                if (existing == null) {
+                    dao.insertSupplier(parsedSupplier.copy(id = 0))
+                } else if (
+                    parsedSupplier.version > existing.version &&
+                    parsedSupplier.branchId == existing.branchId
+                ) {
+                    dao.updateSupplier(
+                        parsedSupplier.copy(
+                            id = existing.id,
+                            createdAt = existing.createdAt
+                        )
+                    )
+                }
+            }
 
                     // Phase 27.16: Ingest branch_purchase_orders (Strict Non-Inventory Creating)
                     val remotePoDocs = repository.getRemoteDocumentsWhereEquals("branch_purchase_orders", "branchId", branchId).getOrDefault(emptyList())
