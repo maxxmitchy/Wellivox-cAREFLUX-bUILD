@@ -1489,6 +1489,8 @@ test('98. SupplierRecords_AuthorizedBranchCRUDAllowedAndCrossBranchDenied', asyn
     version: 2
   }));
   await assertFails(dbB.doc('suppliers/SUP_A_1').get());
+  // Deleting an already-absent document is safe and must be idempotent.
+  await assertSucceeds(dbA.doc('suppliers/ALREADY_ABSENT').delete());
   await assertFails(dbA.doc('suppliers/SUP_B_1').set({
     globalId: 'SUP_B_1',
     branchId: 'BRANCH_B',
