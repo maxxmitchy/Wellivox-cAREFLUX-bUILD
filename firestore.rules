@@ -928,7 +928,8 @@ service cloud.firestore {
         getBranchId() != null &&
         request.resource.data.branchId == getBranchId() &&
         request.resource.data.globalId == supplierId &&
-        request.resource.data.originatingUserUid == request.auth.uid &&
+        request.resource.data.originatingUserUid is string &&
+        request.resource.data.originatingUserUid.size() > 0 &&
         request.resource.data.name is string &&
         request.resource.data.name.size() > 0 &&
         request.resource.data.leadTimeDays is int &&
