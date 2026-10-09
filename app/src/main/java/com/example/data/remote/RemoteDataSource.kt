@@ -14,6 +14,14 @@ interface RemoteDataSource {
     suspend fun getPharmacistRole(uid: String): String?
     suspend fun getPharmacistIsSystemAdmin(uid: String): Boolean
 
+    /**
+     * Grants/revokes System Administrator authority on another profile.
+     * The Firestore implementation must verify the caller against the authoritative
+     * isSystemAdmin profile; ordinary role strings do not confer this authority.
+     */
+    suspend fun setSystemAdminAuthority(targetUid: String, enabled: Boolean): Result<Unit> =
+        Result.failure(UnsupportedOperationException("System Administrator provisioning is not supported by this data source."))
+
     // Real-time flow streams
     fun observePharmacist(uid: String): Flow<Map<String, Any>?>
     fun observeBranchSettings(branchId: String): Flow<Map<String, Any>?>
