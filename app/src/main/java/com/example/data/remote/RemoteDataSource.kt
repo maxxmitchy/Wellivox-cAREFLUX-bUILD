@@ -56,6 +56,23 @@ interface RemoteDataSource {
     suspend fun getDocumentsWhereEqualsPreservingPayloadId(collection: String, field: String, value: Any): Result<List<Map<String, Any>>>
     suspend fun getAllDocuments(collection: String): Result<List<Map<String, Any>>>
     suspend fun upsertDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit>
+
+    /**
+     * Upserts a bounded set of documents. The default implementation preserves
+     * compatibility with test/fake data sources; Firebase overrides it with one
+     * atomic Firestore batch commit.
+     */
+    suspend fun upsertRemoteDocumentsBatch(
+        collection: String,
+        documents: List<Pair<String, Map<String, Any?>>>
+    ): Result<Unit> = runCatching {
+        require(documents.size <= 400) { "A remote document batch cannot exceed 400 writes." }
+        documents.forEach { (documentId, data) ->
+            require(documentId.isNotBlank()) { "Remote document ID is required." }
+            upsertDocument(collection, documentId, data).getOrThrow()
+        }
+    }
+
     /** Supplier updates are merge writes to preserve compatible legacy fields. */
     suspend fun upsertSupplierDocument(documentId: String, data: Map<String, Any?>): Result<Unit> =
         upsertDocument("suppliers", documentId, data)
