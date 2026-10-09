@@ -4101,7 +4101,7 @@ interface PharmacyDao {
     @Query("SELECT * FROM suppliers WHERE globalId = :globalId LIMIT 1")
     suspend fun getSupplierByGlobalId(globalId: String): Supplier?
 
-    @Query("SELECT * FROM suppliers WHERE branchId = :branchId AND LOWER(name) = LOWER(:name) LIMIT 1")
+    @Query("SELECT * FROM suppliers WHERE branchId = :branchId AND LOWER(TRIM(name)) = LOWER(TRIM(:name)) LIMIT 1")
     suspend fun getSupplierByBranchAndName(branchId: String, name: String): Supplier?
 
     @Query("SELECT * FROM suppliers WHERE branchId = :branchId ORDER BY name ASC")
@@ -4167,7 +4167,15 @@ interface PharmacyDao {
             throw IllegalArgumentException("Outbox lineage mismatch")
         }
 
-        val supplierId = insertSupplier(supplier)
+        // Enforce branch-scoped, case-insensitive uniqueness inside the same
+        // Room transaction as insertion so concurrent create attempts cannot
+        // both pass a UI-only duplicate check.
+        val duplicate = getSupplierByBranchAndName(supplier.branchId, supplier.name.trim())
+        if (duplicate != null) {
+            throw IllegalArgumentException("Supplier name already exists in this branch.")
+        }
+
+        val supplierId = insertSupplier(supplier.copy(name = supplier.name.trim()))
         insertOutboxRecord(outboxRecord)
         return supplierId
     }
