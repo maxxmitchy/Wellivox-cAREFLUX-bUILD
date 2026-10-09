@@ -2384,6 +2384,30 @@ class FirestoreRemoteDataSourceImpl(
         }
     }
 
+    override suspend fun upsertRemoteDocumentsBatch(
+        collection: String,
+        documents: List<Pair<String, Map<String, Any?>>>
+    ): Result<Unit> {
+        if (documents.size > 400) {
+            return Result.failure(IllegalArgumentException("A remote document batch cannot exceed 400 writes."))
+        }
+        if (documents.any { it.first.isBlank() }) {
+            return Result.failure(IllegalArgumentException("Every remote document requires a non-empty ID."))
+        }
+        if (documents.isEmpty()) return Result.success(Unit)
+
+        return try {
+            val batch = firestore.batch()
+            documents.forEach { (documentId, data) ->
+                batch.set(firestore.collection(collection).document(documentId), data)
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun upsertSupplierDocument(
         documentId: String,
         data: Map<String, Any?>
