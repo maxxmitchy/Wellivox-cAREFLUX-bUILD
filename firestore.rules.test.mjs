@@ -1510,6 +1510,9 @@ test('99. SystemAdminAuthority_CannotBeGrantedByOrdinaryStaffButCanBeGrantedByEx
   await assertFails(
     dbA.doc('registered_pharmacists/pharm_b').update({ isSystemAdmin: true })
   );
+  await assertFails(
+    dbAdmin.doc('registered_pharmacists/pharm_b').update({ isSystemAdmin: true })
+  );
   await assertSucceeds(
     dbAdmin.doc('registered_pharmacists/pharm_b').update({
       isSystemAdmin: true,
