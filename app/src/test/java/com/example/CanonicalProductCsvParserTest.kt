@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.CanonicalProduct
 import com.example.data.CanonicalProductCsvParser
 import org.junit.Assert.*
 import org.junit.Test
@@ -24,7 +25,7 @@ CP-100,"Co-Diovan, Forte","80/12.5mg",Antihypertensive,Tablet,Novartis,6500,10,0
             "name,dosage,category,brand\nNucard,160mg,Antihypertensive,BrandX"
         )
         assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull()?.message?.contains("unitForm") == true)
+        assertTrue(result.exceptionOrNull()?.message?.contains("unitform") == true)
     }
 
     @Test
@@ -50,4 +51,53 @@ Tuxil-D,100mL,Cough & Cold,Syrup,Test,"Cetirizine|5mg/5mL|antihistamine|cetirizi
         assertEquals("expectorant", result.first().activeIngredients[1].role)
     }
 
+    @Test
+    fun supportsUtf8BomAndNormalizedExcelHeaders() {
+        val csv = "\uFEFFProduct Name,Strength,Category,Unit Form,Brand,Price,Minimum Stock,Active\r\n" +
+            "Nifecard XL,30mg,Cardiovascular,Tablet,Bayer,1200,5,true\r\n"
+        val product = CanonicalProductCsvParser.parse(csv).getOrThrow().single()
+        assertEquals("Nifecard XL", product.name)
+        assertEquals("Tablet", product.unitForm)
+        assertEquals(1200.0, product.defaultPrice, 0.0)
+        assertEquals(5, product.minStockThreshold)
+    }
+
+    @Test
+    fun supportsEmbeddedNewlineAndEscapedQuoteInsideQuotedField() {
+        val csv = """name,dosage,category,unitForm,brand
+"Product ""Special""
+ Edition",10mg,General,Tablet,Test
+"""
+        val product = CanonicalProductCsvParser.parse(csv).getOrThrow().single()
+        assertEquals("Product \"Special\"\n Edition", product.name)
+    }
+
+    @Test
+    fun rejectsInvalidNumericAndMalformedQuotedRowsInsteadOfSilentlyDefaulting() {
+        val invalidPrice = CanonicalProductCsvParser.parse(
+            "name,dosage,category,unitForm,brand,defaultPrice\nA,10mg,General,Tablet,B,not-a-price"
+        )
+        assertTrue(invalidPrice.isFailure)
+        assertTrue(invalidPrice.exceptionOrNull()?.message?.contains("defaultPrice") == true)
+
+        val unclosedQuote = CanonicalProductCsvParser.parse(
+            "name,dosage,category,unitForm,brand\n\"A,10mg,General,Tablet,B"
+        )
+        assertTrue(unclosedQuote.isFailure)
+        assertTrue(unclosedQuote.exceptionOrNull()?.message?.contains("not closed") == true)
+    }
+
+    @Test
+    fun stableIdIsDeterministicAndIdentitySensitive() {
+        val first = CanonicalProduct(name = "Nifecard XL", dosage = "30mg", unitForm = "Tablet", brand = "Bayer")
+        val same = first.copy(name = " nifecard xl ", brand = "BAYER")
+        assertEquals(
+            CanonicalProductCsvParser.stableIdFor(first),
+            CanonicalProductCsvParser.stableIdFor(same)
+        )
+        assertNotEquals(
+            CanonicalProductCsvParser.stableIdFor(first),
+            CanonicalProductCsvParser.stableIdFor(first.copy(dosage = "60mg"))
+        )
+    }
 }
