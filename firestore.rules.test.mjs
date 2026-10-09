@@ -1482,6 +1482,22 @@ test('98. SupplierRecords_AuthorizedBranchCRUDAllowedAndCrossBranchDenied', asyn
   const dbA = getPharmAContext().firestore();
   const dbB = getPharmBContext().firestore();
 
+  await assertSucceeds(dbA.doc('suppliers/SUP_A_2').set({
+    globalId: 'SUP_A_2',
+    branchId: 'BRANCH_A',
+    originatingUserUid: 'pharm_a',
+    name: 'Second local wholesaler',
+    contactPerson: '',
+    email: '',
+    phone: '',
+    address: '',
+    paymentTerms: 'Net 30',
+    leadTimeDays: 4,
+    isActive: true,
+    createdAt: 1000,
+    updatedAt: 1000,
+    version: 1
+  }));
   await assertSucceeds(dbA.doc('suppliers/SUP_A_1').get());
   await assertSucceeds(dbA.doc('suppliers/SUP_A_1').update({
     name: 'Updated wholesaler',
