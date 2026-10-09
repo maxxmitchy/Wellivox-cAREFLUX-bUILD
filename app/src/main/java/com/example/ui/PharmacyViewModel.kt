@@ -10751,16 +10751,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val userUid = getCurrentUserUid()
                 val branchId = supplier.branchId.ifBlank { _currentPharmacistBranchId.value ?: "" }
                 val clientTxId = java.util.UUID.randomUUID().toString()
+                val updatedSupplier = supplier.copy(branchId = branchId, originatingUserUid = userUid)
                 val outboxRecord = com.example.data.sync.SyncOutboxRecord(
                     branchId = branchId,
                     entityType = "SUPPLIER",
-                    entityId = supplier.globalId,
+                    entityId = updatedSupplier.globalId,
                     operationType = "UPSERT",
-                    payloadJson = "{}",
+                    payloadJson = SupplierMapper.toJson(updatedSupplier),
                     clientTransactionId = clientTxId,
                     originatingUserUid = userUid
                 )
-                val updatedSupplier = supplier.copy(branchId = branchId, originatingUserUid = userUid)
                 repository.executeSupplierCreationTransaction(updatedSupplier, outboxRecord)
                 withContext(Dispatchers.Main) { onResult(true, "Supplier created successfully.") }
             } catch (e: Exception) {
@@ -11001,20 +11001,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
                 val branchId = supplier.branchId
                 val clientTxId = java.util.UUID.randomUUID().toString()
-                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
-                    branchId = branchId,
-                    entityType = "SUPPLIER",
-                    entityId = supplier.globalId,
-                    operationType = "UPSERT",
-                    payloadJson = "{}",
-                    clientTransactionId = clientTxId,
-                    originatingUserUid = userUid
-                )
                 val now = System.currentTimeMillis()
-                repository.executeSupplierProfileUpdateTransaction(
-                    supplierId = supplierId,
-                    branchId = branchId,
-                    expectedVersion = if (expectedVersion > 0) expectedVersion else supplier.version,
+                val expectedVersionToUse = if (expectedVersion > 0) expectedVersion else supplier.version
+                val updatedSupplier = supplier.copy(
                     name = name.ifBlank { supplier.name },
                     contactPerson = contactPerson.ifBlank { supplier.contactPerson },
                     email = email.ifBlank { supplier.email },
@@ -11022,6 +11011,29 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     address = address.ifBlank { supplier.address },
                     paymentTerms = paymentTerms.ifBlank { supplier.paymentTerms },
                     leadTimeDays = if (leadTimeDays > 0) leadTimeDays else supplier.leadTimeDays,
+                    updatedAt = now,
+                    version = expectedVersionToUse + 1L
+                )
+                val outboxRecord = com.example.data.sync.SyncOutboxRecord(
+                    branchId = branchId,
+                    entityType = "SUPPLIER",
+                    entityId = supplier.globalId,
+                    operationType = "UPSERT",
+                    payloadJson = SupplierMapper.toJson(updatedSupplier),
+                    clientTransactionId = clientTxId,
+                    originatingUserUid = userUid
+                )
+                repository.executeSupplierProfileUpdateTransaction(
+                    supplierId = supplierId,
+                    branchId = branchId,
+                    expectedVersion = expectedVersionToUse,
+                    name = updatedSupplier.name,
+                    contactPerson = updatedSupplier.contactPerson,
+                    email = updatedSupplier.email,
+                    phone = updatedSupplier.phone,
+                    address = updatedSupplier.address,
+                    paymentTerms = updatedSupplier.paymentTerms,
+                    leadTimeDays = updatedSupplier.leadTimeDays,
                     now = now,
                     outboxRecord = outboxRecord
                 )
@@ -11031,7 +11043,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
         }
     }
-
     fun updateSupplierActiveStatus(
         supplierId: Long = 0L,
         isActive: Boolean = true,
@@ -11048,20 +11059,26 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
                 val branchId = supplier.branchId
                 val clientTxId = java.util.UUID.randomUUID().toString()
+                val now = System.currentTimeMillis()
+                val expectedVersionToUse = if (expectedVersion > 0) expectedVersion else supplier.version
+                val updatedSupplier = supplier.copy(
+                    isActive = isActive,
+                    updatedAt = now,
+                    version = expectedVersionToUse + 1L
+                )
                 val outboxRecord = com.example.data.sync.SyncOutboxRecord(
                     branchId = branchId,
                     entityType = "SUPPLIER",
                     entityId = supplier.globalId,
                     operationType = "UPSERT",
-                    payloadJson = "{}",
+                    payloadJson = SupplierMapper.toJson(updatedSupplier),
                     clientTransactionId = clientTxId,
                     originatingUserUid = userUid
                 )
-                val now = System.currentTimeMillis()
                 repository.executeSupplierStatusTransaction(
                     supplierId = supplierId,
                     branchId = branchId,
-                    expectedVersion = if (expectedVersion > 0) expectedVersion else supplier.version,
+                    expectedVersion = expectedVersionToUse,
                     isActive = isActive,
                     now = now,
                     outboxRecord = outboxRecord
@@ -11073,7 +11090,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
         }
     }
-
     fun deactivateSupplier(supplierId: Long = 0L, expectedVersion: Long = 1L, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
         updateSupplierActiveStatus(supplierId, false, expectedVersion, onResult)
     }
