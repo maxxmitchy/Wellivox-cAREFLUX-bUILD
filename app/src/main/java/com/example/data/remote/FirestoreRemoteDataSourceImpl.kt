@@ -2935,6 +2935,7 @@ class FirestoreRemoteDataSourceImpl(
                 "managerEmail" to email,
                 "createdAt" to createdAt,
                 "isActive" to true,
+                "aiContentEnabled" to false,
                 "carefluxAiEnabled" to false,
                 "clinicalEnabled" to false,
                 "messagingEnabled" to false,
