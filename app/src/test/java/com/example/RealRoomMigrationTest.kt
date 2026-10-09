@@ -1071,4 +1071,109 @@ class RealRoomMigrationTest {
         db50.close()
         helperMigrate.close()
     }
+
+    @Test
+    fun testRealMigration73To74PreservesRowsAndMatchesRoomSchema() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "test_migration_73_74.db"
+        context.deleteDatabase(dbName)
+
+        val callback73 = object : SupportSQLiteOpenHelper.Callback(73) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `inventory_items` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL DEFAULT '',
+                        `dosage` TEXT NOT NULL DEFAULT '',
+                        `stockQuantity` INTEGER NOT NULL DEFAULT 0,
+                        `minRequiredStock` INTEGER NOT NULL DEFAULT 0,
+                        `category` TEXT NOT NULL DEFAULT '',
+                        `price` REAL NOT NULL DEFAULT 0.0,
+                        `expiryDate` INTEGER NOT NULL DEFAULT 0,
+                        `batchNumber` TEXT NOT NULL DEFAULT '',
+                        `supplier` TEXT NOT NULL DEFAULT '',
+                        `unitForm` TEXT NOT NULL DEFAULT '',
+                        `lastSoldDate` INTEGER NOT NULL DEFAULT 0,
+                        `totalSoldQuantity` INTEGER NOT NULL DEFAULT 0,
+                        `imageUri` TEXT,
+                        `brand` TEXT NOT NULL DEFAULT '',
+                        `salesStrategy` TEXT NOT NULL DEFAULT '',
+                        `isFastMoving` INTEGER NOT NULL DEFAULT 0,
+                        `globalId` TEXT NOT NULL DEFAULT '',
+                        `syncStatus` TEXT NOT NULL DEFAULT 'SYNCED',
+                        `lastUpdated` INTEGER NOT NULL DEFAULT 0,
+                        `lastReconciledAt` INTEGER NOT NULL DEFAULT 0,
+                        `branchId` TEXT NOT NULL DEFAULT '',
+                        `originatingUserUid` TEXT NOT NULL DEFAULT '',
+                        `canonicalProductId` TEXT NOT NULL DEFAULT ''
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_inventory_items_branchId_canonicalProductId` ON `inventory_items` (`branchId`, `canonicalProductId`)")
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+        }
+
+        val config73 = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callback73)
+            .build()
+        val helper73 = FrameworkSQLiteOpenHelperFactory().create(config73)
+        val db73 = helper73.writableDatabase
+
+        db73.execSQL("""
+            INSERT INTO `inventory_items` (
+                `name`, `dosage`, `stockQuantity`, `minRequiredStock`, `category`, `price`,
+                `expiryDate`, `batchNumber`, `supplier`, `unitForm`, `lastSoldDate`, `totalSoldQuantity`,
+                `brand`, `salesStrategy`, `isFastMoving`, `globalId`, `syncStatus`, `lastUpdated`,
+                `lastReconciledAt`, `branchId`, `originatingUserUid`, `canonicalProductId`
+            ) VALUES (
+                'Paracetamol 500mg', '500mg', 100, 20, 'Analgesics', 250.0,
+                1735689600000, 'BATCH_PARA_01', 'Emzor', 'Tablet', 1700000000000, 50,
+                'Emzor', 'FEFO', 1, 'ITEM_GLOBAL_PARA_01', 'SYNCED', 1700000000000,
+                1700000000000, 'BRANCH_LAGOS_01', 'USER_PHARM_01', 'CANONICAL_PARA'
+            )
+        """.trimIndent())
+
+        db73.close()
+        helper73.close()
+
+        val callback74 = object : SupportSQLiteOpenHelper.Callback(74) {
+            override fun onCreate(db: SupportSQLiteDatabase) {}
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                if (oldVersion == 73 && newVersion == 74) {
+                    PharmacyDatabase.MIGRATION_73_74.migrate(db)
+                }
+            }
+        }
+        val config74 = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(callback74)
+            .build()
+        val helper74 = FrameworkSQLiteOpenHelperFactory().create(config74)
+        val db74 = helper74.writableDatabase
+
+        val cursor = db74.query("SELECT * FROM `inventory_items` WHERE `name` = 'Paracetamol 500mg'")
+        assertTrue("Migrated row must exist", cursor.moveToFirst())
+        val nameIdx = cursor.getColumnIndex("name")
+        val priceIdx = cursor.getColumnIndex("price")
+        val canonicalIdx = cursor.getColumnIndex("canonicalProductId")
+        assertEquals("Paracetamol 500mg", cursor.getString(nameIdx))
+        assertEquals(250.0, cursor.getDouble(priceIdx), 0.001)
+        assertEquals("CANONICAL_PARA", cursor.getString(canonicalIdx))
+        cursor.close()
+
+        val infoCursor = db74.query("PRAGMA table_info(`inventory_items`)")
+        while (infoCursor.moveToNext()) {
+            val dfltIdx = infoCursor.getColumnIndex("dflt_value")
+            val colNameIdx = infoCursor.getColumnIndex("name")
+            val colName = infoCursor.getString(colNameIdx)
+            val dfltVal = if (infoCursor.isNull(dfltIdx)) null else infoCursor.getString(dfltIdx)
+            assertEquals("Column $colName must not have legacy default value", null, dfltVal)
+        }
+        infoCursor.close()
+
+        db74.close()
+        helper74.close()
+    }
 }

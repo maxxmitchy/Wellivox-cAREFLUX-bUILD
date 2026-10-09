@@ -46,7 +46,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DispenseItem::class,
         DispenseActivity::class
     ],
-    version = 73,
+    version = 74,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -1223,6 +1223,12 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_73_74 = object : Migration(73, 74) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                recreateInventoryItemsTableToMatchRoomSchema(database)
+            }
+        }
+
         fun recreateInventoryItemsTableToMatchRoomSchema(db: SupportSQLiteDatabase) {
             try {
                 val checkCursor = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='inventory_items'")
@@ -1230,6 +1236,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                 if (!exists) return
 
                 db.execSQL("DROP INDEX IF EXISTS `index_inventory_items_branchId_canonicalProductId`")
+                db.execSQL("DROP TABLE IF EXISTS `inventory_items_temp`")
                 db.execSQL("""
                     CREATE TABLE IF NOT EXISTS `inventory_items_temp` (
                         `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -1436,7 +1443,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62,
                     MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66,
                     MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70,
-                    MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73
+                    MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74
                 )
                 .addCallback(DB_CALLBACK)
                 .build()

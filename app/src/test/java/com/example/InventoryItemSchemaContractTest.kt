@@ -100,7 +100,11 @@ class InventoryItemSchemaContractTest {
             PharmacyDatabase::class.java,
             dbName
         )
-            .addMigrations(PharmacyDatabase.MIGRATION_71_72)
+            .addMigrations(
+                PharmacyDatabase.MIGRATION_71_72,
+                PharmacyDatabase.MIGRATION_72_73,
+                PharmacyDatabase.MIGRATION_73_74
+            )
             .allowMainThreadQueries()
             .build()
 
