@@ -1899,6 +1899,11 @@ class FirestoreRemoteDataSourceImpl(
             }
             updateMap["lastLoginAt"] = System.currentTimeMillis()
 
+            // System administrator authority is controlled only by the explicit
+            // privileged authority operation. Branch registration must not replay
+            // a stale copy of this flag from a previously-read profile.
+            updateMap.remove("isSystemAdmin")
+
             val batch = firestore.batch()
             batch.set(branchRef, branchMap, com.google.firebase.firestore.SetOptions.merge())
 
@@ -1940,9 +1945,11 @@ class FirestoreRemoteDataSourceImpl(
             )
             batch.set(newAccessRef, newAccessData, com.google.firebase.firestore.SetOptions.merge())
 
-            // 3. Update root user doc
+            // 3. Update root profile without replacing unrelated fields.
+            // Merge prevents an older client snapshot from deleting isSystemAdmin;
+            // the flag is deliberately omitted from this registration operation.
             val userRef = firestore.collection("registered_pharmacists").document(uid)
-            batch.set(userRef, updateMap)
+            batch.set(userRef, updateMap, com.google.firebase.firestore.SetOptions.merge())
 
             batch.commit().await()
             Result.success(finalBranchCode)
