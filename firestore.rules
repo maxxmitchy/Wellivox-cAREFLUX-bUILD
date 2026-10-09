@@ -900,6 +900,57 @@ service cloud.firestore {
     }
 
 
+    // Supplier master records are branch-scoped. The document ID is the
+    // stable Supplier.globalId used by both UPSERT and DELETE outbox operations.
+    match /suppliers/{supplierId} {
+      allow read: if isAuth() && isApprovedStaff() &&
+        (
+          isAdmin() ||
+          (getBranchId() != null && resource.data.branchId == getBranchId())
+        );
+
+      allow create: if isAuth() && isApprovedStaff() &&
+        getBranchId() != null &&
+        request.resource.data.branchId == getBranchId() &&
+        request.resource.data.globalId == supplierId &&
+        request.resource.data.originatingUserUid == request.auth.uid &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() > 0 &&
+        request.resource.data.leadTimeDays is int &&
+        request.resource.data.leadTimeDays > 0 &&
+        request.resource.data.version is int &&
+        request.resource.data.version >= 1;
+
+      allow update: if isAuth() && isApprovedStaff() &&
+        (
+          isAdmin() ||
+          (
+            getBranchId() != null &&
+            resource.data.branchId == getBranchId() &&
+            request.resource.data.branchId == resource.data.branchId
+          )
+        ) &&
+        request.resource.data.globalId == resource.data.globalId &&
+        request.resource.data.globalId == supplierId &&
+        request.resource.data.originatingUserUid == resource.data.originatingUserUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.version is int &&
+        (
+          request.resource.data.version > resource.data.version ||
+          request.resource.data == resource.data
+        ) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'contactPerson', 'email', 'phone', 'address',
+          'paymentTerms', 'leadTimeDays', 'isActive', 'updatedAt', 'version'
+        ]);
+
+      allow delete: if isAuth() && isApprovedStaff() &&
+        (
+          isAdmin() ||
+          (getBranchId() != null && resource.data.branchId == getBranchId())
+        );
+    }
+
     // ============================================================
     // 6. EXPLICIT TRANSACTIONAL & ADMINISTRATIVE COLLECTIONS
     // ============================================================
