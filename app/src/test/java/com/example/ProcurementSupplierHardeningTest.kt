@@ -70,7 +70,11 @@ class ProcurementSupplierHardeningTest {
         }
         repository = PharmacyRepository(dao)
         viewModel = PharmacyViewModel(context as Application)
-        viewModel.switchActiveBranch(branchA, "Lagos Main Branch")
+        // These tests exercise supplier mutations, not the remote branch-switch
+        // workflow. Seed the ViewModel's authoritative test context directly so
+        // Firestore availability/auth state cannot leave branch context unset.
+        viewModel.setCurrentUserUidForTesting(testUserUid)
+        viewModel.setActiveBranchIdForTesting(branchA)
         viewModel.setCurrentPharmacistRole("PHARMACIST") // Authorized for procurement
         drainMainQueue()
     }
