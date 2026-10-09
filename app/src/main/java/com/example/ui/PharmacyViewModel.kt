@@ -10840,8 +10840,14 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun createSupplier(supplier: Supplier, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                if (!isCurrentUserAuthorizedForProcurement()) {
+                    withContext(Dispatchers.Main) { onResult(false, "User is not authorized for procurement operations.") }
+                    return@launch
+                }
                 val userUid = getCurrentUserUid()
-                val branchId = supplier.branchId.ifBlank { _currentPharmacistBranchId.value ?: "" }
+                val activeBranchId = getActiveBranchId()
+                val branchId = supplier.branchId.ifBlank { activeBranchId }
+                require(branchId == activeBranchId) { "Cross-branch supplier creation is not allowed." }
                 val clientTxId = java.util.UUID.randomUUID().toString()
                 val updatedSupplier = supplier.copy(branchId = branchId, originatingUserUid = userUid)
                 val outboxRecord = com.example.data.sync.SyncOutboxRecord(
@@ -11085,13 +11091,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                if (!isCurrentUserAuthorizedForProcurement()) {
+                    withContext(Dispatchers.Main) { onResult(false, "User is not authorized for procurement operations.") }
+                    return@launch
+                }
                 val userUid = getCurrentUserUid()
+                val activeBranchId = getActiveBranchId()
                 val supplier = repository.getSupplierById(supplierId)
                 if (supplier == null) {
                     withContext(Dispatchers.Main) { onResult(false, "Supplier $supplierId not found.") }
                     return@launch
                 }
                 val branchId = supplier.branchId
+                require(branchId == activeBranchId) { "Cross-branch supplier mutation is not allowed." }
                 val clientTxId = java.util.UUID.randomUUID().toString()
                 val now = System.currentTimeMillis()
                 val expectedVersionToUse = if (expectedVersion > 0) expectedVersion else supplier.version
@@ -11143,7 +11155,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                if (!isCurrentUserAuthorizedForProcurement()) {
+                    withContext(Dispatchers.Main) { onResult(false, "User is not authorized for procurement operations.") }
+                    return@launch
+                }
                 val userUid = getCurrentUserUid()
+                val activeBranchId = getActiveBranchId()
                 val supplier = repository.getSupplierById(supplierId)
                 if (supplier == null) {
                     withContext(Dispatchers.Main) { onResult(false, "Supplier $supplierId not found.") }
@@ -11208,6 +11225,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     return@launch
                 }
                 val branchId = supplier.branchId
+                require(branchId == activeBranchId) { "Cross-branch supplier deletion is not allowed." }
                 val clientTxId = java.util.UUID.randomUUID().toString()
                 val outboxRecord = com.example.data.sync.SyncOutboxRecord(
                     branchId = branchId,
