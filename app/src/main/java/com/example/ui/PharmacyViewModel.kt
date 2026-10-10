@@ -1803,8 +1803,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         _canonicalProductCatalog.value = defaultCanonicalProducts
         viewModelScope.launch {
             repository.observeCanonicalProducts()
-                .catch { e -> android.util.Log.w("PharmacyViewModel", "observeCanonicalProducts failed: ${e.localizedMessage}") }
+                .catch { e ->
+                    val message = e.localizedMessage ?: "Unable to refresh the master catalogue."
+                    _canonicalCatalogListenerError.value = message
+                    android.util.Log.w("PharmacyViewModel", "observeCanonicalProducts failed: $message")
+                }
                 .collect { list ->
+                    _canonicalCatalogListenerError.value = null
                     val remoteList = list.mapNotNull { itemMap ->
                         try {
                             val name = itemMap["name"] as? String ?: ""
