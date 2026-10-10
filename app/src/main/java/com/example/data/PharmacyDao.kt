@@ -4175,8 +4175,15 @@ interface PharmacyDao {
             throw IllegalArgumentException("Supplier name already exists in this branch.")
         }
 
-        val supplierId = insertSupplier(supplier.copy(name = supplier.name.trim()))
-        insertOutboxRecord(outboxRecord)
+        val normalizedSupplier = supplier.copy(name = supplier.name.trim())
+        // Persist and enqueue the exact same canonical supplier representation.
+        // Otherwise whitespace normalization in Room could leave the durable
+        // outbox payload inconsistent with the local record.
+        val normalizedOutboxRecord = outboxRecord.copy(
+            payloadJson = SupplierMapper.toJson(normalizedSupplier)
+        )
+        val supplierId = insertSupplier(normalizedSupplier)
+        insertOutboxRecord(normalizedOutboxRecord)
         return supplierId
     }
 
