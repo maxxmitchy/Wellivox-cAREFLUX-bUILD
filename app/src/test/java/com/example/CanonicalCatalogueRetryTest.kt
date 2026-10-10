@@ -1,5 +1,6 @@
 package com.example.ui
 
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -31,6 +32,26 @@ class CanonicalCatalogueRetryTest {
         assertEquals(2, subscriptions)
         assertEquals(listOf(0L to 1_000L), retryEvents)
         assertEquals(listOf(1_000L), delays)
+    }
+
+    @Test
+    fun permanentFailure_doesNotRetryOrWait() = runTest {
+        var subscriptions = 0
+        val delays = mutableListOf<Long>()
+        val terminal = IllegalStateException("Firebase is not configured")
+
+        val values = flow {
+            subscriptions++
+            throw terminal
+        }.retryCanonicalCatalogue(
+            onRetry = { _, _, _ -> error("Permanent failure must not enter retry callback") },
+            shouldRetry = ::isRetryableCanonicalCatalogueFailure,
+            delayBeforeRetry = { delays += it }
+        ).catch { emit("terminal-error") }.toList()
+
+        assertEquals(listOf("terminal-error"), values)
+        assertEquals(1, subscriptions)
+        assertTrue(delays.isEmpty())
     }
 
     @Test
