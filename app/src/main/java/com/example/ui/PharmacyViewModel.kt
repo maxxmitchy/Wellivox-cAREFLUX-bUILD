@@ -21,6 +21,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
@@ -1803,6 +1804,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         _canonicalProductCatalog.value = defaultCanonicalProducts
         viewModelScope.launch {
             repository.observeCanonicalProducts()
+                .retryWhen { cause, attempt ->
+                    val message = cause.localizedMessage ?: "Unable to refresh the master catalogue."
+                    _canonicalCatalogListenerError.value = message
+                    android.util.Log.w(
+                        "PharmacyViewModel",
+                        "observeCanonicalProducts failed; retrying (attempt ${attempt + 1}): $message",
+                        cause
+                    )
+                    val exponent = attempt.coerceAtMost(5L).toInt()
+                    val backoffMillis = minOf(30_000L, 1_000L * (1L shl exponent))
+                    kotlinx.coroutines.delay(backoffMillis)
+                    true
+                }
                 .catch { e ->
                     val message = e.localizedMessage ?: "Unable to refresh the master catalogue."
                     _canonicalCatalogListenerError.value = message
