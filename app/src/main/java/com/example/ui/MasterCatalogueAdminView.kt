@@ -112,7 +112,7 @@ fun MasterCatalogueAdminView(viewModel: PharmacyViewModel) {
                 if (catalogueListenerError != null) {
                     Text(
                         "Catalogue refresh failed: " + catalogueListenerError +
-                            ". Saved products are shown locally where available; retry by reopening this screen.",
+                            ". Saved products are shown locally where available; automatic retry is in progress.",
                         fontSize = 11.sp,
                         color = CarefluxTheme.colors.onSurfaceVariant
                     )
