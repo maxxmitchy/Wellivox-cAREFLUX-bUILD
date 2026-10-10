@@ -202,6 +202,33 @@ class ProcurementSupplierHardeningTest {
     }
 
     @Test
+    fun testSupplierCreation_trimsNameConsistentlyAcrossLocalAndOutbox() = runBlocking {
+        var completed = false
+        var createSuccess = false
+        var createMessage = ""
+        viewModel.createSupplier(name = "  Whitespace Supplier  ") { success, message ->
+            createSuccess = success
+            createMessage = message
+            completed = true
+        }
+        waitUntil { completed }
+
+        assertTrue(createMessage, createSuccess)
+        val persisted = dao.getSuppliersByBranchDirect(branchA)
+            .firstOrNull { it.name == "Whitespace Supplier" }
+        assertNotNull("Supplier name must be normalized in the local database", persisted)
+        val supplier = persisted ?: throw AssertionError("Supplier must be persisted locally")
+        val outbox = dao.getPendingOutboxRecords()
+            .firstOrNull { it.entityType == "SUPPLIER" && it.entityId == supplier.globalId }
+        assertNotNull("Supplier creation must enqueue its canonical payload", outbox)
+        assertEquals(
+            "Outbox supplier name must match the normalized local record",
+            supplier.name,
+            JSONObject(outbox!!.payloadJson).getString("name")
+        )
+    }
+
+    @Test
     fun testSupplierProfileUpdate_withAtomicCasAndOutbox() = runBlocking {
         val original = createTestSupplier()
 
