@@ -304,7 +304,7 @@ suspend fun collectOperationsForensicSnapshot(
                 runCatching {
                     val doc = viewModel.repository.getRemoteDocument("registered_pharmacists", effectiveUid).getOrThrow()
                     if (doc == null) {
-                        "MISSING (pharmacists/$effectiveUid does not exist)"
+                        "MISSING (registered_pharmacists/$effectiveUid does not exist)"
                     } else {
                         "EXISTS(branchId=${doc["branchId"]}, activeBranchId=${doc["activeBranchId"]}, role=${doc["role"]}, isApproved=${doc["isApproved"]})"
                     }
