@@ -1482,6 +1482,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     private val _remoteCanonicalProductCatalog = kotlinx.coroutines.flow.MutableStateFlow<List<com.example.data.CanonicalProduct>>(emptyList())
     val remoteCanonicalProductCatalog: StateFlow<List<com.example.data.CanonicalProduct>> = _remoteCanonicalProductCatalog.asStateFlow()
+    private val _canonicalCatalogListenerError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val canonicalCatalogListenerError: StateFlow<String?> = _canonicalCatalogListenerError.asStateFlow()
     val activeRemoteCanonicalProductCatalog: StateFlow<List<com.example.data.CanonicalProduct>> =
         _remoteCanonicalProductCatalog
             .map { products -> products.filter { it.isActive } }
@@ -2343,6 +2345,24 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 repository.upsertRemoteDocument("canonical_products", id, payload).getOrThrow()
+
+                // Reflect the confirmed remote write immediately; the snapshot listener
+                // remains authoritative and reconciles the same document by ID.
+                val savedProduct = product.copy(
+                    id = id,
+                    name = normalizedName,
+                    dosage = normalizedDosage,
+                    category = product.category.trim().ifBlank { "General" },
+                    unitForm = normalizedForm,
+                    brand = normalizedBrand,
+                    defaultSupplier = product.defaultSupplier.trim().ifBlank { "Standard Wholesaler" },
+                    addedAt = if (isNew) now else product.addedAt
+                )
+                _remoteCanonicalProductCatalog.value =
+                    (_remoteCanonicalProductCatalog.value.filterNot { it.id == id } + savedProduct)
+                        .sortedBy { it.name.lowercase() }
+                _canonicalCatalogListenerError.value = null
+
                 recordAdminAction(
                     admin = adminActor,
                     action = if (isNew) "CREATE_CANONICAL_PRODUCT" else "UPDATE_CANONICAL_PRODUCT",
