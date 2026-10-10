@@ -634,6 +634,7 @@ class FirestoreRemoteDataSourceImpl(
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         android.util.Log.w("FirestoreRemote", "observeCanonicalProducts listen error: ${error.localizedMessage}")
+                        close(error)
                         return@addSnapshotListener
                     }
                     val list = snapshot?.documents?.map { doc ->
