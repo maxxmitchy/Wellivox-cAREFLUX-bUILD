@@ -1804,6 +1804,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.observeCanonicalProducts()
                 .retryCanonicalCatalogue(
+                    shouldRetry = ::isRetryableCanonicalCatalogueFailure,
                     onRetry = { cause, attempt, backoffMillis ->
                         val message = cause.localizedMessage ?: "Unable to refresh the master catalogue."
                         _canonicalCatalogListenerError.value = message
