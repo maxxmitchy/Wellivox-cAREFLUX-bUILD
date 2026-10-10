@@ -623,12 +623,20 @@ class FirestoreRemoteDataSourceImpl(
     }
 
     override fun observeCanonicalProducts(): Flow<List<Map<String, Any>>> = callbackFlow {
-        val fs = firestore
-        if (fs == null) {
-            trySend(emptyList())
-            awaitClose { }
+        // FirebaseFirestore.getInstance() can throw before listener registration when
+        // Firebase has not been configured. Close the flow with that original error
+        // so the collector's retry policy can recover instead of hanging indefinitely.
+        val fs = try {
+            firestore
+        } catch (e: Exception) {
+            android.util.Log.w(
+                "FirestoreRemote",
+                "observeCanonicalProducts Firestore acquisition error: ${e.localizedMessage}"
+            )
+            close(e)
             return@callbackFlow
         }
+
         val listener = try {
             fs.collection("canonical_products")
                 .addSnapshotListener { snapshot, error ->
@@ -645,10 +653,15 @@ class FirestoreRemoteDataSourceImpl(
                     trySend(list)
                 }
         } catch (e: Exception) {
-            android.util.Log.w("FirestoreRemote", "observeCanonicalProducts registration error: ${e.localizedMessage}")
-            null
+            android.util.Log.w(
+                "FirestoreRemote",
+                "observeCanonicalProducts registration error: ${e.localizedMessage}"
+            )
+            close(e)
+            return@callbackFlow
         }
-        awaitClose { listener?.remove() }
+
+        awaitClose { listener.remove() }
     }
 
     override fun observeAdminAuditLogs(): Flow<List<Map<String, Any>>> = callbackFlow {
