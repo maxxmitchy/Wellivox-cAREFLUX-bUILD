@@ -3,6 +3,7 @@ package com.example
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import androidx.lifecycle.ViewModelStore
 import com.example.data.*
 import com.example.data.sync.SyncOutboxRecord
 import com.example.ui.PharmacyViewModel
@@ -32,6 +33,7 @@ class ProcurementSupplierHardeningTest {
     private lateinit var dao: PharmacyDao
     private lateinit var repository: PharmacyRepository
     private lateinit var viewModel: PharmacyViewModel
+    private lateinit var viewModelStore: ViewModelStore
 
     private val branchA = "BRANCH_LAGOS_MAIN"
     private val branchB = "BRANCH_ABUJA_MAIN"
@@ -51,9 +53,13 @@ class ProcurementSupplierHardeningTest {
         }
 
         val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+        // Keep branch state unset while PharmacyViewModel initializes. Its
+        // production startup path validates cached branch membership remotely
+        // and correctly clears an unverified branch; these tests seed a local
+        // branch context explicitly after construction instead.
         prefs.edit()
-            .putString("cached_branch_id", branchA)
-            .putString("cached_branch_name", "Lagos Main Branch")
+            .remove("cached_branch_id")
+            .remove("cached_branch_name")
             .putString("cached_uid", testUserUid)
             .commit()
 
@@ -69,14 +75,46 @@ class ProcurementSupplierHardeningTest {
             dao.clearReceipts()
         }
         repository = PharmacyRepository(dao)
+        // Do not carry global auth/admin/session state across tests. Construct the
+        // real ViewModel, then explicitly tear down any restored session observers
+        // before installing this test's isolated local session.
+        com.example.data.auth.AuthRepository.clearTestOverrides()
+        viewModelStore = ViewModelStore()
         viewModel = PharmacyViewModel(context as Application)
-        viewModel.switchActiveBranch(branchA, "Lagos Main Branch")
+        viewModelStore.put("supplier-test", viewModel)
+        viewModel.handleUserLoggedOut()
+        prefs.edit()
+            .putString("cached_uid", testUserUid)
+            .remove("cached_is_system_admin")
+            .commit()
+        viewModel.setIsCurrentUserSystemAdmin(false)
+        viewModel.setActiveBranchIdForTesting(branchA)
         viewModel.setCurrentPharmacistRole("PHARMACIST") // Authorized for procurement
         drainMainQueue()
+        // Reassert fixture state after queued startup callbacks have been drained.
+        prefs.edit()
+            .putString("cached_uid", testUserUid)
+            .putString("cached_branch_id", branchA)
+            .putString("cached_role", "PHARMACIST")
+            .remove("cached_is_system_admin")
+            .commit()
+        viewModel.setIsCurrentUserSystemAdmin(false)
+        viewModel.setActiveBranchIdForTesting(branchA)
+        viewModel.setCurrentPharmacistRole("PHARMACIST")
     }
 
     @After
     fun tearDown() {
+        // Cancel ViewModel-scoped collectors before resetting the shared Room database.
+        // Otherwise an earlier test can keep mutating cached branch state during later tests.
+        viewModelStore.clear()
+        com.example.data.auth.AuthRepository.clearTestOverrides()
+        context.getSharedPreferences("app_settings", Context.MODE_PRIVATE).edit()
+            .remove("cached_branch_id")
+            .remove("cached_branch_name")
+            .remove("cached_uid")
+            .remove("cached_role")
+            .commit()
         runBlocking {
             dao.clearAllData()
             dao.clearSyncOutbox()
@@ -161,6 +199,33 @@ class ProcurementSupplierHardeningTest {
         assertEquals(4, payload.getInt("leadTimeDays"))
         assertEquals(testUserUid, payload.getString("originatingUserUid"))
         assertTrue("Supplier outbox payload must not be empty", outbox.payloadJson != "{}")
+    }
+
+    @Test
+    fun testSupplierCreation_trimsNameConsistentlyAcrossLocalAndOutbox() = runBlocking {
+        var completed = false
+        var createSuccess = false
+        var createMessage = ""
+        viewModel.createSupplier(name = "  Whitespace Supplier  ") { success, message ->
+            createSuccess = success
+            createMessage = message
+            completed = true
+        }
+        waitUntil { completed }
+
+        assertTrue(createMessage, createSuccess)
+        val persisted = dao.getSuppliersByBranchDirect(branchA)
+            .firstOrNull { it.name == "Whitespace Supplier" }
+        assertNotNull("Supplier name must be normalized in the local database", persisted)
+        val supplier = persisted ?: throw AssertionError("Supplier must be persisted locally")
+        val outbox = dao.getPendingOutboxRecords()
+            .firstOrNull { it.entityType == "SUPPLIER" && it.entityId == supplier.globalId }
+        assertNotNull("Supplier creation must enqueue its canonical payload", outbox)
+        assertEquals(
+            "Outbox supplier name must match the normalized local record",
+            supplier.name,
+            JSONObject(outbox!!.payloadJson).getString("name")
+        )
     }
 
     @Test
@@ -495,7 +560,7 @@ class ProcurementSupplierHardeningTest {
         waitUntil { completed1 }
 
         assertFalse("Unauthorized role must not create suppliers", createSuccess)
-        assertTrue(createMessage.contains("Unauthorized", ignoreCase = true))
+        assertTrue("Expected an authorization failure but got: $createMessage", createMessage.contains("not authorized", ignoreCase = true))
 
         val supplier = createTestSupplier()
         var completed2 = false

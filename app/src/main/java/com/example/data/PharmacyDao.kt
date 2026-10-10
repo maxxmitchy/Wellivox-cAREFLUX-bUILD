@@ -4101,7 +4101,7 @@ interface PharmacyDao {
     @Query("SELECT * FROM suppliers WHERE globalId = :globalId LIMIT 1")
     suspend fun getSupplierByGlobalId(globalId: String): Supplier?
 
-    @Query("SELECT * FROM suppliers WHERE branchId = :branchId AND LOWER(name) = LOWER(:name) LIMIT 1")
+    @Query("SELECT * FROM suppliers WHERE branchId = :branchId AND LOWER(TRIM(name)) = LOWER(TRIM(:name)) LIMIT 1")
     suspend fun getSupplierByBranchAndName(branchId: String, name: String): Supplier?
 
     @Query("SELECT * FROM suppliers WHERE branchId = :branchId ORDER BY name ASC")
@@ -4167,8 +4167,23 @@ interface PharmacyDao {
             throw IllegalArgumentException("Outbox lineage mismatch")
         }
 
-        val supplierId = insertSupplier(supplier)
-        insertOutboxRecord(outboxRecord)
+        // Enforce branch-scoped, case-insensitive uniqueness inside the same
+        // Room transaction as insertion so concurrent create attempts cannot
+        // both pass a UI-only duplicate check.
+        val duplicate = getSupplierByBranchAndName(supplier.branchId, supplier.name.trim())
+        if (duplicate != null) {
+            throw IllegalArgumentException("Supplier name already exists in this branch.")
+        }
+
+        val normalizedSupplier = supplier.copy(name = supplier.name.trim())
+        // Persist and enqueue the exact same canonical supplier representation.
+        // Otherwise whitespace normalization in Room could leave the durable
+        // outbox payload inconsistent with the local record.
+        val normalizedOutboxRecord = outboxRecord.copy(
+            payloadJson = SupplierMapper.toJson(normalizedSupplier)
+        )
+        val supplierId = insertSupplier(normalizedSupplier)
+        insertOutboxRecord(normalizedOutboxRecord)
         return supplierId
     }
 
