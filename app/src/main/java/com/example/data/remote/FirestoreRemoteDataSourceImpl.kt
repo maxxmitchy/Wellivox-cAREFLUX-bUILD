@@ -11,12 +11,26 @@ import com.example.data.sync.SyncStatus
 import com.example.data.sync.SyncResult
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
 private const val RESCUE_MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
+
+/**
+ * Acquires Firestore and registers the canonical catalogue listener as one testable setup step.
+ * Returning the original setup exception lets the callbackFlow close with the cause and retry.
+ */
+internal fun <S> acquireCanonicalCatalogueListener(
+    source: () -> S,
+    register: (S) -> ListenerRegistration
+): Result<ListenerRegistration> = try {
+    Result.success(register(source()))
+} catch (e: Exception) {
+    Result.failure(e)
+}
 
 class FirestoreRemoteDataSourceImpl(
     private val customFirestore: FirebaseFirestore? = null,
@@ -623,41 +637,34 @@ class FirestoreRemoteDataSourceImpl(
     }
 
     override fun observeCanonicalProducts(): Flow<List<Map<String, Any>>> = callbackFlow {
-        // FirebaseFirestore.getInstance() can throw before listener registration when
-        // Firebase has not been configured. Close the flow with that original error
-        // so the collector's retry policy can recover instead of hanging indefinitely.
-        val fs = try {
-            firestore
-        } catch (e: Exception) {
-            android.util.Log.w(
-                "FirestoreRemote",
-                "observeCanonicalProducts Firestore acquisition error: ${e.localizedMessage}"
-            )
-            close(e)
-            return@callbackFlow
-        }
-
-        val listener = try {
-            fs.collection("canonical_products")
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null) {
-                        android.util.Log.w("FirestoreRemote", "observeCanonicalProducts listen error: ${error.localizedMessage}")
-                        close(error)
-                        return@addSnapshotListener
+        // Acquisition and registration failures must close the flow with the original
+        // cause so the ViewModel's retry policy can recover instead of hanging indefinitely.
+        val setup = acquireCanonicalCatalogueListener(
+            source = { firestore },
+            register = { fs ->
+                fs.collection("canonical_products")
+                    .addSnapshotListener { snapshot, error ->
+                        if (error != null) {
+                            android.util.Log.w("FirestoreRemote", "observeCanonicalProducts listen error: ${error.localizedMessage}")
+                            close(error)
+                            return@addSnapshotListener
+                        }
+                        val list = snapshot?.documents?.map { doc ->
+                            val data = doc.data?.toMutableMap() ?: mutableMapOf()
+                            data["id"] = doc.id
+                            data
+                        } ?: emptyList()
+                        trySend(list)
                     }
-                    val list = snapshot?.documents?.map { doc ->
-                        val data = doc.data?.toMutableMap() ?: mutableMapOf()
-                        data["id"] = doc.id
-                        data
-                    } ?: emptyList()
-                    trySend(list)
-                }
-        } catch (e: Exception) {
+            }
+        )
+        val listener = setup.getOrElse { error ->
             android.util.Log.w(
                 "FirestoreRemote",
-                "observeCanonicalProducts registration error: ${e.localizedMessage}"
+                "observeCanonicalProducts setup error: ${error.localizedMessage}",
+                error
             )
-            close(e)
+            close(error)
             return@callbackFlow
         }
 
