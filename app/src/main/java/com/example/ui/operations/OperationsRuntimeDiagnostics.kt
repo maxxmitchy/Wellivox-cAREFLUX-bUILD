@@ -302,9 +302,9 @@ suspend fun collectOperationsForensicSnapshot(
         if (effectiveUid.isNotBlank()) {
             remotePharmSummary = withTimeoutOrNull(6000L) {
                 runCatching {
-                    val doc = viewModel.repository.getRemoteDocument("pharmacists", effectiveUid).getOrThrow()
+                    val doc = viewModel.repository.getRemoteDocument("registered_pharmacists", effectiveUid).getOrThrow()
                     if (doc == null) {
-                        "MISSING (pharmacists/$effectiveUid does not exist)"
+                        "MISSING (registered_pharmacists/$effectiveUid does not exist)"
                     } else {
                         "EXISTS(branchId=${doc["branchId"]}, activeBranchId=${doc["activeBranchId"]}, role=${doc["role"]}, isApproved=${doc["isApproved"]})"
                     }
@@ -315,14 +315,17 @@ suspend fun collectOperationsForensicSnapshot(
         }
 
         if (effectiveUid.isNotBlank() && effectiveBranchId.isNotBlank()) {
-            val accessDocId = "${effectiveUid}_${effectiveBranchId}"
             remoteAccessSummary = withTimeoutOrNull(6000L) {
                 runCatching {
-                    val doc = viewModel.repository.getRemoteDocument("user_branch_access", accessDocId).getOrThrow()
-                    if (doc == null) {
-                        "MISSING (user_branch_access/$accessDocId does not exist)"
+                    val accessRows = viewModel.repository.getUserBranchAccessRemote(effectiveUid).getOrThrow()
+                    val branchAccess = accessRows.firstOrNull { row ->
+                        (row["branchId"] as? String) == effectiveBranchId ||
+                            (row["id"] as? String) == effectiveBranchId
+                    }
+                    if (branchAccess == null) {
+                        "MISSING (registered_pharmacists/$effectiveUid/branch_access/$effectiveBranchId not returned by authorized access lookup)"
                     } else {
-                        "EXISTS(branchId=${doc["branchId"]}, role=${doc["role"]}, isActive=${doc["isActive"]})"
+                        "EXISTS(branchId=${branchAccess["branchId"]}, role=${branchAccess["role"]}, isActive=${branchAccess["isActive"]})"
                     }
                 }.getOrElse { "ERROR(${it.javaClass.simpleName}: ${it.message})" }
             } ?: "TIMEOUT(6s)"

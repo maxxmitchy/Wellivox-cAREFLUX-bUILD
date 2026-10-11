@@ -31,6 +31,7 @@ import com.example.ui.theme.CarefluxTheme
 fun MasterCatalogueAdminView(viewModel: PharmacyViewModel) {
     val context = LocalContext.current
     val products by viewModel.remoteCanonicalProductCatalog.collectAsStateWithLifecycle()
+    val catalogueListenerError by viewModel.canonicalCatalogListenerError.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var showEditor by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<CanonicalProduct?>(null) }
@@ -108,6 +109,14 @@ fun MasterCatalogueAdminView(viewModel: PharmacyViewModel) {
                     singleLine = true,
                     label = { Text("Search catalogue") }
                 )
+                if (catalogueListenerError != null) {
+                    Text(
+                        "Catalogue refresh failed: " + catalogueListenerError +
+                            ". The catalogue may be stale until the listener reconnects or the underlying issue is resolved.",
+                        fontSize = 11.sp,
+                        color = CarefluxTheme.colors.onSurfaceVariant
+                    )
+                }
             }
         }
 
