@@ -2378,7 +2378,6 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 _remoteCanonicalProductCatalog.value =
                     (_remoteCanonicalProductCatalog.value.filterNot { it.id == id } + savedProduct)
                         .sortedBy { it.name.lowercase() }
-                _canonicalCatalogListenerError.value = null
 
                 recordAdminAction(
                     admin = adminActor,
