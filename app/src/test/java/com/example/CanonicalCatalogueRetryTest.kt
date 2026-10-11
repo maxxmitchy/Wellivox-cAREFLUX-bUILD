@@ -40,7 +40,7 @@ class CanonicalCatalogueRetryTest {
         val delays = mutableListOf<Long>()
         val terminal = IllegalStateException("Firebase is not configured")
 
-        val values = flow {
+        val values = flow<String> {
             subscriptions++
             throw terminal
         }.retryCanonicalCatalogue(
