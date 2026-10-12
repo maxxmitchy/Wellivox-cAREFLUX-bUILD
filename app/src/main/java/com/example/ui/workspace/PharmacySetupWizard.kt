@@ -46,6 +46,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -119,6 +120,7 @@ fun PharmacySetupWizard(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var codeCopied by remember { mutableStateOf(false) }
+    val authDiagnostic by viewModel.lastAuthDiagnostic.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -192,10 +194,76 @@ fun PharmacySetupWizard(
                 CarefluxBanner(
                     message = errorMessage!!,
                     type = BannerType.ERROR,
-                    onDismiss = { errorMessage = null },
+                    onDismiss = {
+                        errorMessage = null
+                        viewModel.clearAuthDiagnostic()
+                    },
                     modifier = Modifier.padding(bottom = CarefluxTheme.spacing.md),
                     testTag = "wizard_error_banner"
                 )
+
+                if (authDiagnostic != null) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = CarefluxTheme.spacing.md)
+                            .testTag("wizard_auth_diagnostic_card"),
+                        shape = CarefluxTheme.shapes.sm,
+                        colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surfaceVariant),
+                        border = BorderStroke(1.dp, CarefluxTheme.colors.outline)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(CarefluxTheme.spacing.md)
+                        ) {
+                            Text(
+                                text = "AUTHORIZATION DIAGNOSTIC",
+                                style = CarefluxTheme.typography.metadata,
+                                fontWeight = FontWeight.Bold,
+                                color = CarefluxTheme.colors.primary,
+                                modifier = Modifier.testTag("diagnostic_title")
+                            )
+                            Spacer(modifier = Modifier.height(CarefluxTheme.spacing.xs))
+                            Text(
+                                text = "Operation: " + authDiagnostic!!.operation,
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
+                                modifier = Modifier.testTag("diagnostic_failed_operation")
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Profile: isApproved=" + (authDiagnostic!!.profileApproved ?: "missing") +
+                                    ", isSuspended=" + (authDiagnostic!!.profileSuspended ?: "missing"),
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
+                                modifier = Modifier.testTag("diagnostic_profile_status")
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Root Branch Match: " + authDiagnostic!!.rootBranchMatch,
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
+                                modifier = Modifier.testTag("diagnostic_root_branch_match")
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Membership: exists=" + authDiagnostic!!.membershipExists +
+                                    ", isApproved=" + (authDiagnostic!!.membershipApproved ?: "missing"),
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
+                                modifier = Modifier.testTag("diagnostic_membership_status")
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Membership Branch Match: " + authDiagnostic!!.membershipBranchMatch,
+                                style = CarefluxTheme.typography.metadata,
+                                color = CarefluxTheme.colors.onSurfaceVariant,
+                                modifier = Modifier.testTag("diagnostic_membership_branch_match")
+                            )
+                        }
+                    }
+                }
             }
 
             AnimatedContent(

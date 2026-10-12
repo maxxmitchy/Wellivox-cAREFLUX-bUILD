@@ -1023,6 +1023,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     )
     val currentPharmacistBranchLocation: StateFlow<String> = _currentPharmacistBranchLocation.asStateFlow()
 
+    private val _lastAuthDiagnostic = kotlinx.coroutines.flow.MutableStateFlow<BranchAuthDiagnostic?>(null)
+    val lastAuthDiagnostic: StateFlow<BranchAuthDiagnostic?> = _lastAuthDiagnostic.asStateFlow()
+
+    fun clearAuthDiagnostic() {
+        _lastAuthDiagnostic.value = null
+    }
+
     private val _currentPharmacistPhone = kotlinx.coroutines.flow.MutableStateFlow<String?>(prefs.getString("cached_phone", "+2348000000000"))
     val currentPharmacistPhone: StateFlow<String?> = _currentPharmacistPhone.asStateFlow()
 
@@ -10525,6 +10532,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             withContext(Dispatchers.Main) {
                 result.fold(
                     onSuccess = {
+                        _lastAuthDiagnostic.value = null
                         // Invalidate branch-scoped UI state before exposing the new tenant context.
                         branchGenerationToken.incrementAndGet()
                         _branchStaffList.value = emptyList()
@@ -10541,10 +10549,90 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             .apply()
                         onResult(true, "Switched active branch to " + cleanBranchId + ".")
                     },
-                    onFailure = { onResult(false, it.localizedMessage ?: "Failed to switch active branch.") }
+                    onFailure = { error ->
+                        val origMsg = error.localizedMessage ?: "Failed to switch active branch."
+                        viewModelScope.launch(Dispatchers.IO) {
+                            val diagnostic = try {
+                                compileAuthDiagnostic(
+                                    failedOperation = "switchActiveBranch (registered_pharmacists update)",
+                                    targetBranchId = cleanBranchId,
+                                    originalError = origMsg
+                                )
+                            } catch (diagEx: Exception) {
+                                BranchAuthDiagnostic(
+                                    operation = "switchActiveBranch (registered_pharmacists update)",
+                                    profileApproved = null,
+                                    profileSuspended = null,
+                                    rootBranchMatch = false,
+                                    membershipExists = false,
+                                    membershipApproved = null,
+                                    membershipBranchMatch = false,
+                                    originalError = origMsg,
+                                    diagnosticError = diagEx.localizedMessage
+                                )
+                            }
+                            withContext(Dispatchers.Main) {
+                                _lastAuthDiagnostic.value = diagnostic
+                                onResult(false, diagnostic.toDisplaySummary())
+                            }
+                        }
+                    }
                 )
             }
         }
+    }
+
+    internal suspend fun compileAuthDiagnostic(
+        failedOperation: String,
+        targetBranchId: String,
+        originalError: String
+    ): BranchAuthDiagnostic {
+        val uid = getCurrentUserUid()
+        val cleanBranchId = targetBranchId.trim().uppercase()
+        val profileDoc = if (uid.isNotBlank()) {
+            try {
+                repository.getRemoteDocument("registered_pharmacists", uid).getOrNull()
+            } catch (e: Exception) {
+                null
+            }
+        } else null
+
+        val profileApproved = profileDoc?.get("isApproved") as? Boolean
+        val profileSuspended = profileDoc?.get("isSuspended") as? Boolean
+        val rootBranchId = (profileDoc?.get("branchId") as? String)?.trim()?.uppercase()
+        val rootBranchMatch = !rootBranchId.isNullOrBlank() && rootBranchId == cleanBranchId
+
+        val branchAccessList = if (uid.isNotBlank()) {
+            try {
+                repository.getUserBranchAccessRemote(uid).getOrNull().orEmpty()
+            } catch (e: Exception) {
+                emptyList()
+            }
+        } else emptyList()
+
+        val membershipDoc = branchAccessList.firstOrNull {
+            val bId = (it["branchId"] as? String)?.trim()?.uppercase()
+            val docId = (it["id"] as? String)?.trim()?.uppercase()
+            bId == cleanBranchId || docId == cleanBranchId
+        }
+
+        val membershipExists = membershipDoc != null
+        val membershipApproved = membershipDoc?.get("isApproved") as? Boolean
+        val memBranchId = (membershipDoc?.get("branchId") as? String)?.trim()?.uppercase()
+            ?: (membershipDoc?.get("id") as? String)?.trim()?.uppercase()
+        val membershipBranchMatch = !memBranchId.isNullOrBlank() && memBranchId == cleanBranchId
+
+        return BranchAuthDiagnostic(
+            operation = failedOperation,
+            profileApproved = profileApproved,
+            profileSuspended = profileSuspended,
+            rootBranchMatch = rootBranchMatch,
+            membershipExists = membershipExists,
+            membershipApproved = membershipApproved,
+            membershipBranchMatch = membershipBranchMatch,
+            originalError = originalError,
+            diagnosticError = null
+        )
     }
 
     private fun extractBranchLocation(branch: Map<String, Any>?): String {
