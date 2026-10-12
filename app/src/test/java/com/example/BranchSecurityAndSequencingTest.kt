@@ -668,15 +668,19 @@ class RecordingRemoteDataSource : RemoteDataSource {
         }
         assertTrue(viewModelFile.exists())
         val source = viewModelFile.readText()
-        val joinStart = source.indexOf("fun joinBranch(branchCode: String")
+        // Keep this source-level guard aligned with the multiline ViewModel signature.
+        val joinStart = source.indexOf("fun joinBranch(")
         assertTrue("joinBranch must exist", joinStart >= 0)
-        val joinEnd = source.indexOf("\n    //", joinStart)
+        val joinEnd = source.indexOf("\n    fun registerBranch(", joinStart)
         val joinBlock = source.substring(joinStart, if (joinEnd > joinStart) joinEnd else source.length)
 
-        assertTrue(joinBlock.contains("Join request submitted"))
-        assertFalse(joinBlock.contains("_currentPharmacistBranchId.value = cleanCode"))
-        assertFalse(joinBlock.contains("setupBranchRealtimeSync(cleanCode)"))
-        assertFalse(joinBlock.contains("ensureUserBranchAccess(localUser.id, cleanCode"))
+        assertTrue("A submitted request must remain explicitly pending", joinBlock.contains("Join request submitted"))
+        assertTrue("Pending requests must not be treated as successful entry", joinBlock.contains("onResult(false, \"Join request submitted"))
+        assertTrue("Existing membership must persist the active branch before success", joinBlock.contains("switchActiveBranch(cleanBranchCode, outcome.branchName)"))
+        assertTrue("Inactive profiles must not resolve a branch from cached or approved membership state", source.contains("if (!effectiveActive) return false"))
+        assertFalse("A pending request must not grant local active-branch state", joinBlock.contains("_currentPharmacistBranchId.value = cleanCode"))
+        assertFalse("A pending request must not start tenant realtime sync", joinBlock.contains("setupBranchRealtimeSync(cleanCode)"))
+        assertFalse("Client code must not self-create local membership as an approval substitute", joinBlock.contains("ensureUserBranchAccess(localUser.id, cleanCode"))
     }
 
 

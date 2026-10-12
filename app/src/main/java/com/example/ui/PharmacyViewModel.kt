@@ -9269,29 +9269,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                             branchId = bId,
                                             isPrimary = true
                                         )
-                                        // Background migrate legacy single-branch to remote branch_access subcollection if missing
-                                        launch {
-                                            try {
-                                                repository.saveUserBranchAccessRemote(
-                                                    uid = user.uid,
-                                                    branchId = bId,
-                                                    data = mapOf(
-                                                        "branchId" to bId,
-                                                        "uid" to user.uid,
-                                                        "email" to user.email.orEmpty(),
-                                                        "displayName" to displayName,
-                                                        "phoneNumber" to phoneNumber,
-                                                        "role" to role,
-                                                        "isApproved" to true,
-                                                        "isPrimary" to true,
-                                                        "grantedAt" to System.currentTimeMillis(),
-                                                        "grantedBy" to user.uid
-                                                    )
-                                                )
-                                            } catch (e: Exception) {
-                                                // Non-blocking
-                                            }
-                                        }
+                                        // Do not create an approved remote membership from the legacy local profile.
+                                        // Membership grants must come from the branch approval flow; this write is
+                                        // rejected by tenant rules for ordinary staff and creates noisy permission errors.
                                     }
 
                                     // Start observing authorized branches for user
@@ -9373,7 +9353,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                     suspend fun isBranchAuthorizedByRemoteState(candidateBranchId: String): Boolean {
                                         if (candidateBranchId.isBlank()) return false
                                         if (isCurrentUserSystemAdmin()) return true
-                                        // Firestore rules always accept an approved staff member's root branch.
+                                        // Firestore branch-scoped access requires an approved, non-suspended profile.
+                                        // A branch_access record alone must not resolve a tenant for an inactive profile.
+                                        if (!effectiveActive) return false
                                         if (candidateBranchId == bId && bId.isNotBlank()) return true
                                         if (candidateBranchId in remoteApprovedBranchIds) return true
 
@@ -10416,20 +10398,29 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     onSuccess = { outcome ->
                         when (outcome.status) {
                             com.example.data.remote.BranchJoinStatus.ALREADY_MEMBER -> {
-                                _currentPharmacistBranchId.value = cleanBranchCode
-                                viewModelScope.launch(Dispatchers.IO) {
-                                    syncActiveBranchDisplayMetadata(
-                                        branchId = cleanBranchCode,
-                                        fallbackName = outcome.branchName
-                                    )
+                                // Persist the selected tenant before telling the wizard it can advance.
+                                // Previously this only changed in-memory state and launched metadata sync
+                                // asynchronously; MainActivity could still observe a blank active branch and
+                                // reopen the setup wizard on the first attempt.
+                                switchActiveBranch(cleanBranchCode, outcome.branchName) { switched, message ->
+                                    if (switched) {
+                                        onResult(true, "Joined branch " + outcome.branchName + " successfully.")
+                                    } else {
+                                        onResult(
+                                            false,
+                                            "Your membership is recognized, but the active branch could not be saved: " + message
+                                        )
+                                    }
                                 }
-                                onResult(true, "Joined branch " + outcome.branchName + " successfully.")
                             }
                             com.example.data.remote.BranchJoinStatus.REQUEST_ALREADY_PENDING -> {
-                                onResult(true, "A join request for " + outcome.branchName + " is already pending approval.")
+                                // A pending request is not an active branch session. Keep the caller on the
+                                // branch-entry flow instead of navigating into a tenant the user cannot access.
+                                onResult(false, "A join request for " + outcome.branchName + " is already pending approval.")
                             }
                             com.example.data.remote.BranchJoinStatus.REQUEST_SUBMITTED -> {
-                                onResult(true, "Join request submitted for branch " + outcome.branchName + ". Pending approval.")
+                                // Request submission must not be reported as successful entry into the pharmacy.
+                                onResult(false, "Join request submitted for branch " + outcome.branchName + ". Pending approval.")
                             }
                         }
                     },
