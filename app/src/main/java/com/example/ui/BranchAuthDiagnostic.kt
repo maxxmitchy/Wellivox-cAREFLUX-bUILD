@@ -27,10 +27,11 @@ data class BranchAuthDiagnostic(
             profileApproved == false -> "not approved"
             else -> "missing approval field"
         }
-        val profSusp = when (profileSuspended) {
-            true -> "suspended"
-            false -> "active/not suspended"
-            null -> "not specified"
+        val profSusp = when {
+            profileReadStatus != "success" -> "unknown"
+            profileSuspended == true -> "suspended"
+            profileSuspended == false -> "active/not suspended"
+            else -> "not specified"
         }
         val memApp = when {
             membershipReadStatus != "success" -> "unknown (membership read $membershipReadStatus)"
@@ -47,7 +48,7 @@ data class BranchAuthDiagnostic(
         sb.append(", rootBranchMatch=").append(if (profileReadStatus == "success") rootBranchMatch else "unknown")
         sb.append(" | Membership: exists=").append(if (membershipReadStatus == "success") membershipExists else "unknown")
         sb.append(", ").append(memApp)
-        sb.append(", branchMatch=").append(membershipBranchMatch)
+        sb.append(", branchMatch=").append(if (membershipReadStatus == "success") membershipBranchMatch else "unknown")
         if (!diagnosticError.isNullOrBlank()) {
             sb.append(" (diagnostic query note: ").append(diagnosticError).append(")")
         }
