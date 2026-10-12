@@ -9358,28 +9358,87 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                         }
                                     }
 
-                                    // Determine active branch: preserve current if authorized; otherwise the
-                                    // repaired active branch, legacy root branch, or local approved membership.
-                                    val currentActive = _currentPharmacistBranchId.value
-                                    val resolvedBranchId: String
-                                    val resolvedBranchName: String
-                                    if (!currentActive.isNullOrBlank() && repository.isUserAuthorizedForBranch(user.uid, currentActive)) {
-                                        resolvedBranchId = currentActive
-                                        resolvedBranchName = _currentPharmacistBranchName.value ?: bName
-                                    } else if (resolvedRemoteActiveId.isNotBlank() && repository.isUserAuthorizedForBranch(user.uid, resolvedRemoteActiveId)) {
-                                        resolvedBranchId = resolvedRemoteActiveId
-                                        resolvedBranchName = resolvedRemoteActiveName
-                                    } else if (bId.isNotBlank() && repository.isUserAuthorizedForBranch(user.uid, bId)) {
-                                        resolvedBranchId = bId
-                                        resolvedBranchName = bName
-                                    } else {
-                                        val firstAuth = repository.getUserBranchAccessByGlobalIdDirect(user.uid).firstOrNull()
-                                        if (firstAuth != null) {
-                                            resolvedBranchId = firstAuth.branchId
-                                            resolvedBranchName = "Branch ${firstAuth.branchId}"
+                                    // Resolve branch context against remote authorization state, not Room alone.
+                                    // Room can retain revoked/stale memberships; Firestore rules use the root profile,
+                                    // approved branch_access, or the branch's manager/creator identity.
+                                    val remoteApprovedAccess = repository.getUserBranchAccessRemote(user.uid)
+                                        .getOrNull()
+                                        ?.filter { it["isApproved"] as? Boolean ?: false }
+                                        .orEmpty()
+                                    val remoteApprovedBranchIds = remoteApprovedAccess
+                                        .mapNotNull { (it["branchId"] as? String)?.trim() }
+                                        .filter { it.isNotBlank() }
+                                        .toSet()
+
+                                    suspend fun isBranchAuthorizedByRemoteState(candidateBranchId: String): Boolean {
+                                        if (candidateBranchId.isBlank()) return false
+                                        if (isCurrentUserSystemAdmin()) return true
+                                        // Firestore rules always accept an approved staff member's root branch.
+                                        if (candidateBranchId == bId && bId.isNotBlank()) return true
+                                        if (candidateBranchId in remoteApprovedBranchIds) return true
+
+                                        val branch = repository.getRemoteDocument("branches", candidateBranchId).getOrNull()
+                                            ?: return false
+                                        val createdBy = (branch["createdBy"] as? String)?.trim()
+                                        val managerId = (branch["managerId"] as? String)?.trim()
+                                        return createdBy == user.uid || managerId == user.uid
+                                    }
+
+                                    val currentActive = _currentPharmacistBranchId.value?.trim().orEmpty()
+                                    val candidates = linkedSetOf(
+                                        currentActive,
+                                        resolvedRemoteActiveId.trim(),
+                                        bId.trim(),
+                                        remoteApprovedAccess.firstOrNull {
+                                            it["isPrimary"] as? Boolean ?: false
+                                        }?.get("branchId")?.toString()?.trim().orEmpty(),
+                                        remoteApprovedAccess.firstOrNull()
+                                            ?.get("branchId")?.toString()?.trim().orEmpty()
+                                    ).filter { it.isNotBlank() }
+
+                                    var resolvedBranchId = ""
+                                    var resolvedBranchName = "Not Configured"
+                                    for (candidate in candidates) {
+                                        if (isBranchAuthorizedByRemoteState(candidate)) {
+                                            resolvedBranchId = candidate
+                                            resolvedBranchName = when (candidate) {
+                                                currentActive -> _currentPharmacistBranchName.value ?: bName
+                                                resolvedRemoteActiveId -> resolvedRemoteActiveName
+                                                bId -> bName
+                                                else -> (remoteApprovedAccess.firstOrNull {
+                                                    (it["branchId"] as? String)?.trim() == candidate
+                                                }?.get("branchName") as? String)
+                                                    ?.takeIf { it.isNotBlank() }
+                                                    ?: (repository.getRemoteDocument("branches", candidate).getOrNull()
+                                                        ?.get("name") as? String)
+                                                        ?.takeIf { it.isNotBlank() }
+                                                    ?: "Branch $candidate"
+                                            }
+                                            break
+                                        }
+                                    }
+
+                                    if (resolvedBranchId.isBlank()) {
+                                        android.util.Log.w(
+                                            "PharmacyViewModel",
+                                            "No remotely authorized branch resolved for user ${user.uid}; cached/local branch memberships were not trusted."
+                                        )
+                                    } else if (resolvedBranchId != activeBId) {
+                                        // Keep the profile's activeBranchId aligned with the branch used by queries;
+                                        // otherwise Firestore rules may correctly fall back to the root branch.
+                                        val branchSync = repository.switchActiveBranch(
+                                            user.uid,
+                                            resolvedBranchId,
+                                            resolvedBranchName
+                                        )
+                                        if (branchSync.isFailure) {
+                                            android.util.Log.w(
+                                                "PharmacyViewModel",
+                                                "Unable to align remote active branch to ${resolvedBranchId}: ${branchSync.exceptionOrNull()?.localizedMessage}"
+                                            )
                                         } else {
-                                            resolvedBranchId = ""
-                                            resolvedBranchName = "Not Configured"
+                                            resolvedRemoteActiveId = resolvedBranchId
+                                            resolvedRemoteActiveName = resolvedBranchName
                                         }
                                     }
 
