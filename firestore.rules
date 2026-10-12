@@ -306,11 +306,18 @@ service cloud.firestore {
                   request.resource.data.isApproved == resource.data.isApproved)
               ) &&
               (
-                request.resource.data.branchId == resource.data.branchId ||
+                // Preserve legacy profiles where branchId is absent. Do not
+                // require optional map keys to exist merely to update activeBranchId.
+                (
+                  (!('branchId' in resource.data) && !('branchId' in request.resource.data)) ||
+                  (('branchId' in resource.data) && ('branchId' in request.resource.data) &&
+                    request.resource.data.branchId == resource.data.branchId)
+                ) ||
+                !('branchId' in request.resource.data) ||
                 request.resource.data.branchId == "" ||
                 request.resource.data.branchId == null ||
                 (
-                  (resource.data.branchId == null || resource.data.branchId == "") &&
+                  (!('branchId' in resource.data) || resource.data.branchId == null || resource.data.branchId == "") &&
                   request.resource.data.isApproved == false
                 ) ||
                 isBranchCreator(request.resource.data.branchId) ||
