@@ -9353,9 +9353,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                     suspend fun isBranchAuthorizedByRemoteState(candidateBranchId: String): Boolean {
                                         if (candidateBranchId.isBlank()) return false
                                         if (isCurrentUserSystemAdmin()) return true
-                                        // Mirror Firestore's root-branch gate: an unapproved or suspended
-                                        // profile must not be treated as authorized merely because branchId matches.
-                                        if (effectiveActive && candidateBranchId == bId && bId.isNotBlank()) return true
+                                        // Firestore branch-scoped access requires an approved, non-suspended profile.
+                                        // A branch_access record alone must not resolve a tenant for an inactive profile.
+                                        if (!effectiveActive) return false
+                                        if (candidateBranchId == bId && bId.isNotBlank()) return true
                                         if (candidateBranchId in remoteApprovedBranchIds) return true
 
                                         val branch = repository.getRemoteDocument("branches", candidateBranchId).getOrNull()
