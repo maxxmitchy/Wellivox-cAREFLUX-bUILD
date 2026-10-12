@@ -21,6 +21,7 @@ data class BranchAuthDiagnostic(
 ) {
     fun toDisplaySummary(): String {
         val profApp = when {
+            profileReadStatus == "not found" -> "document not found"
             profileReadStatus != "success" -> "unknown (profile read $profileReadStatus)"
             profileApproved == true -> "approved"
             profileApproved == false -> "not approved"
