@@ -10593,7 +10593,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         val profileResult = if (uid.isNotBlank()) {
             try {
                 repository.getRemoteDocument("registered_pharmacists", uid).also { result ->
-                    if (result.isFailure) profileReadStatus = safeDiagnosticReadStatus(result.exceptionOrNull())
+                    if (result.isFailure) {
+                        profileReadStatus = safeDiagnosticReadStatus(result.exceptionOrNull())
+                    } else if (result.getOrNull() == null) {
+                        profileReadStatus = "not found"
+                    }
                 }
             } catch (e: Exception) {
                 profileReadStatus = safeDiagnosticReadStatus(e)
