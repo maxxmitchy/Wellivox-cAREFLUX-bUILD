@@ -233,30 +233,34 @@ fun PharmacySetupWizard(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Profile: isApproved=" + (authDiagnostic!!.profileApproved ?: "missing") +
-                                    ", isSuspended=" + (authDiagnostic!!.profileSuspended ?: "missing"),
+                                text = "Profile: read=" + authDiagnostic!!.profileReadStatus +
+                                    ", isApproved=" + (authDiagnostic!!.profileApproved ?: "unknown/missing field") +
+                                    ", isSuspended=" + (authDiagnostic!!.profileSuspended ?: "unknown/missing field"),
                                 style = CarefluxTheme.typography.metadata,
                                 color = CarefluxTheme.colors.onSurfaceVariant,
                                 modifier = Modifier.testTag("diagnostic_profile_status")
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Root Branch Match: " + authDiagnostic!!.rootBranchMatch,
+                                text = "Root Branch Match: " +
+                                    (if (authDiagnostic!!.profileReadStatus == "success") authDiagnostic!!.rootBranchMatch else "unknown"),
                                 style = CarefluxTheme.typography.metadata,
                                 color = CarefluxTheme.colors.onSurfaceVariant,
                                 modifier = Modifier.testTag("diagnostic_root_branch_match")
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Membership: exists=" + authDiagnostic!!.membershipExists +
-                                    ", isApproved=" + (authDiagnostic!!.membershipApproved ?: "missing"),
+                                text = "Membership: read=" + authDiagnostic!!.membershipReadStatus +
+                                    ", exists=" + (if (authDiagnostic!!.membershipReadStatus == "success") authDiagnostic!!.membershipExists else "unknown") +
+                                    ", isApproved=" + (authDiagnostic!!.membershipApproved ?: "unknown/missing field"),
                                 style = CarefluxTheme.typography.metadata,
                                 color = CarefluxTheme.colors.onSurfaceVariant,
                                 modifier = Modifier.testTag("diagnostic_membership_status")
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Membership Branch Match: " + authDiagnostic!!.membershipBranchMatch,
+                                text = "Membership Branch Match: " +
+                                    (if (authDiagnostic!!.membershipReadStatus == "success") authDiagnostic!!.membershipBranchMatch else "unknown"),
                                 style = CarefluxTheme.typography.metadata,
                                 color = CarefluxTheme.colors.onSurfaceVariant,
                                 modifier = Modifier.testTag("diagnostic_membership_branch_match")

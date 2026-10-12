@@ -10589,23 +10589,36 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     ): BranchAuthDiagnostic {
         val uid = getCurrentUserUid()
         val cleanBranchId = targetBranchId.trim().uppercase()
-        val profileDoc = if (uid.isNotBlank()) {
+        var profileReadStatus = if (uid.isBlank()) "not attempted (no authenticated UID)" else "success"
+        val profileResult = if (uid.isNotBlank()) {
             try {
-                repository.getRemoteDocument("registered_pharmacists", uid).getOrNull()
+                repository.getRemoteDocument("registered_pharmacists", uid).also { result ->
+                    if (result.isFailure) {
+                        profileReadStatus = safeDiagnosticReadStatus(result.exceptionOrNull())
+                    } else if (result.getOrNull() == null) {
+                        profileReadStatus = "not found"
+                    }
+                }
             } catch (e: Exception) {
+                profileReadStatus = safeDiagnosticReadStatus(e)
                 null
             }
         } else null
+        val profileDoc = profileResult?.getOrNull()
 
         val profileApproved = profileDoc?.get("isApproved") as? Boolean
         val profileSuspended = profileDoc?.get("isSuspended") as? Boolean
         val rootBranchId = (profileDoc?.get("branchId") as? String)?.trim()?.uppercase()
         val rootBranchMatch = !rootBranchId.isNullOrBlank() && rootBranchId == cleanBranchId
 
+        var membershipReadStatus = if (uid.isBlank()) "not attempted (no authenticated UID)" else "success"
         val branchAccessList = if (uid.isNotBlank()) {
             try {
-                repository.getUserBranchAccessRemote(uid).getOrNull().orEmpty()
+                val result = repository.getUserBranchAccessRemote(uid)
+                if (result.isFailure) membershipReadStatus = safeDiagnosticReadStatus(result.exceptionOrNull())
+                result.getOrNull().orEmpty()
             } catch (e: Exception) {
+                membershipReadStatus = safeDiagnosticReadStatus(e)
                 emptyList()
             }
         } else emptyList()
@@ -10631,8 +10644,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             membershipApproved = membershipApproved,
             membershipBranchMatch = membershipBranchMatch,
             originalError = originalError,
-            diagnosticError = null
+            diagnosticError = listOf(
+                if (profileReadStatus != "success") "profile read: $profileReadStatus" else null,
+                if (membershipReadStatus != "success") "membership read: $membershipReadStatus" else null
+            ).filterNotNull().joinToString("; ").ifBlank { null },
+            profileReadStatus = profileReadStatus,
+            membershipReadStatus = membershipReadStatus
         )
+    }
+
+    private fun safeDiagnosticReadStatus(error: Throwable?): String {
+        val message = error?.message.orEmpty().uppercase()
+        return when {
+            "PERMISSION_DENIED" in message || "INSUFFICIENT PERMISSIONS" in message -> "denied"
+            "UNAVAILABLE" in message || "TIMEOUT" in message -> "unavailable"
+            "UNAUTHENTICATED" in message -> "unauthenticated"
+            else -> "failed"
+        }
     }
 
     private fun extractBranchLocation(branch: Map<String, Any>?): String {

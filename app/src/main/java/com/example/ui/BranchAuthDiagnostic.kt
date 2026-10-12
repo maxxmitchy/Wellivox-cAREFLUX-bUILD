@@ -15,33 +15,40 @@ data class BranchAuthDiagnostic(
     val membershipApproved: Boolean?,
     val membershipBranchMatch: Boolean,
     val originalError: String,
-    val diagnosticError: String? = null
+    val diagnosticError: String? = null,
+    val profileReadStatus: String = "success",
+    val membershipReadStatus: String = "success"
 ) {
     fun toDisplaySummary(): String {
-        val profApp = when (profileApproved) {
-            true -> "approved"
-            false -> "not approved"
-            null -> "missing"
+        val profApp = when {
+            profileReadStatus == "not found" -> "document not found"
+            profileReadStatus != "success" -> "unknown (profile read $profileReadStatus)"
+            profileApproved == true -> "approved"
+            profileApproved == false -> "not approved"
+            else -> "missing approval field"
         }
-        val profSusp = when (profileSuspended) {
-            true -> "suspended"
-            false -> "active/not suspended"
-            null -> "not specified"
+        val profSusp = when {
+            profileReadStatus != "success" -> "unknown"
+            profileSuspended == true -> "suspended"
+            profileSuspended == false -> "active/not suspended"
+            else -> "not specified"
         }
-        val memApp = when (membershipApproved) {
-            true -> "approved"
-            false -> "pending/unapproved"
-            null -> if (membershipExists) "missing flag" else "not found"
+        val memApp = when {
+            membershipReadStatus != "success" -> "unknown (membership read $membershipReadStatus)"
+            membershipApproved == true -> "approved"
+            membershipApproved == false -> "pending/unapproved"
+            membershipExists -> "missing approval flag"
+            else -> "not found"
         }
         val sb = StringBuilder()
         sb.append(originalError)
         sb.append("\n[Auth Diagnostic]")
         sb.append(" Op: ").append(operation)
         sb.append(" | Profile: ").append(profApp).append(", ").append(profSusp)
-        sb.append(", rootBranchMatch=").append(rootBranchMatch)
-        sb.append(" | Membership: exists=").append(membershipExists)
+        sb.append(", rootBranchMatch=").append(if (profileReadStatus == "success") rootBranchMatch else "unknown")
+        sb.append(" | Membership: exists=").append(if (membershipReadStatus == "success") membershipExists else "unknown")
         sb.append(", ").append(memApp)
-        sb.append(", branchMatch=").append(membershipBranchMatch)
+        sb.append(", branchMatch=").append(if (membershipReadStatus == "success") membershipBranchMatch else "unknown")
         if (!diagnosticError.isNullOrBlank()) {
             sb.append(" (diagnostic query note: ").append(diagnosticError).append(")")
         }
