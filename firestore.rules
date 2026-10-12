@@ -291,8 +291,20 @@ service cloud.firestore {
           (
             // Normal profile update without branch switching (Role, Approval, BranchId preserved unless creator/manager or joining from empty)
             (
-              request.resource.data.role == resource.data.role &&
-              request.resource.data.isApproved == resource.data.isApproved &&
+              // Preserve both the presence and value of authorization fields.
+              // Legacy profiles may omit role/isApproved; a branch switch must not
+              // fail solely because both the stored and proposed documents omit them,
+              // and a self-update must never add, remove, or change either field.
+              (
+                (!('role' in resource.data) && !('role' in request.resource.data)) ||
+                (('role' in resource.data) && ('role' in request.resource.data) &&
+                  request.resource.data.role == resource.data.role)
+              ) &&
+              (
+                (!('isApproved' in resource.data) && !('isApproved' in request.resource.data)) ||
+                (('isApproved' in resource.data) && ('isApproved' in request.resource.data) &&
+                  request.resource.data.isApproved == resource.data.isApproved)
+              ) &&
               (
                 request.resource.data.branchId == resource.data.branchId ||
                 request.resource.data.branchId == "" ||
