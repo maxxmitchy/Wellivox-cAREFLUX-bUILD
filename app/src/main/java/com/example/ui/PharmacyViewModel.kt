@@ -9243,6 +9243,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             val displayName = snapshot["displayName"] as? String ?: user.displayName ?: "Staff Pharmacist"
                             val phoneNumber = snapshot["phoneNumber"] as? String ?: "+2348000000000"
 
+                            // Emit the minimum authorization context needed to distinguish a profile-state
+                            // denial from a branch-membership mismatch. Do not log profile PII or credentials.
+                            android.util.Log.i(
+                                "PharmacyViewModel",
+                                "Tenant auth state: approved=" + isApproved +
+                                    ", suspended=" + isSuspended +
+                                    ", rootBranch=" + (if (bId.isBlank()) "<blank>" else bId) +
+                                    ", activeBranch=" + (if (activeBId.isBlank()) "<blank>" else activeBId) +
+                                    ", systemAdmin=" + isSysAdmin
+                            )
+
                             val effectiveRole = if (effectiveActive) role else "Inactive"
                             _currentPharmacistRole.value = effectiveRole
                             _currentPharmacistName.value = displayName
