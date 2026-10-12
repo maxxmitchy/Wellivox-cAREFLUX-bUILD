@@ -10396,14 +10396,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     onSuccess = { outcome ->
                         when (outcome.status) {
                             com.example.data.remote.BranchJoinStatus.ALREADY_MEMBER -> {
-                                _currentPharmacistBranchId.value = cleanBranchCode
-                                viewModelScope.launch(Dispatchers.IO) {
-                                    syncActiveBranchDisplayMetadata(
-                                        branchId = cleanBranchCode,
-                                        fallbackName = outcome.branchName
-                                    )
+                                // Persist the selected tenant before telling the wizard it can advance.
+                                // Previously this only changed in-memory state and launched metadata sync
+                                // asynchronously; MainActivity could still observe a blank active branch and
+                                // reopen the setup wizard on the first attempt.
+                                switchActiveBranch(cleanBranchCode, outcome.branchName) { switched, message ->
+                                    if (switched) {
+                                        onResult(true, "Joined branch " + outcome.branchName + " successfully.")
+                                    } else {
+                                        onResult(
+                                            false,
+                                            "Your membership is recognized, but the active branch could not be saved: " + message
+                                        )
+                                    }
                                 }
-                                onResult(true, "Joined branch " + outcome.branchName + " successfully.")
                             }
                             com.example.data.remote.BranchJoinStatus.REQUEST_ALREADY_PENDING -> {
                                 // A pending request is not an active branch session. Keep the caller on the
