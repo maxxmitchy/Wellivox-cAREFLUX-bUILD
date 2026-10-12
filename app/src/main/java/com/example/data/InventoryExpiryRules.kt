@@ -27,6 +27,13 @@ object InventoryExpiryRules {
         }
         val position = java.text.ParsePosition(0)
         val parsed = formatter.parse(input, position) ?: return null
-        return if (position.index == input.length) parsed.time else null
+        // SimpleDateFormat accepts non-canonical field widths on some Android/JDK
+        // implementations (for example, 2027-9-23 for yyyy-MM-dd). A strict
+        // parse plus a round-trip check rejects both normalized impossible dates
+        // and malformed-but-parseable input.
+        return if (
+            position.index == input.length &&
+            formatter.format(parsed) == input
+        ) parsed.time else null
     }
 }
