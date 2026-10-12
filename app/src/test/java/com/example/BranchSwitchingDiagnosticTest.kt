@@ -82,6 +82,32 @@ class BranchSwitchingDiagnosticTest {
         assertTrue("Diagnostic error note must be appended without masking original error", summary.contains("network timeout"))
     }
 
+
+    @Test
+    fun testDeniedDiagnosticReadsAreNotReportedAsMissingDocuments() {
+        val diagnostic = BranchAuthDiagnostic(
+            operation = "switchActiveBranch (registered_pharmacists update)",
+            profileApproved = null,
+            profileSuspended = null,
+            rootBranchMatch = false,
+            membershipExists = false,
+            membershipApproved = null,
+            membershipBranchMatch = false,
+            originalError = "PERMISSION_DENIED: Missing or insufficient permissions",
+            diagnosticError = "profile read: denied; membership read: denied",
+            profileReadStatus = "denied",
+            membershipReadStatus = "denied"
+        )
+
+        val summary = diagnostic.toDisplaySummary()
+        assertTrue(summary.contains("Profile: unknown (profile read denied)"))
+        assertTrue(summary.contains("rootBranchMatch=unknown"))
+        assertTrue(summary.contains("Membership: exists=unknown"))
+        assertTrue(summary.contains("membership read denied"))
+        assertFalse(summary.contains("Profile: missing"))
+        assertFalse(summary.contains("Membership: exists=false"))
+    }
+
     @Test
     fun testDiagnosticUnapprovedProfileFormatting() {
         val diagnostic = BranchAuthDiagnostic(
