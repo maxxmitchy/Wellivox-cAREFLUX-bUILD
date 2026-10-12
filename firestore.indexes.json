@@ -1,0 +1,15 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "branch_access",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        {
+          "fieldPath": "branchId",
+          "order": "ASCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}
