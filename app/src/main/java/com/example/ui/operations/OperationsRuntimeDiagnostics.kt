@@ -108,7 +108,8 @@ data class OperationsForensicSnapshot(
     val vmAuditsCount: Int = 0,
     val vmOverdueCount: Int = 0,
     // G. Automated Forensic Diagnosis
-    val primaryFindings: List<String> = emptyList()
+    val primaryFindings: List<String> = emptyList(),
+    val informationalNotes: List<String> = emptyList()
 ) {
     fun toFormattedReport(): String {
         val ts = if (probedAtMs > 0L) {
@@ -151,6 +152,10 @@ data class OperationsForensicSnapshot(
                 appendLine("  - No anomalies detected or probe still running.")
             } else {
                 primaryFindings.forEach { appendLine("  * $it") }
+            }
+            if (informationalNotes.isNotEmpty()) {
+                appendLine("[H. EMPTY DATA STATES (INFORMATIONAL)]")
+                informationalNotes.forEach { appendLine("  - $it") }
             }
         }
     }
@@ -417,6 +422,7 @@ suspend fun collectOperationsForensicSnapshot(
     val overdueCount = vmTasks.count { !it.isCompleted && it.dueTimestamp != null && it.dueTimestamp < now }
 
     val findings = mutableListOf<String>()
+    val informationalNotes = mutableListOf<String>()
     if (fbUid == "NULL" && vmUid.isBlank()) {
         findings.add("GATE 1 BLOCKED: No authenticated Firebase user (FirebaseAuth.currentUser is null).")
     }
@@ -442,10 +448,10 @@ suspend fun collectOperationsForensicSnapshot(
         findings.add("TASK ID ANOMALY: $remoteTaskCompositeSkipped of $remoteTaskTotal remote branch_operation_tasks docs did not expose a valid numeric domain task id.")
     }
     if (remoteInvTotal == 0 && remoteInvStatus == "OK") {
-        findings.add("REMOTE INVENTORY EMPTY: Firestore collection 'branch_inventory' has 0 documents for branchId='$effectiveBranchId'.")
+        informationalNotes.add("No inventory records exist yet in branch_inventory for the active branch. This is an empty-data state, not a Firestore read or authorization failure.")
     }
     if (remoteTaskTotal == 0 && remoteTaskStatus == "OK") {
-        findings.add("REMOTE TASKS EMPTY: Firestore collection 'branch_operation_tasks' has 0 documents for branchId='$effectiveBranchId'.")
+        informationalNotes.add("No operation tasks exist yet in branch_operation_tasks for the active branch. This is an empty-data state, not a Firestore read or authorization failure.")
     }
     if (allRoomInv.isNotEmpty() && branchRoomInv.isEmpty()) {
         findings.add("LOCAL ROOM BRANCH MISMATCH (INVENTORY): Room has ${allRoomInv.size} inventory items under branches [$invBranches], but 0 for active branch '$effectiveBranchId'.")
@@ -510,7 +516,8 @@ suspend fun collectOperationsForensicSnapshot(
         vmMyWorkCount = myWorkCount,
         vmAuditsCount = auditsCount,
         vmOverdueCount = overdueCount,
-        primaryFindings = findings
+        primaryFindings = findings,
+        informationalNotes = informationalNotes
     )
 
     if (!isRobolectric) {
@@ -672,6 +679,33 @@ fun OperationsRuntimeForensicsPanel(
                                         text = "• $finding",
                                         fontSize = 10.sp,
                                         color = CarefluxTheme.colors.onErrorContainer,
+                                        fontFamily = FontFamily.Monospace,
+                                        lineHeight = 13.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (snapshot.informationalNotes.isNotEmpty()) {
+                        Surface(
+                            color = CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = "EMPTY DATA STATES (INFORMATIONAL):",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CarefluxTheme.colors.onSurfaceVariant
+                                )
+                                snapshot.informationalNotes.forEach { note ->
+                                    Text(
+                                        text = "• $note",
+                                        fontSize = 10.sp,
+                                        color = CarefluxTheme.colors.onSurfaceVariant,
                                         fontFamily = FontFamily.Monospace,
                                         lineHeight = 13.sp
                                     )
