@@ -2552,10 +2552,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "category" to product.category.trim().ifBlank { "General" },
                         "unitForm" to product.unitForm.trim().ifBlank { "Tablet" },
                         "brand" to product.brand.trim().ifBlank { "Generic" },
-                        "defaultPrice" to product.defaultPrice,
+                        // Greenbook does not provide trustworthy price/supplier values.
+                        // Preserve known values when this row matches an existing product.
+                        "defaultPrice" to if (product.defaultPrice == 0.0 && existing != null) {
+                            existing.defaultPrice
+                        } else {
+                            product.defaultPrice
+                        },
                         "minStockThreshold" to product.minStockThreshold,
-                        "nafdacRegNumber" to product.nafdacRegNumber.trim(),
-                        "defaultSupplier" to product.defaultSupplier.trim().ifBlank { "Standard Wholesaler" },
+                        "nafdacRegNumber" to product.nafdacRegNumber.trim().ifBlank {
+                            existing?.nafdacRegNumber.orEmpty()
+                        },
+                        "defaultSupplier" to product.defaultSupplier.trim().ifBlank {
+                            existing?.defaultSupplier.orEmpty()
+                        },
                         "isCustomAdded" to (existing?.isCustomAdded ?: true),
                         "isActive" to product.isActive,
                         "retiredAt" to product.retiredAt,
