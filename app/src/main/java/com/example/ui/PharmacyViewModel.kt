@@ -2341,7 +2341,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             "defaultPrice" to product.defaultPrice,
             "minStockThreshold" to product.minStockThreshold,
             "nafdacRegNumber" to product.nafdacRegNumber.trim(),
-            "defaultSupplier" to product.defaultSupplier.trim().ifBlank { "Standard Wholesaler" },
+            "defaultSupplier" to product.defaultSupplier.trim(),
             "isCustomAdded" to product.isCustomAdded,
             "isActive" to product.isActive,
             "retiredAt" to product.retiredAt,
@@ -2513,9 +2513,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             existingIdentityMatches.joinToString(", ") { it.id }
                     }
                     val existingIdentityMatch = existingIdentityMatches.singleOrNull()
+                    // A confirmed logical identity match takes precedence over an
+                    // external source ID. This preserves the existing Careflux document ID
+                    // when a Greenbook record uses a different source identifier.
                     val id = when {
-                        explicitId.isNotBlank() -> explicitId
                         existingIdentityMatch != null -> existingIdentityMatch.id
+                        explicitId.isNotBlank() -> explicitId
                         else -> com.example.data.CanonicalProductCsvParser.stableIdFor(rawProduct)
                     }
                     require('/' !in id && id.isNotBlank()) {
