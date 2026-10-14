@@ -303,6 +303,61 @@ beforeEach(async () => {
   });
 });
 
+
+// Regression coverage for legacy profiles during active branch switching.
+test('BranchSwitch_LegacyProfileWithNullOptionalFieldsCanSelectApprovedMembership', async () => {
+  const uid = 'legacy_branch_switch_null_fields';
+  const branchId = 'CF-825253';
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.doc(`branches/${branchId}`).set({
+      id: branchId, name: 'Legacy Test Branch', createdBy: 'branch_owner', managerId: 'branch_owner'
+    });
+    await db.doc(`registered_pharmacists/${uid}`).set({
+      uid, role: 'Pharmacist', isApproved: null, isSuspended: null, branchId: 'OLD-BRANCH'
+    });
+    await db.doc(`registered_pharmacists/${uid}/branch_access/${branchId}`).set({
+      uid, branchId, role: 'Pharmacist', isApproved: true
+    });
+  });
+
+  const db = testEnv.authenticatedContext(uid).firestore();
+  await assertSucceeds(db.doc(`registered_pharmacists/${uid}`).update({
+    activeBranchId: branchId,
+    activeBranchName: 'Legacy Test Branch',
+    lastLoginAt: Date.now()
+  }));
+});
+
+test('BranchSwitch_LegacyProfileWithOmittedOptionalFieldsCanSelectApprovedMembership', async () => {
+  const uid = 'legacy_branch_switch_omitted_fields';
+  const branchId = 'CF-825254';
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.doc(`branches/${branchId}`).set({
+      id: branchId, name: 'Legacy Omitted Test Branch', createdBy: 'branch_owner', managerId: 'branch_owner'
+    });
+    await db.doc(`registered_pharmacists/${uid}`).set({
+      uid, role: 'Pharmacist', branchId: 'OLD-BRANCH'
+    });
+    await db.doc(`registered_pharmacists/${uid}/branch_access/${branchId}`).set({
+      uid, branchId, role: 'Pharmacist', isApproved: true
+    });
+  });
+
+  const db = testEnv.authenticatedContext(uid).firestore();
+  await assertSucceeds(db.doc(`registered_pharmacists/${uid}`).update({
+    activeBranchId: branchId,
+    activeBranchName: 'Legacy Omitted Test Branch',
+    lastLoginAt: Date.now()
+  }));
+});
+
+test('BranchSwitch_ExplicitlyUnapprovedProfileStillCannotReadBranchInventory', async () => {
+  const db = getUnapprovedContext().firestore();
+  await assertFails(db.doc('branch_inventory/BRANCH_A_inv1').get());
+});
+
 after(async () => {
   if (testEnv) {
     await testEnv.cleanup();
