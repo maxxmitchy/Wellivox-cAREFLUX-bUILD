@@ -24,9 +24,13 @@ service cloud.firestore {
     }
 
     function isApprovedStaff() {
+      // Legacy pharmacist profiles may have optional approval/suspension fields
+      // omitted OR stored as null by older registration flows. Treat null as
+      // unspecified for compatibility, while explicit false approval and
+      // explicit true suspension continue to fail closed.
       return userExists() &&
-        (!('isApproved' in getProfile()) || getProfile().isApproved == true) &&
-        (!('isSuspended' in getProfile()) || getProfile().isSuspended == false);
+        (!('isApproved' in getProfile()) || getProfile().isApproved == null || getProfile().isApproved == true) &&
+        (!('isSuspended' in getProfile()) || getProfile().isSuspended == null || getProfile().isSuspended == false);
     }
 
     // Root branch remains the user's primary/legacy branch identity.
