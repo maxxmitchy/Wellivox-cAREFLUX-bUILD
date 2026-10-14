@@ -2465,7 +2465,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             defaultPrice = (raw["defaultPrice"] as? Number)?.toDouble() ?: 0.0,
                             minStockThreshold = (raw["minStockThreshold"] as? Number)?.toInt() ?: 10,
                             nafdacRegNumber = raw["nafdacRegNumber"] as? String ?: "",
-                            defaultSupplier = raw["defaultSupplier"] as? String ?: "Standard Wholesaler",
+                            defaultSupplier = raw["defaultSupplier"] as? String ?: "",
                             isCustomAdded = raw["isCustomAdded"] as? Boolean ?: true,
                             addedAt = (raw["addedAt"] as? Number)?.toLong() ?: 0L,
                             isActive = raw["isActive"] as? Boolean ?: true,
@@ -2506,6 +2506,23 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "Duplicate product in CSV: ${rawProduct.name} ${rawProduct.dosage} ${rawProduct.brand}."
                     }
                     val explicitId = rawProduct.id.trim()
+                    // An explicit source ID is still a claim about document identity.
+                    // Never ignore it merely because the incoming row also matches a
+                    // different existing product by logical identity.
+                    if (explicitId.isNotBlank()) {
+                        val explicitlyIdentifiedProduct = existingById[explicitId]
+                        require(explicitId !in existingRemoteDocumentIds || explicitlyIdentifiedProduct != null) {
+                            "Explicit catalogue ID '$explicitId' already belongs to an unreadable or malformed remote catalogue document. " +
+                                "Inspect that document before importing; it was not overwritten."
+                        }
+                        require(
+                            explicitlyIdentifiedProduct == null ||
+                                canonicalProductIdentity(explicitlyIdentifiedProduct) == identity
+                        ) {
+                            "Explicit catalogue ID '$explicitId' already belongs to a different product " +
+                                "(${explicitlyIdentifiedProduct?.name}). Use a new source ID or reconcile the catalogue first."
+                        }
+                    }
                     val existingIdentityMatches = existingByIdentity[identity].orEmpty()
                     require(existingIdentityMatches.size <= 1) {
                         "The existing catalogue contains multiple documents for '${rawProduct.name}' " +
