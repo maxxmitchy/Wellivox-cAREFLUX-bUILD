@@ -100,4 +100,14 @@ Tuxil-D,100mL,Cough & Cold,Syrup,Test,"Cetirizine|5mg/5mL|antihistamine|cetirizi
             CanonicalProductCsvParser.stableIdFor(first.copy(dosage = "60mg"))
         )
     }
+    @Test
+    fun blankSupplierRemainsUnknownInsteadOfInventingAWholesaler() {
+        val product = CanonicalProductCsvParser.parse(
+            "id,name,dosage,category,unitForm,brand,defaultSupplier\n" +
+                "NAFDAC-123,Test Medicine,10mg,General,Tablet,Test Medicine,"
+        ).getOrThrow().single()
+
+        assertEquals("", product.defaultSupplier)
+    }
+
 }

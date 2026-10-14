@@ -2341,7 +2341,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             "defaultPrice" to product.defaultPrice,
             "minStockThreshold" to product.minStockThreshold,
             "nafdacRegNumber" to product.nafdacRegNumber.trim(),
-            "defaultSupplier" to product.defaultSupplier.trim().ifBlank { "Standard Wholesaler" },
+            "defaultSupplier" to product.defaultSupplier.trim(),
             "isCustomAdded" to product.isCustomAdded,
             "isActive" to product.isActive,
             "retiredAt" to product.retiredAt,
@@ -2465,7 +2465,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             defaultPrice = (raw["defaultPrice"] as? Number)?.toDouble() ?: 0.0,
                             minStockThreshold = (raw["minStockThreshold"] as? Number)?.toInt() ?: 10,
                             nafdacRegNumber = raw["nafdacRegNumber"] as? String ?: "",
-                            defaultSupplier = raw["defaultSupplier"] as? String ?: "Standard Wholesaler",
+                            defaultSupplier = raw["defaultSupplier"] as? String ?: "",
                             isCustomAdded = raw["isCustomAdded"] as? Boolean ?: true,
                             addedAt = (raw["addedAt"] as? Number)?.toLong() ?: 0L,
                             isActive = raw["isActive"] as? Boolean ?: true,
@@ -2506,6 +2506,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "Duplicate product in CSV: ${rawProduct.name} ${rawProduct.dosage} ${rawProduct.brand}."
                     }
                     val explicitId = rawProduct.id.trim()
+                    // Validate explicit source IDs before logical-identity reconciliation
+                    // so a match elsewhere cannot hide an ID collision.
+                    CanonicalProductImportIdentityPolicy.validateExplicitId(
+                        explicitId = explicitId,
+                        incomingIdentity = identity,
+                        existingProduct = existingById[explicitId],
+                        remoteDocumentIdExists = explicitId in existingRemoteDocumentIds,
+                        identityOf = ::canonicalProductIdentity
+                    )
                     val existingIdentityMatches = existingByIdentity[identity].orEmpty()
                     require(existingIdentityMatches.size <= 1) {
                         "The existing catalogue contains multiple documents for '${rawProduct.name}' " +
@@ -2513,9 +2522,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             existingIdentityMatches.joinToString(", ") { it.id }
                     }
                     val existingIdentityMatch = existingIdentityMatches.singleOrNull()
+                    // A confirmed logical identity match takes precedence over an
+                    // external source ID. This preserves the existing Careflux document ID
+                    // when a Greenbook record uses a different source identifier.
                     val id = when {
-                        explicitId.isNotBlank() -> explicitId
                         existingIdentityMatch != null -> existingIdentityMatch.id
+                        explicitId.isNotBlank() -> explicitId
                         else -> com.example.data.CanonicalProductCsvParser.stableIdFor(rawProduct)
                     }
                     require('/' !in id && id.isNotBlank()) {
@@ -2542,6 +2554,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val preparedPayloads = prepared.map { product ->
                     val existing = existingById[product.id]
                     val now = System.currentTimeMillis()
+                    val importMetadata = CanonicalProductImportMetadataPolicy.merge(
+                        incomingPrice = product.defaultPrice,
+                        incomingSupplier = product.defaultSupplier,
+                        incomingNafdacRegNumber = product.nafdacRegNumber,
+                        existing = existing
+                    )
                     val payload: Map<String, Any?> = mapOf(
                         "id" to product.id,
                         "name" to product.name.trim(),
@@ -2549,10 +2567,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "category" to product.category.trim().ifBlank { "General" },
                         "unitForm" to product.unitForm.trim().ifBlank { "Tablet" },
                         "brand" to product.brand.trim().ifBlank { "Generic" },
-                        "defaultPrice" to product.defaultPrice,
+                        // Unknown source metadata preserves known values; new rows stay unknown.
+                        "defaultPrice" to importMetadata.defaultPrice,
                         "minStockThreshold" to product.minStockThreshold,
-                        "nafdacRegNumber" to product.nafdacRegNumber.trim(),
-                        "defaultSupplier" to product.defaultSupplier.trim().ifBlank { "Standard Wholesaler" },
+                        "nafdacRegNumber" to importMetadata.nafdacRegNumber,
+                        "defaultSupplier" to importMetadata.defaultSupplier,
                         "isCustomAdded" to (existing?.isCustomAdded ?: true),
                         "isActive" to product.isActive,
                         "retiredAt" to product.retiredAt,

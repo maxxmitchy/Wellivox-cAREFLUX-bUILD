@@ -87,7 +87,7 @@ object CanonicalProductCsvParser {
                 defaultPrice = defaultPrice,
                 minStockThreshold = minStock,
                 nafdacRegNumber = value("nafdacregnumber"),
-                defaultSupplier = value("defaultsupplier").ifBlank { "Standard Wholesaler" },
+                defaultSupplier = value("defaultsupplier"),
                 isActive = isActive,
                 activeIngredients = CanonicalIngredientParser.parse(value("activeingredients"))
             )
