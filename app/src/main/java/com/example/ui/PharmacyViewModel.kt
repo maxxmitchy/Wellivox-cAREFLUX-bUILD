@@ -2554,6 +2554,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val preparedPayloads = prepared.map { product ->
                     val existing = existingById[product.id]
                     val now = System.currentTimeMillis()
+                    val importMetadata = CanonicalProductImportMetadataPolicy.merge(
+                        incomingPrice = product.defaultPrice,
+                        incomingSupplier = product.defaultSupplier,
+                        incomingNafdacRegNumber = product.nafdacRegNumber,
+                        existing = existing
+                    )
                     val payload: Map<String, Any?> = mapOf(
                         "id" to product.id,
                         "name" to product.name.trim(),
@@ -2561,20 +2567,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "category" to product.category.trim().ifBlank { "General" },
                         "unitForm" to product.unitForm.trim().ifBlank { "Tablet" },
                         "brand" to product.brand.trim().ifBlank { "Generic" },
-                        // Greenbook does not provide trustworthy price/supplier values.
-                        // Preserve known values when this row matches an existing product.
-                        "defaultPrice" to if (product.defaultPrice == 0.0 && existing != null) {
-                            existing.defaultPrice
-                        } else {
-                            product.defaultPrice
-                        },
+                        // Unknown source metadata preserves known values; new rows stay unknown.
+                        "defaultPrice" to importMetadata.defaultPrice,
                         "minStockThreshold" to product.minStockThreshold,
-                        "nafdacRegNumber" to product.nafdacRegNumber.trim().ifBlank {
-                            existing?.nafdacRegNumber.orEmpty()
-                        },
-                        "defaultSupplier" to product.defaultSupplier.trim().ifBlank {
-                            existing?.defaultSupplier.orEmpty()
-                        },
+                        "nafdacRegNumber" to importMetadata.nafdacRegNumber,
+                        "defaultSupplier" to importMetadata.defaultSupplier,
                         "isCustomAdded" to (existing?.isCustomAdded ?: true),
                         "isActive" to product.isActive,
                         "retiredAt" to product.retiredAt,
