@@ -355,12 +355,15 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
         label = "alpha"
     )
 
+    val isCatalogueSubTab = selectedSubTab == 6 && selectedNodeForDetail == null
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .then(
+                if (isCatalogueSubTab) Modifier else Modifier.verticalScroll(rememberScrollState())
+            )
+            .padding(horizontal = 16.dp, vertical = if (isCatalogueSubTab) 8.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isCatalogueSubTab) 8.dp else 12.dp)
     ) {
         // Control Room hierarchy: identity → status → attention → network → activity.
         if (selectedNodeForDetail == null) {
@@ -3527,7 +3530,7 @@ fun AdminDashboardScreen(viewModel: PharmacyViewModel) {
             }
         } else if (selectedSubTab == 6) {
             // --- MASTER CATALOGUE: SYSTEM ADMIN AUTHORITY ---
-            MasterCatalogueAdminView(viewModel)
+            MasterCatalogueAdminView(viewModel, modifier = Modifier.weight(1f))
         } else if (selectedSubTab == 5) {
             // --- NDPA PRIVACY POLICY & COMPLIANCE PLEDGE TAB ---
             val isPledgeSigned by viewModel.isNdpaPledgeSigned.collectAsStateWithLifecycle()

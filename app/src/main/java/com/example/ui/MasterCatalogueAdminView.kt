@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.*
@@ -19,8 +20,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.CanonicalProduct
@@ -28,14 +31,16 @@ import com.example.data.CanonicalIngredientParser
 import com.example.ui.theme.CarefluxTheme
 
 @Composable
-fun MasterCatalogueAdminView(viewModel: PharmacyViewModel) {
+fun MasterCatalogueAdminView(
+    viewModel: PharmacyViewModel,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     val products by viewModel.remoteCanonicalProductCatalog.collectAsStateWithLifecycle()
     val catalogueListenerError by viewModel.canonicalCatalogListenerError.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var showEditor by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<CanonicalProduct?>(null) }
-    var showImportInfo by remember { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -66,48 +71,198 @@ fun MasterCatalogueAdminView(viewModel: PharmacyViewModel) {
     }
     val activeCount = products.count { it.isActive }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Card(
-            Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = CarefluxTheme.colors.surface),
             border = BorderStroke(1.dp, CarefluxTheme.colors.outlineVariant)
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Careflux Master Catalogue", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
-                            "Authoritative product identity used by pharmacy onboarding. Stock, batches, expiry and selling price remain pharmacy-specific.",
+                            text = "Careflux Master Catalogue",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CarefluxTheme.colors.onSurface
+                        )
+                        Text(
+                            text = "Authoritative product identity used by pharmacy onboarding. Stock, batches, expiry and selling price remain pharmacy-specific.",
                             fontSize = 11.sp,
+                            lineHeight = 14.sp,
                             color = CarefluxTheme.colors.onSurfaceVariant
                         )
                     }
                     AssistChip(
                         onClick = {},
-                        label = { Text(activeCount.toString() + " active", fontSize = 10.sp) },
-                        leadingIcon = { Icon(Icons.Filled.Inventory2, null, Modifier.size(15.dp)) }
+                        label = { Text("$activeCount active", fontSize = 10.sp, fontWeight = FontWeight.Medium) },
+                        leadingIcon = { Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        modifier = Modifier.height(28.dp),
+                        shape = CarefluxTheme.shapes.buttonPill
                     )
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { editingProduct = null; showEditor = true }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.Add, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Add Product")
+
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val isNarrow = maxWidth < 280.dp
+                    if (!isNarrow) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = { editingProduct = null; showEditor = true },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .testTag("add_product_button"),
+                                shape = CarefluxTheme.shapes.buttonPill,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "Add Product",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    launcher.launch(
+                                        arrayOf(
+                                            "text/csv",
+                                            "application/csv",
+                                            "application/vnd.ms-excel",
+                                            "text/plain",
+                                            "application/octet-stream",
+                                            "*/*"
+                                        )
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .testTag("import_csv_button"),
+                                shape = CarefluxTheme.shapes.buttonPill,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "Import CSV",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Button(
+                                onClick = { editingProduct = null; showEditor = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(38.dp)
+                                    .testTag("add_product_button"),
+                                shape = CarefluxTheme.shapes.buttonPill,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "Add Product",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    launcher.launch(
+                                        arrayOf(
+                                            "text/csv",
+                                            "application/csv",
+                                            "application/vnd.ms-excel",
+                                            "text/plain",
+                                            "application/octet-stream",
+                                            "*/*"
+                                        )
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(38.dp)
+                                    .testTag("import_csv_button"),
+                                shape = CarefluxTheme.shapes.buttonPill,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "Import CSV",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
                     }
-                    OutlinedButton(onClick = { launcher.launch(arrayOf("text/csv", "application/csv", "application/vnd.ms-excel", "text/plain", "application/octet-stream", "*/*")) }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.UploadFile, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Import CSV")
-                    }
-                    OutlinedButton(onClick = { showImportInfo = true }) { Text("CSV format") }
                 }
+
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("search_catalogue_input"),
                     singleLine = true,
-                    label = { Text("Search catalogue") }
+                    label = { Text("Search catalogue") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = CarefluxTheme.colors.onSurfaceVariant
+                        )
+                    },
+                    shape = CarefluxTheme.shapes.inputField
                 )
                 if (catalogueListenerError != null) {
                     Text(
@@ -134,7 +289,13 @@ fun MasterCatalogueAdminView(viewModel: PharmacyViewModel) {
                 }
             }
         } else {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 620.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
                 items(visible, key = { it.id }) { product ->
                     Card(
                         Modifier.fillMaxWidth(),
@@ -209,21 +370,6 @@ fun MasterCatalogueAdminView(viewModel: PharmacyViewModel) {
                     if (success) showEditor = false
                 }
             }
-        )
-    }
-
-    if (showImportInfo) {
-        AlertDialog(
-            onDismissRequest = { showImportInfo = false },
-            title = { Text("Master Catalogue CSV") },
-            text = {
-                Text(
-                    "Header columns:\n" +
-                        "id,name,dosage,category,unitForm,brand,defaultPrice,minStockThreshold,nafdacRegNumber,defaultSupplier,isActive,activeIngredients\n\n" +
-                        "Only name, dosage, category, unitForm and brand are required. IDs may be left blank; Careflux will generate stable CP- identifiers. Existing products with the same name + dosage + form + brand are rejected."
-                )
-            },
-            confirmButton = { Button(onClick = { showImportInfo = false }) { Text("Got it") } }
         )
     }
 }

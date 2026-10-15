@@ -1496,6 +1496,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             .map { products -> products.filter { it.isActive } }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    fun setRemoteCanonicalProductsForTesting(products: List<com.example.data.CanonicalProduct>) {
+        _remoteCanonicalProductCatalog.value = products
+    }
+
     val defaultCanonicalProducts = listOf(
         com.example.data.CanonicalProduct(id = "CP-001", name = "Aldomet", dosage = "250mg", category = "Antihypertensive", unitForm = "Tablet", brand = "Aspen", defaultPrice = 2000.0, nafdacRegNumber = "A4-0123"),
         com.example.data.CanonicalProduct(id = "CP-002", name = "Amartem Soft Gel", dosage = "20/120mg", category = "Antimalarial", unitForm = "Capsule", brand = "Fidson", defaultPrice = 1500.0, nafdacRegNumber = "04-2391"),
