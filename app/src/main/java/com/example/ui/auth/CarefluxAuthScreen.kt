@@ -762,6 +762,7 @@ fun CarefluxAuthScreen(
                                                     .edit()
                                                     .putString("pending_phone_number", phoneNumber.trim())
                                                     .putString("pending_display_name", fullName.trim())
+                                                    .putString("pending_display_name_uid", newUser.uid)
                                                     .putString("practice_mode", practiceMode.name)
                                                     .apply()
 
