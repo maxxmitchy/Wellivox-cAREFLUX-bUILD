@@ -1051,8 +1051,14 @@ fun BranchTeamTab(
                 Button(
                     onClick = {
                         if (isPendingJoinRequest) {
-                            viewModel.approveBranchJoinRequest(uid, selectedRoleState, email) { _, msg ->
+                            viewModel.approveBranchJoinRequest(
+                                userUid = uid,
+                                branchId = branchId,
+                                userName = email,
+                                requestedRole = selectedRoleState
+                            ) { success, msg ->
                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                if (success) showRoleDialogForStaff = null
                             }
                         } else {
                             viewModel.updateStaffRoleOrApproval(uid, selectedRoleState, isApprovedState, email)
