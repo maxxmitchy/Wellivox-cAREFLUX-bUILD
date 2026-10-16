@@ -9251,7 +9251,44 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             val isSysAdmin = snapshot["isSystemAdmin"] as? Boolean ?: false
                             _isSystemAdmin.value = isSysAdmin
                             val effectiveActive = isApproved && !isSuspended
-                            val displayName = snapshot["displayName"] as? String ?: user.displayName ?: "Staff Pharmacist"
+                            val storedDisplayName = (snapshot["displayName"] as? String)?.trim().orEmpty()
+                            val authDisplayName = user.displayName?.trim().orEmpty()
+                            val pendingDisplayName = getApplication<Application>()
+                                .getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
+                                .getString("pending_display_name", null)?.trim().orEmpty()
+                            fun isGenericDisplayName(value: String): Boolean =
+                                value.isBlank() ||
+                                    value.equals("Staff Pharmacist", ignoreCase = true) ||
+                                    value.equals("Staff Member", ignoreCase = true) ||
+                                    value.equals("Operational Pharmacist", ignoreCase = true) ||
+                                    value.equals("Branch Manager", ignoreCase = true)
+                            val recoveredName = sequenceOf(authDisplayName, pendingDisplayName)
+                                .firstOrNull { it.isNotBlank() && !isGenericDisplayName(it) }
+                            val displayName = when {
+                                !isGenericDisplayName(storedDisplayName) -> storedDisplayName
+                                !recoveredName.isNullOrBlank() -> recoveredName
+                                else -> user.email?.substringBefore("@")
+                                    ?.replace('.', ' ')?.replace('_', ' ')?.replace('-', ' ')
+                                    ?.trim()?.ifBlank { "Staff Member" } ?: "Staff Member"
+                            }
+                            if (isGenericDisplayName(storedDisplayName) && !recoveredName.isNullOrBlank()) {
+                                // Repair this user's legacy placeholder from the verified Auth profile.
+                                // Only update the signed-in user's own document; never infer another user's name.
+                                viewModelScope.launch(Dispatchers.IO) {
+                                    runCatching {
+                                        repository.upsertRemoteDocument(
+                                            "registered_pharmacists",
+                                            user.uid,
+                                            mapOf("displayName" to recoveredName)
+                                        )
+                                    }.onFailure { error ->
+                                        android.util.Log.w(
+                                            "PharmacyViewModel",
+                                            "Could not repair generic display name for current user: ${error.localizedMessage}"
+                                        )
+                                    }
+                                }
+                            }
                             val phoneNumber = snapshot["phoneNumber"] as? String ?: "+2348000000000"
 
                             // Emit the minimum authorization context needed to distinguish a profile-state
