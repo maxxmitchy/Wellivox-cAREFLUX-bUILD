@@ -266,7 +266,7 @@ suspend fun collectOperationsForensicSnapshot(
         dao?.getAllInventoryItems()?.firstOrNull().orEmpty()
     }.getOrDefault(emptyList())
     val branchRoomInv = runCatching {
-        if (effectiveBranchId.isNotBlank()) dao?.getActiveInventoryByBranchDirect(effectiveBranchId).orEmpty() else emptyList()
+        if (effectiveBranchId.isNotBlank()) dao?.getInventoryForBranchDirect(effectiveBranchId).orEmpty() else emptyList()
     }.getOrDefault(emptyList())
     val invBranches = allRoomInv.map { it.branchId.ifBlank { "<blank>" } }.distinct().joinToString(",").ifBlank { "NONE" }
 

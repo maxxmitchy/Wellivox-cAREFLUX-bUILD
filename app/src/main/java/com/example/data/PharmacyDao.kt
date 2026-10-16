@@ -3076,6 +3076,11 @@ interface PharmacyDao {
     @Query("SELECT * FROM inventory_items WHERE branchId = :branchId ORDER BY name ASC")
     fun getInventoryForBranch(branchId: String): Flow<List<InventoryItem>>
 
+    /** Returns every catalogue item assigned to a branch, including zero-stock items. */
+    @Query("SELECT * FROM inventory_items WHERE branchId = :branchId ORDER BY name ASC")
+    suspend fun getInventoryForBranchDirect(branchId: String): List<InventoryItem>
+
+    /** Returns only inventory with physical stock; used by stock-sensitive operations. */
     @Query("SELECT * FROM inventory_items WHERE branchId = :branchId AND stockQuantity > 0")
     suspend fun getActiveInventoryByBranchDirect(branchId: String): List<InventoryItem>
 
