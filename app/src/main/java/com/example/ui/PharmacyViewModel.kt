@@ -9253,9 +9253,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             val effectiveActive = isApproved && !isSuspended
                             val storedDisplayName = (snapshot["displayName"] as? String)?.trim().orEmpty()
                             val authDisplayName = user.displayName?.trim().orEmpty()
-                            val pendingDisplayName = getApplication<Application>()
+                            val registrationPrefs = getApplication<Application>()
                                 .getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
-                                .getString("pending_display_name", null)?.trim().orEmpty()
+                            val pendingDisplayName = if (
+                                registrationPrefs.getString("pending_display_name_uid", null) == user.uid
+                            ) {
+                                registrationPrefs.getString("pending_display_name", null)?.trim().orEmpty()
+                            } else {
+                                ""
+                            }
                             fun isGenericDisplayName(value: String): Boolean =
                                 value.isBlank() ||
                                     value.equals("Staff Pharmacist", ignoreCase = true) ||
@@ -10437,9 +10443,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val uid = getCurrentUserUid()
             val email = getCurrentUserEmail() ?: ""
             val authName = authRepository.getCurrentUser()?.displayName?.trim().orEmpty()
-            val pendingName = getApplication<Application>()
+            val registrationPrefs = getApplication<Application>()
                 .getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
-                .getString("pending_display_name", null)?.trim().orEmpty()
+            val pendingName = if (
+                registrationPrefs.getString("pending_display_name_uid", null) == uid
+            ) {
+                registrationPrefs.getString("pending_display_name", null)?.trim().orEmpty()
+            } else {
+                ""
+            }
             val cachedName = _currentPharmacistName.value?.trim().orEmpty()
             val name = sequenceOf(authName, pendingName, cachedName)
                 .firstOrNull { it.isNotBlank() && !it.equals("Staff Pharmacist", true) && !it.equals("Staff Member", true) }
