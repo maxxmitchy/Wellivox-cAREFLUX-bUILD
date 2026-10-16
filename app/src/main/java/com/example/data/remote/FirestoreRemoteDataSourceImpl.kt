@@ -2433,6 +2433,22 @@ class FirestoreRemoteDataSourceImpl(
         }
     }
 
+    override suspend fun updateDocumentFields(
+        collection: String,
+        documentId: String,
+        fields: Map<String, Any?>
+    ): Result<Unit> {
+        if (documentId.isBlank() || fields.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Document ID and at least one field are required."))
+        }
+        return try {
+            firestore.collection(collection).document(documentId).update(fields).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun upsertRemoteDocumentsBatch(
         collection: String,
         documents: List<Pair<String, Map<String, Any?>>>
