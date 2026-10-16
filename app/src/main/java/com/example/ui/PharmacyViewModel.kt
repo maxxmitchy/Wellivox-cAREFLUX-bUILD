@@ -10399,7 +10399,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             val uid = getCurrentUserUid()
             val email = getCurrentUserEmail() ?: ""
-            val name = _currentPharmacistName.value ?: "Staff Pharmacist"
+            val authName = authRepository.getCurrentUser()?.displayName?.trim().orEmpty()
+            val pendingName = getApplication<Application>()
+                .getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
+                .getString("pending_display_name", null)?.trim().orEmpty()
+            val cachedName = _currentPharmacistName.value?.trim().orEmpty()
+            val name = sequenceOf(authName, pendingName, cachedName)
+                .firstOrNull { it.isNotBlank() && !it.equals("Staff Pharmacist", true) && !it.equals("Staff Member", true) }
+                ?: email.substringBefore("@").replace('.', ' ').replace('_', ' ').replace('-', ' ').trim()
+                    .ifBlank { "Staff Member" }
             val phone = _currentPharmacistPhone.value ?: ""
             val currentDeviceId = deviceId
             val deviceModel = getDeviceModel()
