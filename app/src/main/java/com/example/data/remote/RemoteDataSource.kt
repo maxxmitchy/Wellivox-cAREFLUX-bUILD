@@ -58,6 +58,17 @@ interface RemoteDataSource {
     suspend fun upsertDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit>
 
     /**
+     * Updates only the supplied fields on an existing document. Firebase must use
+     * DocumentReference.update so omitted authority and membership fields are preserved.
+     * The read/merge default keeps lightweight test fakes source-compatible.
+     */
+    suspend fun updateDocumentFields(collection: String, documentId: String, fields: Map<String, Any?>): Result<Unit> {
+        val existing = getDocument(collection, documentId).getOrElse { return Result.failure(it) }
+            ?: return Result.failure(IllegalStateException("Document $collection/$documentId does not exist."))
+        return upsertDocument(collection, documentId, existing + fields)
+    }
+
+    /**
      * Upserts a bounded set of documents. The default implementation preserves
      * compatibility with test/fake data sources; Firebase overrides it with one
      * atomic Firestore batch commit.
