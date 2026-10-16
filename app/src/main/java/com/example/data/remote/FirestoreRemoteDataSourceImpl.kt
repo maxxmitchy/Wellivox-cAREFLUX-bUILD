@@ -1776,6 +1776,7 @@ class FirestoreRemoteDataSourceImpl(
         if (uid.isBlank()) {
             return Result.failure(IllegalArgumentException("User identity required to join branch."))
         }
+        var failedOperation = "reading the branch record"
         return try {
             val branchDoc = firestore.collection("branches").document(cleanCode).get().await()
             if (!branchDoc.exists()) {
@@ -1791,6 +1792,7 @@ class FirestoreRemoteDataSourceImpl(
                 return Result.failure(IllegalStateException("Branch with Code '$cleanCode' exists but has no valid registered branch name."))
             }
 
+            failedOperation = "reading the new user's pharmacist profile"
             val pharmacistDoc = firestore.collection("registered_pharmacists").document(uid).get().await()
             val existingData = if (pharmacistDoc.exists()) pharmacistDoc.data ?: emptyMap() else emptyMap()
             val existingBranchId = existingData["branchId"] as? String
@@ -1804,6 +1806,7 @@ class FirestoreRemoteDataSourceImpl(
 
             val accessRef = firestore.collection("registered_pharmacists").document(uid)
                 .collection("branch_access").document(cleanCode)
+            failedOperation = "checking existing branch membership"
             val existingAccessDoc = accessRef.get().await()
 
             // Never overwrite an authoritative approved membership with a pending request.
@@ -1845,6 +1848,7 @@ class FirestoreRemoteDataSourceImpl(
                 "deviceModel" to deviceModel
             )
 
+            failedOperation = "creating the pending branch-access request"
             accessRef.set(
                 requestData,
                 com.google.firebase.firestore.SetOptions.merge()
@@ -1854,7 +1858,13 @@ class FirestoreRemoteDataSourceImpl(
                 BranchJoinOutcome(branchName, finalRole, BranchJoinStatus.REQUEST_SUBMITTED)
             )
         } catch (e: Exception) {
-            Result.failure(e)
+            val detail = e.localizedMessage ?: e.javaClass.simpleName
+            Result.failure(
+                IllegalStateException(
+                    "Branch join failed while $failedOperation: $detail",
+                    e
+                )
+            )
         }
     }
 
