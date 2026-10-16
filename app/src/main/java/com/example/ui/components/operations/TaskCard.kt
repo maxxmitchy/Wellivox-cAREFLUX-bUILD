@@ -659,34 +659,17 @@ fun CarefluxTaskCard(
                                     }
                                 }
                             } else if (task.isCompleted && task.requiresApproval) {
+                                // The status badge above is the single source of workflow status.
+                                // Keep this action rail neutral so Approve/Reject remain the focus.
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(CarefluxTheme.colors.warningContainer.copy(alpha = 0.5f))
+                                        .background(CarefluxTheme.colors.surfaceVariant.copy(alpha = 0.45f))
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.End
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.HourglassEmpty,
-                                            contentDescription = "Pending Sign-Off",
-                                            tint = CarefluxTheme.colors.warning,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = "Awaiting Manager Sign-Off",
-                                            style = CarefluxTheme.typography.metadata,
-                                            fontWeight = FontWeight.Medium,
-                                            color = CarefluxTheme.colors.warning,
-                                            maxLines = 1
-                                        )
-                                    }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
