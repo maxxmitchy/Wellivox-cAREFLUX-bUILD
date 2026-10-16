@@ -9276,11 +9276,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 // Only update the signed-in user's own document; never infer another user's name.
                                 viewModelScope.launch(Dispatchers.IO) {
                                     runCatching {
-                                        repository.upsertRemoteDocument(
+                                        repository.updateRemoteDocumentFields(
                                             "registered_pharmacists",
                                             user.uid,
                                             mapOf("displayName" to recoveredName)
-                                        )
+                                        ).getOrThrow()
                                     }.onFailure { error ->
                                         android.util.Log.w(
                                             "PharmacyViewModel",
