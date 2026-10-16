@@ -1668,8 +1668,26 @@ class FirestoreRemoteDataSourceImpl(
             val currentBranch = (currentData["activeBranchId"] as? String)
                 ?: (currentData["branchId"] as? String)
 
+            fun isPlaceholderName(value: String?): Boolean =
+                value.isNullOrBlank() ||
+                    value.equals("Staff Pharmacist", ignoreCase = true) ||
+                    value.equals("Staff Member", ignoreCase = true) ||
+                    value.equals("Operational Pharmacist", ignoreCase = true) ||
+                    value.equals("Branch Manager", ignoreCase = true)
+
             if (!branchId.isNullOrBlank()) {
                 val accessRef = userRef.collection("branch_access").document(branchId)
+                val existingAccess = accessRef.get().await()
+                val accessData = existingAccess.data ?: emptyMap<String, Any>()
+                val accessName = accessData["displayName"] as? String
+                val profileName = currentData["displayName"] as? String
+                val resolvedDisplayName = when {
+                    !isPlaceholderName(accessName) -> accessName!!
+                    !isPlaceholderName(profileName) -> profileName!!
+                    !staffEmail.isNullOrBlank() -> staffEmail.substringBefore("@")
+                        .replace('.', ' ').replace('_', ' ').replace('-', ' ').trim()
+                    else -> "Staff Member"
+                }
                 val batch = firestore.batch()
 
                 batch.set(
@@ -1697,7 +1715,7 @@ class FirestoreRemoteDataSourceImpl(
                         mapOf(
                             "uid" to staffUid,
                             "email" to (currentData["email"] ?: staffEmail.orEmpty()),
-                            "displayName" to (currentData["displayName"] ?: staffEmail?.substringBefore("@").orEmpty()),
+                            "displayName" to resolvedDisplayName,
                             "phoneNumber" to (currentData["phoneNumber"] ?: ""),
                             "branchId" to branchId,
                             "branchName" to branchName,
