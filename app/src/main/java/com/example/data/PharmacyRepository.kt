@@ -131,6 +131,9 @@ class PharmacyRepository(
     suspend fun upsertRemoteDocument(collection: String, documentId: String, data: Map<String, Any?>): Result<Unit> =
         remoteDataSource.upsertDocument(collection, documentId, data)
 
+    suspend fun updateRemoteDocumentFields(collection: String, documentId: String, fields: Map<String, Any?>): Result<Unit> =
+        remoteDataSource.updateDocumentFields(collection, documentId, fields)
+
     suspend fun upsertRemoteDocumentsBatch(
         collection: String,
         documents: List<Pair<String, Map<String, Any?>>>
