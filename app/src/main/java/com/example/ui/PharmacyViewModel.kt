@@ -10497,6 +10497,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         userUid: String? = "",
         branchId: String? = "",
         userName: String? = "",
+        requestedRole: String = "Pharmacist",
         onResult: (Boolean, String) -> Unit = { _, _ -> }
     ) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -10506,7 +10507,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 withContext(Dispatchers.Main) { onResult(false, "User UID cannot be empty.") }
                 return@launch
             }
-            val result = repository.updateStaffCredentials(targetUid, null, "Pharmacist", true, targetBranch)
+            if (targetBranch.isBlank()) {
+                withContext(Dispatchers.Main) { onResult(false, "Active branch is missing; cannot approve join request.") }
+                return@launch
+            }
+            val result = repository.updateStaffCredentials(targetUid, null, requestedRole, true, targetBranch)
             withContext(Dispatchers.Main) {
                 result.fold(
                     onSuccess = { onResult(true, "Request approved.") },
