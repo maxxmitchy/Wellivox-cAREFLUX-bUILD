@@ -197,7 +197,7 @@ fun OperationsExceptionsView(
             )
         }
 
-        list.distinctBy { "\${it.first.type}:\${it.first.affectedItem}:\${it.first.whatHappened}" }
+        list.distinctBy { "${it.first.type}:${it.first.affectedItem}:${it.first.whatHappened}" }
     }
 
     val visibleExceptions = remember(exceptionItems, selectedSeverity) {
@@ -253,10 +253,10 @@ fun OperationsExceptionsView(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf(
-                            "ALL" to "All \${exceptionItems.size}",
-                            "CRITICAL" to "Critical \${criticalCount}",
-                            "HIGH" to "High \${highCount}",
-                            "MEDIUM" to "Medium \${mediumCount}"
+                            "ALL" to "All ${exceptionItems.size}",
+                            "CRITICAL" to "Critical ${criticalCount}",
+                            "HIGH" to "High ${highCount}",
+                            "MEDIUM" to "Medium ${mediumCount}"
                         ).forEach { (key, label) ->
                             FilterChip(
                                 selected = selectedSeverity == key,
@@ -266,7 +266,7 @@ fun OperationsExceptionsView(
                                     selectedContainerColor = if (key == "CRITICAL") CarefluxTheme.colors.error else CarefluxTheme.colors.primary,
                                     selectedLabelColor = Color.White
                                 ),
-                                modifier = Modifier.testTag("exceptions_severity_\${key}")
+                                modifier = Modifier.testTag("exceptions_severity_${key}")
                             )
                         }
                     }
