@@ -271,15 +271,37 @@ class FirestoreRemoteDataSourceImpl(
         val legacyMap = mutableMapOf<String, Map<String, Any>>()
         val accessMap = mutableMapOf<String, Map<String, Any>>()
 
+        fun isGenericStaffName(value: Any?): Boolean {
+            val name = value?.toString()?.trim().orEmpty()
+            return name.isBlank() ||
+                name.equals("Staff Pharmacist", ignoreCase = true) ||
+                name.equals("Staff Member", ignoreCase = true) ||
+                name.equals("Operational Pharmacist", ignoreCase = true) ||
+                name.equals("Branch Manager", ignoreCase = true)
+        }
+
         fun emitCombined() {
             val combined = linkedMapOf<String, MutableMap<String, Any>>()
             legacyMap.forEach { (uid, map) -> combined[uid] = map.toMutableMap() }
             accessMap.forEach { (uid, map) ->
                 val existing = combined[uid]
                 if (existing != null) {
+                    // Membership metadata is authoritative for branch role/approval,
+                    // but the branch_access copy must not overwrite a real name on
+                    // the root pharmacist profile with an old generic placeholder.
+                    val rootName = existing["displayName"]
+                    val accessName = map["displayName"]
                     existing.putAll(map)
+                    if (!isGenericStaffName(rootName)) {
+                        existing["displayName"] = rootName!!
+                    } else if (isGenericStaffName(accessName)) {
+                        existing.remove("displayName")
+                    }
                 } else {
                     combined[uid] = map.toMutableMap()
+                    if (isGenericStaffName(map["displayName"])) {
+                        combined[uid]?.remove("displayName")
+                    }
                 }
             }
             trySend(combined.values.toList())
