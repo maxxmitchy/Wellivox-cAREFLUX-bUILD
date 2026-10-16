@@ -86,7 +86,7 @@ fun TaskStatusBadge(
             CarefluxTheme.colors.taskBlockedBorder
         )
         TaskStatusType.AWAITING_APPROVAL -> StatusTuple(
-            "AWAITING APPROVAL",
+            "AWAITING MANAGER APPROVAL",
             Icons.Filled.Lock,
             CarefluxTheme.colors.taskAwaitingApproval,
             CarefluxTheme.colors.taskAwaitingApprovalContainer,
@@ -177,7 +177,7 @@ fun OperationTaskStateBadge(
             CarefluxTheme.colors.taskClaimedBorder
         )
         OperationTaskState.COMPLETED_PENDING_APPROVAL -> StatusTuple(
-            "PENDING APPROVAL",
+            "AWAITING MANAGER APPROVAL",
             Icons.Filled.Lock,
             CarefluxTheme.colors.taskAwaitingApproval,
             CarefluxTheme.colors.taskAwaitingApprovalContainer,
