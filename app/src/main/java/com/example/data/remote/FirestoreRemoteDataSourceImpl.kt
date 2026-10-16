@@ -109,9 +109,11 @@ class FirestoreRemoteDataSourceImpl(
                             ?.trim()
                             ?.takeIf { it.isNotBlank() }
 
+                    // Branch recovery is not a login event. Do not mutate lastLoginAt
+                    // from this frequently-called resolver; keep this write limited
+                    // to repairing the missing active-branch context.
                     val repairData = mutableMapOf<String, Any>(
-                        "activeBranchId" to resolvedBranchId,
-                        "lastLoginAt" to System.currentTimeMillis()
+                        "activeBranchId" to resolvedBranchId
                     )
                     if (resolvedBranchName != null) {
                         repairData["activeBranchName"] = resolvedBranchName
@@ -1722,8 +1724,7 @@ class FirestoreRemoteDataSourceImpl(
                             "activeBranchId" to branchId,
                             "activeBranchName" to branchName,
                             "role" to newRole,
-                            "isApproved" to true,
-                            "lastLoginAt" to System.currentTimeMillis()
+                            "isApproved" to true
                         ),
                         com.google.firebase.firestore.SetOptions.merge()
                     )
@@ -2127,8 +2128,7 @@ class FirestoreRemoteDataSourceImpl(
             val pharmacistRef = firestore.collection("registered_pharmacists").document(pharmacistUid)
             batch.set(pharmacistRef, mapOf(
                 "role" to "Branch Manager",
-                "isApproved" to true,
-                "lastLoginAt" to System.currentTimeMillis()
+                "isApproved" to true
             ), com.google.firebase.firestore.SetOptions.merge())
 
             // 2. Update target pharmacist branch_access
@@ -2182,10 +2182,11 @@ class FirestoreRemoteDataSourceImpl(
         return try {
             if (uid.isNotBlank() && branchId.isNotBlank()) {
                 firestore.collection("registered_pharmacists").document(uid)
+                    // Switching branches is not a login event. Keep lastLoginAt stable
+                    // so branch selection does not generate misleading profile updates.
                     .update(mapOf(
                         "activeBranchId" to branchId,
-                        "activeBranchName" to branchName,
-                        "lastLoginAt" to System.currentTimeMillis()
+                        "activeBranchName" to branchName
                     )).await()
             }
             Result.success(Unit)
