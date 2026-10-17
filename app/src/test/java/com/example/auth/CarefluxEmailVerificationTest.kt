@@ -300,8 +300,9 @@ class CarefluxEmailVerificationTest {
         }
         button.assertIsNotEnabled()
 
-        // The disabled button must reject another click while the first refresh is pending.
-        button.performClick()
+        // A second click against a disabled Compose button may be rejected by the
+        // test framework itself; either way, it must not start another refresh.
+        runCatching { button.performClick() }
         assertEquals(1, fakeDataSource.reloadCallCount)
 
         reloadGate.complete(Unit)
