@@ -1170,25 +1170,24 @@ class CloudSyncWorker(
                                     }
                                 }
                                 "TASK" -> {
-                                    val taskGlobalId = (resolvedPayloadMap["taskGlobalId"] as? String)
-                                        ?.takeIf { it.isNotBlank() }
                                     if (resolvedPayloadMap.isEmpty() || taskGlobalId == null) {
                                         // Legacy local tasks without a stable key cannot be safely
                                         // written under a device-local numeric ID; fail closed.
-                                        dao.updateOutboxRecord(
-                                            inProgressRecord.copy(
-                                                status = "BLOCKED",
-                                                errorMessage = "Task sync blocked: missing stable taskGlobalId; numeric Room IDs are installation-local."
+                                        // Return a failure to the outbox processor so it cannot mark
+                                        // this record SYNCED or upload it under a numeric local ID.
+                                        uploadResult = kotlin.Result.failure(
+                                            IllegalStateException(
+                                                "Task sync blocked: missing stable taskGlobalId; numeric Room IDs are installation-local."
                                             )
                                         )
-                                        continue
+                                    } else {
+                                        val docId = "${inProgressRecord.branchId}_${taskGlobalId}"
+                                        uploadResult = repository.upsertRemoteDocument(
+                                            "branch_operation_tasks",
+                                            docId,
+                                            resolvedPayloadMap + ("remoteDocumentId" to docId)
+                                        )
                                     }
-                                    val docId = "${inProgressRecord.branchId}_${taskGlobalId}"
-                                    uploadResult = repository.upsertRemoteDocument(
-                                        "branch_operation_tasks",
-                                        docId,
-                                        resolvedPayloadMap + ("remoteDocumentId" to docId)
-                                    )
                                 }
                                 "RECEIPT" -> {
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
