@@ -1821,17 +1821,24 @@ class CloudSyncWorker(
 
                         val localTasks = dao.getAllOperationTasks().firstOrNull() ?: emptyList()
                         val localTaskWithSameId = localTasks.find { it.id == id }
-                        // Room task IDs are installation-local. Never use a same-numbered task
-                        // from another branch as an identity fallback or overwrite it with a
-                        // remote task from this branch.
-                        if (localTaskWithSameId != null && localTaskWithSameId.branchId != docBranchId) {
+                        // Room task IDs are installation-local. Branch equality alone cannot make
+                        // a numeric ID globally unique: two devices can create different tasks in
+                        // the same branch with the same local ID. Only a matching stable task key
+                        // can establish identity; legacy documents without one are not safe to merge.
+                        val remoteTaskGlobalId = (doc["taskGlobalId"] as? String)
+                            ?.takeIf { it.isNotBlank() }
+                        val localTask = localTaskWithSameId?.takeIf { local ->
+                            local.branchId == docBranchId &&
+                                !remoteTaskGlobalId.isNullOrBlank() &&
+                                local.taskGlobalId == remoteTaskGlobalId
+                        }
+                        if (localTaskWithSameId != null && localTask == null) {
                             android.util.Log.w(
                                 "CloudSyncWorker",
-                                "Skipping remote operation task $id: local task ID collides across branches; no task or inventory identity was changed."
+                                "Skipping remote operation task $id: numeric Room task ID is not a matching stable task identity; no local task was overwritten."
                             )
                             continue
                         }
-                        val localTask = localTaskWithSameId?.takeIf { it.branchId == docBranchId }
                         val pendingTaskOutbox = dao.getPendingOutboxRecords(0L).any { it.branchId == branchId && it.entityType == "TASK" && it.entityId == id.toString() }
 
                         val preservedOriginatingUid = (doc["originatingUserUid"] as? String)?.takeIf { it.isNotBlank() }
