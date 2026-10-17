@@ -45,8 +45,7 @@ class Phase27_10BOperationsTaskMigrationTest {
                         CREATE TABLE operations_tasks (
                             id INTEGER PRIMARY KEY NOT NULL,
                             inventoryItemId INTEGER,
-                            branchId TEXT NOT NULL,
-                            taskGlobalId TEXT NOT NULL DEFAULT ''
+                            branchId TEXT NOT NULL
                         )
                         """.trimIndent()
                     )
