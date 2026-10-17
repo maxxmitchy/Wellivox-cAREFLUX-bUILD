@@ -18,6 +18,7 @@ class ChangeAwareSelectorTest(unittest.TestCase):
     def test_operations_workspace_tests_select_inventory_and_task_identity_contract(self):
         for path in (
             "app/src/test/java/com/example/OperationsWorkspaceFoundationTest.kt",
+            "app/src/test/java/com/example/OperationsSlice5ProductionTruthRegressionTest.kt",
             "app/src/test/java/com/example/OperationsSlice7HardeningTest.kt",
             "app/src/test/java/com/example/PharmacyHomeScreenCertificationTest.kt",
         ):
