@@ -766,10 +766,17 @@ fun CarefluxAuthScreen(
                                                     .putString("practice_mode", practiceMode.name)
                                                     .apply()
 
-                                                // Send verification email
-                                                authRepository.sendEmailVerification()
+                                                // Do not silently discard email-delivery failures. The user
+                                                // still enters the verification screen so they can retry.
+                                                val verificationEmailResult = authRepository.sendEmailVerification()
                                                 isLoading = false
                                                 pendingVerificationUser = newUser
+                                                if (verificationEmailResult.isFailure) {
+                                                    errorMessage = AuthErrorMapper.mapError(
+                                                        verificationEmailResult.exceptionOrNull()
+                                                            ?: IllegalStateException("Could not send verification email")
+                                                    )
+                                                }
                                             },
                                             onFailure = { ex ->
                                                 isLoading = false
@@ -1051,6 +1058,15 @@ fun CarefluxEmailVerificationView(
                                             feedbackMessage = AuthErrorMapper.mapError(ex)
                                         }
                                     )
+                                } catch (ex: Exception) {
+                                    android.util.Log.e(
+                                        "CarefluxEmailVerification",
+                                        "Verification confirmation failed unexpectedly",
+                                        ex
+                                    )
+                                    feedbackType = BannerType.ERROR
+                                    feedbackMessage = AuthErrorMapper.mapError(ex)
+                                        .ifBlank { "We couldn't check your verification status. Check your connection and try again." }
                                 } finally {
                                     isChecking = false
                                 }
