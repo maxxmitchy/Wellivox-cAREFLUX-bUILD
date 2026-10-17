@@ -1226,10 +1226,30 @@ abstract class PharmacyDatabase : RoomDatabase() {
         val MIGRATION_74_75 = object : Migration(74, 75) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE operations_tasks ADD COLUMN inventoryItemGlobalId TEXT")
-                // Do not backfill legacy task identity from a numeric ID: it may belong
-                // to another device's Room database. Legacy links remain unresolved until
-                // a verified identity is supplied by a new task or an explicit repair flow.
-                database.execSQL("CREATE INDEX IF NOT EXISTS index_operations_tasks_inventoryItemGlobalId ON operations_tasks (inventoryItemGlobalId)")
+                // This migration runs against the same local database that owns these
+                // Room IDs. Backfill only exact, same-branch links with a nonblank stable ID.
+                // Never infer identity from a remote/device-local numeric ID.
+                database.execSQL("""
+                    UPDATE operations_tasks
+                    SET inventoryItemGlobalId = (
+                        SELECT inventory_items.globalId
+                        FROM inventory_items
+                        WHERE inventory_items.id = operations_tasks.inventoryItemId
+                          AND inventory_items.branchId = operations_tasks.branchId
+                          AND TRIM(COALESCE(inventory_items.globalId, '')) <> ''
+                    )
+                    WHERE inventoryItemGlobalId IS NULL
+                      AND inventoryItemId IS NOT NULL
+                      AND TRIM(COALESCE(branchId, '')) <> ''
+                      AND (
+                        SELECT COUNT(*)
+                        FROM inventory_items
+                        WHERE inventory_items.id = operations_tasks.inventoryItemId
+                          AND inventory_items.branchId = operations_tasks.branchId
+                          AND TRIM(COALESCE(inventory_items.globalId, '')) <> ''
+                      ) = 1
+                """.trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_operations_tasks_inventoryItemGlobalId` ON `operations_tasks` (`inventoryItemGlobalId`)")
             }
         }
 
