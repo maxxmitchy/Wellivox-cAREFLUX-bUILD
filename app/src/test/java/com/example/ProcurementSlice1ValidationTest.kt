@@ -4,6 +4,12 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import org.robolectric.shadows.ShadowLooper
+import org.junit.runners.model.Statement
+import org.junit.rules.TestRule
+import org.junit.rules.RuleChain
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.*
 import com.example.data.sync.SyncOutboxRecord
@@ -32,13 +38,33 @@ import java.util.UUID
 @Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [34])
 class ProcurementSlice1ValidationTest {
 
+    private val composeTestRule = createComposeRule()
+
+    private val databaseCleanupRule: TestRule = TestRule { base, _ ->
+        object : Statement() {
+            override fun evaluate() {
+                try {
+                    base.evaluate()
+                } finally {
+                    PharmacyRepository.setTestRemoteDataSource(null)
+                    com.example.data.auth.AuthRepository.clearTestOverrides()
+                    if (::database.isInitialized) {
+                        PharmacyDatabase.setTestInstance(null)
+                        database.close()
+                    }
+                }
+            }
+        }
+    }
+
     @get:Rule
-    val composeTestRule = createComposeRule()
+    val testRule: TestRule = RuleChain.outerRule(databaseCleanupRule).around(composeTestRule)
 
     private lateinit var context: Context
     private lateinit var database: PharmacyDatabase
     private lateinit var dao: PharmacyDao
     private lateinit var viewModel: PharmacyViewModel
+    private lateinit var viewModelStore: ViewModelStore
 
     private val testBranchId = "BRANCH_LAGOS_CENTRAL"
     private val testBranchName = "Lagos Central Pharmacy"
@@ -57,35 +83,62 @@ class ProcurementSlice1ValidationTest {
             // WorkManager already initialized or testing helper not required
         }
 
+        com.example.data.auth.AuthRepository.clearTestOverrides()
+        com.example.data.auth.AuthRepository.setTestCurrentUser(
+            com.example.data.auth.AuthUser(
+                uid = testUserUid,
+                email = "${testUserUid}@careflux.internal",
+                displayName = "Test Workspace Manager",
+                isEmailVerified = true
+            )
+        )
+        com.example.data.auth.AuthRepository.setSessionTokenProvider { "TEST_BEARER_TOKEN_${testUserUid}" }
         val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
         prefs.edit()
+            .clear()
             .putString("cached_branch_id", testBranchId)
             .putString("cached_branch_name", testBranchName)
             .putString("cached_uid", testUserUid)
+            .putString("cached_role", "Branch Manager")
+            .putString("cached_name", "Test Workspace Manager")
             .commit()
+        context.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        PharmacyRepository.setTestRemoteDataSource(RecordingRemoteDataSource())
 
-        database = PharmacyDatabase.getDatabase(context as Application)
+        database = androidx.room.Room.inMemoryDatabaseBuilder(context as Application, PharmacyDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        PharmacyDatabase.setTestInstance(database)
         dao = database.pharmacyDao()
-
         runBlocking {
-            dao.clearAllData()
-            dao.clearSyncOutbox()
-            dao.clearSaleTransactions()
-            dao.clearSaleLineItems()
-            dao.clearSaleLineBatchAllocations()
-            dao.clearPaymentTransactions()
-            dao.clearReceipts()
+            val testRepository = PharmacyRepository(dao)
+            val user = testRepository.getOrCreateLocalUser(
+                globalId = testUserUid,
+                fullName = "Test Workspace Manager",
+                role = "Branch Manager"
+            )
+            testRepository.ensureUserBranchAccess(userId = user.id, branchId = testBranchId, isPrimary = true)
         }
-
-        viewModel = PharmacyViewModel(context as Application)
-        viewModel.switchActiveBranch(testBranchId, testBranchName)
+        viewModelStore = ViewModelStore()
+        viewModel = ViewModelProvider(
+            viewModelStore,
+            ViewModelProvider.AndroidViewModelFactory.getInstance(context as Application)
+        ).get(PharmacyViewModel::class.java)
+        viewModel.setCurrentUserUidForTesting(testUserUid)
+        viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
+        viewModel.setCurrentPharmacistNameForTesting("Test Workspace Manager")
+        viewModel.setActiveBranchIdForTesting(testBranchId)
+        ShadowLooper.idleMainLooper()
     }
 
     @After
     fun tearDown() {
-        runBlocking {
-            dao.clearAllData()
-            dao.clearSyncOutbox()
+        composeTestRule.waitForIdle()
+        viewModelStore.clear()
+        repeat(3) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(50L)
         }
     }
 
@@ -347,7 +400,7 @@ class ProcurementSlice1ValidationTest {
         composeTestRule.waitForIdle()
 
         // Click the PO card to drill down into detail
-        composeTestRule.onNodeWithTag("po_card_$poId").performClick()
+        composeTestRule.onNodeWithTag("po_card_$poId").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         // Detail sheet opened

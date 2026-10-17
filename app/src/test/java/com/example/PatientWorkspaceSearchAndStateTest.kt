@@ -128,7 +128,7 @@ class PatientWorkspaceSearchAndStateTest {
         composeTestRule.onNodeWithTag("patient_card_2").assertDoesNotExist()
 
         // Clear query via trailing clear button provided by CarefluxSearchField
-        composeTestRule.onNodeWithContentDescription("Clear query").performClick()
+        composeTestRule.onNodeWithTag("patient_workspace_search_clear").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("patient_card_1").assertExists()
         composeTestRule.onNodeWithTag("patient_card_2").assertExists()

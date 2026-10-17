@@ -11372,6 +11372,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                if (!unitCost.isFinite() || unitCost <= 0.0) {
+                    withContext(Dispatchers.Main) {
+                        onResult(false, "Unit cost must be greater than zero.")
+                    }
+                    return@launch
+                }
                 val userUid = getCurrentUserUid()
                 val po = repository.getPurchaseOrderById(poId)
                 if (po == null) {
