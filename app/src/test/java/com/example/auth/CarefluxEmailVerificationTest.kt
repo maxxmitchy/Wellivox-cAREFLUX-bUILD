@@ -24,7 +24,8 @@ import java.io.IOException
 class DynamicFakeAuthDataSource(
     var currentUserState: AuthUser? = null,
     var reloadResponses: MutableList<Result<AuthUser>> = mutableListOf(),
-    var reloadException: Exception? = null
+    var reloadException: Exception? = null,
+    var reloadGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 ) : AuthDataSource {
     var reloadCallCount = 0
 
@@ -49,6 +50,7 @@ class DynamicFakeAuthDataSource(
 
     override suspend fun reloadUser(): Result<AuthUser> {
         reloadCallCount++
+        reloadGate?.await()
         reloadException?.let { return Result.failure(it) }
         if (reloadResponses.isNotEmpty()) {
             val next = reloadResponses.removeAt(0)
@@ -267,26 +269,45 @@ class CarefluxEmailVerificationTest {
 
     @Test
     fun testNoOverlappingChecks_concurrentClicksIgnoredWhileLoading() {
-        runBlocking {
-            val unverifiedUser = AuthUser("uid1", "test@careflux.org", "Pharmacist", false, emptyList())
-            val fakeDataSource = DynamicFakeAuthDataSource(currentUserState = unverifiedUser)
-            val repository = AuthRepository(fakeDataSource)
+        val unverifiedUser = AuthUser("uid1", "test@careflux.org", "Pharmacist", false, emptyList())
+        val reloadGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val fakeDataSource = DynamicFakeAuthDataSource(
+            currentUserState = unverifiedUser,
+            reloadGate = reloadGate
+        )
+        val repository = AuthRepository(fakeDataSource)
 
-            composeTestRule.setContent {
-                MyApplicationTheme {
-                    CarefluxEmailVerificationView(
-                        user = unverifiedUser,
-                        authRepository = repository,
-                        onVerified = {},
-                        onCancel = {}
-                    )
-                }
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                CarefluxEmailVerificationView(
+                    user = unverifiedUser,
+                    authRepository = repository,
+                    onVerified = {},
+                    onCancel = {},
+                    retryDelayMillis = 0L
+                )
             }
-            composeTestRule.waitForIdle()
-
-            // Button is initially enabled
-            val button = composeTestRule.onNodeWithText("I've Verified My Email")
-            button.assertIsEnabled()
         }
+        composeTestRule.waitForIdle()
+
+        val button = composeTestRule.onNodeWithText("I've Verified My Email")
+        button.assertIsEnabled()
+        button.performClick()
+
+        // Wait until the first refresh has actually started and is suspended.
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            fakeDataSource.reloadCallCount == 1
+        }
+        button.assertIsNotEnabled()
+
+        // The disabled button must reject another click while the first refresh is pending.
+        button.performClick()
+        assertEquals(1, fakeDataSource.reloadCallCount)
+
+        reloadGate.complete(Unit)
+        composeTestRule.waitForIdle()
+
+        assertEquals(5, fakeDataSource.reloadCallCount)
+        button.assertIsEnabled()
     }
 }
