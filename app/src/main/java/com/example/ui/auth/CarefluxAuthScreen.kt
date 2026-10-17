@@ -940,9 +940,13 @@ fun CarefluxEmailVerificationView(
     user: AuthUser,
     authRepository: AuthRepository,
     initialFeedbackMessage: String? = null,
+    retryDelayMillis: Long = 1000L,
+    maxAttempts: Int = 5,
     onVerified: (AuthUser) -> Unit,
     onCancel: () -> Unit
 ) {
+    require(retryDelayMillis >= 0L) { "retryDelayMillis must not be negative" }
+    require(maxAttempts >= 1) { "maxAttempts must be at least 1" }
     val scope = rememberCoroutineScope()
     var currentUserState by remember(user) { mutableStateOf(user) }
     var isChecking by remember { mutableStateOf(false) }
@@ -966,13 +970,13 @@ fun CarefluxEmailVerificationView(
     suspend fun checkVerificationStatus(): Result<AuthUser> {
         var lastResult: Result<AuthUser>? = null
 
-        repeat(5) { attempt ->
+        repeat(maxAttempts) { attempt ->
             val result = authRepository.reloadUser()
             lastResult = result
 
             if (result.isFailure) {
-                // Network/transient failures should be visible immediately rather
-                // than being mistaken for an unverified email.
+                // Surface refresh failures immediately rather than misreporting
+                // them as a successful refresh that still reports unverified.
                 return result
             }
 
@@ -981,8 +985,8 @@ fun CarefluxEmailVerificationView(
                 return result
             }
 
-            if (attempt < 4) {
-                delay(1000)
+            if (attempt < maxAttempts - 1 && retryDelayMillis > 0L) {
+                delay(retryDelayMillis)
             }
         }
 
