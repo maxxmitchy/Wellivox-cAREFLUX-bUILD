@@ -853,6 +853,11 @@ class ProcurementSlice1ValidationTest {
                 )
             )
         }
+        // Reassert the selected tenant after the DB write; startup reconciliation
+        // must not leave this fixture observing a different branch's outbox.
+        viewModel.setCurrentUserUidForTesting(testUserUid)
+        viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
+        viewModel.setActiveBranchIdForTesting(testBranchId)
         composeTestRule.waitUntil(10_000L) {
             viewModel.outboxRecords.value.any {
                 it.branchId == testBranchId &&
