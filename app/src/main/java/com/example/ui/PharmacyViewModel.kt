@@ -4604,7 +4604,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 branchId = branchId,
                 originatingUserUid = userUid,
                 inventoryItemId = inventoryItemId,
-                inventoryItemGlobalId = inventoryItemId?.let { repository.getInventoryItemById(it)?.globalId },
+                inventoryItemGlobalId = inventoryItemId?.let { itemId ->
+                    repository.getInventoryItemByIdAndBranch(itemId, branchId)?.globalId?.takeIf { globalId -> globalId.isNotBlank() }
+                },
                 taskType = effectiveTaskType,
                 dueTimestamp = dueTimestamp,
                 inventoryBatchId = inventoryBatchId,
