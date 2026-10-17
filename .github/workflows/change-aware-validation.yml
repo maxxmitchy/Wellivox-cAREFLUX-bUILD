@@ -128,8 +128,8 @@ jobs:
     # unit tests. Prefer the repository secret when configured; never print the value.
     # The placeholder must not be used for a deployed or distributed application.
     env:
-      GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY || 'ci-placeholder-not-for-runtime' }}
-      FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY || 'ci-placeholder-not-for-runtime' }}
+      GOOGLE_API_KEY: "ci-placeholder-not-for-runtime"
+      FIREBASE_API_KEY: "ci-placeholder-not-for-runtime"
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
