@@ -959,26 +959,36 @@ fun CarefluxEmailVerificationView(
         }
     }
 
-    // Verification is intentionally user-driven. The verification link is completed
-    // outside the app, so the explicit confirmation button performs the authoritative
-    // Firebase reload instead of competing with a background ON_RESUME reload.
+    // The verification link is completed outside the app. Firebase may briefly
+    // continue returning the old verification state when the user returns, even
+    // after a reload/token refresh. Retry a bounded number of times so confirmation
+    // does not require signing out and back in.
     suspend fun checkVerificationStatus(): Result<AuthUser> {
-        val firstCheck = authRepository.reloadUser()
-        if (firstCheck.isFailure) {
-            return firstCheck
+        var lastResult: Result<AuthUser>? = null
+
+        repeat(5) { attempt ->
+            val result = authRepository.reloadUser()
+            lastResult = result
+
+            if (result.isFailure) {
+                // Network/transient failures should be visible immediately rather
+                // than being mistaken for an unverified email.
+                return result
+            }
+
+            val refreshedUser = result.getOrThrow()
+            if (refreshedUser.isEmailVerified || isGoogleProvider(refreshedUser)) {
+                return result
+            }
+
+            if (attempt < 4) {
+                delay(1000)
+            }
         }
 
-        val firstUser = firstCheck.getOrThrow()
-        if (firstUser.isEmailVerified || isGoogleProvider(firstUser)) {
-            return firstCheck
-        }
-
-        // Give Firebase a short propagation window after the verification link has
-        // been completed, then perform one independent reload. This avoids requiring
-        // the user to sign out/sign back in while keeping retries bounded.
-        delay(750)
-
-        return authRepository.reloadUser()
+        return lastResult ?: Result.failure(
+            IllegalStateException("Unable to refresh email verification status")
+        )
     }
 
     Box(
