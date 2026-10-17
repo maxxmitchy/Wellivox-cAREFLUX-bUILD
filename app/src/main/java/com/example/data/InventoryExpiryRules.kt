@@ -21,6 +21,9 @@ object InventoryExpiryRules {
     fun parseRequiredExpiryDate(value: String): Long? {
         val input = value.trim()
         if (input.isBlank()) return null
+        // SimpleDateFormat can accept non-zero-padded fields even with lenient=false.
+        // Enforce the documented ISO date shape before validating the calendar date.
+        if (!input.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) return null
 
         val formatter = java.text.SimpleDateFormat(EXPIRY_PATTERN, java.util.Locale.US).apply {
             isLenient = false
