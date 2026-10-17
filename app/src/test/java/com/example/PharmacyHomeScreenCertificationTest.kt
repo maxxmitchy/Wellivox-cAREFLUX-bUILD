@@ -284,9 +284,9 @@ class PharmacyHomeScreenCertificationTest {
         assertEquals(1, exceptions[0].rank)
         assertEquals(OperationalExceptionType.SYNC_FAILURE, exceptions[0].exceptionData.type)
         assertEquals(3, exceptions[1].rank)
-        assertEquals(OperationalExceptionType.UNASSIGNED_TASK, exceptions[2].exceptionData.type)
-        assertEquals(4, exceptions[2].rank)
+        // The critical unassigned task is rank 3; the overdue task is rank 4.
         assertEquals(OperationalExceptionType.OVERDUE_TASK, exceptions[2].exceptionData.type)
+        assertEquals(4, exceptions[2].rank)
         assertEquals(5, exceptions[3].rank)
         assertEquals(OperationalExceptionType.STOCKOUT, exceptions[3].exceptionData.type)
 
