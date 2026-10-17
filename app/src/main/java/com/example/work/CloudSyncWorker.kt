@@ -1827,8 +1827,13 @@ class CloudSyncWorker(
                     for (doc in remoteTaskDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        // The Firestore adapter exposes the actual document key as
+                        // firestoreDocumentId while preserving any payload-level ID separately.
+                        // Prefer the payload field for compatibility, then use the adapter's
+                        // authoritative document key to recover stable IDs from older documents.
                         val remoteDocumentId = (doc["remoteDocumentId"] as? String)
                             ?.takeIf { it.isNotBlank() }
+                            ?: (doc["firestoreDocumentId"] as? String)?.takeIf { it.isNotBlank() }
                         val remoteTaskGlobalId = (doc["taskGlobalId"] as? String)
                             ?.takeIf { it.isNotBlank() }
                             ?: remoteDocumentId?.let { documentId ->
