@@ -98,8 +98,8 @@ fun OperationsComplianceDialog(
     }
     val lowStockTargetBatch = remember(task.inventoryBatchId, task.inventoryBatchGlobalId, lowStockActiveBatches) {
         when {
-            task.inventoryBatchId != null && task.inventoryBatchId > 0 -> lowStockActiveBatches.firstOrNull { it.id == task.inventoryBatchId }
             !task.inventoryBatchGlobalId.isNullOrBlank() -> lowStockActiveBatches.firstOrNull { it.globalId == task.inventoryBatchGlobalId }
+            task.inventoryBatchId != null && task.inventoryBatchId > 0 -> lowStockActiveBatches.firstOrNull { it.id == task.inventoryBatchId }
             else -> null
         }
     }
