@@ -320,6 +320,12 @@ class OperationsWorkspaceFoundationTest {
         // 17. Resolved Filter Toggle
         composeTestRule.onNodeWithTag("filter_resolved_btn").assertExists().performClick()
         composeTestRule.waitForIdle()
+        // The task list is backed by Room/Flow and may emit after Compose becomes idle.
+        // Wait for the completed task to arrive rather than asserting against an intermediate frame.
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("Cleaned Dispensing Bench")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithText("Cleaned Dispensing Bench").assertExists()
     }
 
