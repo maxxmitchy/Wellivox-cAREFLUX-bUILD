@@ -219,11 +219,18 @@ class CommunicationAndInventoryShellTest {
         composeTestRule.onNodeWithText("Stock Inventory").assertExists()
         composeTestRule.onNodeWithText("2 items in", substring = true).assertExists()
 
-        // Primary action button exists with proper test tag and invokes callback
+        // The header action opens the stock-entry choice; choosing manual entry
+        // invokes the parent workflow that creates a pharmacy-specific product.
         val addButton = composeTestRule.onNodeWithTag("add_medicine_button")
-        addButton.assertExists()
+        addButton.assertExists().assertHasClickAction()
         addButton.performClick()
-        assertTrue("Add Product button must invoke onAddNewProduct callback", addProductClicked)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(
+            "Choose how this product should be added to this pharmacy's stock."
+        ).assertExists().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Add manually").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue("Manual product entry must invoke onAddNewProduct", addProductClicked)
     }
 
     // -------------------------------------------------------------
