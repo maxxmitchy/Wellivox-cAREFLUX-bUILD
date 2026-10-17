@@ -772,7 +772,11 @@ class CloudSyncWorker(
                                 val targetRole = resolvedPayloadMap["role"] as? String
                                 uploadResult = repository.deletePharmacist(targetUid, inProgressRecord.branchId, targetRole)
                             } else if (targetCollection != null) {
-                                val docId = if ((inProgressRecord.entityType == "SALE" || inProgressRecord.entityType == "SALE_TRANSACTION") && inProgressRecord.clientTransactionId.isNotBlank()) {
+                                val taskGlobalId = (resolvedPayloadMap["taskGlobalId"] as? String)
+                                    ?.takeIf { it.isNotBlank() }
+                                val docId = if (inProgressRecord.entityType == "TASK" && taskGlobalId != null) {
+                                    "${inProgressRecord.branchId}_${taskGlobalId}"
+                                } else if ((inProgressRecord.entityType == "SALE" || inProgressRecord.entityType == "SALE_TRANSACTION") && inProgressRecord.clientTransactionId.isNotBlank()) {
                                     inProgressRecord.clientTransactionId
                                 } else if (inProgressRecord.entityType == "PAYMENT" || inProgressRecord.entityType == "PAYMENT_TRANSACTION" || inProgressRecord.entityType == "PURCHASE_ORDER" || inProgressRecord.entityType == "PURCHASE_RECEIPT") {
                                     inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
