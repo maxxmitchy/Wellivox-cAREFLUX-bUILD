@@ -1844,9 +1844,9 @@ class CloudSyncWorker(
                         } else {
                             val payloadTaskGlobalId = (remoteDoc["taskGlobalId"] as? String)
                                 ?.takeIf { it.isNotBlank() }
-                            val remoteDocumentId = (remoteDoc["remoteDocumentId"] as? String)
+                            val remoteDocumentId = (remoteDoc["firestoreDocumentId"] as? String)
                                 ?.takeIf { it.isNotBlank() }
-                                ?: (remoteDoc["firestoreDocumentId"] as? String)?.takeIf { it.isNotBlank() }
+                                ?: (remoteDoc["remoteDocumentId"] as? String)?.takeIf { it.isNotBlank() }
                             payloadTaskGlobalId ?: remoteDocumentId?.let { documentId ->
                                 val prefix = "${branchId}_"
                                 documentId.takeIf { it.startsWith(prefix) }
@@ -1862,9 +1862,9 @@ class CloudSyncWorker(
                         // firestoreDocumentId while preserving any payload-level ID separately.
                         // Prefer the payload field for compatibility, then use the adapter's
                         // authoritative document key to recover stable IDs from older documents.
-                        val remoteDocumentId = (doc["remoteDocumentId"] as? String)
+                        val remoteDocumentId = (doc["firestoreDocumentId"] as? String)
                             ?.takeIf { it.isNotBlank() }
-                            ?: (doc["firestoreDocumentId"] as? String)?.takeIf { it.isNotBlank() }
+                            ?: (doc["remoteDocumentId"] as? String)?.takeIf { it.isNotBlank() }
                         val remoteTaskGlobalId = (doc["taskGlobalId"] as? String)
                             ?.takeIf { it.isNotBlank() }
                             ?: remoteDocumentId?.let { documentId ->
