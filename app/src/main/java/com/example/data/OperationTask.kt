@@ -1,5 +1,6 @@
 package com.example.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -22,6 +23,7 @@ import androidx.room.PrimaryKey
 data class OperationTask(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     /** Stable task identity shared across installations; id remains a local Room key. */
+    @ColumnInfo(defaultValue = "''")
     val taskGlobalId: String = "",
     val title: String,
     val description: String,
