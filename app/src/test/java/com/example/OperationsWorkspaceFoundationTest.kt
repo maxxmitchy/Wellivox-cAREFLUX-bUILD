@@ -129,9 +129,9 @@ class OperationsWorkspaceFoundationTest {
 
     @After
     fun tearDown() {
-        // Dispose Compose collectors, then cancel the ViewModel's asynchronous
-        // startup/sync work before releasing its database.
-        composeTestRule.setContent { }
+        // ComposeTestRule only permits setContent once per test. Do not replace
+        // the content here; cancel the ViewModel and let the rule dispose the
+        // composition as part of its normal teardown.
         composeTestRule.waitForIdle()
         viewModelStore.clear()
         repeat(3) {
