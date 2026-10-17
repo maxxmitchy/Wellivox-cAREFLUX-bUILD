@@ -120,6 +120,7 @@ fun CarefluxAuthScreen(
 
     // Email verification state
     var pendingVerificationUser by remember { mutableStateOf<AuthUser?>(null) }
+    var pendingVerificationMessage by remember { mutableStateOf<String?>(null) }
 
     // Check if currentUser already has an active session
     LaunchedEffect(Unit) {
@@ -194,13 +195,16 @@ fun CarefluxAuthScreen(
         CarefluxEmailVerificationView(
             user = user,
             authRepository = authRepository,
+            initialFeedbackMessage = pendingVerificationMessage,
             onVerified = { verifiedUser ->
                 pendingVerificationUser = null
+                pendingVerificationMessage = null
                 onAuthSuccess(verifiedUser)
             },
             onCancel = {
                 authRepository.signOut()
                 pendingVerificationUser = null
+                pendingVerificationMessage = null
             }
         )
         return
@@ -771,11 +775,8 @@ fun CarefluxAuthScreen(
                                                 val verificationEmailResult = authRepository.sendEmailVerification()
                                                 isLoading = false
                                                 pendingVerificationUser = newUser
-                                                if (verificationEmailResult.isFailure) {
-                                                    errorMessage = AuthErrorMapper.mapError(
-                                                        verificationEmailResult.exceptionOrNull()
-                                                            ?: IllegalStateException("Could not send verification email")
-                                                    )
+                                                pendingVerificationMessage = verificationEmailResult.exceptionOrNull()?.let {
+                                                    "Your account was created, but we couldn't send the verification email. Use Resend Verification Link below. " + AuthErrorMapper.mapError(it)
                                                 }
                                             },
                                             onFailure = { ex ->
@@ -938,6 +939,7 @@ fun CarefluxAuthScreen(
 fun CarefluxEmailVerificationView(
     user: AuthUser,
     authRepository: AuthRepository,
+    initialFeedbackMessage: String? = null,
     onVerified: (AuthUser) -> Unit,
     onCancel: () -> Unit
 ) {
@@ -945,8 +947,10 @@ fun CarefluxEmailVerificationView(
     var currentUserState by remember(user) { mutableStateOf(user) }
     var isChecking by remember { mutableStateOf(false) }
     var resendCooldown by remember { mutableIntStateOf(0) }
-    var feedbackMessage by remember { mutableStateOf<String?>(null) }
-    var feedbackType by remember { mutableStateOf(BannerType.INFO) }
+    var feedbackMessage by remember(user) { mutableStateOf(initialFeedbackMessage) }
+    var feedbackType by remember(user) {
+        mutableStateOf(if (initialFeedbackMessage.isNullOrBlank()) BannerType.INFO else BannerType.ERROR)
+    }
 
     LaunchedEffect(resendCooldown) {
         if (resendCooldown > 0) {
