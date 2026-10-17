@@ -65,6 +65,7 @@ class ProcurementSlice1ValidationTest {
     private lateinit var dao: PharmacyDao
     private lateinit var viewModel: PharmacyViewModel
     private lateinit var viewModelStore: ViewModelStore
+    private lateinit var remote: RecordingRemoteDataSource
 
     private val testBranchId = "BRANCH_LAGOS_CENTRAL"
     private val testBranchName = "Lagos Central Pharmacy"
@@ -104,7 +105,17 @@ class ProcurementSlice1ValidationTest {
             .commit()
         context.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
             .edit().clear().commit()
-        PharmacyRepository.setTestRemoteDataSource(RecordingRemoteDataSource())
+        remote = RecordingRemoteDataSource()
+        remote.remoteBranchAccess[testUserUid] = mutableMapOf(
+            testBranchId to mutableMapOf<String, Any>(
+                "branchId" to testBranchId,
+                "uid" to testUserUid,
+                "role" to "Branch Manager",
+                "isApproved" to true,
+                "isPrimary" to true
+            )
+        )
+        PharmacyRepository.setTestRemoteDataSource(remote)
 
         database = androidx.room.Room.inMemoryDatabaseBuilder(context as Application, PharmacyDatabase::class.java)
             .allowMainThreadQueries()
