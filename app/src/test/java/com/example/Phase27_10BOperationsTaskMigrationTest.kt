@@ -86,10 +86,16 @@ class Phase27_10BOperationsTaskMigrationTest {
                 assertEquals(1, cursor.getInt(0))
             }
 
-            // Migration must add taskGlobalId without inventing cross-device identities.
-            db.query("SELECT taskGlobalId FROM operations_tasks WHERE id = 10").use { cursor ->
-                assertTrue(cursor.moveToFirst())
-                assertEquals("", cursor.getString(0))
+            // Each legacy row receives an opaque stable key rather than reusing its local ID.
+            val taskGlobalIds = mutableSetOf<String>()
+            for (taskId in 10..16) {
+                db.query("SELECT taskGlobalId FROM operations_tasks WHERE id = ?", arrayOf(taskId)).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    val globalId = cursor.getString(0)
+                    assertTrue("Legacy task $taskId must receive a nonblank stable identity", globalId.isNotBlank())
+                    assertTrue("Legacy task IDs must be unique", taskGlobalIds.add(globalId))
+                    assertFalse("Stable task identity must not simply reuse the numeric ID", globalId == taskId.toString())
+                }
             }
             db.query(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'index_operations_tasks_taskGlobalId'"
