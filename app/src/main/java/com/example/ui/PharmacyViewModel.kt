@@ -5535,12 +5535,25 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 android.util.Log.w("PharmacyViewModel", "Cannot delete task ${task.id}: task not found.")
                 return@launch
             }
+            if (existing.taskGlobalId.isBlank()) {
+                android.util.Log.w(
+                    "PharmacyViewModel",
+                    "Cannot delete task ${task.id}: stable task identity is missing; refusing numeric-ID remote deletion."
+                )
+                return@launch
+            }
+            val deletePayload = mapOf(
+                "id" to existing.id,
+                "taskGlobalId" to existing.taskGlobalId,
+                "branchId" to existing.branchId,
+                "originatingUserUid" to existing.originatingUserUid
+            )
             val outbox = com.example.data.sync.SyncOutboxRecord(
                 branchId = task.branchId,
                 entityType = "TASK",
                 entityId = task.id.toString(),
                 operationType = "DELETE",
-                payloadJson = "{}",
+                payloadJson = org.json.JSONObject(deletePayload).toString(),
                 originatingUserUid = task.originatingUserUid
             )
             repository.deleteOperationTaskAndOutbox(task, outbox)
