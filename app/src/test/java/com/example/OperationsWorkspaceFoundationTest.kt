@@ -25,7 +25,11 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestRule
+import org.junit.runner.Description
 import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
 import org.robolectric.RobolectricTestRunner
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import org.robolectric.annotation.Config
@@ -42,8 +46,30 @@ import java.util.UUID
 @Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [34])
 class OperationsWorkspaceFoundationTest {
 
+    private val composeTestRule = createComposeRule()
+
+    // ComposeTestRule disposes the composition after @After methods run. Keep
+    // the in-memory Room database alive until that disposal completes, then
+    // close it from an outer rule to avoid active collectors querying a closed DB.
+    private val databaseCleanupRule = TestRule { base, _ ->
+        object : Statement() {
+            override fun evaluate() {
+                try {
+                    base.evaluate()
+                } finally {
+                    if (::database.isInitialized) {
+                        PharmacyDatabase.setTestInstance(null)
+                        database.close()
+                    }
+                }
+            }
+        }
+    }
+
     @get:Rule
-    val composeTestRule = createComposeRule()
+    val testRule: TestRule = RuleChain
+        .outerRule(databaseCleanupRule)
+        .around(composeTestRule)
 
     private lateinit var application: Application
     private lateinit var database: PharmacyDatabase
@@ -138,8 +164,8 @@ class OperationsWorkspaceFoundationTest {
             ShadowLooper.idleMainLooper()
             Thread.sleep(50)
         }
-        PharmacyDatabase.setTestInstance(null)
-        database.close()
+        // Database cleanup is owned by databaseCleanupRule, which runs only
+        // after Compose has disposed the content and its Flow collectors.
         com.example.data.auth.AuthRepository.clearTestOverrides()
     }
 
