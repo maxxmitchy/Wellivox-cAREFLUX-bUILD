@@ -139,6 +139,7 @@ class Phase27_10BOperationsTaskIdentityTest {
 
         assertNotNull("Low stock task should have been dispatched", lowStockTask)
         assertEquals("Task must have exact inventoryItemId", 101, lowStockTask!!.inventoryItemId)
+        assertEquals("Task must persist the device-independent inventory identity", lowStockItem.globalId, lowStockTask.inventoryItemGlobalId)
         assertEquals("Task must have exact taskType", "LOW_STOCK_VERIFICATION", lowStockTask.taskType)
         assertNotNull("Task must have dueTimestamp", lowStockTask.dueTimestamp)
         assertTrue("dueTimestamp must be in the future", lowStockTask.dueTimestamp!! > System.currentTimeMillis())
