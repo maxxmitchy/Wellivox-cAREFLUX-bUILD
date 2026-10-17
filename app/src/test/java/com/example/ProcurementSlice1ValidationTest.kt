@@ -157,15 +157,26 @@ class ProcurementSlice1ValidationTest {
 
     private fun awaitPurchaseOrders(vararg ids: Long) {
         val expectedIds = ids.toSet()
+        // The ViewModel's startup authorization reconciliation may finish after
+        // @Before's initial branch selection. Reassert the fixture tenant at the
+        // point of use so these tests exercise the seeded branch-scoped Room data.
+        viewModel.setCurrentUserUidForTesting(testUserUid)
+        viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
+        viewModel.setActiveBranchIdForTesting(testBranchId)
         awaitTestCondition("purchase orders from Room") {
-            viewModel.purchaseOrders.value.map { it.id }.containsAll(expectedIds)
+            viewModel.getActiveBranchId() == testBranchId &&
+                viewModel.purchaseOrders.value.map { it.id }.containsAll(expectedIds)
         }
     }
 
     private fun awaitSuppliers(vararg ids: Long) {
         val expectedIds = ids.toSet()
+        viewModel.setCurrentUserUidForTesting(testUserUid)
+        viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
+        viewModel.setActiveBranchIdForTesting(testBranchId)
         awaitTestCondition("suppliers from Room") {
-            viewModel.suppliers.value.map { it.id }.containsAll(expectedIds)
+            viewModel.getActiveBranchId() == testBranchId &&
+                viewModel.suppliers.value.map { it.id }.containsAll(expectedIds)
         }
     }
 
