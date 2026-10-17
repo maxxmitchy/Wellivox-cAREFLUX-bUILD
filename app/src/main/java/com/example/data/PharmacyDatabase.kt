@@ -1250,6 +1250,13 @@ abstract class PharmacyDatabase : RoomDatabase() {
                           AND TRIM(COALESCE(inventory_items.globalId, '')) <> ''
                       ) = 1
                 """.trimIndent())
+                // Each pre-existing task receives a locally generated stable key. It is
+                // not inferred from the task's numeric ID, which may collide across devices.
+                database.execSQL("""
+                    UPDATE operations_tasks
+                    SET taskGlobalId = lower(hex(randomblob(16)))
+                    WHERE TRIM(COALESCE(taskGlobalId, '')) = ''
+                """.trimIndent())
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_operations_tasks_inventoryItemGlobalId` ON `operations_tasks` (`inventoryItemGlobalId`)")
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_operations_tasks_taskGlobalId` ON `operations_tasks` (`taskGlobalId`)")
             }
