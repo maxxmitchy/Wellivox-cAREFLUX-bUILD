@@ -4593,7 +4593,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 }
             }
             val task = OperationTask(
-                id = localId, 
+                id = localId,
+                taskGlobalId = UUID.randomUUID().toString(),
                 title = title, 
                 description = description, 
                 urgency = urgency, 
@@ -4614,6 +4615,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             )
             val map = mapOf(
                 "id" to localId,
+                "taskGlobalId" to task.taskGlobalId,
                 "title" to title,
                 "description" to description,
                 "urgency" to urgency,
@@ -4671,6 +4673,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
         val map: Map<String, Any> = mapOf(
             "id" to task.id,
+            "taskGlobalId" to task.taskGlobalId,
             "title" to task.title,
             "description" to task.description,
             "urgency" to task.urgency,
