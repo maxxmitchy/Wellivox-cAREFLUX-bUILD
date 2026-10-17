@@ -179,7 +179,7 @@ class PatientWorkspaceSearchAndStateTest {
         composeTestRule.onNodeWithTag("patient_card_30").assertDoesNotExist()
 
         // Clear
-        composeTestRule.onNodeWithContentDescription("Clear query").performClick()
+        composeTestRule.onNodeWithTag("patient_workspace_search_clear").performClick()
         composeTestRule.waitForIdle()
 
         // 2. Phone search
@@ -190,7 +190,7 @@ class PatientWorkspaceSearchAndStateTest {
         composeTestRule.onNodeWithTag("patient_card_30").assertDoesNotExist()
 
         // Clear
-        composeTestRule.onNodeWithContentDescription("Clear query").performClick()
+        composeTestRule.onNodeWithTag("patient_workspace_search_clear").performClick()
         composeTestRule.waitForIdle()
 
         // 3. Notes search ("penicillin")
@@ -201,7 +201,7 @@ class PatientWorkspaceSearchAndStateTest {
         composeTestRule.onNodeWithTag("patient_card_30").assertDoesNotExist()
 
         // Clear
-        composeTestRule.onNodeWithContentDescription("Clear query").performClick()
+        composeTestRule.onNodeWithTag("patient_workspace_search_clear").performClick()
         composeTestRule.waitForIdle()
 
         // 4. Medication name search ("Metformin")
