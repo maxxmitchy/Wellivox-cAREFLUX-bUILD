@@ -7931,7 +7931,13 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
     fun setActiveBranchIdForTesting(branchId: String) {
         _currentPharmacistBranchId.value = branchId
-        prefs.edit().putString("cached_branch_id", branchId).apply()
+        // An empty test branch must represent an actually unconfigured session.
+        // Leaving the prior cached value would make getActiveBranchId() fall back
+        // to that old branch and invalidate fail-closed branch-isolation tests.
+        prefs.edit().apply {
+            if (branchId.isBlank()) remove("cached_branch_id")
+            else putString("cached_branch_id", branchId)
+        }.apply()
     }
 
     fun setCurrentPharmacistNameForTesting(name: String) {
