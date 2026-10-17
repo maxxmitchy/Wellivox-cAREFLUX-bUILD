@@ -18,6 +18,8 @@ import com.example.ui.operations.OperationsSubTab
 import com.example.ui.operations.OperationsWorkspace
 import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -292,6 +294,24 @@ class OperationsWorkspaceFoundationTest {
         }
         ShadowLooper.idleMainLooper()
 
+        // Await the Room-backed StateFlow directly before rendering the LazyColumn.
+        // LazyColumn items outside the viewport are not part of the semantics tree yet,
+        // so polling node semantics here can stall without proving the database emitted.
+        runBlocking {
+            withTimeout(10_000) {
+                viewModel.operationTasks.first { tasks ->
+                    val titles = tasks.map { it.title }.toSet()
+                    titles.containsAll(
+                        setOf(
+                            "Urgent Syringe Restock",
+                            "Reconcile Amoxicillin",
+                            "Cleaned Dispensing Bench"
+                        )
+                    )
+                }
+            }
+        }
+
         composeTestRule.setContent {
             MyApplicationTheme {
                 OperationsWorkspace(
@@ -302,48 +322,31 @@ class OperationsWorkspaceFoundationTest {
         }
         composeTestRule.waitForIdle()
 
-        // Room-backed StateFlow starts empty and emits the initial query asynchronously.
-        // Ensure the initial list is loaded before interacting with its filter controls.
-        composeTestRule.waitUntil(timeoutMillis = 10_000) {
-            composeTestRule.onAllNodesWithText("Urgent Syringe Restock")
-                .fetchSemanticsNodes().isNotEmpty() &&
-                composeTestRule.onAllNodesWithText("Reconcile Amoxicillin")
-                    .fetchSemanticsNodes().isNotEmpty()
-        }
-
         // 14. Filter bar exists
         composeTestRule.onNodeWithTag("task_queue_filter_bar").assertExists()
 
-        // 15. Filter My Tasks
+        // 15. Filter My Tasks. Scroll the LazyColumn to the expected card so the
+        // assertion does not depend on whether that row was initially composed.
         composeTestRule.onNodeWithTag("task_queue_filter_bar_my_tasks").assertExists().performClick()
-        composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            composeTestRule.onAllNodesWithText("Reconcile Amoxicillin")
-                .fetchSemanticsNodes().isNotEmpty() &&
-                composeTestRule.onAllNodesWithText("Urgent Syringe Restock")
-                    .fetchSemanticsNodes().isEmpty()
-        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("operations_task_queue_view")
+            .performScrollToNode(hasText("Reconcile Amoxicillin"))
         composeTestRule.onNodeWithText("Reconcile Amoxicillin").assertExists()
         composeTestRule.onNodeWithText("Urgent Syringe Restock").assertDoesNotExist()
 
         // 16. Filter Unassigned
         composeTestRule.onNodeWithTag("task_queue_filter_bar_unassigned").assertExists().performClick()
-        composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            composeTestRule.onAllNodesWithText("Urgent Syringe Restock")
-                .fetchSemanticsNodes().isNotEmpty() &&
-                composeTestRule.onAllNodesWithText("Reconcile Amoxicillin")
-                    .fetchSemanticsNodes().isEmpty()
-        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("operations_task_queue_view")
+            .performScrollToNode(hasText("Urgent Syringe Restock"))
         composeTestRule.onNodeWithText("Urgent Syringe Restock").assertExists()
         composeTestRule.onNodeWithText("Reconcile Amoxicillin").assertDoesNotExist()
 
         // 17. Resolved Filter Toggle
         composeTestRule.onNodeWithTag("filter_resolved_btn").assertExists().performClick()
-        composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            composeTestRule.onAllNodesWithText("Cleaned Dispensing Bench")
-                .fetchSemanticsNodes().isNotEmpty() &&
-                composeTestRule.onAllNodesWithText("Urgent Syringe Restock")
-                    .fetchSemanticsNodes().isEmpty()
-        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("operations_task_queue_view")
+            .performScrollToNode(hasText("Cleaned Dispensing Bench"))
         composeTestRule.onNodeWithText("Cleaned Dispensing Bench").assertExists()
     }
 
