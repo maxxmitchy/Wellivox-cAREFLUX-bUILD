@@ -57,6 +57,7 @@ class OperationsWorkspaceFoundationTest {
                 try {
                     base.evaluate()
                 } finally {
+                    PharmacyRepository.setTestRemoteDataSource(null)
                     if (::database.isInitialized) {
                         PharmacyDatabase.setTestInstance(null)
                         database.close()
