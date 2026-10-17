@@ -54,6 +54,7 @@ fun OperationsComplianceDialog(
     var selectedChannel by remember { mutableStateOf("Phone Call") }
     var linkedCustomerName by remember { mutableStateOf("") }
     var isSavingCompliance by remember { mutableStateOf(false) }
+    var reconciliationError by remember { mutableStateOf<String?>(null) }
     var auditCountedQuantityString by remember { mutableStateOf("") }
     var selectedFollowUpOutcome by remember { mutableStateOf("Follow-up completed") }
     var transferReceivedQuantityString by remember { mutableStateOf("") }
@@ -366,7 +367,7 @@ fun OperationsComplianceDialog(
                     val targetLabel = when {
                         lowStockTargetBatch != null -> "${lowStockItem?.name ?: "Linked inventory item"} • Batch ${lowStockTargetBatch.batchNumber}"
                         lowStockItem != null -> "${lowStockItem.name}${if (lowStockItem.dosage.isNotBlank()) " • ${lowStockItem.dosage}" else ""}"
-                        else -> "Linked inventory item"
+                        else -> "Inventory item unavailable (ID ${task.inventoryItemId ?: "missing"})"
                     }
                     val quantityLabel = if (lowStockUsesBatchQuantity) "Verified Batch Quantity (Units) *" else "Verified Physical Quantity (Units) *"
                     Column(
@@ -383,6 +384,7 @@ fun OperationsComplianceDialog(
                                 Text(targetLabel, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
                                     text = when {
+                                        lowStockItem == null -> "The linked inventory record could not be found in this branch. Verification is blocked until the item reference is repaired."
                                         lowStockSystemQuantity == null -> "System quantity unavailable"
                                         else -> "System stock: $lowStockSystemQuantity units"
                                     },
@@ -1381,7 +1383,7 @@ fun OperationsComplianceDialog(
                                     Toast.makeText(context, "Task completed and inventory reconciled.", Toast.LENGTH_SHORT).show()
                                     onDismiss()
                                 } else {
-                                    Toast.makeText(context, "Reconciliation failed: $msg", Toast.LENGTH_LONG).show()
+                                    reconciliationError = msg.ifBlank { "The inventory reconciliation failed without a diagnostic message." }
                                 }
                             }
                         }
@@ -1439,8 +1441,8 @@ fun OperationsComplianceDialog(
                 },
                 enabled = !isSavingCompliance && (
                     (isStockTransfer && transferReceivedQuantityString.trim().toIntOrNull() == transferRequestedQuantity && transferRequestedQuantity > 0 && complianceNotes.trim().length >= 5) ||
-                    ((isExpiryTask || isInventoryTask) && ((isExpiryTask && expiryItem != null) || isInventoryTask) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask && !lowStockNeedsBatchSpecificTask && !expiryNeedsBatchSpecificTask) ||
-                    (isLowStockVerification && lowStockItem != null && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !lowStockNeedsBatchSpecificTask) ||
+                    (((isExpiryTask && expiryItem != null) || (isInventoryTask && !isLowStockVerification)) && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !cycleCountNeedsBatchSpecificTask && !lowStockNeedsBatchSpecificTask && !expiryNeedsBatchSpecificTask) ||
+                    (isLowStockVerification && lowStockItem != null && lowStockSystemQuantity != null && auditCountedQuantityString.trim().toIntOrNull() != null && complianceNotes.trim().length >= 5 && !lowStockNeedsBatchSpecificTask) ||
                     (isPatientTask && selectedFollowUpOutcome != "Unable to reach patient" && linkedCustomerName.trim().isNotEmpty() && complianceNotes.trim().length >= 8) ||
                     (!isStockTransfer && !isExpiryTask && !isInventoryTask && !isLowStockVerification && !isPatientTask && complianceNotes.trim().length >= 5)
                 ),
@@ -1480,6 +1482,32 @@ fun OperationsComplianceDialog(
             }
         }
     )
+
+    reconciliationError?.let { fullError ->
+        AlertDialog(
+            onDismissRequest = { reconciliationError = null },
+            title = { Text("Inventory reconciliation failed") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = fullError,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { reconciliationError = null }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
 }
 
 /**
