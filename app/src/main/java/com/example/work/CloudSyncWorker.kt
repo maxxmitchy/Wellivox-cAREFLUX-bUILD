@@ -774,24 +774,34 @@ class CloudSyncWorker(
                             } else if (targetCollection != null) {
                                 val taskGlobalId = (resolvedPayloadMap["taskGlobalId"] as? String)
                                     ?.takeIf { it.isNotBlank() }
-                                val docId = if (inProgressRecord.entityType == "TASK" && taskGlobalId != null) {
-                                    "${inProgressRecord.branchId}_${taskGlobalId}"
-                                } else if ((inProgressRecord.entityType == "SALE" || inProgressRecord.entityType == "SALE_TRANSACTION") && inProgressRecord.clientTransactionId.isNotBlank()) {
-                                    inProgressRecord.clientTransactionId
-                                } else if (inProgressRecord.entityType == "PAYMENT" || inProgressRecord.entityType == "PAYMENT_TRANSACTION" || inProgressRecord.entityType == "PURCHASE_ORDER" || inProgressRecord.entityType == "PURCHASE_RECEIPT") {
-                                    inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
-                                } else if (inProgressRecord.entityType == "SUPPLIER") {
-                                    // Supplier UPSERTs use Supplier.globalId as the stable Firestore
-                                    // document ID; DELETE must target the exact same document.
-                                    inProgressRecord.entityId
-                                } else if (inProgressRecord.entityType == "INVENTORY_BATCH") {
-                                    "${inProgressRecord.branchId}_batch_${inProgressRecord.entityId}"
-                                } else if (inProgressRecord.entityType == "SALE_LINE_ITEM" || inProgressRecord.entityType == "PURCHASE_ORDER_LINE") {
-                                    "${inProgressRecord.branchId}_line_${inProgressRecord.entityId}"
+                                if (inProgressRecord.entityType == "TASK" && taskGlobalId == null) {
+                                    // A legacy task's Room ID is installation-local and must never
+                                    // be used as a fallback remote deletion key.
+                                    uploadResult = kotlin.Result.failure(
+                                        IllegalStateException(
+                                            "Task delete blocked: missing stable taskGlobalId; refusing numeric-ID fallback."
+                                        )
+                                    )
                                 } else {
-                                    "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                    val docId = if (inProgressRecord.entityType == "TASK") {
+                                        "${inProgressRecord.branchId}_${taskGlobalId}"
+                                    } else if ((inProgressRecord.entityType == "SALE" || inProgressRecord.entityType == "SALE_TRANSACTION") && inProgressRecord.clientTransactionId.isNotBlank()) {
+                                        inProgressRecord.clientTransactionId
+                                    } else if (inProgressRecord.entityType == "PAYMENT" || inProgressRecord.entityType == "PAYMENT_TRANSACTION" || inProgressRecord.entityType == "PURCHASE_ORDER" || inProgressRecord.entityType == "PURCHASE_RECEIPT") {
+                                        inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
+                                    } else if (inProgressRecord.entityType == "SUPPLIER") {
+                                        // Supplier UPSERTs use Supplier.globalId as the stable Firestore
+                                        // document ID; DELETE must target the exact same document.
+                                        inProgressRecord.entityId
+                                    } else if (inProgressRecord.entityType == "INVENTORY_BATCH") {
+                                        "${inProgressRecord.branchId}_batch_${inProgressRecord.entityId}"
+                                    } else if (inProgressRecord.entityType == "SALE_LINE_ITEM" || inProgressRecord.entityType == "PURCHASE_ORDER_LINE") {
+                                        "${inProgressRecord.branchId}_line_${inProgressRecord.entityId}"
+                                    } else {
+                                        "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                    }
+                                    uploadResult = repository.deleteRemoteDocument(targetCollection, docId)
                                 }
-                                uploadResult = repository.deleteRemoteDocument(targetCollection, docId)
                             }
                         } else {
                             when (inProgressRecord.entityType) {
