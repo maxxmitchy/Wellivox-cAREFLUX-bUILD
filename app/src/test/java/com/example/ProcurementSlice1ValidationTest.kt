@@ -150,6 +150,25 @@ class ProcurementSlice1ValidationTest {
         if (::database.isInitialized && database.isOpen) database.close()
     }
 
+    private fun awaitTestCondition(description: String, condition: () -> Boolean) {
+        composeTestRule.waitUntil(10_000L) { condition() }
+        composeTestRule.waitForIdle()
+    }
+
+    private fun awaitPurchaseOrders(vararg ids: Long) {
+        val expectedIds = ids.toSet()
+        awaitTestCondition("purchase orders from Room") {
+            viewModel.purchaseOrders.value.map { it.id }.containsAll(expectedIds)
+        }
+    }
+
+    private fun awaitSuppliers(vararg ids: Long) {
+        val expectedIds = ids.toSet()
+        awaitTestCondition("suppliers from Room") {
+            viewModel.suppliers.value.map { it.id }.containsAll(expectedIds)
+        }
+    }
+
     // =========================================================================
     // SECTION A: WORKSPACE STRUCTURE
     // =========================================================================
@@ -301,6 +320,7 @@ class ProcurementSlice1ValidationTest {
             }
         }
         composeTestRule.waitForIdle()
+        awaitPurchaseOrders(po1Id, po2Id)
 
         // Both PO cards initially visible
         composeTestRule.onNodeWithTag("po_card_$po1Id").assertExists().assertIsDisplayed()
@@ -406,6 +426,7 @@ class ProcurementSlice1ValidationTest {
             }
         }
         composeTestRule.waitForIdle()
+        awaitPurchaseOrders(poId)
 
         // Click the PO card to drill down into detail
         composeTestRule.onNodeWithTag("po_card_$poId").performScrollTo().performClick()
@@ -700,6 +721,7 @@ class ProcurementSlice1ValidationTest {
         // Switch to Suppliers tab
         composeTestRule.onNodeWithTag("procurement_tab_suppliers").performClick()
         composeTestRule.waitForIdle()
+        awaitSuppliers(supplierId1, supplierId2)
 
         // Suppliers directory view renders
         composeTestRule.onNodeWithTag("suppliers_view").assertExists().assertIsDisplayed()
@@ -779,7 +801,7 @@ class ProcurementSlice1ValidationTest {
 
         // Truthful header text
         composeTestRule.onNodeWithText("Suggested Procurement Restocks").assertExists().assertIsDisplayed()
-        composeTestRule.onNodeWithText("1 medical items requiring attention").assertExists().assertIsDisplayed()
+        composeTestRule.onNodeWithText("1 medical item requiring attention").assertExists().assertIsDisplayed()
 
         // Metformin (below min stock) is suggested
         composeTestRule.onNodeWithText("Metformin 500mg").assertExists().assertIsDisplayed()
