@@ -99,6 +99,10 @@ class RosterSlice5IntegrationAndHardeningTest {
                 "isPrimary" to false
             )
         )
+        // Model the authoritative remote revocation before ViewModel startup.
+        // If branch 1 remains in the fake during startup reconciliation, an
+        // in-flight stale snapshot can restore the membership after local deletion.
+        remote.remoteBranchAccess["user_revoked"]?.remove("BRANCH_1")
         AuthRepository.setTestCurrentUser(
             AuthUser("user_revoked", "revoked@careflux.internal", "Revocation Test Pharmacist", true)
         )
@@ -110,10 +114,7 @@ class RosterSlice5IntegrationAndHardeningTest {
         viewModel.setActiveBranchIdForTesting("BRANCH_1")
         assertEquals("BRANCH_1", viewModel.getActiveBranchId())
 
-        // Remote revocation must be reflected by the fake before deleting the
-        // local row; otherwise startup reconciliation can legitimately restore the
-        // still-approved remote membership and make the switch succeed.
-        remote.remoteBranchAccess["user_revoked"]?.remove("BRANCH_1")
+        // Remove the local grant after the remote source has revoked it.
         repository.deleteUserBranchAccess(user.id, "BRANCH_1")
         assertFalse(repository.isUserAuthorizedForBranch("user_revoked", "BRANCH_1"))
         assertTrue(repository.isUserAuthorizedForBranch("user_revoked", "BRANCH_2"))
