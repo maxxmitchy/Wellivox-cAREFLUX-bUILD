@@ -1226,22 +1226,9 @@ abstract class PharmacyDatabase : RoomDatabase() {
         val MIGRATION_74_75 = object : Migration(74, 75) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE operations_tasks ADD COLUMN inventoryItemGlobalId TEXT")
-                // Backfill stable identity only from the exact local item ID and matching branch.
-                // Ambiguous or missing legacy links remain null and must not be guessed.
-                database.execSQL("""
-                    UPDATE operations_tasks
-                    SET inventoryItemGlobalId = (
-                        SELECT inventory_items.globalId
-                        FROM inventory_items
-                        WHERE inventory_items.id = operations_tasks.inventoryItemId
-                          AND inventory_items.branchId = operations_tasks.branchId
-                          AND inventory_items.globalId != ''
-                        LIMIT 1
-                    )
-                    WHERE inventoryItemId IS NOT NULL
-                      AND inventoryItemId > 0
-                      AND (inventoryItemGlobalId IS NULL OR inventoryItemGlobalId = '')
-                """.trimIndent())
+                // Do not backfill legacy task identity from a numeric ID: it may belong
+                // to another device's Room database. Legacy links remain unresolved until
+                // a verified identity is supplied by a new task or an explicit repair flow.
                 database.execSQL("CREATE INDEX IF NOT EXISTS index_operations_tasks_inventoryItemGlobalId ON operations_tasks (inventoryItemGlobalId)")
             }
         }
