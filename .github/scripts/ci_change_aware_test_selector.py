@@ -16,6 +16,7 @@ from typing import List, Set
 
 DOMAIN_SUITES = {
     "INVENTORY": [
+        "com.example.Phase27_10BOperationsTaskIdentityTest",
         "com.example.InventoryTransactionIntegrityCorrectionTest",
         "com.example.Phase27_11ABatchArchitectureTest",
         "com.example.Phase27_11BUnifiedInventoryMutationTest",
