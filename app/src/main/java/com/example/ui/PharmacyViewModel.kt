@@ -4838,6 +4838,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             "approvedAt" to (updated.approvedAt ?: 0L),
                             "approvalNotes" to (updated.approvalNotes ?: ""),
                             "inventoryItemId" to (updated.inventoryItemId ?: 0),
+                            "inventoryItemGlobalId" to (updated.inventoryItemGlobalId ?: ""),
                             "inventoryBatchId" to (updated.inventoryBatchId ?: 0),
                             "inventoryBatchGlobalId" to (updated.inventoryBatchGlobalId ?: ""),
                             "taskType" to (updated.taskType ?: ""),
@@ -5081,6 +5082,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "assignedToName" to (updated.assignedToName ?: ""),
                         "assignedToUid" to (updated.assignedToUid ?: ""),
                         "inventoryItemId" to (updated.inventoryItemId ?: 0),
+                        "inventoryItemGlobalId" to (updated.inventoryItemGlobalId ?: ""),
                         "taskType" to (updated.taskType ?: ""),
                         "dueTimestamp" to (updated.dueTimestamp ?: 0L)
                     )
@@ -5411,6 +5413,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 "description" to updatedTask.description,
                                 "branchId" to branchId,
                                 "inventoryItemId" to (updatedTask.inventoryItemId ?: 0),
+                                "inventoryItemGlobalId" to (updatedTask.inventoryItemGlobalId ?: ""),
                                 "taskType" to (updatedTask.taskType ?: ""),
                                 "dueTimestamp" to (updatedTask.dueTimestamp ?: 0L)
                             ))
@@ -5733,6 +5736,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "branchId" to taskToUpdate.branchId,
                         "originatingUserUid" to taskToUpdate.originatingUserUid,
                         "inventoryItemId" to (taskToUpdate.inventoryItemId ?: 0),
+                        "inventoryItemGlobalId" to (taskToUpdate.inventoryItemGlobalId ?: ""),
                         "taskType" to (taskToUpdate.taskType ?: ""),
                         "dueTimestamp" to (taskToUpdate.dueTimestamp ?: 0L),
                         "verifiedBy" to (taskToUpdate.verifiedBy ?: ""),
@@ -10969,7 +10973,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "verifiedAt" to (updatedTask.verifiedAt ?: 0L), "isApproved" to updatedTask.isApproved,
                     "approvedBy" to (updatedTask.approvedBy ?: ""), "approvedAt" to (updatedTask.approvedAt ?: 0L),
                     "approvalNotes" to (updatedTask.approvalNotes ?: ""), "inventoryItemId" to (updatedTask.inventoryItemId ?: 0),
-                    "taskType" to (updatedTask.taskType ?: ""), "dueTimestamp" to (updatedTask.dueTimestamp ?: 0L),
+                    "inventoryItemGlobalId" to (updatedTask.inventoryItemGlobalId ?: ""), "taskType" to (updatedTask.taskType ?: ""), "dueTimestamp" to (updatedTask.dueTimestamp ?: 0L),
                     "inventoryBatchId" to (updatedTask.inventoryBatchId ?: 0), "inventoryBatchGlobalId" to (updatedTask.inventoryBatchGlobalId ?: "")
                 )
                 val taskOutbox = com.example.data.sync.SyncOutboxRecord(
