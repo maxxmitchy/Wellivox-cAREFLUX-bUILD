@@ -248,6 +248,43 @@ class Phase27_10BOperationsTaskIdentityTest {
     }
 
     @Test
+    fun testReconciliation_resolvesStableIdentityWhenLocalItemIdDiffers() = runBlocking {
+        val item = createTestItem(
+            id = 701,
+            name = "Amoxicillin",
+            dosage = "500mg",
+            stockQuantity = 40,
+            lastReconciledAt = 0L,
+            branchId = "MAIN_BRANCH"
+        )
+        database.pharmacyDao().insertInventoryItem(item)
+        val task = OperationTask(
+            id = 1701,
+            title = "Low Stock Verification: Amoxicillin 500mg",
+            description = "Verify physical shelf quantity",
+            urgency = "High",
+            category = "Clinical Intelligence",
+            isCompleted = false,
+            inventoryItemId = 999, // sender device's ID; not the local Room ID for this item
+            inventoryItemGlobalId = item.globalId,
+            taskType = "LOW_STOCK_VERIFICATION",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID"
+        )
+        database.pharmacyDao().insertOperationTask(task)
+
+        val result = viewModel.executeTaskInventoryReconciliation(
+            task = task,
+            countedQuantity = 33
+        )
+
+        assertTrue("Stable identity should resolve the correct branch inventory item: ${result.message}", result.success)
+        val updatedItem = waitUntilItemUpdated(701) { it != null && it.stockQuantity == 33 }
+        assertNotNull(updatedItem)
+        assertEquals("Only the item resolved by stable identity should be reconciled", 33, updatedItem!!.stockQuantity)
+    }
+
+    @Test
     fun testReconciliation_failClosed_whenInventoryItemIdIsNull() = runBlocking {
         val item = createTestItem(
             id = 301,
