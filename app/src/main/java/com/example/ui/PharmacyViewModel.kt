@@ -4824,6 +4824,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     if (!branchId.isNullOrBlank()) {
                         val map: Map<String, Any> = mapOf(
                             "id" to updated.id,
+                            "taskGlobalId" to updated.taskGlobalId,
                             "title" to updated.title,
                             "description" to updated.description,
                             "urgency" to updated.urgency,
@@ -5077,6 +5078,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 if (!branchId.isNullOrBlank()) {
                     val map: Map<String, Any> = mapOf(
                         "id" to updated.id,
+                        "taskGlobalId" to updated.taskGlobalId,
                         "title" to updated.title,
                         "description" to updated.description,
                         "urgency" to updated.urgency,
@@ -5752,6 +5754,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val taskOutboxRecord = if (taskToUpdate != null) {
                     val taskMap: Map<String, Any> = mapOf(
                         "id" to taskToUpdate.id,
+                        "taskGlobalId" to taskToUpdate.taskGlobalId,
                         "title" to taskToUpdate.title,
                         "description" to taskToUpdate.description,
                         "urgency" to taskToUpdate.urgency,
@@ -10994,7 +10997,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     approvalNotes = "Confirmed receipt of ${payload.quantity} units of ${payload.name} (${payload.dosage}), Batch ${payload.batchNumber}."
                 )
                 val taskMap = mapOf(
-                    "id" to updatedTask.id, "title" to updatedTask.title, "description" to updatedTask.description,
+                    "id" to updatedTask.id, "taskGlobalId" to updatedTask.taskGlobalId, "title" to updatedTask.title, "description" to updatedTask.description,
                     "urgency" to updatedTask.urgency, "category" to updatedTask.category,
                     "isCompleted" to updatedTask.isCompleted, "createdAt" to updatedTask.createdAt,
                     "branchId" to currentBranch, "assignedToName" to (updatedTask.assignedToName ?: ""),
