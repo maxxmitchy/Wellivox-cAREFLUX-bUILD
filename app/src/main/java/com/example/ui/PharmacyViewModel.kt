@@ -5621,19 +5621,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val itemBranchId = item.branchId
             val itemUserUid = item.originatingUserUid
 
-            if (task.inventoryBatchId != null && task.inventoryBatchId > 0 && !task.inventoryBatchGlobalId.isNullOrBlank()) {
-                val byId = activeBatches.find { it.id == task.inventoryBatchId }
-                val byGlobal = activeBatches.find { it.globalId == task.inventoryBatchGlobalId }
-                if (byId == null || byGlobal == null || byId.id != byGlobal.id) {
-                    val msg = "resolveDiscrepancy failed closed: conflicting batch ID (${task.inventoryBatchId}) and global ID (${task.inventoryBatchGlobalId})"
-                    android.util.Log.e("PharmacyViewModel", msg)
-                    return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
-                }
-            }
-
+            // The batch global ID is device-independent; the numeric batch ID is only a local Room key.
+            // Prefer the stable ID across devices and use the numeric ID only for legacy tasks.
             val targetBatch: com.example.data.InventoryBatch? = when {
-                task.inventoryBatchId != null && task.inventoryBatchId > 0 -> activeBatches.find { it.id == task.inventoryBatchId }
                 !task.inventoryBatchGlobalId.isNullOrBlank() -> activeBatches.find { it.globalId == task.inventoryBatchGlobalId }
+                task.inventoryBatchId != null && task.inventoryBatchId > 0 -> activeBatches.find { it.id == task.inventoryBatchId }
                 activeBatches.size == 1 -> activeBatches[0]
                 item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None" -> {
                     val matching = activeBatches.filter { it.batchNumber == item.batchNumber }
