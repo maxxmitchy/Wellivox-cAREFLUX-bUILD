@@ -1456,6 +1456,17 @@ abstract class PharmacyDatabase : RoomDatabase() {
 
         @androidx.annotation.VisibleForTesting
         fun setTestInstance(instance: PharmacyDatabase?) {
+            val previous = INSTANCE
+            if (previous !== instance) {
+                // Tests use disposable in-memory databases. Close the previously
+                // registered instance so ViewModels cannot leak observers/connections
+                // into a subsequent test that swaps the singleton.
+                try {
+                    previous?.close()
+                } catch (e: Exception) {
+                    android.util.Log.w("PharmacyDatabase", "Unable to close replaced test database: ${e.message}", e)
+                }
+            }
             try {
                 instance?.ensureNonblankUniqueIndexes()
             } catch (e: Exception) {
