@@ -679,6 +679,24 @@ class Phase27_10BOperationsTaskIdentityTest {
     }
 
     @Test
+    fun testReconciliation_failsClosed_whenStableIdentityIsDuplicatedWithinBranch() = runBlocking {
+        val stableId = "duplicate-stable-inventory-id"
+        val first = createTestItem(id = 708, name = "Amlodipine", dosage = "5mg", stockQuantity = 50).copy(globalId = stableId)
+        val second = createTestItem(id = 709, name = "Amlodipine", dosage = "5mg", stockQuantity = 80).copy(globalId = stableId)
+        database.pharmacyDao().insertInventoryItem(first)
+        database.pharmacyDao().insertInventoryItem(second)
+        val task = OperationTask(id = 1100, title = "Low Stock Verification: Amlodipine", description = "Verify physical shelf quantity", urgency = "High", category = "Clinical Intelligence", inventoryItemId = first.id, inventoryItemGlobalId = stableId, taskType = "LOW_STOCK_VERIFICATION", branchId = "MAIN_BRANCH", originatingUserUid = "TEST_USER_UID")
+        database.pharmacyDao().insertOperationTask(task)
+        viewModel.verifiablyCompleteOperationTask(task, notes = "Counted", channel = "IN_PERSON", patientName = "Staff", countedQuantity = 12) { _, _ -> }
+        kotlinx.coroutines.delay(200)
+        assertEquals(2, database.pharmacyDao().getInventoryItemCountByGlobalIdAndBranch(stableId, "MAIN_BRANCH"))
+        assertEquals(50, database.pharmacyDao().getInventoryItemById(708)!!.stockQuantity)
+        assertEquals(80, database.pharmacyDao().getInventoryItemById(709)!!.stockQuantity)
+        assertEquals(0L, database.pharmacyDao().getInventoryItemById(708)!!.lastReconciledAt)
+        assertEquals(0L, database.pharmacyDao().getInventoryItemById(709)!!.lastReconciledAt)
+    }
+
+    @Test
     fun testReconciliation_failsClosed_whenTaskBranchIsBlank() = runBlocking {
         val item = createTestItem(
             id = 701,
