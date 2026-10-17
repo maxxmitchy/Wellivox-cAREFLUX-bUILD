@@ -1908,6 +1908,8 @@ class CloudSyncWorker(
                                 remoteApprovedAt > localApprovedAt -> true
                                 remoteVerifiedAt > localVerifiedAt -> true
                                 !localTask.isCompleted && (remoteAssignedToName != localTask.assignedToName) -> true
+                                remoteTask.inventoryItemGlobalId != localTask.inventoryItemGlobalId -> true
+                                remoteTask.inventoryItemId != localTask.inventoryItemId -> true
                                 else -> false
                             }
 
@@ -1916,7 +1918,7 @@ class CloudSyncWorker(
                                     isCompleted = remoteTask.isCompleted || localTask.isCompleted,
                                     isApproved = remoteTask.isApproved || localTask.isApproved,
                                     originatingUserUid = preservedOriginatingUid,
-                                    inventoryItemId = remoteTask.inventoryItemId ?: localTask.inventoryItemId,
+                                    inventoryItemId = if (!remoteTask.inventoryItemGlobalId.isNullOrBlank()) remoteTask.inventoryItemId else remoteTask.inventoryItemId ?: localTask.inventoryItemId,
                                     inventoryItemGlobalId = remoteTask.inventoryItemGlobalId ?: localTask.inventoryItemGlobalId,
                                     inventoryBatchId = remoteTask.inventoryBatchId ?: localTask.inventoryBatchId,
                                     inventoryBatchGlobalId = remoteTask.inventoryBatchGlobalId ?: localTask.inventoryBatchGlobalId,
