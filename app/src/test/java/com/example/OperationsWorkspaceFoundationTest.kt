@@ -104,9 +104,13 @@ class OperationsWorkspaceFoundationTest {
 
     @After
     fun tearDown() {
-        ShadowLooper.idleMainLooper()
+        // Drain startup authorization and any database work scheduled on the main
+        // looper before releasing the singleton in-memory database.
+        repeat(3) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(50)
+        }
         PharmacyDatabase.setTestInstance(null)
-        database.close()
     }
 
     private fun createTestTask(
