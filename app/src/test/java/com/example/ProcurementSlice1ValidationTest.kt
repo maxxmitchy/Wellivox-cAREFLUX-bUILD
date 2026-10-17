@@ -129,7 +129,11 @@ class ProcurementSlice1ValidationTest {
         viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
         viewModel.setCurrentPharmacistNameForTesting("Test Workspace Manager")
         viewModel.setActiveBranchIdForTesting(testBranchId)
-        ShadowLooper.idleMainLooper()
+        // Let branch authorization and branch-scoped StateFlows settle before Compose subscribes.
+        repeat(5) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(25L)
+        }
     }
 
     @After
@@ -140,6 +144,10 @@ class ProcurementSlice1ValidationTest {
             ShadowLooper.idleMainLooper()
             Thread.sleep(50L)
         }
+        com.example.data.auth.AuthRepository.clearTestOverrides()
+        PharmacyRepository.setTestRemoteDataSource(null)
+        PharmacyDatabase.setTestInstance(null)
+        if (::database.isInitialized && database.isOpen) database.close()
     }
 
     // =========================================================================
