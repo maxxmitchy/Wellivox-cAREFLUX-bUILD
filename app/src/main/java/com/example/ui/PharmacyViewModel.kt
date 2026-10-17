@@ -5821,6 +5821,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             }
                             val updated = task.copy(
                                 inventoryItemId = candidateId,
+                                inventoryItemGlobalId = item.globalId.takeIf { it.isNotBlank() },
                                 taskType = inferredType,
                                 dueTimestamp = inferredDue
                             )
