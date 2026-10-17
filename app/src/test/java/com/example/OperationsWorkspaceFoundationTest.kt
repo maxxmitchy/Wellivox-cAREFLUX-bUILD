@@ -537,7 +537,16 @@ class OperationsWorkspaceFoundationTest {
         ShadowLooper.idleMainLooper()
 
         runBlocking {
-            val deleted = dao.getOperationTaskById(302)
+            // deleteOperationTask runs in viewModelScope, so Compose idleness alone
+            // does not guarantee the Room transaction has completed. Observe the DB
+            // result with a bounded wait instead of racing the asynchronous action.
+            var deleted = dao.getOperationTaskById(302)
+            repeat(40) {
+                if (deleted == null) return@repeat
+                kotlinx.coroutines.delay(25)
+                ShadowLooper.idleMainLooper()
+                deleted = dao.getOperationTaskById(302)
+            }
             assertNull("Deleted task must be removed from active DB", deleted)
         }
     }
