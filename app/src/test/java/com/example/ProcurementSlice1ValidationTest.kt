@@ -868,17 +868,16 @@ class ProcurementSlice1ValidationTest {
                 )
             )
         }
-        // Reassert the selected tenant after the DB write; startup reconciliation
-        // must not leave this fixture observing a different branch's outbox.
-        viewModel.setCurrentUserUidForTesting(testUserUid)
-        viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
-        viewModel.setActiveBranchIdForTesting(testBranchId)
+        // Do not restart the authorization observer here: the user is already
+        // authenticated in @Before, and restarting it can race the branch-scoped
+        // outbox StateFlow back to its initial empty value.
         composeTestRule.waitUntil(10_000L) {
-            viewModel.outboxRecords.value.any {
-                it.branchId == testBranchId &&
-                    it.entityType == "PURCHASE_ORDER" &&
-                    it.status == "IN_PROGRESS"
-            }
+            viewModel.getActiveBranchId() == testBranchId &&
+                viewModel.outboxRecords.value.any {
+                    it.branchId == testBranchId &&
+                        it.entityType == "PURCHASE_ORDER" &&
+                        it.status == "IN_PROGRESS"
+                }
         }
         composeTestRule.waitForIdle()
 
