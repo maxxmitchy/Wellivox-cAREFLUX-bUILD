@@ -5559,17 +5559,17 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
         // Direct fail-closed check: task must have an authoritative inventoryItemId and not be unresolved
         val targetItemId = task.inventoryItemId
-        if (targetItemId == null || task.taskType == "LEGACY_UNRESOLVED") {
-            val msg = "Task ${task.id} is not an authoritative inventory-linked task (inventoryItemId=null, taskType=${task.taskType}). Failing closed without inventory mutation."
+        val stableInventoryId = task.inventoryItemGlobalId?.takeIf { it.isNotBlank() }
+        if ((targetItemId == null && stableInventoryId.isNullOrBlank()) || task.taskType == "LEGACY_UNRESOLVED") {
+            val msg = "Task ${task.id} is not an authoritative inventory-linked task (inventoryItemId=${targetItemId ?: "null"}, inventoryItemGlobalId=${stableInventoryId ?: "null"}, taskType=${task.taskType}). Failing closed without inventory mutation."
             android.util.Log.w("PharmacyViewModel", msg)
             return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
         }
 
-        val stableInventoryId = task.inventoryItemGlobalId?.takeIf { it.isNotBlank() }
         val itemByStableId = stableInventoryId?.let {
             repository.getInventoryItemByGlobalIdAndBranch(it, task.branchId)
         }
-        val itemByLocalId = repository.getInventoryItemByIdAndBranch(targetItemId, task.branchId)
+        val itemByLocalId = targetItemId?.let { repository.getInventoryItemByIdAndBranch(it, task.branchId) }
 
         if (!stableInventoryId.isNullOrBlank() && itemByStableId == null) {
             val msg = "Inventory reconciliation failed: stable inventory item '$stableInventoryId' is not available in branch '${task.branchId}'. Sync the inventory record before retrying. No stock was changed."
