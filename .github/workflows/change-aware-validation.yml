@@ -190,6 +190,7 @@ jobs:
         run: test -s app/build/outputs/apk/debug/app-debug.apk
       - name: Upload Test Reports
         if: ${{ always() }}
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: change-aware-test-reports
@@ -199,6 +200,7 @@ jobs:
           if-no-files-found: ignore
       - name: Upload Debug APK
         if: ${{ success() && needs.select.outputs.needs_build == 'true' }}
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: change-aware-debug-apk
