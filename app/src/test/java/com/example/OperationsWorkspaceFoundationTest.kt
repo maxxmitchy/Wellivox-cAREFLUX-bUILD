@@ -20,8 +20,6 @@ import com.example.ui.operations.OperationsSubTab
 import com.example.ui.operations.OperationsWorkspace
 import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
