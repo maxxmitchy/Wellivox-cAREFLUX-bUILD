@@ -53,7 +53,27 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             dao.clearReceipts()
         }
         repository = PharmacyRepository(dao)
+        val testUser = runBlocking {
+            repository.getOrCreateLocalUser(
+                globalId = testUserUid,
+                fullName = "Test Pharmacist",
+                phoneNumber = "+2348000000000",
+                role = "Pharmacist"
+            ).also {
+                repository.ensureUserBranchAccess(
+                    userId = it.id,
+                    branchId = branchA,
+                    isPrimary = true
+                )
+            }
+        }
         viewModel = PharmacyViewModel(context as Application)
+        // This suite exercises checkout/payment invariants, not asynchronous sign-in.
+        // Explicitly seed the same branch and UID in ViewModel state after startup
+        // so its startup authorization coroutine cannot erase the test session.
+        viewModel.setActiveBranchIdForTesting(branchA)
+        viewModel.setCurrentUserUidForTesting(testUserUid)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
     }
 
     @After
