@@ -298,29 +298,27 @@ fun ProcurementWorkspace(
             ) {
                 when (activeSubTab) {
                     ProcurementSubTab.PURCHASE_ORDERS -> {
-                        Box(modifier = Modifier.fillMaxSize().testTag("purchase_orders_view")) {
-                            PurchaseOrdersView(
-                                purchaseOrders = purchaseOrders,
-                                isLoading = false,
-                                branchName = displayBranch,
-                                onSelectPo = { po -> selectedPoForDetail = po },
-                                onCreatePoClick = {
-                                    preselectedSupplierIdForPo = null
-                                    showCreatePoDialog = true
-                                }
-                            )
-                        }
+                        PurchaseOrdersView(
+                            purchaseOrders = purchaseOrders,
+                            isLoading = false,
+                            branchName = displayBranch,
+                            onSelectPo = { po -> selectedPoForDetail = po },
+                            onCreatePoClick = {
+                                preselectedSupplierIdForPo = null
+                                showCreatePoDialog = true
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
                     ProcurementSubTab.SUPPLIERS -> {
-                        Box(modifier = Modifier.fillMaxSize().testTag("suppliers_view")) {
-                            SuppliersView(
-                                suppliers = suppliers,
-                                isLoading = false,
-                                branchName = displayBranch,
-                                onSelectSupplier = { supplier -> selectedSupplierForDetail = supplier },
-                                onCreateSupplierClick = { showCreateSupplierDialog = true }
-                            )
-                        }
+                        SuppliersView(
+                            suppliers = suppliers,
+                            isLoading = false,
+                            branchName = displayBranch,
+                            onSelectSupplier = { supplier -> selectedSupplierForDetail = supplier },
+                            onCreateSupplierClick = { showCreateSupplierDialog = true },
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
                     ProcurementSubTab.SUGGESTED_REORDERS -> {
                         Box(modifier = Modifier.fillMaxSize().testTag("suggested_reorders_view")) {
