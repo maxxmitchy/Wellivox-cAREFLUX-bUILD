@@ -21,6 +21,8 @@ import androidx.room.PrimaryKey
 )
 data class OperationTask(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    /** Stable task identity shared across installations; id remains a local Room key. */
+    val taskGlobalId: String = "",
     val title: String,
     val description: String,
     val urgency: String, // High, Medium, Low
