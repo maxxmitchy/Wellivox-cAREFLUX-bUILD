@@ -285,6 +285,77 @@ class Phase27_10BOperationsTaskIdentityTest {
     }
 
     @Test
+    fun testReconciliation_failsClosed_whenStableItemHasNotSyncedEvenIfLocalIdResolves() = runBlocking {
+        val unrelatedLocalItem = createTestItem(
+            id = 702,
+            name = "Wrong Local Medicine",
+            stockQuantity = 40,
+            branchId = "MAIN_BRANCH"
+        )
+        database.pharmacyDao().insertInventoryItem(unrelatedLocalItem)
+        val task = OperationTask(
+            id = 1702,
+            title = "Low Stock Verification: Intended Medicine",
+            description = "Verify physical shelf quantity",
+            urgency = "High",
+            category = "Clinical Intelligence",
+            inventoryItemId = 702,
+            inventoryItemGlobalId = "stable-item-not-synced",
+            taskType = "LOW_STOCK_VERIFICATION",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID"
+        )
+        database.pharmacyDao().insertOperationTask(task)
+
+        val result = viewModel.executeTaskInventoryReconciliation(task = task, countedQuantity = 5)
+
+        assertFalse("Must not fall back to an unrelated numeric ID: ${result.errorMessage}", result.isSuccess)
+        val unchanged = database.pharmacyDao().getInventoryItemById(702)
+        assertNotNull(unchanged)
+        assertEquals("No stock mutation when stable identity cannot resolve", 40, unchanged!!.stockQuantity)
+        assertEquals("No reconciliation timestamp mutation on failed identity resolution", 0L, unchanged.lastReconciledAt)
+    }
+
+    @Test
+    fun testReconciliation_failsClosed_whenStableAndLocalIdentitiesConflict() = runBlocking {
+        val stableTarget = createTestItem(
+            id = 703,
+            name = "Correct Medicine",
+            stockQuantity = 40,
+            branchId = "MAIN_BRANCH"
+        )
+        val localIdTarget = createTestItem(
+            id = 704,
+            name = "Different Medicine",
+            stockQuantity = 60,
+            branchId = "MAIN_BRANCH"
+        )
+        database.pharmacyDao().insertInventoryItem(stableTarget)
+        database.pharmacyDao().insertInventoryItem(localIdTarget)
+        val task = OperationTask(
+            id = 1703,
+            title = "Low Stock Verification: Correct Medicine",
+            description = "Verify physical shelf quantity",
+            urgency = "High",
+            category = "Clinical Intelligence",
+            inventoryItemId = 704,
+            inventoryItemGlobalId = stableTarget.globalId,
+            taskType = "LOW_STOCK_VERIFICATION",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID"
+        )
+        database.pharmacyDao().insertOperationTask(task)
+
+        val result = viewModel.executeTaskInventoryReconciliation(task = task, countedQuantity = 10)
+
+        assertFalse("Conflicting identities must fail closed: ${result.errorMessage}", result.isSuccess)
+        assertEquals(40, database.pharmacyDao().getInventoryItemById(703)!!.stockQuantity)
+        assertEquals(60, database.pharmacyDao().getInventoryItemById(704)!!.stockQuantity)
+        assertEquals(0L, database.pharmacyDao().getInventoryItemById(703)!!.lastReconciledAt)
+        assertEquals(0L, database.pharmacyDao().getInventoryItemById(704)!!.lastReconciledAt)
+    }
+
+    @Test
     fun testReconciliation_failClosed_whenInventoryItemIdIsNull() = runBlocking {
         val item = createTestItem(
             id = 301,
@@ -512,6 +583,7 @@ class Phase27_10BOperationsTaskIdentityTest {
         val migratedTask = database.pharmacyDao().getOperationTaskById(1001)
         assertNotNull(migratedTask)
         assertEquals("inventoryItemId should be populated with 701", 701, migratedTask!!.inventoryItemId)
+        assertEquals("Stable inventory identity should be populated from the branch-matched item", item.globalId, migratedTask.inventoryItemGlobalId)
         assertEquals("taskType should be inferred as EXPIRY_AUDIT", "EXPIRY_AUDIT", migratedTask.taskType)
     }
 
