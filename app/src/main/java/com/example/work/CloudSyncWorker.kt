@@ -1819,27 +1819,36 @@ class CloudSyncWorker(
                         val isCompleted = doc["isCompleted"] as? Boolean ?: false
                         val createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime
 
-                        val localTasks = dao.getAllOperationTasks().firstOrNull() ?: emptyList()
-                        val localTaskWithSameId = localTasks.find { it.id == id }
-                        // Room task IDs are installation-local. Branch equality alone cannot make
-                        // a numeric ID globally unique: two devices can create different tasks in
-                        // the same branch with the same local ID. Only a matching stable task key
-                        // can establish identity; legacy documents without one are not safe to merge.
+                        // Remote numeric task IDs are installation-local. Resolve an existing
+                        // row by stable identity only; never treat a local numeric collision as a
+                        // match, even when both rows belong to the same branch.
                         val remoteTaskGlobalId = (doc["taskGlobalId"] as? String)
                             ?.takeIf { it.isNotBlank() }
-                        val localTask = localTaskWithSameId?.takeIf { local ->
-                            local.branchId == docBranchId &&
-                                !remoteTaskGlobalId.isNullOrBlank() &&
-                                local.taskGlobalId == remoteTaskGlobalId
-                        }
-                        if (localTaskWithSameId != null && localTask == null) {
+                        if (remoteTaskGlobalId.isNullOrBlank()) {
                             android.util.Log.w(
                                 "CloudSyncWorker",
-                                "Skipping remote operation task $id: numeric Room task ID is not a matching stable task identity; no local task was overwritten."
+                                "Skipping legacy remote operation task $id without taskGlobalId; numeric IDs are installation-local."
                             )
                             continue
                         }
-                        val pendingTaskOutbox = dao.getPendingOutboxRecords(0L).any { it.branchId == branchId && it.entityType == "TASK" && it.entityId == id.toString() }
+                        val matchingTaskCount = dao.getOperationTaskCountByGlobalId(remoteTaskGlobalId)
+                        if (matchingTaskCount > 1) {
+                            android.util.Log.e("CloudSyncWorker", "Skipping remote task with duplicate taskGlobalId '$remoteTaskGlobalId'.")
+                            continue
+                        }
+                        val localTaskByGlobalId = dao.getOperationTaskByGlobalId(remoteTaskGlobalId)
+                        if (localTaskByGlobalId != null && localTaskByGlobalId.branchId != docBranchId) {
+                            android.util.Log.e("CloudSyncWorker", "Skipping remote task with cross-branch taskGlobalId collision '$remoteTaskGlobalId'.")
+                            continue
+                        }
+                        val localTask = localTaskByGlobalId
+                        val pendingTaskOutbox = localTask?.let { local ->
+                            dao.getPendingOutboxRecords(0L).any {
+                                it.branchId == local.branchId &&
+                                    it.entityType == "TASK" &&
+                                    it.entityId == local.id.toString()
+                            }
+                        } ?: false
 
                         val preservedOriginatingUid = (doc["originatingUserUid"] as? String)?.takeIf { it.isNotBlank() }
                             ?: localTask?.originatingUserUid
@@ -1878,7 +1887,8 @@ class CloudSyncWorker(
                         }
 
                         val remoteTask = com.example.data.OperationTask(
-                            id = id,
+                            id = localTask?.id ?: 0,
+                            taskGlobalId = remoteTaskGlobalId,
                             title = title,
                             description = description,
                             urgency = urgency,
@@ -1907,7 +1917,8 @@ class CloudSyncWorker(
                         )
 
                         if (localTask == null) {
-                            dao.insertOperationTask(remoteTask)
+                            // Reset ID so Room allocates this installation's local primary key.
+                            dao.insertOperationTask(remoteTask.copy(id = 0))
                         } else {
                             // Never allow remote stale open state to overwrite an already-completed local task
                             if (localTask.isCompleted && !isCompleted) {
