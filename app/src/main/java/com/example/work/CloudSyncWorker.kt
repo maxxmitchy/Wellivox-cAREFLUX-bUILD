@@ -1824,9 +1824,20 @@ class CloudSyncWorker(
                     for (doc in remoteTaskDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        val remoteDocumentId = (doc["remoteDocumentId"] as? String)
+                            ?.takeIf { it.isNotBlank() }
+                        val remoteTaskGlobalId = (doc["taskGlobalId"] as? String)
+                            ?.takeIf { it.isNotBlank() }
+                            ?: remoteDocumentId?.let { documentId ->
+                                val prefix = "${branchId}_"
+                                documentId.takeIf { it.startsWith(prefix) }
+                                    ?.removePrefix(prefix)
+                                    ?.takeIf { stableId -> stableId.isNotBlank() && stableId.toIntOrNull() == null }
+                            }
+                            ?: continue
                         val id = (doc["id"] as? Number)?.toInt()
                             ?: (doc["id"] as? String)?.toIntOrNull()
-                            ?: continue
+                            ?: 0
                         val title = doc["title"] as? String ?: ""
                         val description = doc["description"] as? String ?: ""
                         val urgency = doc["urgency"] as? String ?: "Normal"
@@ -1834,18 +1845,8 @@ class CloudSyncWorker(
                         val isCompleted = doc["isCompleted"] as? Boolean ?: false
                         val createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime
 
-                        // Remote numeric task IDs are installation-local. Resolve an existing
-                        // row by stable identity only; never treat a local numeric collision as a
-                        // match, even when both rows belong to the same branch.
-                        val remoteTaskGlobalId = (doc["taskGlobalId"] as? String)
-                            ?.takeIf { it.isNotBlank() }
-                        if (remoteTaskGlobalId.isNullOrBlank()) {
-                            android.util.Log.w(
-                                "CloudSyncWorker",
-                                "Skipping legacy remote operation task $id without taskGlobalId; numeric IDs are installation-local."
-                            )
-                            continue
-                        }
+                        // Remote numeric task IDs are installation-local. Stable identity is
+                        // recovered from the payload or stable remote document ID, never the number.
                         val matchingTaskCount = dao.getOperationTaskCountByGlobalId(remoteTaskGlobalId)
                         if (matchingTaskCount > 1) {
                             android.util.Log.e("CloudSyncWorker", "Skipping remote task with duplicate taskGlobalId '$remoteTaskGlobalId'.")
