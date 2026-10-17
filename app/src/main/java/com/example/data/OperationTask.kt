@@ -15,7 +15,8 @@ import androidx.room.PrimaryKey
         Index(value = ["inventoryItemId"]),
         Index(value = ["taskType"]),
         Index(value = ["inventoryBatchId"]),
-        Index(value = ["inventoryBatchGlobalId"])
+        Index(value = ["inventoryBatchGlobalId"]),
+        Index(value = ["inventoryItemGlobalId"])
     ]
 )
 data class OperationTask(
