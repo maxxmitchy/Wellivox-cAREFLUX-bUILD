@@ -110,7 +110,10 @@ class RosterSlice5IntegrationAndHardeningTest {
         viewModel.setActiveBranchIdForTesting("BRANCH_1")
         assertEquals("BRANCH_1", viewModel.getActiveBranchId())
 
-        // Remote revocation: branch 1 membership is revoked remotely
+        // Remote revocation must be reflected by the fake before deleting the
+        // local row; otherwise startup reconciliation can legitimately restore the
+        // still-approved remote membership and make the switch succeed.
+        remote.remoteBranchAccess["user_revoked"]?.remove("BRANCH_1")
         repository.deleteUserBranchAccess(user.id, "BRANCH_1")
         assertFalse(repository.isUserAuthorizedForBranch("user_revoked", "BRANCH_1"))
         assertTrue(repository.isUserAuthorizedForBranch("user_revoked", "BRANCH_2"))
@@ -137,7 +140,10 @@ class RosterSlice5IntegrationAndHardeningTest {
         }
 
         assertFalse("Switching to a revoked branch must fail closed", switchSuccess ?: true)
-        assertTrue("Denied branch switch should return a diagnostic", !switchMsg.isNullOrBlank())
+        assertTrue(
+            "Revoked membership must be rejected as unauthorized, not merely by terminal pinning",
+            switchMsg?.contains("Unauthorized", ignoreCase = true) == true
+        )
         assertEquals("BRANCH_2", viewModel.getActiveBranchId())
     }
 
