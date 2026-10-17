@@ -961,4 +961,39 @@ class Phase27_10BOperationsTaskIdentityTest {
         assertEquals("taskType must be EXPIRY_AUDIT", "EXPIRY_AUDIT", migratedTask.taskType)
         assertEquals("dueTimestamp must match item expiryDate", item.expiryDate, migratedTask.dueTimestamp)
     }
+    @Test
+    fun taskGlobalIdLookup_isIndependentOfInstallationLocalNumericId() = runBlocking {
+        val dao = database.pharmacyDao()
+        val globalId = "TASK_GLOBAL_COLLISION_TEST"
+
+        // A local task and a remote task may share a numeric Room ID but must not
+        // be considered the same task unless the stable task identity also matches.
+        val localTask = OperationTask(
+            id = 1500,
+            taskGlobalId = "LOCAL_TASK_IDENTITY",
+            title = "Local task",
+            description = "Created on this installation",
+            urgency = "Medium",
+            category = "Manual",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID"
+        )
+        val remoteTask = OperationTask(
+            id = 0,
+            taskGlobalId = globalId,
+            title = "Remote task",
+            description = "Created on another installation",
+            urgency = "High",
+            category = "Clinical Intelligence",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID"
+        )
+        dao.insertOperationTask(localTask)
+        dao.insertOperationTask(remoteTask)
+
+        assertEquals("Stable identity lookup must find exactly one task", 1, dao.getOperationTaskCountByGlobalId(globalId))
+        assertEquals("Stable identity lookup must return remote task", globalId, dao.getOperationTaskByGlobalId(globalId)?.taskGlobalId)
+        assertEquals("Numeric collision must not change local task", "LOCAL_TASK_IDENTITY", dao.getOperationTaskById(1500)?.taskGlobalId)
+    }
+
 }
