@@ -1820,7 +1820,18 @@ class CloudSyncWorker(
                         val createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime
 
                         val localTasks = dao.getAllOperationTasks().firstOrNull() ?: emptyList()
-                        val localTask = localTasks.find { it.id == id }
+                        val localTaskWithSameId = localTasks.find { it.id == id }
+                        // Room task IDs are installation-local. Never use a same-numbered task
+                        // from another branch as an identity fallback or overwrite it with a
+                        // remote task from this branch.
+                        if (localTaskWithSameId != null && localTaskWithSameId.branchId != docBranchId) {
+                            android.util.Log.w(
+                                "CloudSyncWorker",
+                                "Skipping remote operation task $id: local task ID collides across branches; no task or inventory identity was changed."
+                            )
+                            continue
+                        }
+                        val localTask = localTaskWithSameId?.takeIf { it.branchId == docBranchId }
                         val pendingTaskOutbox = dao.getPendingOutboxRecords(0L).any { it.branchId == branchId && it.entityType == "TASK" && it.entityId == id.toString() }
 
                         val preservedOriginatingUid = (doc["originatingUserUid"] as? String)?.takeIf { it.isNotBlank() }
