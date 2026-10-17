@@ -1,6 +1,16 @@
 name: Build Android APK
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradle.properties"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle/libs.versions.toml"
+      - ".github/workflows/main.yml"
   push:
     branches: [main]
     paths:
@@ -10,6 +20,7 @@ on:
       - "settings.gradle.kts"
       - "build.gradle.kts"
       - "gradle/libs.versions.toml"
+      - ".github/workflows/main.yml"
   workflow_dispatch:
 
 permissions:
@@ -21,6 +32,10 @@ concurrency:
 
 env:
   GRADLE_VERSION: "9.3.1"
+  # The CI APK build needs syntactically valid Firebase configuration only.
+  # This placeholder is CI-only and must never be used in a distributed build.
+  GOOGLE_API_KEY: "ci-placeholder-not-for-runtime"
+  FIREBASE_API_KEY: "ci-placeholder-not-for-runtime"
 
 jobs:
   build:
