@@ -1834,6 +1834,27 @@ class CloudSyncWorker(
                         "branchId",
                         branchId
                     ).getOrDefault(emptyList())
+                    // Detect duplicate remote identities before ingestion. Otherwise two
+                    // Firestore documents with the same stable key could overwrite one local
+                    // task in query-order-dependent fashion.
+                    val remoteTaskIdentityCounts = remoteTaskDocs.mapNotNull { remoteDoc ->
+                        val remoteBranch = remoteDoc["branchId"] as? String
+                        if (remoteBranch != branchId) {
+                            null
+                        } else {
+                            val payloadTaskGlobalId = (remoteDoc["taskGlobalId"] as? String)
+                                ?.takeIf { it.isNotBlank() }
+                            val remoteDocumentId = (remoteDoc["remoteDocumentId"] as? String)
+                                ?.takeIf { it.isNotBlank() }
+                                ?: (remoteDoc["firestoreDocumentId"] as? String)?.takeIf { it.isNotBlank() }
+                            payloadTaskGlobalId ?: remoteDocumentId?.let { documentId ->
+                                val prefix = "${branchId}_"
+                                documentId.takeIf { it.startsWith(prefix) }
+                                    ?.removePrefix(prefix)
+                                    ?.takeIf { stableId -> stableId.isNotBlank() && stableId.toIntOrNull() == null }
+                            }
+                        }
+                    }.groupingBy { it }.eachCount()
                     for (doc in remoteTaskDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
@@ -1853,6 +1874,13 @@ class CloudSyncWorker(
                                     ?.takeIf { stableId -> stableId.isNotBlank() && stableId.toIntOrNull() == null }
                             }
                             ?: continue
+                        if ((remoteTaskIdentityCounts[remoteTaskGlobalId] ?: 0) > 1) {
+                            android.util.Log.e(
+                                "CloudSyncWorker",
+                                "Skipping remote task because multiple Firestore documents share stable taskGlobalId '$remoteTaskGlobalId'."
+                            )
+                            continue
+                        }
                         val id = (doc["id"] as? Number)?.toInt()
                             ?: (doc["id"] as? String)?.toIntOrNull()
                             ?: 0
