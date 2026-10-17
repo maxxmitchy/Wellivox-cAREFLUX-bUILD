@@ -199,6 +199,14 @@ class RosterSlice5IntegrationAndHardeningTest {
 
         // Execute logout
         viewModel.handleUserLoggedOut()
+        // Session state clears synchronously in the ViewModel; DeviceRepository clears its
+        // cached device session asynchronously, while the pinned owner branch must remain.
+        for (i in 0 until 40) {
+            ShadowLooper.idleMainLooper()
+            delay(25)
+            if (devicePrefs.getString("cached_uid", null) == null &&
+                !devicePrefs.getBoolean("is_device_active", false)) break
+        }
         ShadowLooper.idleMainLooper()
 
         // User session in ViewModel and prefs must be cleared
