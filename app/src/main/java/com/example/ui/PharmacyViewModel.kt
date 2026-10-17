@@ -148,6 +148,15 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             repository.observePendingOutboxCount()
                 .distinctUntilChanged()
+                .catch { e ->
+                    // Database teardown can race a final Room invalidation query in
+                    // tests. Keep observer failures from escaping as uncaught coroutine
+                    // exceptions; normal production database lifetime remains unchanged.
+                    android.util.Log.w(
+                        "PharmacyViewModel",
+                        "Automatic outbox observer stopped after database flow failure: ${e.localizedMessage}"
+                    )
+                }
                 .collect { pendingCount ->
                     if (pendingCount > 0) {
                         try {
