@@ -140,6 +140,15 @@ class Phase27_10BOperationsTaskIdentityTest {
         assertNotNull("Low stock task should have been dispatched", lowStockTask)
         assertEquals("Task must have exact inventoryItemId", 101, lowStockTask!!.inventoryItemId)
         assertEquals("Task must persist the device-independent inventory identity", lowStockItem.globalId, lowStockTask.inventoryItemGlobalId)
+        val taskOutbox = database.pharmacyDao().getPendingOutboxRecords(0L).firstOrNull {
+            it.entityType == "TASK" && it.entityId == lowStockTask.id.toString()
+        }
+        assertNotNull("Task creation must enqueue a Firestore payload", taskOutbox)
+        assertEquals(
+            "Task outbox must serialize the stable inventory identity",
+            lowStockItem.globalId,
+            org.json.JSONObject(taskOutbox!!.payloadJson).optString("inventoryItemGlobalId")
+        )
         assertEquals("Task must have exact taskType", "LOW_STOCK_VERIFICATION", lowStockTask.taskType)
         assertNotNull("Task must have dueTimestamp", lowStockTask.dueTimestamp)
         assertTrue("dueTimestamp must be in the future", lowStockTask.dueTimestamp!! > System.currentTimeMillis())
