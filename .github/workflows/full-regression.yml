@@ -1,6 +1,18 @@
 name: Full Regression Suite
 
 on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'app/**'
+      - 'backend/**'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - 'gradle/libs.versions.toml'
+      - '.github/workflows/full-regression.yml'
   workflow_dispatch:
     inputs:
       reason:
@@ -18,6 +30,8 @@ concurrency:
 
 env:
   GRADLE_VERSION: "9.3.1"
+  GOOGLE_API_KEY: "ci-placeholder-not-for-runtime"
+  FIREBASE_API_KEY: "ci-placeholder-not-for-runtime"
 
 jobs:
   full-suite:
@@ -55,6 +69,28 @@ jobs:
         run: |
           set -o pipefail
           gradle --no-daemon :app:testDebugUnitTest --stacktrace 2>&1 | tee full-test-output.log
+      - name: Print Full Test Failure Details
+        if: ${{ always() }}
+        shell: python
+        run: |
+          import glob
+          import xml.etree.ElementTree as ET
+          found = False
+          for path in glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml'):
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError as exc:
+                  print(f'Unable to parse {path}: {exc}')
+                  continue
+              for case in root.iter('testcase'):
+                  for failure in list(case.findall('failure')) + list(case.findall('error')):
+                      found = True
+                      print(f'\\n=== TEST FAILURE: {case.attrib.get("classname", "")}.{case.attrib.get("name", "")} ===')
+                      print(f'Type: {failure.attrib.get("type", "")}')
+                      print(f'Message: {failure.attrib.get("message", "")}')
+                      print(failure.text or '<no stack trace in XML>')
+          if not found:
+              print('No JUnit test failures found in XML reports.')
       - name: Summarize Complete Test Suite
         shell: python
         run: |
@@ -79,6 +115,7 @@ jobs:
         run: test -s app/build/outputs/apk/debug/app-debug.apk
       - name: Upload Test Reports
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: full-regression-test-reports
@@ -90,6 +127,7 @@ jobs:
           if-no-files-found: ignore
       - name: Upload Debug APK
         if: success()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: full-regression-debug-apk
