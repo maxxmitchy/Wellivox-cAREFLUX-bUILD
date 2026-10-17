@@ -32,8 +32,8 @@ env:
   GRADLE_VERSION: "9.3.1"
   # Unit tests need a syntactically valid Firebase config; this placeholder is CI-only.
   # Prefer configured repository secrets, and never use the fallback in a distributed app.
-  GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY || 'ci-placeholder-not-for-runtime' }}
-  FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY || 'ci-placeholder-not-for-runtime' }}
+  GOOGLE_API_KEY: "ci-placeholder-not-for-runtime"
+  FIREBASE_API_KEY: "ci-placeholder-not-for-runtime"
 
 jobs:
   full-suite:
