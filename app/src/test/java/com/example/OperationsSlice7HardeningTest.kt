@@ -596,7 +596,7 @@ class OperationsSlice7HardeningTest {
 
     @Test
     fun testDeleteOperationTask_succeedsForSupervisorAndGeneratesOutboxRecord() = runBlocking {
-        val task = createTestTask(id = 602)
+        val task = createTestTask(id = 602).copy(taskGlobalId = "TASK_GLOBAL_602")
         dao.insertOperationTask(task)
 
         viewModel.deleteOperationTask(task)
