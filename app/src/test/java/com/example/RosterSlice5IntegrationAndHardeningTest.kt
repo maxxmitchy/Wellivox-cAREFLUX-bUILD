@@ -44,9 +44,11 @@ class RosterSlice5IntegrationAndHardeningTest {
         PharmacyDatabase.setTestInstance(inMemoryDb)
         db = inMemoryDb
         dao = db.pharmacyDao()
-        repository = PharmacyRepository(dao)
-        // Branch switching should use a deterministic fake, not a live Firebase instance.
+        // Install the deterministic remote fake before constructing the repository;
+        // the constructor captures its data source, so setting the global afterward
+        // leaves this repository bound to the real Firebase adapter.
         PharmacyRepository.setTestRemoteDataSource(RecordingRemoteDataSource())
+        repository = PharmacyRepository(dao)
     }
 
     @After
