@@ -1180,6 +1180,8 @@ class CloudSyncWorker(
                                     }
                                 }
                                 "TASK" -> {
+                                    val taskGlobalId = (resolvedPayloadMap["taskGlobalId"] as? String)
+                                        ?.takeIf { it.isNotBlank() }
                                     if (resolvedPayloadMap.isEmpty() || taskGlobalId == null) {
                                         // Legacy local tasks without a stable key cannot be safely
                                         // written under a device-local numeric ID; fail closed.
