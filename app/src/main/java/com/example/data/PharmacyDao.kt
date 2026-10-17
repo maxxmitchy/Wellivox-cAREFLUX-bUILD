@@ -502,6 +502,12 @@ interface PharmacyDao {
     @Query("SELECT * FROM operations_tasks WHERE id = :id LIMIT 1")
     suspend fun getOperationTaskById(id: Int): OperationTask?
 
+    @Query("SELECT * FROM operations_tasks WHERE taskGlobalId = :taskGlobalId LIMIT 1")
+    suspend fun getOperationTaskByGlobalId(taskGlobalId: String): OperationTask?
+
+    @Query("SELECT COUNT(*) FROM operations_tasks WHERE taskGlobalId = :taskGlobalId")
+    suspend fun getOperationTaskCountByGlobalId(taskGlobalId: String): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOperationTask(task: OperationTask): Long
 
