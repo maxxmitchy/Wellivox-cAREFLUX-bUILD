@@ -624,6 +624,14 @@ class Phase27_10BOperationsTaskIdentityTest {
         assertNotNull(migratedTask)
         assertEquals("inventoryItemId should be populated with 701", 701, migratedTask!!.inventoryItemId)
         assertEquals("Stable inventory identity should be populated from the branch-matched item", item.globalId, migratedTask.inventoryItemGlobalId)
+        val repairedOutbox = database.pharmacyDao().getPendingOutboxRecords(0L).firstOrNull {
+            it.entityType == "TASK" && it.entityId == migratedTask.id.toString()
+        }
+        assertNotNull("Repaired legacy identity should be queued for Firestore", repairedOutbox)
+        assertEquals(
+            item.globalId,
+            org.json.JSONObject(repairedOutbox!!.payloadJson).optString("inventoryItemGlobalId")
+        )
         assertEquals("taskType should be inferred as EXPIRY_AUDIT", "EXPIRY_AUDIT", migratedTask.taskType)
     }
 
