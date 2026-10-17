@@ -134,12 +134,14 @@ class OperationsSlice5ProductionTruthRegressionTest {
         ShadowLooper.idleMainLooper()
 
         // 1. Claim must fail closed
+        viewModel.setActiveBranchIdForTesting("")
         viewModel.claimOperationTask(task, testUserName)
         ShadowLooper.idleMainLooper()
         val afterClaim = dao.getOperationTaskById(task.id)
         assertNull("Claiming with unassigned branch must not modify assignee", afterClaim?.assignedToName)
 
         // 2. Reassign must fail closed
+        viewModel.setActiveBranchIdForTesting("")
         var reassignSuccess = true
         viewModel.reassignOperationTask(task, "New Staff", "STAFF_02") { success, _ ->
             reassignSuccess = success
@@ -150,6 +152,7 @@ class OperationsSlice5ProductionTruthRegressionTest {
         assertNull("Task assignee must remain unchanged", afterReassign?.assignedToName)
 
         // 3. Complete must fail closed
+        viewModel.setActiveBranchIdForTesting("")
         var completeSuccess = true
         viewModel.verifiablyCompleteOperationTask(
             task = task,
@@ -165,6 +168,7 @@ class OperationsSlice5ProductionTruthRegressionTest {
         assertFalse("Task must not be marked completed", afterComplete?.isCompleted ?: true)
 
         // 4. Escalate must fail closed
+        viewModel.setActiveBranchIdForTesting("")
         var escalateSuccess = true
         viewModel.escalateOperationTask(task) { success, _ ->
             escalateSuccess = success
@@ -173,6 +177,7 @@ class OperationsSlice5ProductionTruthRegressionTest {
         assertFalse("Escalate with unassigned branch must fail closed", escalateSuccess)
 
         // 5. Approve must fail closed
+        viewModel.setActiveBranchIdForTesting("")
         var approveSuccess = true
         viewModel.approveOperationTask(task, "Approved without branch") { success, _ ->
             approveSuccess = success
@@ -181,6 +186,7 @@ class OperationsSlice5ProductionTruthRegressionTest {
         assertFalse("Approve with unassigned branch must fail closed", approveSuccess)
 
         // 6. Reject must fail closed
+        viewModel.setActiveBranchIdForTesting("")
         var rejectSuccess = true
         viewModel.rejectOperationTaskApproval(task, "Reject reason") { success, _ ->
             rejectSuccess = success
@@ -199,12 +205,14 @@ class OperationsSlice5ProductionTruthRegressionTest {
         ShadowLooper.idleMainLooper()
 
         // 1. Claim across branches must fail closed
+        viewModel.setActiveBranchIdForTesting(branchLagos)
         viewModel.claimOperationTask(crossBranchTask, testUserName)
         ShadowLooper.idleMainLooper()
         val afterClaim = dao.getOperationTaskById(crossBranchTask.id)
         assertNull("Cross-branch claim must fail closed", afterClaim?.assignedToName)
 
         // 2. Complete across branches must fail closed
+        viewModel.setActiveBranchIdForTesting(branchLagos)
         var completeSuccess = true
         viewModel.verifiablyCompleteOperationTask(
             task = crossBranchTask,
@@ -218,6 +226,7 @@ class OperationsSlice5ProductionTruthRegressionTest {
         assertFalse("Cross-branch complete must fail closed", completeSuccess)
 
         // 3. Escalate across branches must fail closed
+        viewModel.setActiveBranchIdForTesting(branchLagos)
         var escalateSuccess = true
         viewModel.escalateOperationTask(crossBranchTask) { success, _ ->
             escalateSuccess = success
