@@ -173,7 +173,7 @@ class OperationsSlice5ProductionTruthRegressionTest {
                 notes = "Completed without branch",
                 channel = "SENSOR",
                 patientName = "Fridge 1",
-                callback = callback
+                onFinished = callback
             )
         }
         assertEquals("Completion with unassigned branch must report failure", false, completeSuccess)
