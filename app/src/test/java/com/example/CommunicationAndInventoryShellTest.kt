@@ -296,7 +296,10 @@ class CommunicationAndInventoryShellTest {
 
     @Test
     fun inventoryDisplaysQueuedChangesBannerWhenOnlineWithPendingRecords() {
-        val testBranch = "TEST_BRANCH_INV"
+        // Use the branch seeded with local user authorization in setUp().
+        // A made-up branch is correctly rejected by branch-scoped observers and
+        // would make this UI fixture lose its pending outbox count.
+        val testBranch = testBranchId
         viewModel.setActiveBranchIdForTesting(testBranch)
         // Keep the test fixture branch authoritative; both inventory outbox counting
         // and the ViewModel's branch-scoped StateFlow must agree with this branch.
