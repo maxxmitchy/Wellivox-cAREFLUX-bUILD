@@ -2,6 +2,8 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -49,6 +51,7 @@ class OperationsWorkspaceFoundationTest {
     private lateinit var database: PharmacyDatabase
     private lateinit var dao: PharmacyDao
     private lateinit var viewModel: PharmacyViewModel
+    private lateinit var viewModelStore: ViewModelStore
 
     private val testBranchId = "BRANCH_TEST_OPS_01"
     private val otherBranchId = "BRANCH_OTHER_99"
@@ -59,6 +62,21 @@ class OperationsWorkspaceFoundationTest {
     fun setUp() {
         application = ApplicationProvider.getApplicationContext()
         val prefs = application.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+        // Remove global auth test overrides left by other test classes, then seed
+        // this test's matching user before PharmacyViewModel performs startup checks.
+        com.example.data.auth.AuthRepository.clearTestOverrides()
+        com.example.data.auth.AuthRepository.setTestCurrentUser(
+            com.example.data.auth.AuthUser(
+                uid = activeStaffUid,
+                email = "$activeStaffUid@careflux.internal",
+                displayName = activeStaffName,
+                isEmailVerified = true
+            )
+        )
+        com.example.data.auth.AuthRepository.setSessionTokenProvider {
+            "TEST_BEARER_TOKEN_$activeStaffUid"
+        }
+
         prefs.edit()
             .putString("cached_branch_id", testBranchId)
             .putString("cached_uid", activeStaffUid)
@@ -67,7 +85,11 @@ class OperationsWorkspaceFoundationTest {
             .commit()
 
         val carefluxPrefs = application.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
-        carefluxPrefs.edit().clear().commit()
+        carefluxPrefs.edit()
+            .clear()
+            .putString("device_owner_branch_id", testBranchId)
+            .putBoolean("is_pinned_branch", true)
+            .commit()
 
         // Keep this UI test isolated from the app-wide persistent database and
         // other ViewModels that may still be observing it in the full test suite.
@@ -95,22 +117,32 @@ class OperationsWorkspaceFoundationTest {
             )
         }
 
-        viewModel = PharmacyViewModel(application)
+        viewModelStore = ViewModelStore()
+        viewModel = ViewModelProvider(
+            viewModelStore,
+            ViewModelProvider.AndroidViewModelFactory.getInstance(application)
+        ).get(PharmacyViewModel::class.java)
         viewModel.setActiveBranchIdForTesting(testBranchId)
         viewModel.setCurrentPharmacistNameForTesting(activeStaffName)
         viewModel.setCurrentUserUidForTesting(activeStaffUid)
+        viewModel.setCurrentPharmacistRoleForTesting("Manager")
         ShadowLooper.idleMainLooper()
     }
 
     @After
     fun tearDown() {
-        // Drain startup authorization and any database work scheduled on the main
-        // looper before releasing the singleton in-memory database.
+        // Dispose Compose collectors, then cancel the ViewModel's asynchronous
+        // startup/sync work before releasing its database.
+        composeTestRule.setContent { }
+        composeTestRule.waitForIdle()
+        viewModelStore.clear()
         repeat(3) {
             ShadowLooper.idleMainLooper()
             Thread.sleep(50)
         }
         PharmacyDatabase.setTestInstance(null)
+        database.close()
+        com.example.data.auth.AuthRepository.clearTestOverrides()
     }
 
     private fun createTestTask(
