@@ -46,7 +46,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DispenseItem::class,
         DispenseActivity::class
     ],
-    version = 74,
+    version = 75,
     exportSchema = false
 )
 abstract class PharmacyDatabase : RoomDatabase() {
@@ -1223,6 +1223,45 @@ abstract class PharmacyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_74_75 = object : Migration(74, 75) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE operations_tasks ADD COLUMN taskGlobalId TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE operations_tasks ADD COLUMN inventoryItemGlobalId TEXT")
+                // This migration runs against the same local database that owns these
+                // Room IDs. Backfill only exact, same-branch links with a nonblank stable ID.
+                // Never infer identity from a remote/device-local numeric ID.
+                database.execSQL("""
+                    UPDATE operations_tasks
+                    SET inventoryItemGlobalId = (
+                        SELECT inventory_items.globalId
+                        FROM inventory_items
+                        WHERE inventory_items.id = operations_tasks.inventoryItemId
+                          AND inventory_items.branchId = operations_tasks.branchId
+                          AND TRIM(COALESCE(inventory_items.globalId, '')) <> ''
+                    )
+                    WHERE inventoryItemGlobalId IS NULL
+                      AND inventoryItemId IS NOT NULL
+                      AND TRIM(COALESCE(branchId, '')) <> ''
+                      AND (
+                        SELECT COUNT(*)
+                        FROM inventory_items
+                        WHERE inventory_items.id = operations_tasks.inventoryItemId
+                          AND inventory_items.branchId = operations_tasks.branchId
+                          AND TRIM(COALESCE(inventory_items.globalId, '')) <> ''
+                      ) = 1
+                """.trimIndent())
+                // Each pre-existing task receives a locally generated stable key. It is
+                // not inferred from the task's numeric ID, which may collide across devices.
+                database.execSQL("""
+                    UPDATE operations_tasks
+                    SET taskGlobalId = lower(hex(randomblob(16)))
+                    WHERE TRIM(COALESCE(taskGlobalId, '')) = ''
+                """.trimIndent())
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_operations_tasks_inventoryItemGlobalId` ON `operations_tasks` (`inventoryItemGlobalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_operations_tasks_taskGlobalId` ON `operations_tasks` (`taskGlobalId`)")
+            }
+        }
+
         val MIGRATION_73_74 = object : Migration(73, 74) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 recreateInventoryItemsTableToMatchRoomSchema(database)
@@ -1443,7 +1482,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                     MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62,
                     MIGRATION_62_63, MIGRATION_63_64, MIGRATION_64_65, MIGRATION_65_66,
                     MIGRATION_66_67, MIGRATION_67_68, MIGRATION_68_69, MIGRATION_69_70,
-                    MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74
+                    MIGRATION_70_71, MIGRATION_71_72, MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75
                 )
                 .addCallback(DB_CALLBACK)
                 .build()

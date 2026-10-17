@@ -53,7 +53,27 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             dao.clearReceipts()
         }
         repository = PharmacyRepository(dao)
+        val testUser = runBlocking {
+            repository.getOrCreateLocalUser(
+                globalId = testUserUid,
+                fullName = "Test Pharmacist",
+                phoneNumber = "+2348000000000",
+                role = "Pharmacist"
+            ).also {
+                repository.ensureUserBranchAccess(
+                    userId = it.id,
+                    branchId = branchA,
+                    isPrimary = true
+                )
+            }
+        }
         viewModel = PharmacyViewModel(context as Application)
+        // This suite exercises checkout/payment invariants, not asynchronous sign-in.
+        // Explicitly seed the same branch and UID in ViewModel state after startup
+        // so its startup authorization coroutine cannot erase the test session.
+        viewModel.setActiveBranchIdForTesting(branchA)
+        viewModel.setCurrentUserUidForTesting(testUserUid)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
     }
 
     @After
@@ -152,7 +172,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             isInvoice = true
         )
         assertTrue(res.isSuccess)
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val payGlobalId = "PAY_${branchA}_${saleTx.clientTransactionId}_SETTLE_1"
         val payment1 = PaymentTransaction(
@@ -188,7 +208,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val payGlobalId = "PAY_CONFLICT_001"
         val payment1 = PaymentTransaction(
@@ -221,7 +241,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val pay = PaymentTransaction(
             paymentGlobalId = "PAY_TEST_6",
@@ -246,7 +266,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val pay = PaymentTransaction(
             paymentGlobalId = "PAY_TEST_7",
@@ -271,7 +291,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val pay = PaymentTransaction(
             paymentGlobalId = "PAY_TEST_8",
@@ -296,7 +316,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val pay = PaymentTransaction(
             paymentGlobalId = "PAY_TEST_9",
@@ -321,7 +341,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val pay = PaymentTransaction(
             paymentGlobalId = "PAY_TEST_10",
@@ -346,7 +366,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val pay1 = PaymentTransaction(
             paymentGlobalId = "PAY_${branchA}_${saleTx.clientTransactionId}_SETTLE_1",
@@ -384,7 +404,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val pay = PaymentTransaction(
             paymentGlobalId = "PAY_TEST_12",
@@ -408,7 +428,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val partialPay = PaymentTransaction(
             paymentGlobalId = "PAY_${branchA}_${saleTx.clientTransactionId}_SETTLE_1",
@@ -439,7 +459,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         // Insert matching receipt
         val receipt = Receipt(
@@ -487,7 +507,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.CANCELLED,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val pay = PaymentTransaction(
             paymentGlobalId = "PAY_TEST_15",
@@ -511,7 +531,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val receipt = Receipt(
             id = 213,
@@ -571,7 +591,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val receipt = Receipt(
             id = 214,
@@ -607,7 +627,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val refund = PaymentTransaction(
             paymentGlobalId = "REF_001",
@@ -641,7 +661,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PAID,
             isInvoice = false
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val refund1 = PaymentTransaction(
             paymentGlobalId = "REF_25_1",
@@ -695,7 +715,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PAID,
             isInvoice = false
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val refund = PaymentTransaction(
             paymentGlobalId = "REF_26_1",
@@ -742,7 +762,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PAID,
             isInvoice = false
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val refund = PaymentTransaction(
             paymentGlobalId = "REF_27_1",
@@ -787,7 +807,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PAID,
             isInvoice = false
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val refund = PaymentTransaction(
             paymentGlobalId = "REF_28_1",
@@ -845,7 +865,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PAID,
             isInvoice = false
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val refund = PaymentTransaction(
             paymentGlobalId = "REF_30_1",
@@ -878,7 +898,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PAID,
             isInvoice = false
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val refund = PaymentTransaction(
             paymentGlobalId = "REF_31_1",
@@ -914,7 +934,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PAID,
             isInvoice = false
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val refund = PaymentTransaction(
             paymentGlobalId = "REF_32_1",
@@ -950,7 +970,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PAID,
             isInvoice = false
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val ref1 = PaymentTransaction(
             paymentGlobalId = "REF_33_1",
@@ -1005,7 +1025,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PAID,
             isInvoice = false
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val outboxes = dao.getOutboxRecordsForBranch(branchA).first()
         val paymentOutbox = outboxes.firstOrNull { it.entityType == "PAYMENT" }
@@ -1025,7 +1045,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PAID,
             isInvoice = false
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val paymentList = dao.getPaymentsForTransaction(saleTx.clientTransactionId)
         assertEquals(1, paymentList.size)
@@ -1063,7 +1083,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val receipt = Receipt(
             id = 227,
@@ -1100,7 +1120,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PAID,
             isInvoice = false
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
         val p1 = dao.getPaymentsForTransaction(saleTx.clientTransactionId).first()
         assertEquals("PAY_${branchA}_${saleTx.clientTransactionId}_INIT", p1.paymentGlobalId)
     }
@@ -1115,7 +1135,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val p1 = PaymentTransaction(
             paymentGlobalId = "PAY_${branchA}_${saleTx.clientTransactionId}_SETTLE_1",
@@ -1153,7 +1173,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val p1 = PaymentTransaction(
             paymentGlobalId = "PAY_${branchA}_${saleTx.clientTransactionId}_SETTLE_1",
@@ -1236,7 +1256,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val remotePayment = PaymentTransaction(
             paymentGlobalId = "PAY_${branchA}_${saleTx.clientTransactionId}_REMOTE_1",
@@ -1267,7 +1287,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PAID,
             isInvoice = false
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         // Checkout created initial payment sequence 1
         val initialSeq = dao.getPaymentSequence(saleTx.clientTransactionId, branchA)
@@ -1331,7 +1351,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         // Initially no sequence allocated yet for pending invoice
         val initialSeq = dao.getPaymentSequence(saleTx.clientTransactionId, branchA)
@@ -1375,7 +1395,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val validPayment = PaymentTransaction(
             paymentGlobalId = "PAY_${branchA}_${saleTx.clientTransactionId}_1",
@@ -1424,7 +1444,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val payment = PaymentTransaction(
             paymentGlobalId = "PAY_${branchA}_${saleTx.clientTransactionId}_1",
@@ -1459,7 +1479,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val p1 = PaymentTransaction(
             paymentGlobalId = "PAY_${branchA}_${saleTx.clientTransactionId}_1",
@@ -1503,7 +1523,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
         assertEquals(100000.0, saleTx.grandTotal, 0.001)
 
         // Initial invoice state - no payments yet
@@ -1578,7 +1598,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val jobCount = 8
         val results = java.util.Collections.synchronizedList(mutableListOf<Int>())
@@ -1612,7 +1632,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val receipt = Receipt(
             id = 239,
@@ -1670,7 +1690,7 @@ class Phase27_14FinancialLedgerAndPaymentTest {
             paymentStatus = PaymentStatus.PENDING_INVOICE,
             isInvoice = true
         )
-        val saleTx = res.getOrNull()!!
+        val saleTx = res.getOrElse { run { println("CHECKOUT_FAILURE: ${it.stackTraceToString()}"); throw AssertionError("Checkout failed: ${it.message}", it) } }
 
         val p1 = PaymentTransaction(
             paymentGlobalId = "PAY_${branchA}_${saleTx.clientTransactionId}_1",

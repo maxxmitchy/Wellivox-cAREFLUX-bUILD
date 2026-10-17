@@ -772,22 +772,36 @@ class CloudSyncWorker(
                                 val targetRole = resolvedPayloadMap["role"] as? String
                                 uploadResult = repository.deletePharmacist(targetUid, inProgressRecord.branchId, targetRole)
                             } else if (targetCollection != null) {
-                                val docId = if ((inProgressRecord.entityType == "SALE" || inProgressRecord.entityType == "SALE_TRANSACTION") && inProgressRecord.clientTransactionId.isNotBlank()) {
-                                    inProgressRecord.clientTransactionId
-                                } else if (inProgressRecord.entityType == "PAYMENT" || inProgressRecord.entityType == "PAYMENT_TRANSACTION" || inProgressRecord.entityType == "PURCHASE_ORDER" || inProgressRecord.entityType == "PURCHASE_RECEIPT") {
-                                    inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
-                                } else if (inProgressRecord.entityType == "SUPPLIER") {
-                                    // Supplier UPSERTs use Supplier.globalId as the stable Firestore
-                                    // document ID; DELETE must target the exact same document.
-                                    inProgressRecord.entityId
-                                } else if (inProgressRecord.entityType == "INVENTORY_BATCH") {
-                                    "${inProgressRecord.branchId}_batch_${inProgressRecord.entityId}"
-                                } else if (inProgressRecord.entityType == "SALE_LINE_ITEM" || inProgressRecord.entityType == "PURCHASE_ORDER_LINE") {
-                                    "${inProgressRecord.branchId}_line_${inProgressRecord.entityId}"
+                                val taskGlobalId = (resolvedPayloadMap["taskGlobalId"] as? String)
+                                    ?.takeIf { it.isNotBlank() }
+                                if (inProgressRecord.entityType == "TASK" && taskGlobalId == null) {
+                                    // A legacy task's Room ID is installation-local and must never
+                                    // be used as a fallback remote deletion key.
+                                    uploadResult = kotlin.Result.failure(
+                                        IllegalStateException(
+                                            "Task delete blocked: missing stable taskGlobalId; refusing numeric-ID fallback."
+                                        )
+                                    )
                                 } else {
-                                    "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                    val docId = if (inProgressRecord.entityType == "TASK") {
+                                        "${inProgressRecord.branchId}_${taskGlobalId}"
+                                    } else if ((inProgressRecord.entityType == "SALE" || inProgressRecord.entityType == "SALE_TRANSACTION") && inProgressRecord.clientTransactionId.isNotBlank()) {
+                                        inProgressRecord.clientTransactionId
+                                    } else if (inProgressRecord.entityType == "PAYMENT" || inProgressRecord.entityType == "PAYMENT_TRANSACTION" || inProgressRecord.entityType == "PURCHASE_ORDER" || inProgressRecord.entityType == "PURCHASE_RECEIPT") {
+                                        inProgressRecord.entityId.ifBlank { inProgressRecord.clientTransactionId }
+                                    } else if (inProgressRecord.entityType == "SUPPLIER") {
+                                        // Supplier UPSERTs use Supplier.globalId as the stable Firestore
+                                        // document ID; DELETE must target the exact same document.
+                                        inProgressRecord.entityId
+                                    } else if (inProgressRecord.entityType == "INVENTORY_BATCH") {
+                                        "${inProgressRecord.branchId}_batch_${inProgressRecord.entityId}"
+                                    } else if (inProgressRecord.entityType == "SALE_LINE_ITEM" || inProgressRecord.entityType == "PURCHASE_ORDER_LINE") {
+                                        "${inProgressRecord.branchId}_line_${inProgressRecord.entityId}"
+                                    } else {
+                                        "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
+                                    }
+                                    uploadResult = repository.deleteRemoteDocument(targetCollection, docId)
                                 }
-                                uploadResult = repository.deleteRemoteDocument(targetCollection, docId)
                             }
                         } else {
                             when (inProgressRecord.entityType) {
@@ -1166,9 +1180,25 @@ class CloudSyncWorker(
                                     }
                                 }
                                 "TASK" -> {
-                                    val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
-                                    if (resolvedPayloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_operation_tasks", docId, resolvedPayloadMap)
+                                    val taskGlobalId = (resolvedPayloadMap["taskGlobalId"] as? String)
+                                        ?.takeIf { it.isNotBlank() }
+                                    if (resolvedPayloadMap.isEmpty() || taskGlobalId == null) {
+                                        // Legacy local tasks without a stable key cannot be safely
+                                        // written under a device-local numeric ID; fail closed.
+                                        // Return a failure to the outbox processor so it cannot mark
+                                        // this record SYNCED or upload it under a numeric local ID.
+                                        uploadResult = kotlin.Result.failure(
+                                            IllegalStateException(
+                                                "Task sync blocked: missing stable taskGlobalId; numeric Room IDs are installation-local."
+                                            )
+                                        )
+                                    } else {
+                                        val docId = "${inProgressRecord.branchId}_${taskGlobalId}"
+                                        uploadResult = repository.upsertRemoteDocument(
+                                            "branch_operation_tasks",
+                                            docId,
+                                            resolvedPayloadMap + ("remoteDocumentId" to docId)
+                                        )
                                     }
                                 }
                                 "RECEIPT" -> {
@@ -1806,12 +1836,56 @@ class CloudSyncWorker(
                         "branchId",
                         branchId
                     ).getOrDefault(emptyList())
+                    // Detect duplicate remote identities before ingestion. Otherwise two
+                    // Firestore documents with the same stable key could overwrite one local
+                    // task in query-order-dependent fashion.
+                    val remoteTaskIdentityCounts = remoteTaskDocs.mapNotNull { remoteDoc ->
+                        val remoteBranch = remoteDoc["branchId"] as? String
+                        if (remoteBranch != branchId) {
+                            null
+                        } else {
+                            val payloadTaskGlobalId = (remoteDoc["taskGlobalId"] as? String)
+                                ?.takeIf { it.isNotBlank() }
+                            val remoteDocumentId = (remoteDoc["firestoreDocumentId"] as? String)
+                                ?.takeIf { it.isNotBlank() }
+                                ?: (remoteDoc["remoteDocumentId"] as? String)?.takeIf { it.isNotBlank() }
+                            payloadTaskGlobalId ?: remoteDocumentId?.let { documentId ->
+                                val prefix = "${branchId}_"
+                                documentId.takeIf { it.startsWith(prefix) }
+                                    ?.removePrefix(prefix)
+                                    ?.takeIf { stableId -> stableId.isNotBlank() && stableId.toIntOrNull() == null }
+                            }
+                        }
+                    }.groupingBy { it }.eachCount()
                     for (doc in remoteTaskDocs) {
                         val docBranchId = doc["branchId"] as? String
                         if (docBranchId.isNullOrBlank() || docBranchId != branchId) continue
+                        // The Firestore adapter exposes the actual document key as
+                        // firestoreDocumentId while preserving any payload-level ID separately.
+                        // Prefer the payload field for compatibility, then use the adapter's
+                        // authoritative document key to recover stable IDs from older documents.
+                        val remoteDocumentId = (doc["firestoreDocumentId"] as? String)
+                            ?.takeIf { it.isNotBlank() }
+                            ?: (doc["remoteDocumentId"] as? String)?.takeIf { it.isNotBlank() }
+                        val remoteTaskGlobalId = (doc["taskGlobalId"] as? String)
+                            ?.takeIf { it.isNotBlank() }
+                            ?: remoteDocumentId?.let { documentId ->
+                                val prefix = "${branchId}_"
+                                documentId.takeIf { it.startsWith(prefix) }
+                                    ?.removePrefix(prefix)
+                                    ?.takeIf { stableId -> stableId.isNotBlank() && stableId.toIntOrNull() == null }
+                            }
+                            ?: continue
+                        if ((remoteTaskIdentityCounts[remoteTaskGlobalId] ?: 0) > 1) {
+                            android.util.Log.e(
+                                "CloudSyncWorker",
+                                "Skipping remote task because multiple Firestore documents share stable taskGlobalId '$remoteTaskGlobalId'."
+                            )
+                            continue
+                        }
                         val id = (doc["id"] as? Number)?.toInt()
                             ?: (doc["id"] as? String)?.toIntOrNull()
-                            ?: continue
+                            ?: 0
                         val title = doc["title"] as? String ?: ""
                         val description = doc["description"] as? String ?: ""
                         val urgency = doc["urgency"] as? String ?: "Normal"
@@ -1819,9 +1893,26 @@ class CloudSyncWorker(
                         val isCompleted = doc["isCompleted"] as? Boolean ?: false
                         val createdAt = (doc["createdAt"] as? Number)?.toLong() ?: syncTime
 
-                        val localTasks = dao.getAllOperationTasks().firstOrNull() ?: emptyList()
-                        val localTask = localTasks.find { it.id == id }
-                        val pendingTaskOutbox = dao.getPendingOutboxRecords(0L).any { it.branchId == branchId && it.entityType == "TASK" && it.entityId == id.toString() }
+                        // Remote numeric task IDs are installation-local. Stable identity is
+                        // recovered from the payload or stable remote document ID, never the number.
+                        val matchingTaskCount = dao.getOperationTaskCountByGlobalId(remoteTaskGlobalId)
+                        if (matchingTaskCount > 1) {
+                            android.util.Log.e("CloudSyncWorker", "Skipping remote task with duplicate taskGlobalId '$remoteTaskGlobalId'.")
+                            continue
+                        }
+                        val localTaskByGlobalId = dao.getOperationTaskByGlobalId(remoteTaskGlobalId)
+                        if (localTaskByGlobalId != null && localTaskByGlobalId.branchId != docBranchId) {
+                            android.util.Log.e("CloudSyncWorker", "Skipping remote task with cross-branch taskGlobalId collision '$remoteTaskGlobalId'.")
+                            continue
+                        }
+                        val localTask = localTaskByGlobalId
+                        val pendingTaskOutbox = localTask?.let { local ->
+                            dao.getPendingOutboxRecords(0L).any {
+                                it.branchId == local.branchId &&
+                                    it.entityType == "TASK" &&
+                                    it.entityId == local.id.toString()
+                            }
+                        } ?: false
 
                         val preservedOriginatingUid = (doc["originatingUserUid"] as? String)?.takeIf { it.isNotBlank() }
                             ?: localTask?.originatingUserUid
@@ -1834,8 +1925,41 @@ class CloudSyncWorker(
                         val remoteAssignedToUid = (doc["assignedToUid"] as? String)?.takeIf { it.isNotBlank() }
                             ?: if (remoteAssignedToName == localTask?.assignedToName) localTask?.assignedToUid else null
 
+                        val remoteInventoryItemGlobalId = (doc["inventoryItemGlobalId"] as? String)
+                            ?.takeIf { it.isNotBlank() }
+                            ?: localTask?.inventoryItemGlobalId
+                        val remoteInventoryItem = when {
+                            !remoteInventoryItemGlobalId.isNullOrBlank() -> {
+                                val matches = dao.getInventoryItemCountByGlobalIdAndBranch(remoteInventoryItemGlobalId, docBranchId)
+                                if (matches == 1) dao.getInventoryItemByGlobalIdAndBranch(remoteInventoryItemGlobalId, docBranchId)
+                                else {
+                                    if (matches > 1) android.util.Log.e("CloudSyncWorker", "Remote task $id has ambiguous inventory identity '$remoteInventoryItemGlobalId' in branch '$docBranchId' ($matches rows); retaining no local item link.")
+                                    null
+                                }
+                            }
+                            // Only preserve a numeric link from an already-matched local task.
+                            // A remote payload's inventoryItemId belongs to the sender's Room DB.
+                            else -> localTask?.inventoryItemId?.let { dao.getInventoryItemByIdAndBranch(it, docBranchId) }
+                        }
+                        // Never use a sender device's numeric inventory ID to create a local link.
+                        // A stable identity that has not arrived yet remains unresolved until a later sync.
+                        val resolvedInventoryItemId = remoteInventoryItem?.id
+                        val remoteInventoryBatchGlobalId = (doc["inventoryBatchGlobalId"] as? String)
+                            ?.takeIf { it.isNotBlank() }
+                            ?: localTask?.inventoryBatchGlobalId?.takeIf { it.isNotBlank() }
+                        val resolvedInventoryBatchId = if (!remoteInventoryBatchGlobalId.isNullOrBlank()) {
+                            dao.getBatchByBranchAndGlobalId(docBranchId, remoteInventoryBatchGlobalId)?.id
+                        } else {
+                            // Preserve only an existing local task's local batch reference; never
+                            // interpret the sender's numeric inventoryBatchId as this device's key.
+                            localTask?.inventoryBatchId?.let { localBatchId ->
+                                dao.getBatchById(localBatchId)?.takeIf { it.branchId == docBranchId }?.id
+                            }
+                        }
+
                         val remoteTask = com.example.data.OperationTask(
-                            id = id,
+                            id = localTask?.id ?: 0,
+                            taskGlobalId = remoteTaskGlobalId,
                             title = title,
                             description = description,
                             urgency = urgency,
@@ -1855,15 +1979,17 @@ class CloudSyncWorker(
                             approvedBy = doc["approvedBy"] as? String,
                             approvedAt = (doc["approvedAt"] as? Number)?.toLong(),
                             approvalNotes = doc["approvalNotes"] as? String,
-                            inventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt(),
+                            inventoryItemId = resolvedInventoryItemId,
+                            inventoryItemGlobalId = remoteInventoryItemGlobalId,
                             taskType = doc["taskType"] as? String,
                             dueTimestamp = (doc["dueTimestamp"] as? Number)?.toLong(),
-                            inventoryBatchId = (doc["inventoryBatchId"] as? Number)?.toInt(),
-                            inventoryBatchGlobalId = doc["inventoryBatchGlobalId"] as? String
+                            inventoryBatchId = resolvedInventoryBatchId,
+                            inventoryBatchGlobalId = remoteInventoryBatchGlobalId
                         )
 
                         if (localTask == null) {
-                            dao.insertOperationTask(remoteTask)
+                            // Reset ID so Room allocates this installation's local primary key.
+                            dao.insertOperationTask(remoteTask.copy(id = 0))
                         } else {
                             // Never allow remote stale open state to overwrite an already-completed local task
                             if (localTask.isCompleted && !isCompleted) {
@@ -1888,6 +2014,8 @@ class CloudSyncWorker(
                                 remoteApprovedAt > localApprovedAt -> true
                                 remoteVerifiedAt > localVerifiedAt -> true
                                 !localTask.isCompleted && (remoteAssignedToName != localTask.assignedToName) -> true
+                                remoteTask.inventoryItemGlobalId != localTask.inventoryItemGlobalId -> true
+                                remoteTask.inventoryItemId != localTask.inventoryItemId -> true
                                 else -> false
                             }
 
@@ -1896,7 +2024,8 @@ class CloudSyncWorker(
                                     isCompleted = remoteTask.isCompleted || localTask.isCompleted,
                                     isApproved = remoteTask.isApproved || localTask.isApproved,
                                     originatingUserUid = preservedOriginatingUid,
-                                    inventoryItemId = remoteTask.inventoryItemId ?: localTask.inventoryItemId,
+                                    inventoryItemId = if (!remoteTask.inventoryItemGlobalId.isNullOrBlank()) remoteTask.inventoryItemId else remoteTask.inventoryItemId ?: localTask.inventoryItemId,
+                                    inventoryItemGlobalId = remoteTask.inventoryItemGlobalId ?: localTask.inventoryItemGlobalId,
                                     inventoryBatchId = remoteTask.inventoryBatchId ?: localTask.inventoryBatchId,
                                     inventoryBatchGlobalId = remoteTask.inventoryBatchGlobalId ?: localTask.inventoryBatchGlobalId,
                                     assignedToUid = remoteAssignedToUid

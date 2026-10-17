@@ -4592,8 +4592,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     return@launch
                 }
             }
+            val stableTaskGlobalId = UUID.randomUUID().toString()
             val task = OperationTask(
-                id = localId, 
+                id = localId,
+                taskGlobalId = stableTaskGlobalId,
                 title = title, 
                 description = description, 
                 urgency = urgency, 
@@ -4604,6 +4606,9 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 branchId = branchId,
                 originatingUserUid = userUid,
                 inventoryItemId = inventoryItemId,
+                inventoryItemGlobalId = inventoryItemId?.let { itemId ->
+                    repository.getInventoryItemByIdAndBranch(itemId, branchId)?.globalId?.takeIf { globalId -> globalId.isNotBlank() }
+                },
                 taskType = effectiveTaskType,
                 dueTimestamp = dueTimestamp,
                 inventoryBatchId = inventoryBatchId,
@@ -4611,6 +4616,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             )
             val map = mapOf(
                 "id" to localId,
+                "taskGlobalId" to stableTaskGlobalId,
                 "title" to title,
                 "description" to description,
                 "urgency" to urgency,
@@ -4622,6 +4628,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 "assignedToName" to (assignedToName ?: ""),
                 "assignedToUid" to (assignedToUid ?: ""),
                 "inventoryItemId" to (inventoryItemId ?: 0),
+                "inventoryItemGlobalId" to (task.inventoryItemGlobalId ?: ""),
                 "taskType" to effectiveTaskType,
                 "dueTimestamp" to (dueTimestamp ?: 0L),
                 "inventoryBatchId" to (inventoryBatchId ?: 0),
@@ -4667,6 +4674,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         }
         val map: Map<String, Any> = mapOf(
             "id" to task.id,
+            "taskGlobalId" to task.taskGlobalId,
             "title" to task.title,
             "description" to task.description,
             "urgency" to task.urgency,
@@ -4687,6 +4695,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             "approvedAt" to (task.approvedAt ?: 0L),
             "approvalNotes" to (task.approvalNotes ?: ""),
             "inventoryItemId" to (task.inventoryItemId ?: 0),
+            "inventoryItemGlobalId" to (task.inventoryItemGlobalId ?: ""),
             "taskType" to (task.taskType ?: ""),
             "dueTimestamp" to (task.dueTimestamp ?: 0L),
             "inventoryBatchId" to (task.inventoryBatchId ?: 0),
@@ -4816,6 +4825,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     if (!branchId.isNullOrBlank()) {
                         val map: Map<String, Any> = mapOf(
                             "id" to updated.id,
+                            "taskGlobalId" to updated.taskGlobalId,
                             "title" to updated.title,
                             "description" to updated.description,
                             "urgency" to updated.urgency,
@@ -4835,6 +4845,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             "approvedAt" to (updated.approvedAt ?: 0L),
                             "approvalNotes" to (updated.approvalNotes ?: ""),
                             "inventoryItemId" to (updated.inventoryItemId ?: 0),
+                            "inventoryItemGlobalId" to (updated.inventoryItemGlobalId ?: ""),
                             "inventoryBatchId" to (updated.inventoryBatchId ?: 0),
                             "inventoryBatchGlobalId" to (updated.inventoryBatchGlobalId ?: ""),
                             "taskType" to (updated.taskType ?: ""),
@@ -5068,6 +5079,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 if (!branchId.isNullOrBlank()) {
                     val map: Map<String, Any> = mapOf(
                         "id" to updated.id,
+                        "taskGlobalId" to updated.taskGlobalId,
                         "title" to updated.title,
                         "description" to updated.description,
                         "urgency" to updated.urgency,
@@ -5078,6 +5090,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "assignedToName" to (updated.assignedToName ?: ""),
                         "assignedToUid" to (updated.assignedToUid ?: ""),
                         "inventoryItemId" to (updated.inventoryItemId ?: 0),
+                        "inventoryItemGlobalId" to (updated.inventoryItemGlobalId ?: ""),
                         "taskType" to (updated.taskType ?: ""),
                         "dueTimestamp" to (updated.dueTimestamp ?: 0L)
                     )
@@ -5405,9 +5418,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         if (!branchId.isNullOrBlank()) {
                             syncEntityToFirestore("branch_operation_tasks", updatedTask.id.toString(), mapOf(
                                 "id" to updatedTask.id,
+                                "taskGlobalId" to updatedTask.taskGlobalId,
+                                "title" to updatedTask.title,
                                 "description" to updatedTask.description,
                                 "branchId" to branchId,
                                 "inventoryItemId" to (updatedTask.inventoryItemId ?: 0),
+                                "inventoryItemGlobalId" to (updatedTask.inventoryItemGlobalId ?: ""),
                                 "taskType" to (updatedTask.taskType ?: ""),
                                 "dueTimestamp" to (updatedTask.dueTimestamp ?: 0L)
                             ))
@@ -5519,12 +5535,25 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 android.util.Log.w("PharmacyViewModel", "Cannot delete task ${task.id}: task not found.")
                 return@launch
             }
+            if (existing.taskGlobalId.isBlank()) {
+                android.util.Log.w(
+                    "PharmacyViewModel",
+                    "Cannot delete task ${task.id}: stable task identity is missing; refusing numeric-ID remote deletion."
+                )
+                return@launch
+            }
+            val deletePayload = mapOf(
+                "id" to existing.id,
+                "taskGlobalId" to existing.taskGlobalId,
+                "branchId" to existing.branchId,
+                "originatingUserUid" to existing.originatingUserUid
+            )
             val outbox = com.example.data.sync.SyncOutboxRecord(
                 branchId = task.branchId,
                 entityType = "TASK",
                 entityId = task.id.toString(),
                 operationType = "DELETE",
-                payloadJson = "{}",
+                payloadJson = org.json.JSONObject(deletePayload).toString(),
                 originatingUserUid = task.originatingUserUid
             )
             repository.deleteOperationTaskAndOutbox(task, outbox)
@@ -5553,17 +5582,65 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
 
         // Direct fail-closed check: task must have an authoritative inventoryItemId and not be unresolved
         val targetItemId = task.inventoryItemId
-        if (targetItemId == null || task.taskType == "LEGACY_UNRESOLVED") {
-            val msg = "Task ${task.id} is not an authoritative inventory-linked task (inventoryItemId=null, taskType=${task.taskType}). Failing closed without inventory mutation."
+        val stableInventoryId = task.inventoryItemGlobalId?.takeIf { it.isNotBlank() }
+        if ((targetItemId == null && stableInventoryId.isNullOrBlank()) || task.taskType == "LEGACY_UNRESOLVED") {
+            val msg = "Task ${task.id} is not an authoritative inventory-linked task (inventoryItemId=${targetItemId ?: "null"}, inventoryItemGlobalId=${stableInventoryId ?: "null"}, taskType=${task.taskType}). Failing closed without inventory mutation."
             android.util.Log.w("PharmacyViewModel", msg)
             return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
         }
 
-        val item = repository.getInventoryItemById(targetItemId)
-        if (item == null) {
-            val msg = "Inventory reconciliation failed: Item $targetItemId not found in database. Failing closed."
+        val stableIdentityCount = if (!stableInventoryId.isNullOrBlank()) {
+            repository.pharmacyDao.getInventoryItemCountByGlobalIdAndBranch(stableInventoryId, task.branchId)
+        } else 0
+        if (!stableInventoryId.isNullOrBlank() && stableIdentityCount != 1) {
+            val reason = if (stableIdentityCount == 0) "is not available" else "matches $stableIdentityCount inventory rows"
+            val msg = "Inventory reconciliation failed: stable inventory item '$stableInventoryId' $reason in branch '${task.branchId}'. Resolve the duplicate or sync the correct inventory record before retrying. No stock was changed."
             android.util.Log.e("PharmacyViewModel", msg)
             return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
+        }
+        val itemByStableId = stableInventoryId?.let {
+            repository.getInventoryItemByGlobalIdAndBranch(it, task.branchId)
+        }
+        // inventoryItemId is a local Room key here, so read the local row first and
+        // validate its branch below. A branch-scoped lookup would hide a cross-branch
+        // mismatch as "missing item" instead of reporting the actual lineage breach.
+        val itemByLocalId = targetItemId?.let { repository.pharmacyDao.getInventoryItemById(it) }
+        if (itemByStableId != null && itemByLocalId != null && itemByStableId.id != itemByLocalId.id) {
+            val msg = "Inventory reconciliation failed: task ${task.id} has conflicting inventory identities (local ID $targetItemId, stable ID '$stableInventoryId'). No stock was changed."
+            android.util.Log.e("PharmacyViewModel", msg)
+            return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
+        }
+        val item = itemByStableId ?: itemByLocalId
+        if (item == null) {
+            val msg = "Inventory reconciliation failed: item $targetItemId is not present in branch '${task.branchId}'. Sync or repair the task's inventory link before retrying. No stock was changed."
+            android.util.Log.e("PharmacyViewModel", msg)
+            return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
+        }
+
+        // Legacy low-stock tasks without a stable identity may use their local Room ID
+        // only when the task's own item reference and medicine identity agree with the row.
+        // This prevents a coincidentally reused numeric ID from reconciling another medicine.
+        val isLowStockIdentityTask =
+            task.taskType == "LOW_STOCK_VERIFICATION" ||
+                task.title.contains("low stock", ignoreCase = true) ||
+                task.title.contains("inventory verification", ignoreCase = true)
+        if (stableInventoryId.isNullOrBlank() && isLowStockIdentityTask) {
+            val taskText = "${task.title} ${task.description}"
+            val referencedItemIds = Regex(
+                """\[Item\s*#\s*(\d+)\]|\[Item ID:\s*(\d+)\]""",
+                RegexOption.IGNORE_CASE
+            ).findAll(taskText).mapNotNull { match ->
+                (match.groupValues[1].ifBlank { match.groupValues[2] }).toIntOrNull()
+            }.toList()
+            val nameMatches = item.name.isNotBlank() && taskText.contains(item.name, ignoreCase = true)
+            val dosageMatches = item.dosage.isBlank() || taskText.contains(item.dosage, ignoreCase = true)
+            val identityMatches = referencedItemIds.isNotEmpty() &&
+                referencedItemIds.all { it == item.id } && nameMatches && dosageMatches
+            if (!identityMatches) {
+                val msg = "Inventory reconciliation failed: legacy task ${task.id} has no stable inventory identity and its item reference does not safely match '${item.name}' (local ID ${item.id}). Repair the task link before retrying. No stock was changed."
+                android.util.Log.e("PharmacyViewModel", msg)
+                return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
+            }
         }
 
         // Branch Isolation verification - Authoritative reconciliation invariant
@@ -5599,19 +5676,11 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             val itemBranchId = item.branchId
             val itemUserUid = item.originatingUserUid
 
-            if (task.inventoryBatchId != null && task.inventoryBatchId > 0 && !task.inventoryBatchGlobalId.isNullOrBlank()) {
-                val byId = activeBatches.find { it.id == task.inventoryBatchId }
-                val byGlobal = activeBatches.find { it.globalId == task.inventoryBatchGlobalId }
-                if (byId == null || byGlobal == null || byId.id != byGlobal.id) {
-                    val msg = "resolveDiscrepancy failed closed: conflicting batch ID (${task.inventoryBatchId}) and global ID (${task.inventoryBatchGlobalId})"
-                    android.util.Log.e("PharmacyViewModel", msg)
-                    return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
-                }
-            }
-
+            // The batch global ID is device-independent; the numeric batch ID is only a local Room key.
+            // Prefer the stable ID across devices and use the numeric ID only for legacy tasks.
             val targetBatch: com.example.data.InventoryBatch? = when {
-                task.inventoryBatchId != null && task.inventoryBatchId > 0 -> activeBatches.find { it.id == task.inventoryBatchId }
                 !task.inventoryBatchGlobalId.isNullOrBlank() -> activeBatches.find { it.globalId == task.inventoryBatchGlobalId }
+                task.inventoryBatchId != null && task.inventoryBatchId > 0 -> activeBatches.find { it.id == task.inventoryBatchId }
                 activeBatches.size == 1 -> activeBatches[0]
                 item.batchNumber.isNotBlank() && item.batchNumber != "N/A" && item.batchNumber != "None" -> {
                     val matching = activeBatches.filter { it.batchNumber == item.batchNumber }
@@ -5704,6 +5773,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                 val taskOutboxRecord = if (taskToUpdate != null) {
                     val taskMap: Map<String, Any> = mapOf(
                         "id" to taskToUpdate.id,
+                        "taskGlobalId" to taskToUpdate.taskGlobalId,
                         "title" to taskToUpdate.title,
                         "description" to taskToUpdate.description,
                         "urgency" to taskToUpdate.urgency,
@@ -5714,6 +5784,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         "branchId" to taskToUpdate.branchId,
                         "originatingUserUid" to taskToUpdate.originatingUserUid,
                         "inventoryItemId" to (taskToUpdate.inventoryItemId ?: 0),
+                        "inventoryItemGlobalId" to (taskToUpdate.inventoryItemGlobalId ?: ""),
                         "taskType" to (taskToUpdate.taskType ?: ""),
                         "dueTimestamp" to (taskToUpdate.dueTimestamp ?: 0L),
                         "verifiedBy" to (taskToUpdate.verifiedBy ?: ""),
@@ -5804,10 +5875,16 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                             }
                             val updated = task.copy(
                                 inventoryItemId = candidateId,
+                                inventoryItemGlobalId = item.globalId.takeIf { it.isNotBlank() },
                                 taskType = inferredType,
                                 dueTimestamp = inferredDue
                             )
-                            repository.updateOperationTask(updated)
+                            if (updated.branchId.isNotBlank() && updated.originatingUserUid.isNotBlank()) {
+                                // Persist the repaired stable identity to Firestore through the durable outbox.
+                                updateOperationTaskAndOutboxHelper(updated)
+                            } else {
+                                repository.updateOperationTask(updated)
+                            }
                             resolvedCount++
                         } else {
                             val updated = task.copy(taskType = "LEGACY_UNRESOLVED", inventoryItemId = null)
@@ -10033,7 +10110,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun syncEntityToFirestore(collection: String, docId: String, data: Map<String, Any>) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                if (collection == "branch_inventory") {
+                if (collection == "branch_operation_tasks") {
+                    val taskGlobalId = (data["taskGlobalId"] as? String)?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalArgumentException(
+                            "Task sync requires taskGlobalId; numeric Room IDs are installation-local."
+                        )
+                    val branchId = (data["branchId"] as? String)?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalArgumentException("Task sync requires branchId.")
+                    val stableDocId = "${branchId}_${taskGlobalId}"
+                    repository.upsertRemoteDocument(
+                        "branch_operation_tasks",
+                        stableDocId,
+                        data + ("remoteDocumentId" to stableDocId)
+                    )
+                } else if (collection == "branch_inventory") {
                     val localId = (data["inventoryItemId"] as? Number)?.toInt()
                         ?: (data["id"] as? Number)?.toInt()
                         ?: docId.toIntOrNull()
@@ -10939,7 +11029,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     approvalNotes = "Confirmed receipt of ${payload.quantity} units of ${payload.name} (${payload.dosage}), Batch ${payload.batchNumber}."
                 )
                 val taskMap = mapOf(
-                    "id" to updatedTask.id, "title" to updatedTask.title, "description" to updatedTask.description,
+                    "id" to updatedTask.id, "taskGlobalId" to updatedTask.taskGlobalId, "title" to updatedTask.title, "description" to updatedTask.description,
                     "urgency" to updatedTask.urgency, "category" to updatedTask.category,
                     "isCompleted" to updatedTask.isCompleted, "createdAt" to updatedTask.createdAt,
                     "branchId" to currentBranch, "assignedToName" to (updatedTask.assignedToName ?: ""),
@@ -10950,7 +11040,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                     "verifiedAt" to (updatedTask.verifiedAt ?: 0L), "isApproved" to updatedTask.isApproved,
                     "approvedBy" to (updatedTask.approvedBy ?: ""), "approvedAt" to (updatedTask.approvedAt ?: 0L),
                     "approvalNotes" to (updatedTask.approvalNotes ?: ""), "inventoryItemId" to (updatedTask.inventoryItemId ?: 0),
-                    "taskType" to (updatedTask.taskType ?: ""), "dueTimestamp" to (updatedTask.dueTimestamp ?: 0L),
+                    "inventoryItemGlobalId" to (updatedTask.inventoryItemGlobalId ?: ""), "taskType" to (updatedTask.taskType ?: ""), "dueTimestamp" to (updatedTask.dueTimestamp ?: 0L),
                     "inventoryBatchId" to (updatedTask.inventoryBatchId ?: 0), "inventoryBatchGlobalId" to (updatedTask.inventoryBatchGlobalId ?: "")
                 )
                 val taskOutbox = com.example.data.sync.SyncOutboxRecord(

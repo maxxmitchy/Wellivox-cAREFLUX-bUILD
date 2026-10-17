@@ -144,9 +144,16 @@ class PosDataIntegrityTest {
         val salesBlockStartIndex = content.indexOf("match /medication_sales/{saleId}")
         assertTrue("medication_sales match block must exist", salesBlockStartIndex >= 0)
         
-        val salesBlock = content.substring(salesBlockStartIndex, (salesBlockStartIndex + 1000).coerceAtMost(content.length))
-        assertTrue("medication_sales update must restrict non-admins", salesBlock.contains("allow update: if isAdmin();"))
-        assertTrue("medication_sales delete must restrict non-admins", salesBlock.contains("allow delete: if isAdmin();"))
+        // Include the immutable-sale comments and the explicit update/delete rules.
+        val salesBlock = content.substring(salesBlockStartIndex, (salesBlockStartIndex + 2500).coerceAtMost(content.length))
+        assertTrue(
+            "medication_sales updates must be admin-only and exclude immutable Rescue sales",
+            salesBlock.contains("allow update: if isAdmin() && resource.data.rescueSale != true;")
+        )
+        assertTrue(
+            "medication_sales deletes must be admin-only and exclude immutable Rescue sales",
+            salesBlock.contains("allow delete: if isAdmin() && resource.data.rescueSale != true;")
+        )
     }
 
     @Test
@@ -168,8 +175,17 @@ class PosDataIntegrityTest {
         val rescueBlockStartIndex = content.indexOf("match /expiry_rescue_listings/{listingId}")
         assertTrue("expiry_rescue_listings match block must exist", rescueBlockStartIndex >= 0)
 
-        val rescueBlock = content.substring(rescueBlockStartIndex, (rescueBlockStartIndex + 1200).coerceAtMost(content.length))
-        assertTrue("expiry_rescue_listings must support status transition during claim", rescueBlock.contains("request.resource.data.status in ['Claimed', 'Accepted']"))
-        assertTrue("expiry_rescue_listings update must preserve branchId", rescueBlock.contains("request.resource.data.branchId == resource.data.branchId"))
+        // Keep enough of the block to cover both claim/handoff and sale transitions.
+        val rescueBlock = content.substring(rescueBlockStartIndex, (rescueBlockStartIndex + 5000).coerceAtMost(content.length))
+        assertTrue(
+            "expiry_rescue_listings must support accepted-to-custody handoff",
+            rescueBlock.contains("resource.data.status == 'Accepted'") &&
+                rescueBlock.contains("request.resource.data.status == 'In custody'") &&
+                rescueBlock.contains("request.resource.data.handoffTransferId != null")
+        )
+        assertTrue(
+            "expiry_rescue_listings updates must preserve branchId",
+            rescueBlock.contains("request.resource.data.branchId == resource.data.branchId")
+        )
     }
 }

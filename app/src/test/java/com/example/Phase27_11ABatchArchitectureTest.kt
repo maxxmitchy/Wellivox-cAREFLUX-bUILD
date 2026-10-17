@@ -364,7 +364,8 @@ class Phase27_11ABatchArchitectureTest {
         assertNotNull(itemAfter)
         // Variant expiry should pick the active valid batch's expiry
         assertEquals(activeBatch.expiryDate, itemAfter!!.expiryDate)
-        assertEquals(40, itemAfter.stockQuantity)
+        // Only the unexpired active batch contributes to saleable stock.
+        assertEquals(30, itemAfter.stockQuantity)
     }
 
     // 13. Variant A and Variant B cannot share mutable stock state

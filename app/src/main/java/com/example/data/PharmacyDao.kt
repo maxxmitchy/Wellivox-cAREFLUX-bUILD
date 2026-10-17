@@ -502,6 +502,12 @@ interface PharmacyDao {
     @Query("SELECT * FROM operations_tasks WHERE id = :id LIMIT 1")
     suspend fun getOperationTaskById(id: Int): OperationTask?
 
+    @Query("SELECT * FROM operations_tasks WHERE taskGlobalId = :taskGlobalId LIMIT 1")
+    suspend fun getOperationTaskByGlobalId(taskGlobalId: String): OperationTask?
+
+    @Query("SELECT COUNT(*) FROM operations_tasks WHERE taskGlobalId = :taskGlobalId")
+    suspend fun getOperationTaskCountByGlobalId(taskGlobalId: String): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOperationTask(task: OperationTask): Long
 
@@ -546,6 +552,8 @@ interface PharmacyDao {
     suspend fun getInventoryItemByIdAndBranch(id: Int, branchId: String): InventoryItem?
     @Query("SELECT * FROM inventory_items WHERE globalId = :globalId AND branchId = :branchId LIMIT 1")
     suspend fun getInventoryItemByGlobalIdAndBranch(globalId: String, branchId: String): InventoryItem?
+    @Query("SELECT COUNT(*) FROM inventory_items WHERE globalId = :globalId AND branchId = :branchId")
+    suspend fun getInventoryItemCountByGlobalIdAndBranch(globalId: String, branchId: String): Int
 
     @Query("SELECT * FROM inventory_items WHERE branchId = :branchId AND canonicalProductId = :canonicalProductId LIMIT 1")
     suspend fun getInventoryItemByCanonicalProductIdAndBranch(canonicalProductId: String, branchId: String): InventoryItem?

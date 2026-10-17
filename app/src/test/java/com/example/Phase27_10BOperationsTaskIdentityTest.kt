@@ -139,6 +139,16 @@ class Phase27_10BOperationsTaskIdentityTest {
 
         assertNotNull("Low stock task should have been dispatched", lowStockTask)
         assertEquals("Task must have exact inventoryItemId", 101, lowStockTask!!.inventoryItemId)
+        assertEquals("Task must persist the device-independent inventory identity", lowStockItem.globalId, lowStockTask.inventoryItemGlobalId)
+        val taskOutbox = database.pharmacyDao().getPendingOutboxRecords(0L).firstOrNull {
+            it.entityType == "TASK" && it.entityId == lowStockTask.id.toString()
+        }
+        assertNotNull("Task creation must enqueue a Firestore payload", taskOutbox)
+        assertEquals(
+            "Task outbox must serialize the stable inventory identity",
+            lowStockItem.globalId,
+            org.json.JSONObject(taskOutbox!!.payloadJson).optString("inventoryItemGlobalId")
+        )
         assertEquals("Task must have exact taskType", "LOW_STOCK_VERIFICATION", lowStockTask.taskType)
         assertNotNull("Task must have dueTimestamp", lowStockTask.dueTimestamp)
         assertTrue("dueTimestamp must be in the future", lowStockTask.dueTimestamp!! > System.currentTimeMillis())
@@ -244,6 +254,159 @@ class Phase27_10BOperationsTaskIdentityTest {
         assertNotNull(updatedItem)
         assertEquals("Stock quantity should be updated to 95", 95, updatedItem!!.stockQuantity)
         assertTrue("lastReconciledAt must be set to recent timestamp", updatedItem.lastReconciledAt > 0L)
+    }
+
+    @Test
+    fun testReconciliation_resolvesStableIdentityWhenLocalItemIdDiffers() = runBlocking {
+        val item = createTestItem(
+            id = 701,
+            name = "Amoxicillin",
+            dosage = "500mg",
+            stockQuantity = 40,
+            lastReconciledAt = 0L,
+            branchId = "MAIN_BRANCH"
+        )
+        database.pharmacyDao().insertInventoryItem(item)
+        val batch = InventoryBatch(
+            id = 7011,
+            inventoryItemId = 701,
+            batchNumber = "AMX-500-IDENTITY",
+            stockQuantity = 40,
+            expiryDate = System.currentTimeMillis() + 180L * 24 * 60 * 60 * 1000L,
+            status = BatchStatus.ACTIVE,
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID",
+            globalId = "stable-amoxicillin-batch"
+        )
+        database.pharmacyDao().insertInventoryBatch(batch)
+        val task = OperationTask(
+            id = 1701,
+            title = "Low Stock Verification: Amoxicillin 500mg",
+            description = "Verify physical shelf quantity",
+            urgency = "High",
+            category = "Clinical Intelligence",
+            isCompleted = false,
+            inventoryItemId = 999, // sender device's ID; not the local Room ID for this item
+            inventoryItemGlobalId = item.globalId,
+            inventoryBatchId = 7011,
+            inventoryBatchGlobalId = batch.globalId,
+            taskType = "LOW_STOCK_VERIFICATION",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID"
+        )
+        database.pharmacyDao().insertOperationTask(task)
+
+        val result = viewModel.executeTaskInventoryReconciliation(
+            task = task,
+            countedQuantity = 33
+        )
+
+        assertTrue("Stable identity should resolve the correct branch inventory item: ${result.errorMessage}", result.isSuccess)
+        val updatedItem = waitUntilItemUpdated(701) { it != null && it.stockQuantity == 33 }
+        assertNotNull(updatedItem)
+        assertEquals("Only the item resolved by stable identity should be reconciled", 33, updatedItem!!.stockQuantity)
+    }
+
+    @Test
+    fun testReconciliation_failsClosed_whenStableItemHasNotSyncedEvenIfLocalIdResolves() = runBlocking {
+        val unrelatedLocalItem = createTestItem(
+            id = 702,
+            name = "Wrong Local Medicine",
+            stockQuantity = 40,
+            branchId = "MAIN_BRANCH"
+        )
+        database.pharmacyDao().insertInventoryItem(unrelatedLocalItem)
+        val task = OperationTask(
+            id = 1702,
+            title = "Low Stock Verification: Intended Medicine",
+            description = "Verify physical shelf quantity",
+            urgency = "High",
+            category = "Clinical Intelligence",
+            inventoryItemId = 702,
+            inventoryItemGlobalId = "stable-item-not-synced",
+            taskType = "LOW_STOCK_VERIFICATION",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID"
+        )
+        database.pharmacyDao().insertOperationTask(task)
+
+        val result = viewModel.executeTaskInventoryReconciliation(task = task, countedQuantity = 5)
+
+        assertFalse("Must not fall back to an unrelated numeric ID: ${result.errorMessage}", result.isSuccess)
+        val unchanged = database.pharmacyDao().getInventoryItemById(702)
+        assertNotNull(unchanged)
+        assertEquals("No stock mutation when stable identity cannot resolve", 40, unchanged!!.stockQuantity)
+        assertEquals("No reconciliation timestamp mutation on failed identity resolution", 0L, unchanged.lastReconciledAt)
+    }
+
+    @Test
+    fun testReconciliation_failsClosed_whenLegacyLowStockTextDoesNotMatchLocalItem() = runBlocking {
+        val wrongLocalItem = createTestItem(
+            id = 705,
+            name = "Wrong Local Medicine",
+            dosage = "250mg",
+            stockQuantity = 44,
+            branchId = "MAIN_BRANCH"
+        )
+        database.pharmacyDao().insertInventoryItem(wrongLocalItem)
+        val task = OperationTask(
+            id = 1704,
+            title = "Inventory Verification: Intended Medicine 500mg [Item #705]",
+            description = "Verify shelf count for Intended Medicine [Item ID: 705].",
+            urgency = "High",
+            category = "Clinical Intelligence",
+            inventoryItemId = 705,
+            taskType = "LOW_STOCK_VERIFICATION",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID"
+        )
+        database.pharmacyDao().insertOperationTask(task)
+
+        val result = viewModel.executeTaskInventoryReconciliation(task = task, countedQuantity = 2)
+
+        assertFalse("Legacy numeric identity must not override mismatched medicine text", result.isSuccess)
+        val unchanged = database.pharmacyDao().getInventoryItemById(705)!!
+        assertEquals(44, unchanged.stockQuantity)
+        assertEquals(0L, unchanged.lastReconciledAt)
+    }
+
+    @Test
+    fun testReconciliation_failsClosed_whenStableAndLocalIdentitiesConflict() = runBlocking {
+        val stableTarget = createTestItem(
+            id = 703,
+            name = "Correct Medicine",
+            stockQuantity = 40,
+            branchId = "MAIN_BRANCH"
+        )
+        val localIdTarget = createTestItem(
+            id = 704,
+            name = "Different Medicine",
+            stockQuantity = 60,
+            branchId = "MAIN_BRANCH"
+        )
+        database.pharmacyDao().insertInventoryItem(stableTarget)
+        database.pharmacyDao().insertInventoryItem(localIdTarget)
+        val task = OperationTask(
+            id = 1703,
+            title = "Low Stock Verification: Correct Medicine",
+            description = "Verify physical shelf quantity",
+            urgency = "High",
+            category = "Clinical Intelligence",
+            inventoryItemId = 704,
+            inventoryItemGlobalId = stableTarget.globalId,
+            taskType = "LOW_STOCK_VERIFICATION",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID"
+        )
+        database.pharmacyDao().insertOperationTask(task)
+
+        val result = viewModel.executeTaskInventoryReconciliation(task = task, countedQuantity = 10)
+
+        assertFalse("Conflicting identities must fail closed: ${result.errorMessage}", result.isSuccess)
+        assertEquals(40, database.pharmacyDao().getInventoryItemById(703)!!.stockQuantity)
+        assertEquals(60, database.pharmacyDao().getInventoryItemById(704)!!.stockQuantity)
+        assertEquals(0L, database.pharmacyDao().getInventoryItemById(703)!!.lastReconciledAt)
+        assertEquals(0L, database.pharmacyDao().getInventoryItemById(704)!!.lastReconciledAt)
     }
 
     @Test
@@ -373,7 +536,9 @@ class Phase27_10BOperationsTaskIdentityTest {
             category = "Clinical Intelligence",
             isCompleted = false,
             inventoryItemId = 501, // Points strictly to variant A
+            inventoryItemGlobalId = variantA.globalId,
             inventoryBatchId = 5011,
+            inventoryBatchGlobalId = batchA.globalId,
             taskType = "LOW_STOCK_VERIFICATION",
             branchId = "MAIN_BRANCH",
             originatingUserUid = "TEST_USER_UID"
@@ -474,6 +639,15 @@ class Phase27_10BOperationsTaskIdentityTest {
         val migratedTask = database.pharmacyDao().getOperationTaskById(1001)
         assertNotNull(migratedTask)
         assertEquals("inventoryItemId should be populated with 701", 701, migratedTask!!.inventoryItemId)
+        assertEquals("Stable inventory identity should be populated from the branch-matched item", item.globalId, migratedTask.inventoryItemGlobalId)
+        val repairedOutbox = database.pharmacyDao().getPendingOutboxRecords(0L).firstOrNull {
+            it.entityType == "TASK" && it.entityId == migratedTask.id.toString()
+        }
+        assertNotNull("Repaired legacy identity should be queued for Firestore", repairedOutbox)
+        assertEquals(
+            item.globalId,
+            org.json.JSONObject(repairedOutbox!!.payloadJson).optString("inventoryItemGlobalId")
+        )
         assertEquals("taskType should be inferred as EXPIRY_AUDIT", "EXPIRY_AUDIT", migratedTask.taskType)
     }
 
@@ -502,6 +676,24 @@ class Phase27_10BOperationsTaskIdentityTest {
         assertNotNull(migratedTask)
         assertEquals("taskType should be set to LEGACY_UNRESOLVED", "LEGACY_UNRESOLVED", migratedTask!!.taskType)
         assertNull("inventoryItemId must remain null", migratedTask.inventoryItemId)
+    }
+
+    @Test
+    fun testReconciliation_failsClosed_whenStableIdentityIsDuplicatedWithinBranch() = runBlocking {
+        val stableId = "duplicate-stable-inventory-id"
+        val first = createTestItem(id = 708, name = "Amlodipine", dosage = "5mg", stockQuantity = 50).copy(globalId = stableId)
+        val second = createTestItem(id = 709, name = "Amlodipine", dosage = "5mg", stockQuantity = 80).copy(globalId = stableId)
+        database.pharmacyDao().insertInventoryItem(first)
+        database.pharmacyDao().insertInventoryItem(second)
+        val task = OperationTask(id = 1100, title = "Low Stock Verification: Amlodipine", description = "Verify physical shelf quantity", urgency = "High", category = "Clinical Intelligence", inventoryItemId = first.id, inventoryItemGlobalId = stableId, taskType = "LOW_STOCK_VERIFICATION", branchId = "MAIN_BRANCH", originatingUserUid = "TEST_USER_UID")
+        database.pharmacyDao().insertOperationTask(task)
+        viewModel.verifiablyCompleteOperationTask(task, notes = "Counted", channel = "IN_PERSON", patientName = "Staff", countedQuantity = 12) { _, _ -> }
+        kotlinx.coroutines.delay(200)
+        assertEquals(2, database.pharmacyDao().getInventoryItemCountByGlobalIdAndBranch(stableId, "MAIN_BRANCH"))
+        assertEquals(50, database.pharmacyDao().getInventoryItemById(708)!!.stockQuantity)
+        assertEquals(80, database.pharmacyDao().getInventoryItemById(709)!!.stockQuantity)
+        assertEquals(0L, database.pharmacyDao().getInventoryItemById(708)!!.lastReconciledAt)
+        assertEquals(0L, database.pharmacyDao().getInventoryItemById(709)!!.lastReconciledAt)
     }
 
     @Test
@@ -769,4 +961,49 @@ class Phase27_10BOperationsTaskIdentityTest {
         assertEquals("taskType must be EXPIRY_AUDIT", "EXPIRY_AUDIT", migratedTask.taskType)
         assertEquals("dueTimestamp must match item expiryDate", item.expiryDate, migratedTask.dueTimestamp)
     }
+    @Test
+    fun taskGlobalIdLookup_isIndependentOfInstallationLocalNumericId() = runBlocking {
+        val dao = database.pharmacyDao()
+        val globalId = "TASK_GLOBAL_COLLISION_TEST"
+
+        // A local task and a remote task may share a numeric Room ID but must not
+        // be considered the same task unless the stable task identity also matches.
+        val localTask = OperationTask(
+            id = 1500,
+            taskGlobalId = "LOCAL_TASK_IDENTITY",
+            title = "Local task",
+            description = "Created on this installation",
+            urgency = "Medium",
+            category = "Manual",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID"
+        )
+        val remoteTask = OperationTask(
+            id = 0,
+            taskGlobalId = globalId,
+            title = "Remote task",
+            description = "Created on another installation",
+            urgency = "High",
+            category = "Clinical Intelligence",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID"
+        )
+        dao.insertOperationTask(localTask)
+        dao.insertOperationTask(remoteTask)
+
+        assertEquals("Stable identity lookup must find exactly one task", 1, dao.getOperationTaskCountByGlobalId(globalId))
+        assertEquals("Stable identity lookup must return remote task", globalId, dao.getOperationTaskByGlobalId(globalId)?.taskGlobalId)
+        assertEquals("Numeric collision must not change local task", "LOCAL_TASK_IDENTITY", dao.getOperationTaskById(1500)?.taskGlobalId)
+
+        // Simulate a remote task payload carrying the same numeric ID as an existing local
+        // task but a different global ID: the local row must not resolve as the remote task.
+        val collidingRemoteGlobalId = "REMOTE_TASK_WITH_NUMERIC_ID_1500"
+        assertNull(dao.getOperationTaskByGlobalId(collidingRemoteGlobalId))
+        assertNotEquals(
+            "A local numeric ID must not substitute for a different stable task identity",
+            collidingRemoteGlobalId,
+            dao.getOperationTaskById(1500)?.taskGlobalId
+        )
+    }
+
 }

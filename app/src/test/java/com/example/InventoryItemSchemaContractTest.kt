@@ -83,13 +83,19 @@ class InventoryItemSchemaContractTest {
         }
         currentDb.close()
 
-        // Simulate an installed v71 database without changing its actual table
-        // contents. The next Room open must run the real 71->72 migration.
+        // Rewind the schema to a realistic v71 shape before lowering user_version.
+        // This test starts from a fresh current-schema database, so the columns and indexes
+        // introduced by 74->75 must be removed or that migration would run against a
+        // schema that already contains its additions.
         val rawDb = SQLiteDatabase.openDatabase(
             context.getDatabasePath(dbName).path,
             null,
             SQLiteDatabase.OPEN_READWRITE
         )
+        rawDb.execSQL("DROP INDEX IF EXISTS `index_operations_tasks_taskGlobalId`")
+        rawDb.execSQL("DROP INDEX IF EXISTS `index_operations_tasks_inventoryItemGlobalId`")
+        rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `taskGlobalId`")
+        rawDb.execSQL("ALTER TABLE `operations_tasks` DROP COLUMN `inventoryItemGlobalId`")
         rawDb.version = 71
         rawDb.close()
 
@@ -103,7 +109,8 @@ class InventoryItemSchemaContractTest {
             .addMigrations(
                 PharmacyDatabase.MIGRATION_71_72,
                 PharmacyDatabase.MIGRATION_72_73,
-                PharmacyDatabase.MIGRATION_73_74
+                PharmacyDatabase.MIGRATION_73_74,
+                PharmacyDatabase.MIGRATION_74_75
             )
             .allowMainThreadQueries()
             .build()

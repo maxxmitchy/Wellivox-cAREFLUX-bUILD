@@ -78,20 +78,28 @@ fun OperationsComplianceDialog(
 
     val channels = listOf("Phone Call", "WhatsApp", "SMS", "In-Person Consultation")
     val auditActionChannel = if (isExpiryTask) "Expiry Physical Shelf Audit" else "Inventory Reconciliation Physical Count"
-    val lowStockItem = remember(task.inventoryItemId, inventoryItems) {
-        task.inventoryItemId?.let { id -> inventoryItems.firstOrNull { it.id == id } }
+    val lowStockItem = remember(task.inventoryItemId, task.inventoryItemGlobalId, task.branchId, inventoryItems) {
+        val stableId = task.inventoryItemGlobalId?.takeIf { it.isNotBlank() }
+        if (stableId != null) {
+            inventoryItems.firstOrNull { it.globalId == stableId && it.branchId == task.branchId }
+        } else {
+            task.inventoryItemId?.let { id ->
+                inventoryItems.firstOrNull { it.id == id && it.branchId == task.branchId }
+            }
+        }
     }
-    val lowStockActiveBatches = remember(task.inventoryItemId, task.branchId, inventoryBatches) {
+    val lowStockActiveBatches = remember(lowStockItem?.id, task.branchId, inventoryBatches) {
         inventoryBatches.filter {
-            it.inventoryItemId == task.inventoryItemId &&
+            lowStockItem != null &&
+                it.inventoryItemId == lowStockItem.id &&
                 it.branchId == task.branchId &&
                 it.status == com.example.data.BatchStatus.ACTIVE
         }
     }
     val lowStockTargetBatch = remember(task.inventoryBatchId, task.inventoryBatchGlobalId, lowStockActiveBatches) {
         when {
-            task.inventoryBatchId != null && task.inventoryBatchId > 0 -> lowStockActiveBatches.firstOrNull { it.id == task.inventoryBatchId }
             !task.inventoryBatchGlobalId.isNullOrBlank() -> lowStockActiveBatches.firstOrNull { it.globalId == task.inventoryBatchGlobalId }
+            task.inventoryBatchId != null && task.inventoryBatchId > 0 -> lowStockActiveBatches.firstOrNull { it.id == task.inventoryBatchId }
             else -> null
         }
     }

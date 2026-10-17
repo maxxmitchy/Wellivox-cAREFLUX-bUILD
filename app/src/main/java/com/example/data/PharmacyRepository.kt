@@ -225,6 +225,8 @@ class PharmacyRepository(
 
     suspend fun getInventoryItemByGlobalIdAndBranch(globalId: String, branchId: String): InventoryItem? =
         pharmacyDao.getInventoryItemByGlobalIdAndBranch(globalId, branchId)
+    suspend fun getInventoryItemByIdAndBranch(id: Int, branchId: String): InventoryItem? =
+        pharmacyDao.getInventoryItemByIdAndBranch(id, branchId)
 
     suspend fun getInventoryItemByCanonicalProductIdAndBranch(canonicalProductId: String, branchId: String): InventoryItem? =
         pharmacyDao.getInventoryItemByCanonicalProductIdAndBranch(canonicalProductId, branchId)

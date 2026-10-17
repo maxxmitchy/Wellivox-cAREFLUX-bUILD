@@ -65,6 +65,7 @@ class Phase27_11BUnifiedInventoryMutationTest {
             category = "Antibiotic",
             unitForm = "Capsule",
             brand = "Beecham",
+            globalId = "g-amoxicillin-item-201",
             branchId = "branch-main",
             originatingUserUid = "test-user-uid"
         )
@@ -152,9 +153,14 @@ class Phase27_11BUnifiedInventoryMutationTest {
 
         // Verify outbox inserted
         val outboxRecords = database.pharmacyDao().getOutboxRecordsForBranch("branch-main").first()
-        assertEquals(1, outboxRecords.size)
-        assertEquals("INVENTORY", outboxRecords[0].entityType)
-        assertEquals("201", outboxRecords[0].entityId)
+        // The mutation emits one durable record for the item and one for the physical batch.
+        assertEquals(2, outboxRecords.size)
+        assertTrue(outboxRecords.any {
+            it.entityType == "INVENTORY" && it.entityId == item.globalId
+        })
+        assertTrue(outboxRecords.any {
+            it.entityType == "INVENTORY_BATCH" && it.entityId == batch1.globalId
+        })
     }
 
     @Test
@@ -384,8 +390,14 @@ class Phase27_11BUnifiedInventoryMutationTest {
         assertEquals("INITIAL_STOCK", ledgers[0].transactionType)
 
         val outboxRecords = database.pharmacyDao().getOutboxRecordsForBranch("branch-main").first()
-        assertEquals(1, outboxRecords.size)
-        assertEquals(insertedId.toString(), outboxRecords[0].entityId)
+        // Initial intake durably queues both the item and its physical batch.
+        assertEquals(2, outboxRecords.size)
+        assertTrue(outboxRecords.any {
+            it.entityType == "INVENTORY" &&
+                it.entityId == retrievedItem!!.globalId &&
+                org.json.JSONObject(it.payloadJson).optInt("id") == insertedId
+        })
+        assertTrue(outboxRecords.any { it.entityType == "INVENTORY_BATCH" && it.entityId == batches[0].globalId })
     }
 
     @Test

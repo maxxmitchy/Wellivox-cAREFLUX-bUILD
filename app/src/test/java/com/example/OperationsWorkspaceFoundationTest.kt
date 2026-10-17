@@ -423,7 +423,7 @@ class OperationsWorkspaceFoundationTest {
 
     @Test
     fun testTaskAction_deleteTask_preservesLineageAndRemovesFromQueue() {
-        val testTask = createTestTask(id = 302, title = "Accidental Duplicate Task")
+        val testTask = createTestTask(id = 302, title = "Accidental Duplicate Task").copy(taskGlobalId = "TASK_GLOBAL_302")
         runBlocking {
             dao.insertOperationTask(testTask)
         }

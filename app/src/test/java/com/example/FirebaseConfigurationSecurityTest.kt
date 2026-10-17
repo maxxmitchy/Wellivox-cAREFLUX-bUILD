@@ -44,15 +44,24 @@ class FirebaseConfigurationSecurityTest {
 
     @Test
     fun trackedGoogleServicesContainsNoRealApiKey() {
+        // google-services.json is intentionally generated at build time from developer-local
+        // or CI configuration. A generated file may contain a non-empty placeholder key for
+        // unit tests; only a committed file would constitute a tracked secret.
+        val trackingCheck = ProcessBuilder(
+            "git", "ls-files", "--error-unmatch", "app/google-services.json"
+        ).directory(projectRoot).redirectErrorStream(true).start()
+        trackingCheck.inputStream.bufferedReader().use { it.readText() }
+        val isTracked = trackingCheck.waitFor() == 0
+        if (!isTracked) return
+
         val googleServices = File(projectRoot, "app/google-services.json")
-        assertTrue("app/google-services.json must exist", googleServices.exists())
+        assertTrue("Tracked app/google-services.json must exist", googleServices.exists())
         val content = googleServices.readText()
         assertFalse("Tracked app/google-services.json must not contain real AIza keys", content.contains("AIza"))
         val match = Regex("\"current_key\"\\s*:\\s*\"([^\"]*)\"").find(content)
         assertTrue("current_key entry must exist in app/google-services.json", match != null)
         assertEquals("current_key in tracked app/google-services.json must be empty", "", match!!.groupValues[1])
     }
-
     @Test
     fun debugGoogleServicesIsIgnoredByGit() {
         val gitignore = File(projectRoot, ".gitignore")
