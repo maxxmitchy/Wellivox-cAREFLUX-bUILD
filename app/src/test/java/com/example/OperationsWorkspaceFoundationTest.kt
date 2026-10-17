@@ -294,24 +294,9 @@ class OperationsWorkspaceFoundationTest {
         }
         ShadowLooper.idleMainLooper()
 
-        // Await the Room-backed StateFlow directly before rendering the LazyColumn.
-        // LazyColumn items outside the viewport are not part of the semantics tree yet,
-        // so polling node semantics here can stall without proving the database emitted.
-        runBlocking {
-            withTimeout(10_000) {
-                viewModel.operationTasks.first { tasks ->
-                    val titles = tasks.map { it.title }.toSet()
-                    titles.containsAll(
-                        setOf(
-                            "Urgent Syringe Restock",
-                            "Reconcile Amoxicillin",
-                            "Cleaned Dispensing Bench"
-                        )
-                    )
-                }
-            }
-        }
-
+        // The list comes from a branch-scoped StateFlow (WhileSubscribed). A direct
+        // first() call without an active collector can wait forever before Compose
+        // subscribes. Set the UI first, then assert against the rendered/observed UI.
         composeTestRule.setContent {
             MyApplicationTheme {
                 OperationsWorkspace(
