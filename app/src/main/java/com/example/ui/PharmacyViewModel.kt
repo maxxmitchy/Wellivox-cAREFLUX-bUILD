@@ -5590,6 +5590,32 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
         }
 
+        // Legacy low-stock tasks without a stable identity may use their local Room ID
+        // only when the task's own item reference and medicine identity agree with the row.
+        // This prevents a coincidentally reused numeric ID from reconciling another medicine.
+        val isLowStockIdentityTask =
+            task.taskType == "LOW_STOCK_VERIFICATION" ||
+                task.title.contains("low stock", ignoreCase = true) ||
+                task.title.contains("inventory verification", ignoreCase = true)
+        if (stableInventoryId.isNullOrBlank() && isLowStockIdentityTask) {
+            val taskText = "${task.title} ${task.description}"
+            val referencedItemIds = Regex(
+                """\\[Item\\s*#\\s*(\\d+)\\]|\\[Item ID:\\s*(\\d+)\\]""",
+                RegexOption.IGNORE_CASE
+            ).findAll(taskText).mapNotNull { match ->
+                (match.groupValues[1].ifBlank { match.groupValues[2] }).toIntOrNull()
+            }.toList()
+            val nameMatches = item.name.isNotBlank() && taskText.contains(item.name, ignoreCase = true)
+            val dosageMatches = item.dosage.isBlank() || taskText.contains(item.dosage, ignoreCase = true)
+            val identityMatches = referencedItemIds.isNotEmpty() &&
+                referencedItemIds.all { it == item.id } && nameMatches && dosageMatches
+            if (!identityMatches) {
+                val msg = "Inventory reconciliation failed: legacy task ${task.id} has no stable inventory identity and its item reference does not safely match '${item.name}' (local ID ${item.id}). Repair the task link before retrying. No stock was changed."
+                android.util.Log.e("PharmacyViewModel", msg)
+                return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
+            }
+        }
+
         // Branch Isolation verification - Authoritative reconciliation invariant
         if (task.branchId.isBlank() || item.branchId.isBlank() || task.branchId != item.branchId) {
             val msg = "Branch lineage breach: Task branch '${task.branchId}' does not match item branch '${item.branchId}' or branch is blank. Failing closed."
