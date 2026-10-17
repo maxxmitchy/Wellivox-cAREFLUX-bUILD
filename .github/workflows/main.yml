@@ -21,6 +21,10 @@ concurrency:
 
 env:
   GRADLE_VERSION: "9.3.1"
+  # CI-only placeholders let the Android build validate without repository Firebase
+  # configuration. Never use these values in a distributed/runtime app.
+  GOOGLE_API_KEY: "ci-placeholder-not-for-runtime"
+  FIREBASE_API_KEY: "ci-placeholder-not-for-runtime"
 
 jobs:
   build:
@@ -56,6 +60,7 @@ jobs:
       - name: Verify APK
         run: test -s app/build/outputs/apk/debug/app-debug.apk
       - name: Upload Debug APK
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: careflux-debug-apk
