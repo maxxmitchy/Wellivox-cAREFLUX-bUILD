@@ -67,13 +67,15 @@ class OperationsWorkspaceFoundationTest {
         val carefluxPrefs = application.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
         carefluxPrefs.edit().clear().commit()
 
-        database = PharmacyDatabase.getDatabase(application)
+        // Keep this UI test isolated from the app-wide persistent database and
+        // other ViewModels that may still be observing it in the full test suite.
+        database = androidx.room.Room.inMemoryDatabaseBuilder(application, PharmacyDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        PharmacyDatabase.setTestInstance(database)
         dao = database.pharmacyDao()
 
         runBlocking {
-            dao.clearAllData()
-            dao.clearSyncOutbox()
-
             // Seed the same local authorization lineage that production startup
             // requires before it can accept the cached branch as authoritative.
             // This must exist before PharmacyViewModel construction because its
@@ -100,11 +102,9 @@ class OperationsWorkspaceFoundationTest {
 
     @After
     fun tearDown() {
-        runBlocking {
-            dao.clearAllData()
-            dao.clearSyncOutbox()
-        }
         ShadowLooper.idleMainLooper()
+        PharmacyDatabase.setTestInstance(null)
+        database.close()
     }
 
     private fun createTestTask(
