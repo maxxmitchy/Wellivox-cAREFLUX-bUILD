@@ -2654,7 +2654,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             }
             // Tenant authorization verification: non-admins cannot create items for arbitrary external branches
             val activeBranch = getActiveBranchId()
-            if (!isCurrentUserAdmin() && activeBranch.isNotBlank() && itemBranchId != activeBranch) {
+            if (!isCurrentUserAdmin() && (activeBranch.isBlank() || itemBranchId != activeBranch)) {
                 android.util.Log.e("PharmacyViewModel", "Tenant authorization breach attempt: User in branch $activeBranch tried creating inventory in branch $itemBranchId. Failing closed.")
                 return 0
             }
