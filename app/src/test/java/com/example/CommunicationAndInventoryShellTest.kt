@@ -194,6 +194,10 @@ class CommunicationAndInventoryShellTest {
             InventoryItem(id = 1, name = "Paracetamol 500mg", dosage = "500mg", minRequiredStock = 10, category = "Analgesics", stockQuantity = 100, price = 500.0),
             InventoryItem(id = 2, name = "Amoxicillin 250mg", dosage = "250mg", minRequiredStock = 5, category = "Antibiotics", stockQuantity = 40, price = 1200.0)
         )
+        // Await branch-scoped ViewModel startup observers before checking a branch-aware UI.
+        viewModel.setCurrentUserUidForTesting(testUserUid)
+        viewModel.setActiveBranchIdForTesting(testBranchId)
+        ShadowLooper.idleMainLooper()
 
         composeTestRule.setContent {
             MyApplicationTheme {
@@ -294,6 +298,9 @@ class CommunicationAndInventoryShellTest {
     fun inventoryDisplaysQueuedChangesBannerWhenOnlineWithPendingRecords() {
         val testBranch = "TEST_BRANCH_INV"
         viewModel.setActiveBranchIdForTesting(testBranch)
+        // Keep the test fixture branch authoritative; both inventory outbox counting
+        // and the ViewModel's branch-scoped StateFlow must agree with this branch.
+        viewModel.setCurrentUserUidForTesting(testUserUid)
         viewModel.setOnlineForTesting(true)
 
         // Add pending outbox item for inventory
