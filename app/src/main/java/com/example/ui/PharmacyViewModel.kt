@@ -10092,7 +10092,20 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
     fun syncEntityToFirestore(collection: String, docId: String, data: Map<String, Any>) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                if (collection == "branch_inventory") {
+                if (collection == "branch_operation_tasks") {
+                    val taskGlobalId = (data["taskGlobalId"] as? String)?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalArgumentException(
+                            "Task sync requires taskGlobalId; numeric Room IDs are installation-local."
+                        )
+                    val branchId = (data["branchId"] as? String)?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalArgumentException("Task sync requires branchId.")
+                    val stableDocId = "${branchId}_${taskGlobalId}"
+                    repository.upsertRemoteDocument(
+                        "branch_operation_tasks",
+                        stableDocId,
+                        data + ("remoteDocumentId" to stableDocId)
+                    )
+                } else if (collection == "branch_inventory") {
                     val localId = (data["inventoryItemId"] as? Number)?.toInt()
                         ?: (data["id"] as? Number)?.toInt()
                         ?: docId.toIntOrNull()
