@@ -23,9 +23,6 @@ import androidx.room.PrimaryKey
 )
 data class OperationTask(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    /** Stable task identity shared across installations; id remains a local Room key. */
-    @ColumnInfo(defaultValue = "''")
-    val taskGlobalId: String = "",
     val title: String,
     val description: String,
     val urgency: String, // High, Medium, Low
@@ -51,5 +48,8 @@ data class OperationTask(
     val taskType: String? = null, // EXPIRY_AUDIT, CYCLE_COUNT, LOW_STOCK_VERIFICATION, STOCK_TRANSFER, GENERAL, LEGACY_UNRESOLVED
     val dueTimestamp: Long? = null,
     val inventoryBatchId: Int? = null,
-    val inventoryBatchGlobalId: String? = null
+    val inventoryBatchGlobalId: String? = null,
+    /** Stable task identity shared across installations; id remains a local Room key. */
+    @ColumnInfo(defaultValue = "''")
+    val taskGlobalId: String = ""
 )
