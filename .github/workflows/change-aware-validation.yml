@@ -162,6 +162,29 @@ jobs:
           TEST_ARGS: ${{ needs.select.outputs.test_args }}
         shell: bash
         run: gradle --no-daemon :app:testDebugUnitTest $TEST_ARGS --stacktrace
+      - name: Print Focused Test Failure Details
+        if: ${{ always() }}
+        shell: python
+        run: |
+          import glob
+          import xml.etree.ElementTree as ET
+
+          found = False
+          for path in glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml'):
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError as exc:
+                  print(f'Unable to parse {path}: {exc}')
+                  continue
+              for case in root.iter('testcase'):
+                  for failure in list(case.findall('failure')) + list(case.findall('error')):
+                      found = True
+                      print(f'\n=== TEST FAILURE: {case.attrib.get("classname", "")}.{case.attrib.get("name", "")} ===')
+                      print(f'Type: {failure.attrib.get("type", "")}')
+                      print(f'Message: {failure.attrib.get("message", "")}')
+                      print(failure.text or '<no stack trace in XML>')
+          if not found:
+              print('No JUnit test failures found in XML reports.')
       - name: Verify Clean Test Results
         shell: python
         run: |
