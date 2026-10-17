@@ -1,6 +1,18 @@
 name: Full Regression Suite
 
 on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'app/**'
+      - 'backend/**'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - 'gradle/libs.versions.toml'
+      - '.github/workflows/full-regression.yml'
   workflow_dispatch:
     inputs:
       reason:
