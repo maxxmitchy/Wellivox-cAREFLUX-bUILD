@@ -1166,10 +1166,25 @@ class CloudSyncWorker(
                                     }
                                 }
                                 "TASK" -> {
-                                    val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
-                                    if (resolvedPayloadMap.isNotEmpty()) {
-                                        uploadResult = repository.upsertRemoteDocument("branch_operation_tasks", docId, resolvedPayloadMap)
+                                    val taskGlobalId = (resolvedPayloadMap["taskGlobalId"] as? String)
+                                        ?.takeIf { it.isNotBlank() }
+                                    if (resolvedPayloadMap.isEmpty() || taskGlobalId == null) {
+                                        // Legacy local tasks without a stable key cannot be safely
+                                        // written under a device-local numeric ID; fail closed.
+                                        dao.updateOutboxRecord(
+                                            inProgressRecord.copy(
+                                                status = "BLOCKED",
+                                                errorMessage = "Task sync blocked: missing stable taskGlobalId; numeric Room IDs are installation-local."
+                                            )
+                                        )
+                                        continue
                                     }
+                                    val docId = "${inProgressRecord.branchId}_${taskGlobalId}"
+                                    uploadResult = repository.upsertRemoteDocument(
+                                        "branch_operation_tasks",
+                                        docId,
+                                        resolvedPayloadMap + ("remoteDocumentId" to docId)
+                                    )
                                 }
                                 "RECEIPT" -> {
                                     val docId = "${inProgressRecord.branchId}_${inProgressRecord.entityId}"
