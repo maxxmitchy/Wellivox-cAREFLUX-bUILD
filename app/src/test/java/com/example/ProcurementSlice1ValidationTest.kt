@@ -848,6 +848,18 @@ class ProcurementSlice1ValidationTest {
         }
         composeTestRule.waitForIdle()
 
+        // The ViewModel starts branch authorization asynchronously. Wait until
+        // the test user's authoritative membership is visible before relying on
+        // branch-scoped StateFlows; an early empty membership emission can clear
+        // the cached active branch while the fixture is still initializing.
+        composeTestRule.waitUntil(10_000L) {
+            viewModel.authorizedBranches.value.any { branch ->
+                (branch["id"] as? String ?: branch["code"] as? String) == testBranchId
+            }
+        }
+        viewModel.setActiveBranchIdForTesting(testBranchId)
+        composeTestRule.waitForIdle()
+
         // Seed an IN_PROGRESS row: it remains a queued item for display, but
         // does not trigger the ViewModel's automatic worker (triggered by PENDING).
         runBlocking {
@@ -868,11 +880,12 @@ class ProcurementSlice1ValidationTest {
                 )
             )
         }
-        // Do not restart the authorization observer here: the user is already
-        // authenticated in @Before, and restarting it can race the branch-scoped
-        // outbox StateFlow back to its initial empty value.
+        // Reassert the actual StateFlow branch after the async insert. Do not
+        // use getActiveBranchId() here because its preference fallback can report
+        // the expected branch even while the ViewModel flow is unconfigured.
+        viewModel.setActiveBranchIdForTesting(testBranchId)
         composeTestRule.waitUntil(10_000L) {
-            viewModel.getActiveBranchId() == testBranchId &&
+            viewModel.currentPharmacistBranchId.value == testBranchId &&
                 viewModel.outboxRecords.value.any {
                     it.branchId == testBranchId &&
                         it.entityType == "PURCHASE_ORDER" &&
