@@ -1225,6 +1225,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
 
         val MIGRATION_74_75 = object : Migration(74, 75) {
             override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE operations_tasks ADD COLUMN taskGlobalId TEXT NOT NULL DEFAULT ''")
                 database.execSQL("ALTER TABLE operations_tasks ADD COLUMN inventoryItemGlobalId TEXT")
                 // This migration runs against the same local database that owns these
                 // Room IDs. Backfill only exact, same-branch links with a nonblank stable ID.
