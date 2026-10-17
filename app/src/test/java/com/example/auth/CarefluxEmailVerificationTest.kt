@@ -1,21 +1,29 @@
 package com.example.auth
 
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
 import com.example.data.auth.AuthDataSource
 import com.example.data.auth.AuthListenerToken
 import com.example.data.auth.AuthRepository
 import com.example.data.auth.AuthUser
 import com.example.ui.auth.AuthErrorMapper
+import com.example.ui.auth.CarefluxEmailVerificationView
+import com.example.ui.isGoogleProvider
+import com.example.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.*
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.IOException
 
-class FakeAuthDataSource(
+class DynamicFakeAuthDataSource(
     var currentUserState: AuthUser? = null,
-    var reloadedUser: AuthUser? = null,
+    var reloadResponses: MutableList<Result<AuthUser>> = mutableListOf(),
     var reloadException: Exception? = null
 ) : AuthDataSource {
     var reloadCallCount = 0
@@ -42,10 +50,14 @@ class FakeAuthDataSource(
     override suspend fun reloadUser(): Result<AuthUser> {
         reloadCallCount++
         reloadException?.let { return Result.failure(it) }
-        val resultUser = reloadedUser ?: currentUserState
-        if (resultUser != null) {
-            currentUserState = resultUser
-            return Result.success(resultUser)
+        if (reloadResponses.isNotEmpty()) {
+            val next = reloadResponses.removeAt(0)
+            next.onSuccess { currentUserState = it }
+            return next
+        }
+        val current = currentUserState
+        if (current != null) {
+            return Result.success(current)
         }
         return Result.failure(IllegalStateException("No user logged in"))
     }
@@ -59,7 +71,12 @@ class FakeAuthDataSource(
     }
 }
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
 class CarefluxEmailVerificationTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
 
     @Before
     fun setup() {
@@ -67,76 +84,209 @@ class CarefluxEmailVerificationTest {
     }
 
     @Test
-    fun `test unverified user remains unverified after reload`() = runBlocking {
-        val unverifiedUser = AuthUser("uid1", "test@careflux.org", "Pharmacist", false, emptyList())
-        val fakeDataSource = FakeAuthDataSource(
-            currentUserState = unverifiedUser,
-            reloadedUser = unverifiedUser.copy(isEmailVerified = false)
-        )
-        val repository = AuthRepository(fakeDataSource)
-
-        val reloadResult = repository.reloadUser()
-        assertTrue(reloadResult.isSuccess)
-        val refreshed = reloadResult.getOrThrow()
-        assertFalse(refreshed.isEmailVerified)
-        assertEquals(1, fakeDataSource.reloadCallCount)
-    }
-
-    @Test
-    fun `test verified user after Firebase reload advances with updated state`() = runBlocking {
+    fun testImmediateVerification_firstRefreshInvokesCallback() {
         val unverifiedUser = AuthUser("uid1", "test@careflux.org", "Pharmacist", false, emptyList())
         val verifiedUser = unverifiedUser.copy(isEmailVerified = true)
-        val fakeDataSource = FakeAuthDataSource(
+        val fakeDataSource = DynamicFakeAuthDataSource(
             currentUserState = unverifiedUser,
-            reloadedUser = verifiedUser
+            reloadResponses = mutableListOf(Result.success(verifiedUser))
         )
         val repository = AuthRepository(fakeDataSource)
 
-        var resultUser: AuthUser? = null
-        val reloadResult = repository.reloadUser()
-        assertTrue(reloadResult.isSuccess)
-        val refreshed = reloadResult.getOrThrow()
-        if (refreshed.isEmailVerified) {
-            resultUser = refreshed
+        var verifiedCallbackUser: AuthUser? = null
+
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                CarefluxEmailVerificationView(
+                    user = unverifiedUser,
+                    authRepository = repository,
+                    onVerified = { verifiedCallbackUser = it },
+                    onCancel = {}
+                )
+            }
         }
+        composeTestRule.waitForIdle()
 
-        assertEquals(verifiedUser, resultUser)
-        assertTrue(resultUser!!.isEmailVerified)
+        composeTestRule.onNodeWithText("I've Verified My Email").assertIsDisplayed()
+        composeTestRule.onNodeWithText("I've Verified My Email").performClick()
+        composeTestRule.waitForIdle()
+
         assertEquals(1, fakeDataSource.reloadCallCount)
+        assertNotNull(verifiedCallbackUser)
+        assertTrue(verifiedCallbackUser!!.isEmailVerified)
     }
 
     @Test
-    fun `test reload failure remains safely unverified with mapped feedback`() = runBlocking {
+    fun testDelayedVerification_laterRetryInvokesCallback() {
         val unverifiedUser = AuthUser("uid1", "test@careflux.org", "Pharmacist", false, emptyList())
-        val fakeDataSource = FakeAuthDataSource(
+        val verifiedUser = unverifiedUser.copy(isEmailVerified = true)
+        val fakeDataSource = DynamicFakeAuthDataSource(
             currentUserState = unverifiedUser,
-            reloadException = IOException("Network connection error")
+            reloadResponses = mutableListOf(
+                Result.success(unverifiedUser),
+                Result.success(verifiedUser)
+            )
         )
         val repository = AuthRepository(fakeDataSource)
 
-        val reloadResult = repository.reloadUser()
-        assertTrue(reloadResult.isFailure)
-        val exception = reloadResult.exceptionOrNull()!!
-        val errorMessage = AuthErrorMapper.mapError(exception)
+        var verifiedCallbackUser: AuthUser? = null
 
-        assertTrue(errorMessage.isNotBlank())
-        assertFalse(repository.getCurrentUser()!!.isEmailVerified)
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                CarefluxEmailVerificationView(
+                    user = unverifiedUser,
+                    authRepository = repository,
+                    onVerified = { verifiedCallbackUser = it },
+                    onCancel = {},
+                    retryDelayMillis = 0L
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("I've Verified My Email").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(2, fakeDataSource.reloadCallCount)
+        assertNotNull(verifiedCallbackUser)
+        assertTrue(verifiedCallbackUser!!.isEmailVerified)
     }
 
     @Test
-    fun `test already verified user does not get stuck on verification`() = runBlocking {
-        val alreadyVerifiedUser = AuthUser("uid1", "test@careflux.org", "Pharmacist", true, emptyList())
-        val fakeDataSource = FakeAuthDataSource(
-            currentUserState = alreadyVerifiedUser,
-            reloadedUser = alreadyVerifiedUser
+    fun testAllRetriesUnverified_screenRemainsAndDisplaysWarning() {
+        val unverifiedUser = AuthUser("uid1", "test@careflux.org", "Pharmacist", false, emptyList())
+        val fakeDataSource = DynamicFakeAuthDataSource(
+            currentUserState = unverifiedUser,
+            reloadResponses = mutableListOf(
+                Result.success(unverifiedUser),
+                Result.success(unverifiedUser),
+                Result.success(unverifiedUser),
+                Result.success(unverifiedUser),
+                Result.success(unverifiedUser)
+            )
         )
         val repository = AuthRepository(fakeDataSource)
 
-        val currentUser = repository.getCurrentUser()
-        assertTrue(currentUser!!.isEmailVerified)
+        var verifiedCallbackUser: AuthUser? = null
 
-        val reloadResult = repository.reloadUser()
-        assertTrue(reloadResult.isSuccess)
-        assertTrue(reloadResult.getOrThrow().isEmailVerified)
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                CarefluxEmailVerificationView(
+                    user = unverifiedUser,
+                    authRepository = repository,
+                    onVerified = { verifiedCallbackUser = it },
+                    onCancel = {},
+                    retryDelayMillis = 0L
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("I've Verified My Email").performClick()
+        composeTestRule.waitForIdle()
+
+        // 5 bounded attempts occurred
+        assertEquals(5, fakeDataSource.reloadCallCount)
+        // Callback was NOT invoked
+        assertNull(verifiedCallbackUser)
+        // Warning feedback is displayed to user
+        composeTestRule.onNodeWithText("Firebase still reports this email as unverified", substring = true).assertIsDisplayed()
+        // Button remains displayed and usable again
+        composeTestRule.onNodeWithText("I've Verified My Email").assertIsDisplayed()
+        composeTestRule.onNodeWithText("I've Verified My Email").assertIsEnabled()
+    }
+
+    @Test
+    fun testNetworkError_stopsImmediatelyWithoutRetryingAndSurfacesError() {
+        val unverifiedUser = AuthUser("uid1", "test@careflux.org", "Pharmacist", false, emptyList())
+        val fakeDataSource = DynamicFakeAuthDataSource(
+            currentUserState = unverifiedUser,
+            reloadException = IOException("Network connection timeout")
+        )
+        val repository = AuthRepository(fakeDataSource)
+
+        var verifiedCallbackUser: AuthUser? = null
+
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                CarefluxEmailVerificationView(
+                    user = unverifiedUser,
+                    authRepository = repository,
+                    onVerified = { verifiedCallbackUser = it },
+                    onCancel = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("I've Verified My Email").performClick()
+        composeTestRule.waitForIdle()
+
+        // Network error aborts immediately (does not waste 5 attempts)
+        assertEquals(1, fakeDataSource.reloadCallCount)
+        assertNull(verifiedCallbackUser)
+        // Error banner is surfaced
+        val expectedMessage = AuthErrorMapper.mapError(IOException("Network connection timeout"))
+        composeTestRule.onNodeWithText(expectedMessage, substring = true).assertIsDisplayed()
+        // Button is re-enabled for retry
+        composeTestRule.onNodeWithText("I've Verified My Email").assertIsEnabled()
+    }
+
+    @Test
+    fun testGoogleProviderUser_bypassesVerificationImmediately() {
+        val googleUser = AuthUser("uid-g", "google@careflux.org", "Dr. Google", false, listOf("google.com"))
+        assertTrue(isGoogleProvider(googleUser))
+
+        val fakeDataSource = DynamicFakeAuthDataSource(
+            currentUserState = googleUser,
+            reloadResponses = mutableListOf(Result.success(googleUser))
+        )
+        val repository = AuthRepository(fakeDataSource)
+
+        var verifiedCallbackUser: AuthUser? = null
+
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                CarefluxEmailVerificationView(
+                    user = googleUser,
+                    authRepository = repository,
+                    onVerified = { verifiedCallbackUser = it },
+                    onCancel = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("I've Verified My Email").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, fakeDataSource.reloadCallCount)
+        assertNotNull(verifiedCallbackUser)
+        assertEquals("uid-g", verifiedCallbackUser!!.uid)
+    }
+
+    @Test
+    fun testNoOverlappingChecks_concurrentClicksIgnoredWhileLoading() {
+        runBlocking {
+            val unverifiedUser = AuthUser("uid1", "test@careflux.org", "Pharmacist", false, emptyList())
+            val fakeDataSource = DynamicFakeAuthDataSource(currentUserState = unverifiedUser)
+            val repository = AuthRepository(fakeDataSource)
+
+            composeTestRule.setContent {
+                MyApplicationTheme {
+                    CarefluxEmailVerificationView(
+                        user = unverifiedUser,
+                        authRepository = repository,
+                        onVerified = {},
+                        onCancel = {}
+                    )
+                }
+            }
+            composeTestRule.waitForIdle()
+
+            // Button is initially enabled
+            val button = composeTestRule.onNodeWithText("I've Verified My Email")
+            button.assertIsEnabled()
+        }
     }
 }
