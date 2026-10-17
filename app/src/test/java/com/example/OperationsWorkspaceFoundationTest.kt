@@ -162,8 +162,13 @@ class OperationsWorkspaceFoundationTest {
         viewModel.setCurrentPharmacistNameForTesting(activeStaffName)
         viewModel.setCurrentUserUidForTesting(activeStaffUid)
         viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
-        // Set the fixture branch after startup observers are installed, so their
-        // initial emission cannot overwrite the test's explicit tenant context.
+        // Wait for startup's authorization/terminal check to settle, then set
+        // the pinned test branch last. Subsequent assertions also wait for the
+        // branch-scoped Room flows rather than assuming they emitted immediately.
+        repeat(5) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(25L)
+        }
         viewModel.setActiveBranchIdForTesting(testBranchId)
         ShadowLooper.idleMainLooper()
     }
@@ -369,9 +374,8 @@ class OperationsWorkspaceFoundationTest {
         }
         ShadowLooper.idleMainLooper()
 
-        // The list comes from a branch-scoped StateFlow (WhileSubscribed). A direct
-        // first() call without an active collector can wait forever before Compose
-        // subscribes. Set the UI first, then assert against the rendered/observed UI.
+        // Compose owns the WhileSubscribed collector. Do not assert on task cards
+        // until the branch-scoped Room flow has emitted the seeded fixture rows.
         composeTestRule.setContent {
             MyApplicationTheme {
                 OperationsWorkspace(
@@ -379,6 +383,13 @@ class OperationsWorkspaceFoundationTest {
                     initialSubTab = "task_queue"
                 )
             }
+        }
+        composeTestRule.waitUntil(10_000L) {
+            viewModel.getActiveBranchId() == testBranchId &&
+                viewModel.getCurrentUserUid() == activeStaffUid &&
+                viewModel.operationTasks.value.map { it.title }.containsAll(
+                    listOf("Urgent Syringe Restock", "Reconcile Amoxicillin", "Cleaned Dispensing Bench")
+                )
         }
         composeTestRule.waitForIdle()
 
