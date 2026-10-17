@@ -1251,6 +1251,7 @@ abstract class PharmacyDatabase : RoomDatabase() {
                       ) = 1
                 """.trimIndent())
                 database.execSQL("CREATE INDEX IF NOT EXISTS `index_operations_tasks_inventoryItemGlobalId` ON `operations_tasks` (`inventoryItemGlobalId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_operations_tasks_taskGlobalId` ON `operations_tasks` (`taskGlobalId`)")
             }
         }
 
