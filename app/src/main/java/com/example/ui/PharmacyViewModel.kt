@@ -5568,16 +5568,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
         }
 
+        val stableIdentityCount = if (!stableInventoryId.isNullOrBlank()) {
+            repository.pharmacyDao.getInventoryItemCountByGlobalIdAndBranch(stableInventoryId, task.branchId)
+        } else 0
+        if (!stableInventoryId.isNullOrBlank() && stableIdentityCount != 1) {
+            val reason = if (stableIdentityCount == 0) "is not available" else "matches $stableIdentityCount inventory rows"
+            val msg = "Inventory reconciliation failed: stable inventory item '$stableInventoryId' $reason in branch '${task.branchId}'. Resolve the duplicate or sync the correct inventory record before retrying. No stock was changed."
+            android.util.Log.e("PharmacyViewModel", msg)
+            return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
+        }
         val itemByStableId = stableInventoryId?.let {
             repository.getInventoryItemByGlobalIdAndBranch(it, task.branchId)
         }
         val itemByLocalId = targetItemId?.let { repository.getInventoryItemByIdAndBranch(it, task.branchId) }
-
-        if (!stableInventoryId.isNullOrBlank() && itemByStableId == null) {
-            val msg = "Inventory reconciliation failed: stable inventory item '$stableInventoryId' is not available in branch '${task.branchId}'. Sync the inventory record before retrying. No stock was changed."
-            android.util.Log.e("PharmacyViewModel", msg)
-            return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
-        }
         if (itemByStableId != null && itemByLocalId != null && itemByStableId.id != itemByLocalId.id) {
             val msg = "Inventory reconciliation failed: task ${task.id} has conflicting inventory identities (local ID $targetItemId, stable ID '$stableInventoryId'). No stock was changed."
             android.util.Log.e("PharmacyViewModel", msg)
