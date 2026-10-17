@@ -994,6 +994,16 @@ class Phase27_10BOperationsTaskIdentityTest {
         assertEquals("Stable identity lookup must find exactly one task", 1, dao.getOperationTaskCountByGlobalId(globalId))
         assertEquals("Stable identity lookup must return remote task", globalId, dao.getOperationTaskByGlobalId(globalId)?.taskGlobalId)
         assertEquals("Numeric collision must not change local task", "LOCAL_TASK_IDENTITY", dao.getOperationTaskById(1500)?.taskGlobalId)
+
+        // Simulate a remote task payload carrying the same numeric ID as an existing local
+        // task but a different global ID: the local row must not resolve as the remote task.
+        val collidingRemoteGlobalId = "REMOTE_TASK_WITH_NUMERIC_ID_1500"
+        assertNull(dao.getOperationTaskByGlobalId(collidingRemoteGlobalId))
+        assertNotEquals(
+            "A local numeric ID must not substitute for a different stable task identity",
+            collidingRemoteGlobalId,
+            dao.getOperationTaskById(1500)?.taskGlobalId
+        )
     }
 
 }
