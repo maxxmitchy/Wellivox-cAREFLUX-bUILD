@@ -5418,6 +5418,8 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                         if (!branchId.isNullOrBlank()) {
                             syncEntityToFirestore("branch_operation_tasks", updatedTask.id.toString(), mapOf(
                                 "id" to updatedTask.id,
+                                "taskGlobalId" to updatedTask.taskGlobalId,
+                                "title" to updatedTask.title,
                                 "description" to updatedTask.description,
                                 "branchId" to branchId,
                                 "inventoryItemId" to (updatedTask.inventoryItemId ?: 0),
