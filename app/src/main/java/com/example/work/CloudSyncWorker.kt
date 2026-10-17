@@ -1935,17 +1935,24 @@ class CloudSyncWorker(
                                     null
                                 }
                             }
-                            else -> {
-                                val legacyId = (doc["inventoryItemId"] as? Number)?.toInt()
-                                legacyId?.let { dao.getInventoryItemByIdAndBranch(it, docBranchId) }
-                            }
+                            // Only preserve a numeric link from an already-matched local task.
+                            // A remote payload's inventoryItemId belongs to the sender's Room DB.
+                            else -> localTask?.inventoryItemId?.let { dao.getInventoryItemByIdAndBranch(it, docBranchId) }
                         }
-                        // A stable identity takes precedence over the sender's local Room ID.
-                        // If the stable item has not synced to this device yet, retain no unsafe
-                        // numeric link; a later sync can resolve it once the inventory arrives.
-                        val resolvedInventoryItemId = when {
-                            !remoteInventoryItemGlobalId.isNullOrBlank() -> remoteInventoryItem?.id
-                            else -> remoteInventoryItem?.id
+                        // Never use a sender device's numeric inventory ID to create a local link.
+                        // A stable identity that has not arrived yet remains unresolved until a later sync.
+                        val resolvedInventoryItemId = remoteInventoryItem?.id
+                        val remoteInventoryBatchGlobalId = (doc["inventoryBatchGlobalId"] as? String)
+                            ?.takeIf { it.isNotBlank() }
+                            ?: localTask?.inventoryBatchGlobalId?.takeIf { it.isNotBlank() }
+                        val resolvedInventoryBatchId = if (!remoteInventoryBatchGlobalId.isNullOrBlank()) {
+                            dao.getBatchByBranchAndGlobalId(docBranchId, remoteInventoryBatchGlobalId)?.id
+                        } else {
+                            // Preserve only an existing local task's local batch reference; never
+                            // interpret the sender's numeric inventoryBatchId as this device's key.
+                            localTask?.inventoryBatchId?.let { localBatchId ->
+                                dao.getBatchById(localBatchId)?.takeIf { it.branchId == docBranchId }?.id
+                            }
                         }
 
                         val remoteTask = com.example.data.OperationTask(
@@ -1974,8 +1981,8 @@ class CloudSyncWorker(
                             inventoryItemGlobalId = remoteInventoryItemGlobalId,
                             taskType = doc["taskType"] as? String,
                             dueTimestamp = (doc["dueTimestamp"] as? Number)?.toLong(),
-                            inventoryBatchId = (doc["inventoryBatchId"] as? Number)?.toInt(),
-                            inventoryBatchGlobalId = doc["inventoryBatchGlobalId"] as? String
+                            inventoryBatchId = resolvedInventoryBatchId,
+                            inventoryBatchGlobalId = remoteInventoryBatchGlobalId
                         )
 
                         if (localTask == null) {
