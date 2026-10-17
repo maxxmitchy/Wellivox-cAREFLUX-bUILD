@@ -5562,9 +5562,25 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
             return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
         }
 
-        val item = repository.getInventoryItemById(targetItemId)
+        val stableInventoryId = task.inventoryItemGlobalId?.takeIf { it.isNotBlank() }
+        val itemByStableId = stableInventoryId?.let {
+            repository.getInventoryItemByGlobalIdAndBranch(it, task.branchId)
+        }
+        val itemByLocalId = repository.getInventoryItemByIdAndBranch(targetItemId, task.branchId)
+
+        if (!stableInventoryId.isNullOrBlank() && itemByStableId == null) {
+            val msg = "Inventory reconciliation failed: stable inventory item '$stableInventoryId' is not available in branch '${task.branchId}'. Sync the inventory record before retrying. No stock was changed."
+            android.util.Log.e("PharmacyViewModel", msg)
+            return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
+        }
+        if (itemByStableId != null && itemByLocalId != null && itemByStableId.id != itemByLocalId.id) {
+            val msg = "Inventory reconciliation failed: task ${task.id} has conflicting inventory identities (local ID $targetItemId, stable ID '$stableInventoryId'). No stock was changed."
+            android.util.Log.e("PharmacyViewModel", msg)
+            return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
+        }
+        val item = itemByStableId ?: itemByLocalId
         if (item == null) {
-            val msg = "Inventory reconciliation failed: Item $targetItemId not found in database. Failing closed."
+            val msg = "Inventory reconciliation failed: item $targetItemId is not present in branch '${task.branchId}'. Sync or repair the task's inventory link before retrying. No stock was changed."
             android.util.Log.e("PharmacyViewModel", msg)
             return com.example.ui.components.operations.TaskInventoryReconciliationResult(false, msg)
         }
