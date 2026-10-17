@@ -826,8 +826,8 @@ class ProcurementSlice1ValidationTest {
         }
         composeTestRule.waitForIdle()
 
-        // When outbox is empty, verify workspace renders without pending/failed counts
-        // Insert pending procurement outbox record
+        // Seed an IN_PROGRESS row: it remains a queued item for display, but
+        // does not trigger the ViewModel's automatic worker (triggered by PENDING).
         runBlocking {
             dao.insertOutboxRecord(
                 SyncOutboxRecord(
@@ -836,11 +836,18 @@ class ProcurementSlice1ValidationTest {
                     entityId = UUID.randomUUID().toString(),
                     operationType = "UPSERT",
                     payloadJson = "{}",
-                    status = "PENDING",
+                    status = "IN_PROGRESS",
                     clientTransactionId = UUID.randomUUID().toString(),
                     originatingUserUid = testUserUid
                 )
             )
+        }
+        composeTestRule.waitUntil(10_000L) {
+            viewModel.outboxRecords.value.any {
+                it.branchId == testBranchId &&
+                    it.entityType == "PURCHASE_ORDER" &&
+                    it.status == "IN_PROGRESS"
+            }
         }
         composeTestRule.waitForIdle()
 
