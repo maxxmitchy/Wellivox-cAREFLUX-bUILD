@@ -317,6 +317,37 @@ class Phase27_10BOperationsTaskIdentityTest {
     }
 
     @Test
+    fun testReconciliation_failsClosed_whenLegacyLowStockTextDoesNotMatchLocalItem() = runBlocking {
+        val wrongLocalItem = createTestItem(
+            id = 705,
+            name = "Wrong Local Medicine",
+            dosage = "250mg",
+            stockQuantity = 44,
+            branchId = "MAIN_BRANCH"
+        )
+        database.pharmacyDao().insertInventoryItem(wrongLocalItem)
+        val task = OperationTask(
+            id = 1704,
+            title = "Inventory Verification: Intended Medicine 500mg [Item #705]",
+            description = "Verify shelf count for Intended Medicine [Item ID: 705].",
+            urgency = "High",
+            category = "Clinical Intelligence",
+            inventoryItemId = 705,
+            taskType = "LOW_STOCK_VERIFICATION",
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID"
+        )
+        database.pharmacyDao().insertOperationTask(task)
+
+        val result = viewModel.executeTaskInventoryReconciliation(task = task, countedQuantity = 2)
+
+        assertFalse("Legacy numeric identity must not override mismatched medicine text", result.isSuccess)
+        val unchanged = database.pharmacyDao().getInventoryItemById(705)!!
+        assertEquals(44, unchanged.stockQuantity)
+        assertEquals(0L, unchanged.lastReconciledAt)
+    }
+
+    @Test
     fun testReconciliation_failsClosed_whenStableAndLocalIdentitiesConflict() = runBlocking {
         val stableTarget = createTestItem(
             id = 703,
