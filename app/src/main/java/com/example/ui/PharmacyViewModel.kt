@@ -5601,7 +5601,10 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         val itemByStableId = stableInventoryId?.let {
             repository.getInventoryItemByGlobalIdAndBranch(it, task.branchId)
         }
-        val itemByLocalId = targetItemId?.let { repository.getInventoryItemByIdAndBranch(it, task.branchId) }
+        // inventoryItemId is a local Room key here, so read the local row first and
+        // validate its branch below. A branch-scoped lookup would hide a cross-branch
+        // mismatch as "missing item" instead of reporting the actual lineage breach.
+        val itemByLocalId = targetItemId?.let { repository.pharmacyDao.getInventoryItemById(it) }
         if (itemByStableId != null && itemByLocalId != null && itemByStableId.id != itemByLocalId.id) {
             val msg = "Inventory reconciliation failed: task ${task.id} has conflicting inventory identities (local ID $targetItemId, stable ID '$stableInventoryId'). No stock was changed."
             android.util.Log.e("PharmacyViewModel", msg)
