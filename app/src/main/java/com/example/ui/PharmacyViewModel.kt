@@ -5600,7 +5600,7 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         if (stableInventoryId.isNullOrBlank() && isLowStockIdentityTask) {
             val taskText = "${task.title} ${task.description}"
             val referencedItemIds = Regex(
-                """\\[Item\\s*#\\s*(\\d+)\\]|\\[Item ID:\\s*(\\d+)\\]""",
+                """\[Item\s*#\s*(\d+)\]|\[Item ID:\s*(\d+)\]""",
                 RegexOption.IGNORE_CASE
             ).findAll(taskText).mapNotNull { match ->
                 (match.groupValues[1].ifBlank { match.groupValues[2] }).toIntOrNull()
