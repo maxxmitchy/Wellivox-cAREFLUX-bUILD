@@ -5851,7 +5851,12 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
                                 taskType = inferredType,
                                 dueTimestamp = inferredDue
                             )
-                            repository.updateOperationTask(updated)
+                            if (updated.branchId.isNotBlank() && updated.originatingUserUid.isNotBlank()) {
+                                // Persist the repaired stable identity to Firestore through the durable outbox.
+                                updateOperationTaskAndOutboxHelper(updated)
+                            } else {
+                                repository.updateOperationTask(updated)
+                            }
                             resolvedCount++
                         } else {
                             val updated = task.copy(taskType = "LEGACY_UNRESOLVED", inventoryItemId = null)
