@@ -28,6 +28,7 @@ class RosterSlice5IntegrationAndHardeningTest {
     private lateinit var db: PharmacyDatabase
     private lateinit var repository: PharmacyRepository
     private lateinit var dao: PharmacyDao
+    private lateinit var remote: RecordingRemoteDataSource
 
     @Before
     fun setup() {
@@ -47,7 +48,8 @@ class RosterSlice5IntegrationAndHardeningTest {
         // Install the deterministic remote fake before constructing the repository;
         // the constructor captures its data source, so setting the global afterward
         // leaves this repository bound to the real Firebase adapter.
-        PharmacyRepository.setTestRemoteDataSource(RecordingRemoteDataSource())
+        remote = RecordingRemoteDataSource()
+        PharmacyRepository.setTestRemoteDataSource(remote)
         repository = PharmacyRepository(dao)
     }
 
@@ -80,6 +82,23 @@ class RosterSlice5IntegrationAndHardeningTest {
         assertTrue(repository.isUserAuthorizedForBranch("user_revoked", "BRANCH_1"))
         assertTrue(repository.isUserAuthorizedForBranch("user_revoked", "BRANCH_2"))
 
+        // The ViewModel reconciles Room membership against remote membership.
+        // Seed the fake remote with the same authoritative approvals so the test
+        // exercises branch-1 revocation, not accidental deletion from an empty fake.
+        remote.remoteBranchAccess["user_revoked"] = mutableMapOf(
+            "BRANCH_1" to mutableMapOf<String, Any>(
+                "branchId" to "BRANCH_1",
+                "uid" to "user_revoked",
+                "isApproved" to true,
+                "isPrimary" to true
+            ),
+            "BRANCH_2" to mutableMapOf<String, Any>(
+                "branchId" to "BRANCH_2",
+                "uid" to "user_revoked",
+                "isApproved" to true,
+                "isPrimary" to false
+            )
+        )
         AuthRepository.setTestCurrentUser(
             AuthUser("user_revoked", "revoked@careflux.internal", "Revocation Test Pharmacist", true)
         )
@@ -95,6 +114,14 @@ class RosterSlice5IntegrationAndHardeningTest {
         repository.deleteUserBranchAccess(user.id, "BRANCH_1")
         assertFalse(repository.isUserAuthorizedForBranch("user_revoked", "BRANCH_1"))
         assertTrue(repository.isUserAuthorizedForBranch("user_revoked", "BRANCH_2"))
+
+        // The still-authorized secondary branch should become the active fallback.
+        for (i in 0 until 40) {
+            ShadowLooper.idleMainLooper()
+            delay(25)
+            if (viewModel.getActiveBranchId() == "BRANCH_2") break
+        }
+        assertEquals("BRANCH_2", viewModel.getActiveBranchId())
 
         // Attempting to switch to revoked branch fails closed
         var switchSuccess: Boolean? = null
