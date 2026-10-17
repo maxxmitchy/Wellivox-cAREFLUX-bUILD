@@ -298,17 +298,26 @@ class CarefluxEmailVerificationTest {
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             fakeDataSource.reloadCallCount == 1
         }
-        button.assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("confirm_email_verified_button")
+            .assertIsNotEnabled()
 
-        // A second click against a disabled Compose button may be rejected by the
-        // test framework itself; either way, it must not start another refresh.
-        runCatching { button.performClick() }
+        // Re-query by stable test tag after recomposition.
+        val loadingButton =
+            composeTestRule.onNodeWithTag("confirm_email_verified_button")
+
+        // A disabled button must not start another refresh.
+        runCatching { loadingButton.performClick() }
         assertEquals(1, fakeDataSource.reloadCallCount)
 
         reloadGate.complete(Unit)
+
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            fakeDataSource.reloadCallCount == 5
+        }
         composeTestRule.waitForIdle()
 
         assertEquals(5, fakeDataSource.reloadCallCount)
-        button.assertIsEnabled()
+        composeTestRule.onNodeWithTag("confirm_email_verified_button")
+            .assertIsEnabled()
     }
 }
