@@ -278,7 +278,7 @@ class Phase27_10BOperationsTaskIdentityTest {
             countedQuantity = 33
         )
 
-        assertTrue("Stable identity should resolve the correct branch inventory item: ${result.message}", result.success)
+        assertTrue("Stable identity should resolve the correct branch inventory item: ${result.errorMessage}", result.isSuccess)
         val updatedItem = waitUntilItemUpdated(701) { it != null && it.stockQuantity == 33 }
         assertNotNull(updatedItem)
         assertEquals("Only the item resolved by stable identity should be reconciled", 33, updatedItem!!.stockQuantity)
