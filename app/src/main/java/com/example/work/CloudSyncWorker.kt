@@ -1834,6 +1834,25 @@ class CloudSyncWorker(
                         val remoteAssignedToUid = (doc["assignedToUid"] as? String)?.takeIf { it.isNotBlank() }
                             ?: if (remoteAssignedToName == localTask?.assignedToName) localTask?.assignedToUid else null
 
+                        val remoteInventoryItemGlobalId = (doc["inventoryItemGlobalId"] as? String)
+                            ?.takeIf { it.isNotBlank() }
+                            ?: localTask?.inventoryItemGlobalId
+                        val remoteInventoryItem = when {
+                            !remoteInventoryItemGlobalId.isNullOrBlank() ->
+                                dao.getInventoryItemByGlobalIdAndBranch(remoteInventoryItemGlobalId, docBranchId)
+                            else -> {
+                                val legacyId = (doc["inventoryItemId"] as? Number)?.toInt()
+                                legacyId?.let { dao.getInventoryItemByIdAndBranch(it, docBranchId) }
+                            }
+                        }
+                        // A stable identity takes precedence over the sender's local Room ID.
+                        // If the stable item has not synced to this device yet, retain no unsafe
+                        // numeric link; a later sync can resolve it once the inventory arrives.
+                        val resolvedInventoryItemId = when {
+                            !remoteInventoryItemGlobalId.isNullOrBlank() -> remoteInventoryItem?.id
+                            else -> remoteInventoryItem?.id
+                        }
+
                         val remoteTask = com.example.data.OperationTask(
                             id = id,
                             title = title,
@@ -1855,7 +1874,8 @@ class CloudSyncWorker(
                             approvedBy = doc["approvedBy"] as? String,
                             approvedAt = (doc["approvedAt"] as? Number)?.toLong(),
                             approvalNotes = doc["approvalNotes"] as? String,
-                            inventoryItemId = (doc["inventoryItemId"] as? Number)?.toInt(),
+                            inventoryItemId = resolvedInventoryItemId,
+                            inventoryItemGlobalId = remoteInventoryItemGlobalId,
                             taskType = doc["taskType"] as? String,
                             dueTimestamp = (doc["dueTimestamp"] as? Number)?.toLong(),
                             inventoryBatchId = (doc["inventoryBatchId"] as? Number)?.toInt(),
@@ -1897,6 +1917,7 @@ class CloudSyncWorker(
                                     isApproved = remoteTask.isApproved || localTask.isApproved,
                                     originatingUserUid = preservedOriginatingUid,
                                     inventoryItemId = remoteTask.inventoryItemId ?: localTask.inventoryItemId,
+                                    inventoryItemGlobalId = remoteTask.inventoryItemGlobalId ?: localTask.inventoryItemGlobalId,
                                     inventoryBatchId = remoteTask.inventoryBatchId ?: localTask.inventoryBatchId,
                                     inventoryBatchGlobalId = remoteTask.inventoryBatchGlobalId ?: localTask.inventoryBatchGlobalId,
                                     assignedToUid = remoteAssignedToUid
