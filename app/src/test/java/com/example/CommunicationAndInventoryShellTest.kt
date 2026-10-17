@@ -66,6 +66,7 @@ class CommunicationAndInventoryShellTest {
     private lateinit var dao: PharmacyDao
     private lateinit var viewModel: PharmacyViewModel
     private lateinit var viewModelStore: ViewModelStore
+    private lateinit var remote: RecordingRemoteDataSource
 
     private val testBranchId = "BRANCH_TEST_COMM_01"
     private val testUserUid = "TEST_COMM_USER_01"
@@ -94,7 +95,17 @@ class CommunicationAndInventoryShellTest {
             .commit()
         context.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
             .edit().clear().commit()
-        PharmacyRepository.setTestRemoteDataSource(RecordingRemoteDataSource())
+        remote = RecordingRemoteDataSource()
+        remote.remoteBranchAccess[testUserUid] = mutableMapOf(
+            testBranchId to mutableMapOf<String, Any>(
+                "branchId" to testBranchId,
+                "uid" to testUserUid,
+                "role" to "Branch Manager",
+                "isApproved" to true,
+                "isPrimary" to true
+            )
+        )
+        PharmacyRepository.setTestRemoteDataSource(remote)
 
         database = androidx.room.Room.inMemoryDatabaseBuilder(context as Application, PharmacyDatabase::class.java)
             .allowMainThreadQueries()
