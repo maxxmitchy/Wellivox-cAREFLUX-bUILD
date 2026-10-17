@@ -85,12 +85,10 @@ class RosterSlice5IntegrationAndHardeningTest {
         )
 
         val viewModel = PharmacyViewModel(app)
-        viewModel.switchActiveBranch("BRANCH_1", "Branch 1")
-        for (i in 0 until 20) {
-            ShadowLooper.idleMainLooper()
-            delay(50)
-            if (viewModel.getActiveBranchId() == "BRANCH_1") break
-        }
+        // This test verifies revocation, not the asynchronous happy-path branch
+        // switch. Establish the already-authorized starting session explicitly so
+        // Firebase startup/profile hydration cannot race the local revocation setup.
+        viewModel.setActiveBranchIdForTesting("BRANCH_1")
         assertEquals("BRANCH_1", viewModel.getActiveBranchId())
 
         // Remote revocation: branch 1 membership is revoked remotely
@@ -191,12 +189,9 @@ class RosterSlice5IntegrationAndHardeningTest {
             .commit()
 
         val viewModel = PharmacyViewModel(app)
-        viewModel.switchActiveBranch("BRANCH_PINNED", "Branch Pinned")
-        for (i in 0 until 20) {
-            ShadowLooper.idleMainLooper()
-            delay(50)
-            if (viewModel.getActiveBranchId() == "BRANCH_PINNED") break
-        }
+        // Set up the authenticated branch session synchronously; this scenario
+        // exercises logout cleanup and terminal-pin preservation, not branch switching.
+        viewModel.setActiveBranchIdForTesting("BRANCH_PINNED")
         assertEquals("BRANCH_PINNED", viewModel.getActiveBranchId())
 
         // Execute logout
