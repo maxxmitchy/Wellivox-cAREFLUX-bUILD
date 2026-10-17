@@ -4878,7 +4878,16 @@ interface PharmacyDao {
         }
 
         val now = System.currentTimeMillis()
-        val finalNotes = notes ?: po.notes
+        val finalNotes = if (newStatus == PurchaseOrder.STATUS_CANCELLED && !notes.isNullOrBlank()) {
+            val cancellationMarker = "[Cancelled: ${notes.trim()}]"
+            when {
+                po.notes.contains(cancellationMarker) -> po.notes
+                po.notes.isBlank() -> cancellationMarker
+                else -> "${po.notes}\n$cancellationMarker"
+            }
+        } else {
+            notes ?: po.notes
+        }
 
         val updatedRows = compareAndSwapPurchaseOrderStatus(
             poId = poId,
@@ -4898,7 +4907,21 @@ interface PharmacyDao {
         if (outboxRecord.branchId != branchId || outboxRecord.originatingUserUid.isBlank()) {
             throw IllegalArgumentException("Outbox lineage mismatch")
         }
-        insertOutboxRecord(outboxRecord)
+        val outboxPayload = org.json.JSONObject(outboxRecord.payloadJson.ifBlank { "{}" }).apply {
+            put("id", po.id)
+            put("poGlobalId", po.poGlobalId)
+            put("clientTransactionId", po.clientTransactionId)
+            put("poNumber", po.poNumber)
+            put("branchId", branchId)
+            put("supplierId", po.supplierId)
+            put("supplierNameSnapshot", po.supplierNameSnapshot)
+            put("status", newStatus)
+            put("notes", finalNotes)
+            put("version", targetVersion + 1)
+            put("updatedAt", now)
+            put("originatingUserUid", userUid)
+        }
+        insertOutboxRecord(outboxRecord.copy(payloadJson = outboxPayload.toString()))
     }
 
     @Transaction

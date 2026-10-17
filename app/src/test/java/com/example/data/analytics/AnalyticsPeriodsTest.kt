@@ -11,10 +11,10 @@ class AnalyticsPeriodsTest {
 
         val (current, previous) = adjacentRollingPeriods(asOf, duration)
 
-        assertEquals(970L, current.startInclusive)
+        assertEquals(999_970L, current.startInclusive)
         assertEquals(1_000_000L, current.endExclusive)
-        assertEquals(940L, previous.startInclusive)
-        assertEquals(970L, previous.endExclusive)
+        assertEquals(999_940L, previous.startInclusive)
+        assertEquals(999_970L, previous.endExclusive)
     }
 
     @Test(expected = IllegalArgumentException::class)

@@ -31,6 +31,20 @@ class ProcurementSlice2WorkflowTest {
     private val branchB = "BRANCH_ABUJA_MAIN"
     private val testUserUid = "USR_TEST_PHARMACIST_01"
 
+    private fun awaitViewModelResult(
+        action: ((Boolean, String) -> Unit) -> Unit
+    ): Pair<Boolean, String> {
+        var result: Pair<Boolean, String>? = null
+        action { success, message -> result = success to message }
+        val deadline = System.currentTimeMillis() + 5000L
+        while (result == null && System.currentTimeMillis() < deadline) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            Thread.sleep(10L)
+        }
+        org.junit.Assert.assertNotNull("ViewModel result callback timed out", result)
+        return result!!
+    }
+
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext<Application>()
@@ -440,30 +454,21 @@ class ProcurementSlice2WorkflowTest {
         assertFalse(viewModel.canCurrentUserClosePo())
         assertFalse(viewModel.canCurrentUserCancelPo())
 
-        var messageReceived = ""
-        viewModel.approvePurchaseOrder(1L) { success, msg ->
-            assertFalse(success)
-            messageReceived = msg
-        }
-        assertTrue(messageReceived.contains("not authorized"))
+        val approve = awaitViewModelResult { callback -> viewModel.approvePurchaseOrder(1L, callback) }
+        assertFalse(approve.first)
+        assertTrue(approve.second.contains("not authorized"))
 
-        viewModel.orderPurchaseOrder(1L) { success, msg ->
-            assertFalse(success)
-            messageReceived = msg
-        }
-        assertTrue(messageReceived.contains("not authorized"))
+        val order = awaitViewModelResult { callback -> viewModel.orderPurchaseOrder(1L, callback) }
+        assertFalse(order.first)
+        assertTrue(order.second.contains("not authorized"))
 
-        viewModel.closePurchaseOrder(1L) { success, msg ->
-            assertFalse(success)
-            messageReceived = msg
-        }
-        assertTrue(messageReceived.contains("not authorized"))
+        val close = awaitViewModelResult { callback -> viewModel.closePurchaseOrder(1L, callback) }
+        assertFalse(close.first)
+        assertTrue(close.second.contains("not authorized"))
 
-        viewModel.cancelPurchaseOrder(1L, "Test reason") { success, msg ->
-            assertFalse(success)
-            messageReceived = msg
-        }
-        assertTrue(messageReceived.contains("not authorized"))
+        val cancel = awaitViewModelResult { callback -> viewModel.cancelPurchaseOrder(1L, "Test reason", callback) }
+        assertFalse(cancel.first)
+        assertTrue(cancel.second.contains("not authorized"))
     }
 
     // 12. Fail-closed authorization: Cashier and Sales Assistant rejected
@@ -643,18 +648,16 @@ class ProcurementSlice2WorkflowTest {
         val line = dao.getPurchaseOrderLinesByPoId(poId).first()
 
         // Test ViewModel rejection
-        var vmSuccess = true
-        var vmMessage = ""
-        viewModel.receiveGoodsReceipt(
-            poId = poId,
-            poLineId = line.id,
-            quantityReceived = 10,
-            batchNumber = "BATCH-001",
-            expiryDate = System.currentTimeMillis() + 86400000L * 100,
-            unitCost = 0.0
-        ) { success, msg ->
-            vmSuccess = success
-            vmMessage = msg
+        val (vmSuccess, vmMessage) = awaitViewModelResult { callback ->
+            viewModel.receiveGoodsReceipt(
+                poId = poId,
+                poLineId = line.id,
+                quantityReceived = 10,
+                batchNumber = "BATCH-001",
+                expiryDate = System.currentTimeMillis() + 86400000L * 100,
+                unitCost = 0.0,
+                onResult = callback
+            )
         }
         assertFalse(vmSuccess)
         assertEquals("Unit cost must be greater than zero.", vmMessage)
@@ -687,18 +690,16 @@ class ProcurementSlice2WorkflowTest {
         val (poId, _) = createTestPurchaseOrder(initialStatus = PurchaseOrder.STATUS_ORDERED)
         val line = dao.getPurchaseOrderLinesByPoId(poId).first()
 
-        var vmSuccess = true
-        var vmMessage = ""
-        viewModel.receiveGoodsReceipt(
-            poId = poId,
-            poLineId = line.id,
-            quantityReceived = 10,
-            batchNumber = "BATCH-002",
-            expiryDate = System.currentTimeMillis() + 86400000L * 100,
-            unitCost = -15.5
-        ) { success, msg ->
-            vmSuccess = success
-            vmMessage = msg
+        val (vmSuccess, vmMessage) = awaitViewModelResult { callback ->
+            viewModel.receiveGoodsReceipt(
+                poId = poId,
+                poLineId = line.id,
+                quantityReceived = 10,
+                batchNumber = "BATCH-002",
+                expiryDate = System.currentTimeMillis() + 86400000L * 100,
+                unitCost = -15.5,
+                onResult = callback
+            )
         }
         assertFalse(vmSuccess)
         assertEquals("Unit cost must be greater than zero.", vmMessage)

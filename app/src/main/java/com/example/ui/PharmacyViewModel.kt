@@ -10679,6 +10679,19 @@ class PharmacyViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             val uid = getCurrentUserUid()
             val cleanBranchId = branchId.trim()
+            val pinnedBranchId = deviceRepository.getDeviceBranchId()?.trim().orEmpty()
+            if (deviceRepository.isPinnedBranch() &&
+                pinnedBranchId.isNotBlank() &&
+                cleanBranchId != pinnedBranchId
+            ) {
+                withContext(Dispatchers.Main) {
+                    onResult(
+                        false,
+                        "Terminal restricted: this device is pinned to branch $pinnedBranchId."
+                    )
+                }
+                return@launch
+            }
             val branchDoc = repository.getRemoteDocument("branches", cleanBranchId).getOrNull()
             val authoritativeName = (branchDoc?.get("name") as? String)?.trim()
                 ?.takeIf { it.isNotBlank() }

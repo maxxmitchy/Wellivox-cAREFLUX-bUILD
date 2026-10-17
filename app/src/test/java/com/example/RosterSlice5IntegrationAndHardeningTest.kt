@@ -32,6 +32,7 @@ class RosterSlice5IntegrationAndHardeningTest {
     @Before
     fun setup() {
         app = ApplicationProvider.getApplicationContext()
+        AuthRepository.clearTestOverrides()
         app.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
             .edit().clear().commit()
         app.getSharedPreferences("careflux_prefs", Context.MODE_PRIVATE)
@@ -44,7 +45,8 @@ class RosterSlice5IntegrationAndHardeningTest {
         db = inMemoryDb
         dao = db.pharmacyDao()
         repository = PharmacyRepository(dao)
-        PharmacyRepository.setTestRemoteDataSource(null)
+        // Branch switching should use a deterministic fake, not a live Firebase instance.
+        PharmacyRepository.setTestRemoteDataSource(RecordingRemoteDataSource())
     }
 
     @After
