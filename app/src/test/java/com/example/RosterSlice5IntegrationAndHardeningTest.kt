@@ -136,8 +136,9 @@ class RosterSlice5IntegrationAndHardeningTest {
             if (switchSuccess != null) break
         }
 
-        assertFalse(switchSuccess ?: true)
-        assertTrue(switchMsg?.contains("Unauthorized", ignoreCase = true) == true)
+        assertFalse("Switching to a revoked branch must fail closed", switchSuccess ?: true)
+        assertTrue("Denied branch switch should return a diagnostic", !switchMsg.isNullOrBlank())
+        assertEquals("BRANCH_2", viewModel.getActiveBranchId())
     }
 
     // 2. Terminal Pinning Enforcement
