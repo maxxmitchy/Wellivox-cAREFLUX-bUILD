@@ -267,6 +267,18 @@ class Phase27_10BOperationsTaskIdentityTest {
             branchId = "MAIN_BRANCH"
         )
         database.pharmacyDao().insertInventoryItem(item)
+        val batch = InventoryBatch(
+            id = 7011,
+            inventoryItemId = 701,
+            batchNumber = "AMX-500-IDENTITY",
+            stockQuantity = 40,
+            expiryDate = System.currentTimeMillis() + 180L * 24 * 60 * 60 * 1000L,
+            status = BatchStatus.ACTIVE,
+            branchId = "MAIN_BRANCH",
+            originatingUserUid = "TEST_USER_UID",
+            globalId = "stable-amoxicillin-batch"
+        )
+        database.pharmacyDao().insertInventoryBatch(batch)
         val task = OperationTask(
             id = 1701,
             title = "Low Stock Verification: Amoxicillin 500mg",
@@ -276,6 +288,8 @@ class Phase27_10BOperationsTaskIdentityTest {
             isCompleted = false,
             inventoryItemId = 999, // sender device's ID; not the local Room ID for this item
             inventoryItemGlobalId = item.globalId,
+            inventoryBatchId = 7011,
+            inventoryBatchGlobalId = batch.globalId,
             taskType = "LOW_STOCK_VERIFICATION",
             branchId = "MAIN_BRANCH",
             originatingUserUid = "TEST_USER_UID"
@@ -522,7 +536,9 @@ class Phase27_10BOperationsTaskIdentityTest {
             category = "Clinical Intelligence",
             isCompleted = false,
             inventoryItemId = 501, // Points strictly to variant A
+            inventoryItemGlobalId = variantA.globalId,
             inventoryBatchId = 5011,
+            inventoryBatchGlobalId = batchA.globalId,
             taskType = "LOW_STOCK_VERIFICATION",
             branchId = "MAIN_BRANCH",
             originatingUserUid = "TEST_USER_UID"
