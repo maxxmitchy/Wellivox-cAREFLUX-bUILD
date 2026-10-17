@@ -76,6 +76,7 @@ class OperationsWorkspaceFoundationTest {
     private lateinit var dao: PharmacyDao
     private lateinit var viewModel: PharmacyViewModel
     private lateinit var viewModelStore: ViewModelStore
+    private lateinit var remote: RecordingRemoteDataSource
 
     private val testBranchId = "BRANCH_TEST_OPS_01"
     private val otherBranchId = "BRANCH_OTHER_99"
@@ -104,7 +105,7 @@ class OperationsWorkspaceFoundationTest {
         prefs.edit()
             .putString("cached_branch_id", testBranchId)
             .putString("cached_uid", activeStaffUid)
-            .putString("cached_role", "Manager")
+            .putString("cached_role", "Branch Manager")
             .putString("cached_name", activeStaffName)
             .commit()
 
@@ -117,6 +118,17 @@ class OperationsWorkspaceFoundationTest {
 
         // Keep this UI test isolated from the app-wide persistent database and
         // other ViewModels that may still be observing it in the full test suite.
+        remote = RecordingRemoteDataSource()
+        remote.remoteBranchAccess[activeStaffUid] = mutableMapOf(
+            testBranchId to mutableMapOf<String, Any>(
+                "branchId" to testBranchId,
+                "uid" to activeStaffUid,
+                "role" to "Branch Manager",
+                "isApproved" to true,
+                "isPrimary" to true
+            )
+        )
+        PharmacyRepository.setTestRemoteDataSource(remote)
         database = androidx.room.Room.inMemoryDatabaseBuilder(application, PharmacyDatabase::class.java)
             .allowMainThreadQueries()
             .build()
@@ -132,7 +144,7 @@ class OperationsWorkspaceFoundationTest {
             val localUser = testRepository.getOrCreateLocalUser(
                 globalId = activeStaffUid,
                 fullName = activeStaffName,
-                role = "Manager"
+                role = "Branch Manager"
             )
             testRepository.ensureUserBranchAccess(
                 userId = localUser.id,
@@ -146,10 +158,12 @@ class OperationsWorkspaceFoundationTest {
             viewModelStore,
             ViewModelProvider.AndroidViewModelFactory.getInstance(application)
         ).get(PharmacyViewModel::class.java)
-        viewModel.setActiveBranchIdForTesting(testBranchId)
         viewModel.setCurrentPharmacistNameForTesting(activeStaffName)
         viewModel.setCurrentUserUidForTesting(activeStaffUid)
-        viewModel.setCurrentPharmacistRoleForTesting("Manager")
+        viewModel.setCurrentPharmacistRoleForTesting("Branch Manager")
+        // Set the fixture branch after startup observers are installed, so their
+        // initial emission cannot overwrite the test's explicit tenant context.
+        viewModel.setActiveBranchIdForTesting(testBranchId)
         ShadowLooper.idleMainLooper()
     }
 
